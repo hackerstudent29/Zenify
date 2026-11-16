@@ -1,0 +1,30 @@
+version: 2
+
+updates:
+  # Backend dependencies (automated version bump PRs disabled)
+  - package-ecosystem: "npm"
+    directory: "/backend"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 0
+
+  # Frontend dependencies (automated version bump PRs disabled)
+  - package-ecosystem: "npm"
+    directory: "/frontend"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 0
+
+  # GitHub Actions (automated version bump PRs disabled)
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 0
+
+  # Docker (automated version bump PRs disabled)
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 0

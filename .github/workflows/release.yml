@@ -1,0 +1,90 @@
+name: Build and Release Mobile APKs
+
+on:
+  workflow_dispatch:
+    inputs:
+      rebuild_from_ci:
+        description: 'Force CI APK rebuild and overwrite release assets'
+        required: false
+        default: 'false'
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Ensure GitHub Release Exists & Upload Pre-built APKs
+        run: |
+          TAG_NAME="${GITHUB_REF_NAME:-v1.0.9}"
+          if [ "$TAG_NAME" = "main" ]; then
+            TAG_NAME="v1.0.9"
+          fi
+          gh release view "$TAG_NAME" >/dev/null 2>&1 || gh release create "$TAG_NAME" --title "Zenify $TAG_NAME" --generate-notes
+          echo "Checking pre-built release package for $TAG_NAME..."
+          if [ -f "frontend/public/downloads/zenify.apk" ]; then
+            cp frontend/public/downloads/zenify.apk "zenify-${TAG_NAME}.apk"
+            cp frontend/public/downloads/zenify.apk zenify.apk
+            ASSETS=("zenify-${TAG_NAME}.apk" "zenify.apk")
+            if [ -f "backend/public/downloads/zenify-universal.apk" ]; then
+              cp backend/public/downloads/zenify-universal.apk "zenify-${TAG_NAME}-universal.apk"
+              cp backend/public/downloads/zenify-universal.apk zenify-universal.apk
+              ASSETS+=("zenify-${TAG_NAME}-universal.apk" "zenify-universal.apk")
+            fi
+            gh release upload "$TAG_NAME" "${ASSETS[@]}" --clobber
+            echo "Pre-built release APKs uploaded successfully to $TAG_NAME!"
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Java
+        if: ${{ hashFiles('frontend/public/downloads/zenify.apk') == '' || github.event.inputs.rebuild_from_ci == 'true' }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Flutter
+        if: ${{ hashFiles('frontend/public/downloads/zenify.apk') == '' || github.event.inputs.rebuild_from_ci == 'true' }}
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Get Dependencies
+        if: ${{ hashFiles('frontend/public/downloads/zenify.apk') == '' || github.event.inputs.rebuild_from_ci == 'true' }}
+        working-directory: ./mobile
+        run: flutter pub get
+
+      - name: Build Split ARM64 & Universal APKs
+        if: ${{ hashFiles('frontend/public/downloads/zenify.apk') == '' || github.event.inputs.rebuild_from_ci == 'true' }}
+        working-directory: ./mobile
+        run: |
+          flutter build apk --split-per-abi
+          flutter build apk
+
+      - name: Upload CI Build APKs to GitHub Release
+        if: ${{ hashFiles('frontend/public/downloads/zenify.apk') == '' || github.event.inputs.rebuild_from_ci == 'true' }}
+        run: |
+          TAG_NAME="${GITHUB_REF_NAME:-v1.0.9}"
+          if [ "$TAG_NAME" = "main" ]; then
+            TAG_NAME="v1.0.9"
+          fi
+          gh release view "$TAG_NAME" >/dev/null 2>&1 || gh release create "$TAG_NAME" --title "Zenify $TAG_NAME" --generate-notes
+          echo "Uploading CI release packages to $TAG_NAME..."
+          cp mobile/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "zenify-${TAG_NAME}.apk"
+          cp mobile/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk zenify.apk
+          cp mobile/build/app/outputs/flutter-apk/app-release.apk "zenify-${TAG_NAME}-universal.apk"
+          cp mobile/build/app/outputs/flutter-apk/app-release.apk zenify-universal.apk
+          gh release upload "$TAG_NAME" "zenify-${TAG_NAME}.apk" zenify.apk "zenify-${TAG_NAME}-universal.apk" zenify-universal.apk --clobber
+          echo "All CI APKs uploaded successfully to $TAG_NAME!"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+

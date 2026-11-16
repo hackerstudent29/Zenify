@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="shortcut icon" href="/favicon.ico" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/favicon_z_512.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#030303" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    
+    <!-- Primary Fallback Meta Tags -->
+    <title>Zenify – Free Music Player with Synced Lyrics & 8D Audio</title>
+    <meta name="title" content="Zenify – Free Music Player with Synced Lyrics & 8D Audio" />
+    <meta name="description" content="Stream millions of songs with sub-second synchronized lyrics in 50+ languages, studio 3-band EQ, 8D spatial audio, Listen Together rooms, and local file playback. Free & ad-free." />
+    <meta name="keywords" content="zenify, free music player, ad-free music streaming, synced lyrics, 8d spatial audio, studio equalizer, listen together, room together, android music apk, spotify alternative, local flac mp3 player" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="author" content="Ram Prasath (hackerstudent29)" />
+    <meta name="application-name" content="Zenify" />
+    <meta name="apple-mobile-web-app-title" content="Zenify" />
+    <meta property="og:site_name" content="Zenify" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://listenzenify.vercel.app/" />
+    <meta property="og:title" content="Zenify – Free Music Player with Synced Lyrics & 8D Audio" />
+    <meta property="og:description" content="Stream millions of songs with sub-second synchronized lyrics in 50+ languages, studio 3-band EQ, 8D spatial audio, Listen Together rooms, and local file playback." />
+    <meta property="og:image" content="https://listenzenify.vercel.app/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:locale" content="en_US" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@zenifymusic" />
+    <meta name="twitter:title" content="Zenify – Free Music Player with Synced Lyrics & 8D Audio" />
+    <meta name="twitter:description" content="Stream millions of songs with sub-second synchronized lyrics, 8D spatial audio, studio 3-band EQ, and synced Room Together sessions. Free & ad-free." />
+    <meta name="twitter:image" content="https://listenzenify.vercel.app/og-image.png" />
+
+    <!-- Google Site Name & Application Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "Zenify",
+      "alternateName": ["Zenify Music", "ListenZenify", "Zenify Web Player"],
+      "url": "https://listenzenify.vercel.app/",
+      "potentialAction": {
+        "@type": "SearchAction",
+        "target": "https://listenzenify.vercel.app/discover?q={search_term_string}",
+        "query-input": "required name=search_term_string"
+      }
+    }
+    </script>
+    <meta name="google-site-verification" content="google66ee582c33341a73" />
+    <meta name="google-site-verification" content="66ee582c33341a73" />
+
+    <!-- Performance preconnects (Fonts are bundled locally via @fontsource) -->
+    <link rel="preconnect" href="https://va.vercel-scripts.com" crossorigin />
+    <link rel="dns-prefetch" href="https://va.vercel-scripts.com" />
+    
+    <script>
+      (function() {
+        // Clean up URL query if recovery cache-bust was triggered
+        try {
+          if (window.location.search.includes('_zenify_bust=')) {
+            const cleanUrl = new URL(window.location.href);
+            cleanUrl.searchParams.delete('_zenify_bust');
+            window.history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+          }
+        } catch (_) {}
+
+        // Proactively delete any stale HTML documents precached by legacy service workers
+        if ('caches' in window) {
+          caches.keys().then(function(names) {
+            names.forEach(function(name) {
+              if (name.includes('precache') || name.includes('workbox')) {
+                caches.open(name).then(function(c) {
+                  c.delete('/');
+                  c.delete('/index.html');
+                  c.delete('index.html');
+                }).catch(function() {});
+              }
+            });
+          }).catch(function() {});
+        }
+
+        function recoverFromStaleAssets(reason) {
+          const RECOVERY_KEY = 'zenify_last_asset_recovery_ts';
+          const now = Date.now();
+          const lastRecovery = parseInt(sessionStorage.getItem(RECOVERY_KEY) || '0', 10);
+          // Prevent infinite reload loops: allow auto-recovery at most once every 12 seconds
+          if (now - lastRecovery < 12000) return;
+          sessionStorage.setItem(RECOVERY_KEY, String(now));
+
+          console.warn('[Zenify Self-Healing] Stale build asset detected (' + reason + '). Purging caches & reloading fresh...');
+
+          if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then(function(regs) {
+              for (var i = 0; i < regs.length; i++) {
+                try { regs[i].unregister(); } catch (_) {}
+              }
+            }).catch(function() {});
+          }
+
+          if ('caches' in window) {
+            caches.keys().then(function(keys) {
+              for (var j = 0; j < keys.length; j++) {
+                try { caches.delete(keys[j]); } catch (_) {}
+              }
+            }).catch(function() {});
+          }
+
+          setTimeout(function() {
+            var sep = window.location.href.indexOf('?') !== -1 ? '&' : '?';
+            window.location.replace(window.location.href + sep + '_zenify_bust=' + now);
+          }, 80);
+        }
+
+        // Capture phase listener for <link> and <script> failures (MIME type mismatch or 404)
+        window.addEventListener('error', function(e) {
+          var target = e.target;
+          if (target && (target.tagName === 'LINK' || target.tagName === 'SCRIPT')) {
+            var resourceUrl = target.src || target.href || '';
+            if (resourceUrl && (resourceUrl.indexOf('/assets/') !== -1 || resourceUrl.indexOf('index-') !== -1)) {
+              recoverFromStaleAssets('Missing asset: ' + resourceUrl);
+              return;
+            }
+          }
+          var msg = e.message || '';
+          if (
+            msg.indexOf('Failed to fetch dynamically imported module') !== -1 ||
+            msg.indexOf('MIME type') !== -1 ||
+            msg.indexOf('strict MIME checking') !== -1 ||
+            msg.indexOf('Loading chunk') !== -1
+          ) {
+            recoverFromStaleAssets('Script error: ' + msg);
+          }
+        }, true);
+
+        // Capture dynamic import rejection errors
+        window.addEventListener('unhandledrejection', function(e) {
+          var reason = (e && e.reason && (e.reason.message || String(e.reason))) || '';
+          if (
+            reason.indexOf('dynamically imported module') !== -1 ||
+            reason.indexOf('error loading dynamically imported module') !== -1 ||
+            reason.indexOf('MIME type') !== -1 ||
+            reason.indexOf('Loading chunk') !== -1
+          ) {
+            recoverFromStaleAssets('Promise rejection: ' + reason);
+          }
+        });
+      })();
+    </script>
+    <style>
+      :root {
+        --font-inter: 'Inter', system-ui, -apple-system, sans-serif;
+        --font-outfit: 'Outfit', sans-serif;
+        --font-cormorant: 'Cormorant Garamond', serif;
+      }
+    </style>
+  </head>
+  <body class="bg-background text-foreground h-screen flex flex-col overflow-hidden font-sans font-semibold antialiased">
+    <div id="root" class="h-full w-full flex flex-col"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
