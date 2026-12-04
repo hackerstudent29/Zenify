@@ -29,22 +29,16 @@ import {
 export default function DownloadPage() {
   const [activeTab, setActiveTab] = useState<"android" | "ios" | "desktop">("android");
   const [copied, setCopied] = useState(false);
-  const [absoluteDownloadUrl, setAbsoluteDownloadUrl] = useState(
-    "https://listenzenify.vercel.app/downloads/zenify.apk"
-  );
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
 
-  // Fallback download URLs
-  const apkDownloadUrl = "/downloads/zenify.apk";
   const githubReleaseUrl = "https://github.com/hackerstudent29/Zenify/releases/tag/v1.11.23";
   const directApkDownloadUrl = "https://github.com/hackerstudent29/Zenify/releases/download/v1.11.23/zenify-v1.11.23.apk";
   const universalApkDownloadUrl = "https://github.com/hackerstudent29/Zenify/releases/download/v1.11.23/zenify-v1.11.23-universal.apk";
+  const absoluteDownloadUrl = directApkDownloadUrl;
 
   useEffect(() => {
-    const resolved = `${window.location.origin}/downloads/zenify.apk`;
-    setAbsoluteDownloadUrl(resolved);
     let cancelled = false;
-    QRCode.toDataURL(resolved, {
+    QRCode.toDataURL(directApkDownloadUrl, {
       width: 240,
       margin: 1,
       errorCorrectionLevel: "M",
@@ -195,12 +189,13 @@ export default function DownloadPage() {
                 {/* Primary Download Buttons */}
                 <div className="flex flex-wrap items-stretch sm:items-center gap-3 pt-2">
                   <a
-                    href={apkDownloadUrl}
-                    download="zenify.apk"
+                    href={directApkDownloadUrl}
+                    target="_blank"
+                    rel="noreferrer"
                     className="h-12 px-6 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-brand text-xs font-bold uppercase tracking-widest transition-all active:scale-95 flex items-center justify-center gap-3 cursor-pointer shadow-lg hover:border-brand/40"
                   >
                     <Download size={18} className="text-brand shrink-0" />
-                    <span>Download APK (16.2 MB)</span>
+                    <span>Download APK (16.8 MB)</span>
                   </a>
 
                   <a
@@ -585,8 +580,9 @@ export default function DownloadPage() {
             </p>
             <div className="pt-2 flex justify-center">
               <a
-                href={apkDownloadUrl}
-                download="zenify.apk"
+                href={directApkDownloadUrl}
+                target="_blank"
+                rel="noreferrer"
                 className="h-11 px-6 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-brand text-xs font-bold uppercase tracking-widest transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer shadow-md"
               >
                 <Download size={16} className="text-brand" />
