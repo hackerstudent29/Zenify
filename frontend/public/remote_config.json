@@ -2,11 +2,11 @@
   "version": 2037,
   "streamMode": "device",
   "minAppVersion": "1.0.12",
-  "latestAppVersion": "1.1.23",
+  "latestAppVersion": "1.11.23",
   "isForceUpdate": false,
   "releaseDate": "December 4, 2026",
   "releaseTime": "02:38 PM IST",
-  "updateUrl": "https://github.com/hackerstudent29/Zenify/releases/download/v1.1.23/zenify-v1.1.23.apk",
+  "updateUrl": "https://github.com/hackerstudent29/Zenify/releases/download/v1.11.23/zenify-v1.11.23.apk",
   "features": [
     "Instant Song ↔ Music Video Switching: Seamlessly switch between studio audio (with official album artwork) and official music video in portrait, landscape audio, and full-screen landscape video modes",
     "Replay & Listening Insights (v2): Liquid Glass redesign with parallax blurred-art hero, bento stats, snapping carousels, dedicated Video Songs section, real artist/album artwork, and Match & Quiz",
@@ -24,6 +24,6 @@
     "Upgraded dynamic bleed artwork shader (artmesh.frag) and removed echo/delay crossfade for cleaner transitions",
     "Expanded Achievements, Playlists, and Profile screens with unified Zen design system"
   ],
-  "releaseNotes": "🎉 Zenify v1.1.23 is now live!\n• Instant Song ↔ Music Video switching in portrait & full-screen landscape\n• Liquid Glass Replay & Insights v2 with dedicated Video Songs & real artwork\n• Sleep Timer (10m–6h + fade-out), Suggest Less & Report Issue\n• Immersive full-screen landscape player with swipe gestures & lyrics syncer\n• Unified 50+ language lyrics typography, artmesh shader & language-accurate lyrics",
-  "message": "Update to Zenify v1.1.23 for Instant Song ↔ Music Video switching, Liquid Glass Replay & Insights v2, Sleep Timer, immersive landscape gestures, and language-accurate lyrics."
+  "releaseNotes": "🎉 Zenify v1.11.23 is now live!\n• Instant Song ↔ Music Video switching in portrait & full-screen landscape\n• Liquid Glass Replay & Insights v2 with dedicated Video Songs & real artwork\n• Sleep Timer (10m–6h + fade-out), Suggest Less & Report Issue\n• Immersive full-screen landscape player with swipe gestures & lyrics syncer\n• Unified 50+ language lyrics typography, artmesh shader & language-accurate lyrics",
+  "message": "Update to Zenify v1.11.23 for Instant Song ↔ Music Video switching, Liquid Glass Replay & Insights v2, Sleep Timer, immersive landscape gestures, and language-accurate lyrics."
 }

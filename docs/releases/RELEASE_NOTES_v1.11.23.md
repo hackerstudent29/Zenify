@@ -1,10 +1,10 @@
-# Zenify v1.1.23 — Release Notes
+# Zenify v1.11.23 — Release Notes
 
-- **Version / Build:** `v1.1.23` (Build `2037`)
+- **Version / Build:** `v1.11.23` (Build `2037`)
 - **Release Date:** December 4, 2026
-- **ARM64 Split APK (`zenify-v1.1.23.apk`):** `16.8 MB` (`17,603,935` bytes)
-- **Universal APK (`zenify-v1.1.23-universal.apk`):** `38.3 MB` (`40,197,689` bytes)
-- **GitHub Release:** [v1.1.23](https://github.com/hackerstudent29/Zenify/releases/tag/v1.1.23)
+- **ARM64 Split APK (`zenify-v1.11.23.apk`):** `16.8 MB` (`17,603,935` bytes)
+- **Universal APK (`zenify-v1.11.23-universal.apk`):** `38.3 MB` (`40,197,689` bytes)
+- **GitHub Release:** [v1.11.23](https://github.com/hackerstudent29/Zenify/releases/tag/v1.11.23)
 
 ## Updates & New Features
 * **Instant Song ↔ Music Video Switching**:

@@ -2,12 +2,12 @@ export const HOMEPAGE_FAQS = [
   {
     question: "What is Zenify?",
     answer:
-      "Zenify (v1.1.23) is a free, ad-free global music and music video streaming platform built for Web, PWA, and Android. Created by Ram Prasath (hackerstudent29 / Zendrum), it delivers 320kbps full-length audio, sub-second synced lyrics in 50+ languages, an interactive 177-country Sound Atlas, Studio FX DSP, 20 DJ crossfade styles, 16:9 4K Video Theater, and real-time Room Together sessions.",
+      "Zenify (v1.11.23) is a free, ad-free global music and music video streaming platform built for Web, PWA, and Android. Created by Ram Prasath (hackerstudent29 / Zendrum), it delivers 320kbps full-length audio, sub-second synced lyrics in 50+ languages, an interactive 177-country Sound Atlas, Studio FX DSP, 20 DJ crossfade styles, 16:9 4K Video Theater, and real-time Room Together sessions.",
   },
   {
     question: "How can I listen to music on Zenify for free?",
     answer:
-      "Stream full-length 320kbps music directly in any browser at https://listenzenify.vercel.app or install the native Android APK (v1.1.23, Build 2037) with zero ads, zero paywalls, and zero subscription fees.",
+      "Stream full-length 320kbps music directly in any browser at https://listenzenify.vercel.app or install the native Android APK (v1.11.23, Build 2037) with zero ads, zero paywalls, and zero subscription fees.",
   },
   {
     question: "How does Zenify's Sound Atlas global music discovery work?",
@@ -45,7 +45,7 @@ export const HOMEPAGE_FAQS = [
       "Yes. Zenify includes an in-browser Local Audio Scanner that parses ID3 tags for MP3, FLAC, WAV, and AAC files completely on your device with 100% privacy and full EQ/8D Studio FX support.",
   },
   {
-    question: "Which platforms and devices support Zenify v1.1.23?",
+    question: "Which platforms and devices support Zenify v1.11.23?",
     answer:
       "Zenify runs globally on Web and installable PWA (Windows, macOS, Linux, ChromeOS, and iOS/iPadOS Safari) and offers a native Android 8.0+ APK (16.8 MB ARM64 or 38.3 MB Universal, Build 2037).",
   },
@@ -104,7 +104,7 @@ const softwareAppSchema = {
   "@type": "SoftwareApplication",
   "@id": "https://listenzenify.vercel.app/#application",
   name: "Zenify Music & Video Streaming Platform",
-  softwareVersion: "1.1.23",
+  softwareVersion: "1.11.23",
   dateModified: "2026-12-04",
   operatingSystem: "Web Browser, Android 8.0+, iOS, Windows, macOS, Linux",
   applicationCategory: "MultimediaApplication",
@@ -114,7 +114,7 @@ const softwareAppSchema = {
   publisher: { "@id": "https://listenzenify.vercel.app/#organization" },
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
   description:
-    "Zenify v1.1.23 is a free, open-source global music and video platform featuring Sound Atlas (177 countries, 76 cities), 320kbps full-length audio, sub-second synced lyrics in 50+ languages, Studio FX DSP (3-band EQ, 8D audio, reverb, pitch warper), 20 DJ crossfade styles, 16:9 4K Video Theater, Room Together (up to 100 listeners), Replay & Insights, and private local playback.",
+    "Zenify v1.11.23 is a free, open-source global music and video platform featuring Sound Atlas (177 countries, 76 cities), 320kbps full-length audio, sub-second synced lyrics in 50+ languages, Studio FX DSP (3-band EQ, 8D audio, reverb, pitch warper), 20 DJ crossfade styles, 16:9 4K Video Theater, Room Together (up to 100 listeners), Replay & Insights, and private local playback.",
   author: {
     "@type": "Person",
     name: "Ram Prasath",
@@ -136,7 +136,7 @@ const softwareAppSchema = {
     "Room Together Synchronized Live Listening for up to 100 Listeners with Chat, Moments & Recaps",
     "Browser Local Audio Scanner & In-Browser ID3 Tag Parser (MP3, FLAC, WAV, AAC)",
     "320kbps Full-Track Clean CDN Resolution with HTTP 206 Stream Proxy",
-    "Native Android APK (v1.1.23, Build 2037, Media3 1.9.2) & Offline PWA",
+    "Native Android APK (v1.11.23, Build 2037, Media3 1.9.2) & Offline PWA",
   ],
 };
 
