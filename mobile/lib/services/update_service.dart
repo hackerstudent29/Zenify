@@ -74,6 +74,9 @@ class UpdateService {
       // Correct legacy typo where 1.0.11 was mistakenly tagged as 1.1.11
       if (lClean == '1.1.11') lClean = '1.0.11';
       if (cClean == '1.1.11') cClean = '1.0.11';
+      // Treat 1.1.23 and 1.11.23 as the same release milestone
+      if (lClean == '1.1.23') lClean = '1.11.23';
+      if (cClean == '1.1.23') cClean = '1.11.23';
 
       // If current is 1.0.x and remote returned legacy 2.x from previous repo, ignore
       if (cClean.startsWith('1.') && lClean.startsWith('2.')) {
@@ -155,7 +158,10 @@ class UpdateService {
               '• Native Apple San Francisco Pro (SF Pro) typography across all screens and sheets\n• Liquid Glass 3-Dock Morphing Island with circular stadium edges\n• Smart left dock button: one-tap restoration to normal dock and miniplayer state\n• Stability & performance improvements')
           .toString();
 
-      final hasUpdate = isNewerVersion(latestAppVersion, currentVersion);
+      final remoteBuild = int.tryParse((configData['version'] ?? '').toString()) ?? 0;
+      final hasUpdate = (remoteBuild > 0 && currentBuild >= remoteBuild)
+          ? false
+          : isNewerVersion(latestAppVersion, currentVersion);
       // Force update if explicitly marked in remote config or if current is below minAppVersion
       final isForceUpdate = configData['isForceUpdate'] == true || isNewerVersion(minAppVersion, currentVersion);
 

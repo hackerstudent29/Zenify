@@ -2,8 +2,8 @@
 
 - **Version / Build:** `v1.11.23` (Build `2037`)
 - **Release Date:** December 4, 2026
-- **ARM64 Split APK (`zenify-v1.11.23.apk`):** `16.8 MB` (`17,604,819` bytes)
-- **Universal APK (`zenify-v1.11.23-universal.apk`):** `38.3 MB` (`40,200,504` bytes)
+- **ARM64 Split APK (`zenify-v1.11.23.apk`):** `16.8 MB` (`17,605,475` bytes)
+- **Universal APK (`zenify-v1.11.23-universal.apk`):** `38.3 MB` (`40,201,105` bytes)
 - **GitHub Release:** [v1.11.23](https://github.com/hackerstudent29/Zenify/releases/tag/v1.11.23)
 
 ## Updates & New Features
