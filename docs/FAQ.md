@@ -35,7 +35,7 @@
 ### Q: What audio effects, DJ crossfades, and video features does Zenify have?
 **A**: 
 - **Studio FX DSP**: 3-band equalizer (Bass, Mid, Treble), 8D spatial audio, vocal isolation/extraction, Chorus, Echo, Reverb, Drive, Stereo Width, speed control (`0.5x–2.0x`), pitch shifting (`-12` to `+12` semitones), and Night mode compression
-- **20 DJ Crossfade Styles (Android v1.1.22)**: 20 smooth DJ transition curves customizable between `1s–12s`, alongside standard gapless playback
+- **20 DJ Crossfade Styles (Android v1.1.23)**: 20 smooth DJ transition curves customizable between `1s–12s`, alongside standard gapless playback
 - **16:9 4K Video Theater**: In-player music video toggle with seamless background audio continuity and offline `.mp4` video downloads on Android
 - **Sound Atlas (Global Music Map)**: Interactive 177-country world map, 76 curated global music cities, and 11 live country chart feeds (`IN`, `US`, `GB`, `DE`, `CA`, `AU`, `JP`, `FR`, `BR`, `KR`, `AE`)
 - **Replay & Insights + Story Sharing**: 27 listening telemetry metrics, monthly/all-time recaps, 16 share card templates, Song Credits, and Pure OLED `#000000` dark mode
@@ -67,7 +67,7 @@
 **A**: 
 - **Web**: Visit [listenzenify.vercel.app](https://listenzenify.vercel.app) (no install needed)
 - **PWA**: Click "Install" in Chrome/Edge or "Add to Home Screen" in iOS/macOS Safari
-- **Android (v1.1.22, Build 2036)**: Download the `16.2 MB` ARM64 APK or `36.8 MB` Universal APK from [listenzenify.vercel.app/download](https://listenzenify.vercel.app/download) or [GitHub Releases](https://github.com/hackerstudent29/Zenify/releases/tag/v1.1.22)
+- **Android (v1.1.23, Build 2037)**: Download the `16.8 MB` ARM64 APK or `38.3 MB` Universal APK from [listenzenify.vercel.app/download](https://listenzenify.vercel.app/download) or [GitHub Releases](https://github.com/hackerstudent29/Zenify/releases/tag/v1.1.23)
 - **Docker**: `docker-compose up`
 
 ### Q: Do I need Node.js installed?
@@ -187,7 +187,7 @@
 ## 🚀 Roadmap & Future
 
 ### Q: What features are coming next?
-**A**: See [CHANGELOG.md](../CHANGELOG.md) for latest `v1.1.22` releases (Sound Atlas across 177 countries & 76 cities, 20 DJ crossfade styles, 16:9 4K Video Theater & offline `.mp4` downloads, Replay & Insights with 27 metrics, and 16 Story Share templates) and upcoming cross-platform enhancements:
+**A**: See [CHANGELOG.md](../CHANGELOG.md) for latest `v1.1.23` releases (Sound Atlas across 177 countries & 76 cities, 20 DJ crossfade styles, 16:9 4K Video Theater & offline `.mp4` downloads, Replay & Insights with 27 metrics, and 16 Story Share templates) and upcoming cross-platform enhancements:
 - Expanded Sound Atlas city scenes & additional regional feeds
 - Collaborative playlists & artist analytics
 - Native Apple silicon / iOS Swift exploration alongside PWA
@@ -210,6 +210,6 @@
 
 ---
 
-**Last updated**: November 2026 (`v1.1.22`)  
+**Last updated**: December 2026 (`v1.1.23`)  
 **Suggest a question?** Open an issue or discussion!
 

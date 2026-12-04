@@ -388,36 +388,36 @@ const defaultRemoteConfig = {
         homeFeed: false,
     },
     minAppVersion: '1.0.12',
-    latestAppVersion: '1.1.22',
+    latestAppVersion: '1.1.23',
     isForceUpdate: false,
-    releaseDate: 'November 25, 2026',
-    releaseTime: '09:40 PM IST',
-    updateUrl: 'https://github.com/hackerstudent29/Zenify/releases/download/v1.1.22/zenify-v1.1.22.apk',
+    releaseDate: 'December 4, 2026',
+    releaseTime: '02:38 PM IST',
+    updateUrl: 'https://github.com/hackerstudent29/Zenify/releases/download/v1.1.23/zenify-v1.1.23.apk',
     features: [
-        'Stable Version 1 Milestone: Official first stable release of Zenify for Android with the new white and rose Zendrum app icon',
-        'Song Credits & Static View Lyrics: Full song credits breakdown (cast, composers, lyricists) and a clean, distraction-free static Lyrics page',
-        'Smart Singles, Albums, Videos & Offline Downloads: Accurate album matching, quick Artist & Album jump sheet, offline video downloads, and cleaner song metadata',
-        'Smooth 90° Rotation & Landscape Video Controls: Crisp portrait-to-landscape transition with ±10s skip controls, double-tap seeking, fit/fill zoom toggle, and transparent liquid-glass Top Picks',
+        'Instant Song ↔ Music Video Switching: Seamlessly switch between studio audio (with official album artwork) and official music video in portrait, landscape audio, and full-screen landscape video modes',
+        'Replay & Listening Insights (v2): Liquid Glass redesign with parallax blurred-art hero, bento stats, snapping carousels, dedicated Video Songs section, real artist/album artwork, and Match & Quiz',
+        'Sleep Timer & Playback Controls: 10m–6h sleep timer with end-of-track option, +10m extend, and 4s audio fade-out, plus Suggest Less and Report Issue controls',
+        'Landscape Video Lyrics Syncer & Immersive Full-Screen: Frosted-glass timing syncer (- 0.0s +), swipe-to-skip gestures, and system-bar-free landscape playback',
     ],
     fixes: [
-        'Improved Audio & Video Playback: Resolved playback startup errors across audio, fallback streams, and video playback, with smoother system volume and focus handling',
-        'Persistent Dock & MiniPlayer when navigating to Credits, View Lyrics, Artist, Album, and Category pages',
-        'Improved bottom scroll spacing across detail pages so content never hides behind the Dock or MiniPlayer',
-        'Fixed wrong album redirects, unplugged version mismatches, and View Lyrics scroll layout shifting',
+        'Fixed Replay modal sheets bleeding background content, Video Songs vs. real Albums separation, and artist/composer/singer portrait loading',
+        'Fixed Song ↔ Video counterpart matching for Tamil, regional, and label-uploaded tracks, plus stalls and muted audio on slow connections',
+        'Added strict pre-fetch and post-fetch language compatibility checks so dubbed or wrong-language lyrics are never cached',
+        'Fixed landscape Lyrics first-tap bug, auto-exit when lyrics are unavailable, and long hyphenated line wrapping',
     ],
     improvements: [
-        'Broader, user-friendly release notes and in-app update details',
-        'Streamlined background services for faster startup and cleaner performance',
-        'Improved stability across audio focus, credits, lyrics, artwork effects, and video downloads',
+        'Unified bold lyrics typography across 50+ languages with Catamaran for Tamil on Android and SF Pro for Latin scripts',
+        'Upgraded dynamic bleed artwork shader (artmesh.frag) and removed echo/delay crossfade for cleaner transitions',
+        'Expanded Achievements, Playlists, and Profile screens with unified Zen design system',
     ],
-    releaseNotes: '🎉 Zenify v1.1.22 — Stable Version 1 is now live!\n• New white + rose Zendrum app icon & smoother audio/video playback\n• Persistent Dock & MiniPlayer on Credits, View Lyrics, Album & Artist pages\n• Dedicated Song Credits, clean static View Lyrics & offline video downloads\n• Smooth 90° portrait/landscape rotation & landscape video ±10s + fit/fill controls\n• Smarter Single/Album/Video browsing & transparent liquid-glass Top Picks',
-    message: 'Update to Zenify v1.1.22 (Stable Version 1) for the new Zendrum app icon, smoother playback, persistent Dock & MiniPlayer on Credits & Lyrics, 90° landscape controls, and offline video downloads.',
+    releaseNotes: '🎉 Zenify v1.1.23 is now live!\n• Instant Song ↔ Music Video switching in portrait & full-screen landscape\n• Liquid Glass Replay & Insights v2 with dedicated Video Songs & real artwork\n• Sleep Timer (10m–6h + fade-out), Suggest Less & Report Issue\n• Immersive full-screen landscape player with swipe gestures & lyrics syncer\n• Unified 50+ language lyrics typography, artmesh shader & language-accurate lyrics',
+    message: 'Update to Zenify v1.1.23 for Instant Song ↔ Music Video switching, Liquid Glass Replay & Insights v2, Sleep Timer, immersive landscape gestures, and language-accurate lyrics.',
 };
 
 server.get('/download/app', async (request, reply) => {
     const apkPath = path.join(__dirname, '../public/downloads/zenify.apk');
     if (fs.existsSync(apkPath)) {
-        reply.header('Content-Disposition', 'attachment; filename="zenify-v1.1.22.apk"');
+        reply.header('Content-Disposition', 'attachment; filename="zenify-v1.1.23.apk"');
         reply.header('Content-Type', 'application/vnd.android.package-archive');
         return reply.sendFile('downloads/zenify.apk');
     }
@@ -427,7 +427,7 @@ server.get('/download/app', async (request, reply) => {
 server.get('/api/download/app', async (request, reply) => {
     const apkPath = path.join(__dirname, '../public/downloads/zenify.apk');
     if (fs.existsSync(apkPath)) {
-        reply.header('Content-Disposition', 'attachment; filename="zenify-v1.1.22.apk"');
+        reply.header('Content-Disposition', 'attachment; filename="zenify-v1.1.23.apk"');
         reply.header('Content-Type', 'application/vnd.android.package-archive');
         return reply.sendFile('downloads/zenify.apk');
     }
@@ -445,7 +445,7 @@ server.get('/api/config', async () => {
 server.get('/', async () => {
     return {
         name: 'Zenify API',
-        version: '1.1.22',
+        version: '1.1.23',
         status: 'ok',
         message: 'Zenify API is running 🎵',
         website: 'https://listenzenify.vercel.app',
