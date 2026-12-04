@@ -2,9 +2,9 @@
 
 All notable user updates and improvements to Zenify are documented here.
 
-## [1.1.23] - 2026-12-04
+## [1.11.23] - 2026-12-04
 
-> 🎉 **Zenify v1.1.23:** Seamless Song ↔ Music Video switching, Liquid Glass Replay & Insights (v2), Sleep Timer, immersive landscape gestures, and language-accurate lyrics.
+> 🎉 **Zenify v1.11.23:** Seamless Song ↔ Music Video switching, Liquid Glass Replay & Insights (v2), Sleep Timer, immersive landscape gestures, and language-accurate lyrics.
 
 ### What's New
 - **Instant Song ↔ Music Video Switching**:

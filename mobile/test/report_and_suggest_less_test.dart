@@ -56,7 +56,7 @@ void main() {
     PackageInfo.setMockInitialValues(
       appName: 'Zenify',
       packageName: 'com.zenify.mobile',
-      version: '1.1.23',
+      version: '1.11.23',
       buildNumber: '2037',
       buildSignature: '',
     );

@@ -96,7 +96,7 @@ mobile/
 | Attribute | Specification |
 |---|---|
 | **Package ID** | `com.zenify.mobile` |
-| **Version** | `1.1.23+2037` |
+| **Version** | `1.11.23+2037` |
 | **ARM64 Split APK** | `16.8 MB` (`17,603,935` bytes) |
 | **Universal APK** | `38.3 MB` (`40,197,689` bytes) |
 | **Min SDK** | `Android 8.0 (API 26)` |

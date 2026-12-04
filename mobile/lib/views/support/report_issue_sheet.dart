@@ -426,7 +426,7 @@ class _ReportIssueSheetState extends State<ReportIssueSheet> {
       _errorMsg = null;
     });
 
-    String appVer = '1.1.23';
+    String appVer = '1.11.23';
     try {
       final info = await PackageInfo.fromPlatform().timeout(
         const Duration(milliseconds: 250),

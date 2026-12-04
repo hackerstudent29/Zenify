@@ -19,11 +19,11 @@
   <br />
 
   <p>
-    <a href="https://github.com/hackerstudent29/Zenify/releases/download/v1.1.23/zenify-v1.1.23.apk">
+    <a href="https://github.com/hackerstudent29/Zenify/releases/download/v1.11.23/zenify-v1.11.23.apk">
       <img src="assets/buttons/btn_download_android.svg" alt="Download APK for Android" height="52" />
     </a>
     &nbsp;&nbsp;&nbsp;
-    <a href="https://github.com/hackerstudent29/Zenify/releases/tag/v1.1.23">
+    <a href="https://github.com/hackerstudent29/Zenify/releases/tag/v1.11.23">
       <img src="assets/buttons/btn_github_releases.svg" alt="GitHub Releases" height="52" />
     </a>
   </p>
@@ -40,7 +40,7 @@
   <br />
 
   <p>
-    <img src="assets/badges/badge_release.svg" alt="Release v1.1.23" height="26" />
+    <img src="assets/badges/badge_release.svg" alt="Release v1.11.23" height="26" />
     &nbsp;
     <img src="assets/badges/badge_audio.svg" alt="320kbps Audio" height="26" />
     &nbsp;
@@ -67,7 +67,7 @@
 </div>
 
 > [!IMPORTANT]
-> **🎉 Zenify v1.1.23 is live!**  
+> **🎉 Zenify v1.11.23 is live!**  
 > Instant Song ↔ Music Video switching • Liquid Glass Replay &amp; Insights (v2) with dedicated Video Songs &amp; real artwork • Sleep Timer (10m–6h + fade-out) • Immersive landscape gestures &amp; lyrics syncer • Unified 50+ language lyrics typography.
 
 ---
@@ -418,13 +418,13 @@
       <td><b>🤖 Android ARM64 (Recommended)</b></td>
       <td>Pixel, Galaxy, OnePlus, Xiaomi, Nothing, Vivo, OPPO, Motorola</td>
       <td align="center"><code>16.8 MB</code></td>
-      <td align="right"><a href="https://github.com/hackerstudent29/Zenify/releases/download/v1.1.23/zenify-v1.1.23.apk"><b>⬇️ Download APK</b></a></td>
+      <td align="right"><a href="https://github.com/hackerstudent29/Zenify/releases/download/v1.11.23/zenify-v1.11.23.apk"><b>⬇️ Download APK</b></a></td>
     </tr>
     <tr>
       <td><b>🌐 Android Universal</b></td>
       <td>Every architecture (<code>arm64-v8a</code>, <code>armeabi-v7a</code>, <code>x86_64</code>), including emulators</td>
       <td align="center"><code>38.3 MB</code></td>
-      <td align="right"><a href="https://github.com/hackerstudent29/Zenify/releases/download/v1.1.23/zenify-v1.1.23-universal.apk"><b>⬇️ Download Universal</b></a></td>
+      <td align="right"><a href="https://github.com/hackerstudent29/Zenify/releases/download/v1.11.23/zenify-v1.11.23-universal.apk"><b>⬇️ Download Universal</b></a></td>
     </tr>
     <tr>
       <td><b>📦 All GitHub Releases</b></td>
@@ -441,11 +441,11 @@
   <tr>
     <td width="25%" align="center" valign="top">
       <h3>1️⃣ Download</h3>
-      <p>Tap <a href="https://github.com/hackerstudent29/Zenify/releases/download/v1.1.23/zenify-v1.1.23.apk"><b>Download APK</b></a> on your phone.</p>
+      <p>Tap <a href="https://github.com/hackerstudent29/Zenify/releases/download/v1.11.23/zenify-v1.11.23.apk"><b>Download APK</b></a> on your phone.</p>
     </td>
     <td width="25%" align="center" valign="top">
       <h3>2️⃣ Open</h3>
-      <p>Tap the download notification or find <code>zenify-v1.1.23.apk</code> in <b>Downloads</b>.</p>
+      <p>Tap the download notification or find <code>zenify-v1.11.23.apk</code> in <b>Downloads</b>.</p>
     </td>
     <td width="25%" align="center" valign="top">
       <h3>3️⃣ Allow</h3>
@@ -618,7 +618,7 @@ Test transitions on real song pairs in *Settings → Crossfade* before you liste
       <table width="100%">
         <tr><td><b>App</b></td><td><code>Zenify</code></td></tr>
         <tr><td><b>Package</b></td><td><code>com.zenify.mobile</code></td></tr>
-        <tr><td><b>Version / Build</b></td><td><b>v1.1.23</b> / <code>2037</code></td></tr>
+        <tr><td><b>Version / Build</b></td><td><b>v1.11.23</b> / <code>2037</code></td></tr>
         <tr><td><b>Framework</b></td><td>Flutter 3.44.2 · Dart 3.12.0</td></tr>
         <tr><td><b>Native</b></td><td>Kotlin 2.0.21 · JVM 17</td></tr>
         <tr><td><b>Media engine</b></td><td>AndroidX Media3 ExoPlayer 1.9.2 + custom 16-bit PCM AudioProcessor</td></tr>
@@ -743,7 +743,7 @@ Output files:
 
   <h2><img src="assets/images/zenify_app_icon.png" alt="Zenify" width="30" align="absmiddle" /> Ready to hear the difference?</h2>
 
-  <a href="https://github.com/hackerstudent29/Zenify/releases/download/v1.1.23/zenify-v1.1.23.apk">
+  <a href="https://github.com/hackerstudent29/Zenify/releases/download/v1.11.23/zenify-v1.11.23.apk">
     <img src="assets/buttons/btn_download_android.svg" alt="Download APK for Android" height="52" />
   </a>
 

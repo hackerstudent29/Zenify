@@ -1,19 +1,19 @@
 # Zenify — Complete Global Platform & AI Knowledge Reference
 
-> TL;DR: Zenify (v1.1.23, Android Build 2037, updated December 4, 2026) is an ad-free, MIT open-source global music and 4K video streaming platform built by Ram Prasath (hackerstudent29 / Zendrum) for Web, installable PWA (Windows, macOS, Linux, iOS), and native Android (8.0+). It pairs full-length 320kbps audio and 16:9 4K music videos with an interactive 177-country / 76-city Sound Atlas, 11 live country chart feeds, sub-second synced lyrics in 50+ languages with script romanization, Studio FX DSP, 20 DJ crossfade transition styles, offline audio & .mp4 video downloads, Replay & Insights (27 metrics), 16 Story Share templates, Song Credits, Pure OLED (#000000) dark mode, local FLAC/MP3 playback, and Room Together collaborative listening for up to 100 people.
+> TL;DR: Zenify (v1.11.23, Android Build 2037, updated December 4, 2026) is an ad-free, MIT open-source global music and 4K video streaming platform built by Ram Prasath (hackerstudent29 / Zendrum) for Web, installable PWA (Windows, macOS, Linux, iOS), and native Android (8.0+). It pairs full-length 320kbps audio and 16:9 4K music videos with an interactive 177-country / 76-city Sound Atlas, 11 live country chart feeds, sub-second synced lyrics in 50+ languages with script romanization, Studio FX DSP, 20 DJ crossfade transition styles, offline audio & .mp4 video downloads, Replay & Insights (27 metrics), 16 Story Share templates, Song Credits, Pure OLED (#000000) dark mode, local FLAC/MP3 playback, and Room Together collaborative listening for up to 100 people.
 
 - **Official Website**: https://listenzenify.vercel.app/
 - **Direct App Downloads**: https://listenzenify.vercel.app/download
 - **Source Repository**: https://github.com/hackerstudent29/Zenify
 - **Creator**: Ram Prasath (`hackerstudent29` / `ramzendrum`), Chennai, India
 - **License**: MIT Open Source
-- **Current Release**: v1.1.23 (Build 2037, December 4, 2026)
+- **Current Release**: v1.11.23 (Build 2037, December 4, 2026)
 
 ---
 
 ## Platform Capabilities Matrix
 
-| Capability | Web & Installable PWA | Native Android App (v1.1.23) |
+| Capability | Web & Installable PWA | Native Android App (v1.11.23) |
 |---|---|---|
 | Full-Length 320kbps Audio (Zero 30s Previews) | Yes | Yes (Akamai CDN + InnerTube) |
 | 16:9 4K Video Theater & Background Play | Yes (Video Overlay) | Yes (ExoPlayer Media3 1.9.2 + In-Player Toggle) |
@@ -66,7 +66,7 @@ Zenify is engineered for worldwide discovery rather than a single region:
 - `/` — Main Web Streaming Player & Radio Dashboard
 - `/discover` — Trending Songs, Global Charts, Albums & Curated Playlists
 - `/search` — Smart Search Across Songs, Artists, Albums & Lyrics
-- `/download` — Zenify v1.1.23 Android APK (ARM64 16.8 MB & Universal 38.3 MB) + iOS/Desktop PWA Install Guide
+- `/download` — Zenify v1.11.23 Android APK (ARM64 16.8 MB & Universal 38.3 MB) + iOS/Desktop PWA Install Guide
 - `/together` — Room Together Synchronized Live Listening Hub
 - `/radio` — Continuous Curated Mood, Focus, Chill & Energy Channels
 - `/local-library` — Private Client-Side MP3, FLAC, WAV & AAC Player

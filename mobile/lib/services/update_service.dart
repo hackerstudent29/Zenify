@@ -578,6 +578,56 @@ class _UpdateSheetContentState extends State<_UpdateSheetContent> {
                 ),
               ],
             ),
+
+            const SizedBox(height: 10),
+
+            GestureDetector(
+              onTap: () {
+                HapticFeedback.selectionClick();
+                UpdateService.instance.launchUpdate(
+                  'https://github.com/hackerstudent29/Zenify',
+                );
+              },
+              child: Container(
+                height: 44,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.1),
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.star_rounded,
+                      color: Color(0xFFFBBF24),
+                      size: 18,
+                    ),
+                    SizedBox(width: 8),
+                    Text(
+                      'STAR THE REPO ON GITHUB',
+                      style: TextStyle(
+                        fontFamily: 'SF Pro',
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFFE4E4E7),
+                        letterSpacing: 1.0,
+                      ),
+                    ),
+                    SizedBox(width: 6),
+                    Icon(
+                      Icons.open_in_new_rounded,
+                      color: Color(0xFF71717A),
+                      size: 14,
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       ),
