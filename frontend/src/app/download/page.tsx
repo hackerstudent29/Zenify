@@ -545,11 +545,11 @@ export default function DownloadPage() {
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
                 <span className="text-zinc-500 font-medium">ARM64 Package</span>
-                <span className="text-white font-mono text-[11px] break-all">zenify-v1.11.23.apk (17,604,819 bytes)</span>
+                <span className="text-white font-mono text-[11px] break-all">zenify-v1.11.23.apk (17,605,475 bytes)</span>
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
                 <span className="text-zinc-500 font-medium">Universal Package</span>
-                <span className="text-white font-mono text-[11px] break-all">zenify-v1.11.23-universal.apk (40,200,504 bytes)</span>
+                <span className="text-white font-mono text-[11px] break-all">zenify-v1.11.23-universal.apk (40,201,105 bytes)</span>
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
                 <span className="text-zinc-500 font-medium">Minimum Operating System</span>
