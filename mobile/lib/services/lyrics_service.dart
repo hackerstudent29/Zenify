@@ -375,7 +375,9 @@ class LyricsService {
   static final LyricsService instance = LyricsService._();
 
   final http.Client _client = http.Client();
-  final Map<String, LyricsResult> _memCache = {};
+  static const Duration _memCacheTtl = Duration(minutes: 30);
+  static const Duration _diskCacheTtl = Duration(hours: 24);
+  final Map<String, ({LyricsResult result, DateTime expires})> _memCache = {};
   final Map<String, Future<LyricsResult?>> _lyricsInflight = {};
   final Map<String, int> _rejectedTimestamps = {};
 
@@ -611,29 +613,103 @@ class LyricsService {
     'unmai',
     'paathu',
     'irukku',
+    'irukken',
     'enna',
     'illai',
+    'illa',
+    'illama',
     'vaadi',
+    'vaada',
     'podaa',
     'unodu',
     'unakku',
+    'enakku',
     'enaku',
     'nenjam',
+    'nenjil',
+    'nenjukulle',
     'thangamey',
     'azhage',
+    'azhaga',
+    'uyir',
     'uyire',
     'pesu',
+    'pesum',
     'paadum',
+    'naan',
     'naane',
     'neeye',
     'ippo',
+    'eppo',
+    'epdi',
     'apdi',
     'valiyil',
     'kangal',
+    'kannu',
+    'kanna',
     'serndhu',
+    'serndha',
     'unnai',
     'ennai',
     'kannukkul',
+    'machan',
+    'solla',
+    'sollu',
+    'sonna',
+    'kooda',
+    'mattum',
+    'thaan',
+    'dhaan',
+    'podhum',
+    'theriyum',
+    'manasu',
+    'nillu',
+    'aachu',
+    'pochu',
+    'vandha',
+    'paarvai',
+    'siricha',
+    'vazha',
+    'therinja',
+    'vandhuten',
+    'inga',
+    'anga',
+    'poren',
+    'vaaren',
+    'paaru',
+    'eppodhum',
+    'ennaikum',
+    'thalaiva',
+    'arangam',
+    'athiratume',
+    'athirattume',
+    'athiradi',
+    'vantaan',
+    'vandhaan',
+    'vandhu',
+    'irukkum',
+    'panna',
+    'pannu',
+    'nanba',
+    'vetri',
+    'neruppu',
+    'ulagam',
+    'irundhu',
+    'irundha',
+    'pogum',
+    'varum',
+    'aagum',
+    'vendaam',
+    'vendam',
+    'namma',
+    'enga',
+    'unga',
+    'romba',
+    'konjam',
+    'mela',
+    'keela',
+    'ulla',
+    'veliya',
   };
 
   static const _teluguMarkers = {
@@ -642,22 +718,50 @@ class LyricsService {
     'cheliya',
     'neetho',
     'nenu',
+    'nuvvu',
+    'nuvve',
+    'meeru',
+    'neeku',
+    'naaku',
+    'manaku',
+    'manam',
     'naalo',
     'unnadi',
+    'unnanu',
     'raave',
+    'raavali',
+    'kavali',
     'choodu',
+    'chudu',
     'evaru',
     'ledu',
+    'ledhu',
     'undhi',
+    'undi',
+    'chesi',
     'chesave',
+    'chesindi',
+    'chesadu',
+    'cheyyi',
     'manasa',
     'kalise',
+    'gunde',
     'gundello',
     'teliyani',
     'chusthe',
     'ippudu',
+    'ippude',
+    'eppudu',
+    'ekkada',
+    'ikkada',
+    'akkada',
+    'enduku',
+    'endhuku',
     'cheppave',
+    'cheppina',
+    'chebutha',
     'ninnu',
+    'nannu',
     'natho',
     'kalisi',
     'nammalenu',
@@ -666,6 +770,62 @@ class LyricsService {
     'velugula',
     'chusa',
     'naatho',
+    'chala',
+    'chaala',
+    'manasulo',
+    'vachave',
+    'vachava',
+    'anukunna',
+    'telusa',
+    'anthe',
+    'anthey',
+    'kaadu',
+    'bagundi',
+    'baagundi',
+    'osthundi',
+    'urrothaloopu',
+    'urrotha',
+    'urrothalupu',
+    'okka',
+    'okadu',
+    'veera',
+    'munduku',
+    'aagadu',
+    'thagadu',
+    'thaggede',
+    'vasthe',
+    'osthe',
+    'chese',
+    'katti',
+    'pettu',
+    'lechi',
+    'modhalu',
+    'dooku',
+    'adugu',
+    'gundelo',
+    'kanulu',
+    'lokam',
+    'velugu',
+    'vaadu',
+    'vaallu',
+    'manchi',
+    'kotha',
+    'pedda',
+    'chinna',
+    'prathi',
+    'laaga',
+    'kosam',
+    'varaku',
+    'malli',
+    'inkaa',
+    'asalu',
+    'nijam',
+    'eppatiki',
+    'appudu',
+    'chesthunte',
+    'paduthunte',
+    'vachadu',
+    'vastadu',
   };
 
   static const _hindiMarkers = {
@@ -761,7 +921,7 @@ class LyricsService {
     return null;
   }
 
-  static const String _kCachePrefix = 'lyrics_cache_v14_';
+  static const String _kCachePrefix = 'lyrics_cache_v16_';
 
   /// Removes accented characters and diacritics for resilient international matching
   /// (e.g. "São Paulo" -> "Sao Paulo", "Señorita" -> "Senorita").
@@ -877,14 +1037,15 @@ class LyricsService {
       return true;
     }
 
-    // When expected native runes are absent (< 12), reject strong conflicting Indic/Asian script
+    // When expected native runes are absent (< 12), reject conflicting Indic/Asian script
     // (e.g., Telugu/Devanagari script on a Tamil track, or Tamil script on a Telugu track).
     if (indicCrossScripts.contains(exp)) {
       var foreignIndic = 0;
       for (final k in indicCrossScripts) {
         if (k != exp) foreignIndic += counts[k] ?? 0;
       }
-      if (foreignIndic > 8) {
+      final minForeign = expNative == 0 ? 4 : 8;
+      if (foreignIndic >= minForeign) {
         if (kDebugMode) {
           debugPrint(
             '[LyricsFlow] REJECTED: Foreign script runes found in ${_cap(exp)} song lyrics',
@@ -916,7 +1077,7 @@ class LyricsService {
     }
 
     // 2. Transliterated / Romanized check: tolerate bilingual tracks (e.g. Tamil + Hindi rap).
-    // Reject ONLY when foreign Indic markers dominate (>= 3) with zero expected-language signal.
+    // Reject when foreign Indic markers dominate expected-language signals.
     final words = lyricsText
         .toLowerCase()
         .split(RegExp(r'[^a-z]+'))
@@ -931,14 +1092,20 @@ class LyricsService {
         'kannada': words.intersection(_kannadaMarkers).length,
       };
       final expCount = scores[exp] ?? 0;
-      if (expCount == 0 && scores.containsKey(exp)) {
+      if (scores.containsKey(exp)) {
         final maxEntry = scores.entries.reduce(
           (a, b) => a.value > b.value ? a : b,
         );
-        if (maxEntry.key != exp && maxEntry.value >= 3) {
+        if (maxEntry.key != exp &&
+            ((maxEntry.value >= 3 &&
+                    (expCount == 0 ||
+                        maxEntry.value >= (expCount * 2 + 2))) ||
+                (maxEntry.value >= 2 &&
+                    expCount == 0 &&
+                    (exp == 'tamil' || exp == 'telugu')))) {
           if (kDebugMode) {
             debugPrint(
-              '[LyricsFlow] Rejected lyrics: dominant romanized=${maxEntry.key}(${maxEntry.value}) vs expected=$exp(0)',
+              '[LyricsFlow] Rejected lyrics: dominant romanized=${maxEntry.key}(${maxEntry.value}) vs expected=$exp($expCount)',
             );
           }
           return false;
@@ -949,6 +1116,44 @@ class LyricsService {
     return true;
   }
 
+  /// Scores how strongly [lyricsText] matches [expectedLanguage] (native script
+  /// or romanized vocabulary), so dubbed versions with identical metadata don't
+  /// outrank the true language version.
+  static int scoreLyricsLanguageMatch(
+    String lyricsText,
+    String expectedLanguage,
+  ) {
+    final exp = expectedLanguage.toLowerCase().trim();
+    if (exp.isEmpty || lyricsText.trim().isEmpty) return 0;
+
+    final scriptLang = detectScriptLanguage(lyricsText);
+    if (scriptLang == exp) return 60;
+    if (scriptLang != null && scriptLang != exp) return -120;
+
+    final words = lyricsText
+        .toLowerCase()
+        .split(RegExp(r'[^a-z]+'))
+        .where((w) => w.length >= 3)
+        .toSet();
+    if (words.isEmpty) return 0;
+
+    final scores = {
+      'tamil': words.intersection(_tamilMarkers).length,
+      'telugu': words.intersection(_teluguMarkers).length,
+      'hindi': words.intersection(_hindiMarkers).length,
+      'malayalam': words.intersection(_malayalamMarkers).length,
+      'kannada': words.intersection(_kannadaMarkers).length,
+    };
+    final expCount = scores[exp] ?? 0;
+    var maxForeign = 0;
+    for (final entry in scores.entries) {
+      if (entry.key != exp && entry.value > maxForeign) {
+        maxForeign = entry.value;
+      }
+    }
+    return expCount * 15 - maxForeign * 20;
+  }
+
   static String _cap(String s) =>
       s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
@@ -956,6 +1161,7 @@ class LyricsService {
   /// fresh word-level / syllable synced lyrics from Better Lyrics & Unison.
   Future<void> clearAllLyricsCache() async {
     _memCache.clear();
+    _rejectedTimestamps.clear();
     try {
       final prefs = await SharedPreferences.getInstance();
       final allKeys = prefs.getKeys().toList();
@@ -995,7 +1201,31 @@ class LyricsService {
 
   /// Fetches lyrics using parallel multi-provider racing with strict priority:
   /// Tier 1 (WBW / lrc.red) -> Tier 2 (LRCLIB synced) -> Tier 3 (LRCLIB / InnerTube plain).
-  Future<LyricsResult?> fetchLyrics(Track track, {bool force = false}) {
+  /// When [audioCounterpart] is provided (e.g. for a Video song linked to its
+  /// normal Song track), prefers the audio song's lyrics first.
+  Future<LyricsResult?> fetchLyrics(
+    Track track, {
+    bool force = false,
+    Track? audioCounterpart,
+  }) {
+    if (audioCounterpart != null &&
+        !audioCounterpart.isVideo &&
+        audioCounterpart.id != track.id) {
+      return fetchLyrics(audioCounterpart, force: force).then((res) {
+        if (res != null && res.isNotEmpty) {
+          _memCache[track.id] = (
+            result: res,
+            expires: DateTime.now().add(_memCacheTtl),
+          );
+          return res;
+        }
+        return _fetchDirectLyrics(track, force: force);
+      });
+    }
+    return _fetchDirectLyrics(track, force: force);
+  }
+
+  Future<LyricsResult?> _fetchDirectLyrics(Track track, {bool force = false}) {
     // Fast path: Offline / Downloaded songs must NEVER hit network!
     // Check if offline lyrics exist on disk, otherwise return null immediately.
     if (DownloadService.instance.isDownloaded(track.id) ||
@@ -1006,17 +1236,6 @@ class LyricsService {
         debugPrint('[LyricsFlow] Offline track (${track.id}): local lyrics=${localLyrics != null}');
       }
       return Future.value(localLyrics);
-    }
-
-    // Fast path: Never fetch lyrics for video songs (waste of network and CPU)
-    if (track.isVideo ||
-        track.id.startsWith('vid-') ||
-        track.id.startsWith('video-') ||
-        Track.detectIsVideo(track.title, track.album, coverUrl: track.coverUrl)) {
-      if (kDebugMode) {
-        debugPrint('[LyricsFlow] Skip lyrics: track is a video song (${track.id})');
-      }
-      return Future.value(null);
     }
 
     final cacheKey = track.id;
@@ -1032,7 +1251,7 @@ class LyricsService {
     final inFlight = _lyricsInflight[cacheKey];
     if (inFlight != null) return inFlight;
 
-    final future = _doFetchLyrics(track, cacheKey);
+    final future = _doFetchLyrics(track, cacheKey, force: force);
     _lyricsInflight[cacheKey] = future;
     future.whenComplete(() => _lyricsInflight.remove(cacheKey));
     return future;
@@ -1043,70 +1262,118 @@ class LyricsService {
   }
 
   /// Synchronously returns in-memory cached lyrics if already loaded for [trackId].
-  LyricsResult? getCachedSync(String trackId) => _memCache[trackId];
+  LyricsResult? getCachedSync(String trackId) {
+    final entry = _memCache[trackId];
+    if (entry == null) return null;
+    if (DateTime.now().isAfter(entry.expires)) {
+      _memCache.remove(trackId);
+      return null;
+    }
+    return entry.result;
+  }
 
-  Future<LyricsResult?> _doFetchLyrics(Track track, String cacheKey) async {
-    final lang = track.language.isNotEmpty
-        ? track.language.toLowerCase().trim()
+  Future<LyricsResult?> _doFetchLyrics(
+    Track rawTrack,
+    String cacheKey, {
+    bool force = false,
+  }) async {
+    var track = rawTrack;
+    final rawArtistLower = track.artist.trim().toLowerCase();
+    if (rawArtistLower.isEmpty || rawArtistLower == 'unknown artist') {
+      try {
+        track = await InnerTubeService.instance.enrichTrackArtistIfUnknown(track);
+      } catch (_) {}
+    }
+
+    final rawTrackLang = track.language.toLowerCase().trim();
+    const genericLangs = {'', 'unknown', 'other', 'music', 'regional', 'global'};
+    final lang = !genericLangs.contains(rawTrackLang)
+        ? rawTrackLang
         : (Track.detectLanguage(track.title, track.artist, track.album) ?? '');
 
     if (kDebugMode) {
       debugPrint(
-        '[LyricsFlow] START ultra-fast fetchLyrics trackId=${track.id} title="${track.title}" artist="${track.artist}" lang="$lang"',
+        '[LyricsFlow] START ultra-fast fetchLyrics trackId=${track.id} title="${track.title}" artist="${track.artist}" lang="$lang" force=$force',
       );
     }
 
     // ─────────────────────────────────────────────────────────────────────────
     // STEP 0: In-Memory & Offline Disk Cache (Instant, 0ms)
     // ─────────────────────────────────────────────────────────────────────────
-    if (_memCache.containsKey(cacheKey)) {
-      final mem = _memCache[cacheKey]!;
-      if (mem.synced &&
-          (lang.isEmpty ||
-              mem.rawLrc == null ||
-              isLanguageCompatible(mem.rawLrc!, lang))) {
-        if (kDebugMode) {
-          debugPrint('[LyricsFlow] MEM_CACHE_HIT key=$cacheKey source=${mem.source}');
-        }
-        return mem;
-      }
-    }
-
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final cachedStr = prefs.getString('$_kCachePrefix$cacheKey');
-      if (cachedStr != null) {
-        final json = jsonDecode(cachedStr) as Map<String, dynamic>;
-        final cachedArtist = json['artist'] as String?;
-        if (cachedArtist != null && !isArtistMatch(cachedArtist, track.artist)) {
-          await prefs.remove('$_kCachePrefix$cacheKey');
+    if (force) {
+      _memCache.remove(cacheKey);
+    } else {
+      final memEntry = _memCache[cacheKey];
+      if (memEntry != null) {
+        if (DateTime.now().isAfter(memEntry.expires)) {
+          _memCache.remove(cacheKey);
         } else {
-          final lines = (json['lines'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-          final isSynced = json['synced'] == true;
-          final rawLrc = json['rawLrc'] as String?;
-          if (lines.isNotEmpty && isSynced) {
-            final isCompat = lang.isEmpty || rawLrc == null || isLanguageCompatible(rawLrc, lang);
-            if (isCompat) {
-              final result = LyricsResult(
-                lines: lines,
-                synced: true,
-                source: json['source'] ?? 'offline_cache',
-                rawLrc: rawLrc,
-              );
-              _memCache[cacheKey] = result;
-              if (kDebugMode) {
-                debugPrint('[LyricsFlow] DISK_CACHE_HIT key=$cacheKey source=${result.source}');
-              }
-              return result;
+          final mem = memEntry.result;
+          if (mem.synced &&
+              (lang.isEmpty ||
+                  mem.rawLrc == null ||
+                  isLanguageCompatible(mem.rawLrc!, lang))) {
+            if (kDebugMode) {
+              debugPrint('[LyricsFlow] MEM_CACHE_HIT key=$cacheKey source=${mem.source}');
             }
+            return mem;
           }
         }
       }
-    } catch (_) {}
 
-    final cleanT = cleanTitle(track.title);
-    final cleanA = cleanArtist(track.artist);
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final cachedStr = prefs.getString('$_kCachePrefix$cacheKey');
+        if (cachedStr != null) {
+          final json = jsonDecode(cachedStr) as Map<String, dynamic>;
+          final cachedAtMs = (json['cachedAt'] as num?)?.toInt();
+          final isExpired =
+              cachedAtMs != null &&
+              (DateTime.now().millisecondsSinceEpoch - cachedAtMs) >
+                  _diskCacheTtl.inMilliseconds;
+          final cachedArtist = json['artist'] as String?;
+          if (isExpired ||
+              (cachedArtist != null && !isArtistMatch(cachedArtist, track.artist))) {
+            await prefs.remove('$_kCachePrefix$cacheKey');
+          } else {
+            final lines = (json['lines'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+            final isSynced = json['synced'] == true;
+            final rawLrc = json['rawLrc'] as String?;
+            if (lines.isNotEmpty && isSynced) {
+              final isCompat = lang.isEmpty || rawLrc == null || isLanguageCompatible(rawLrc, lang);
+              if (isCompat) {
+                final result = LyricsResult(
+                  lines: lines,
+                  synced: true,
+                  source: json['source'] ?? 'offline_cache',
+                  rawLrc: rawLrc,
+                );
+                _memCache[cacheKey] = (
+                  result: result,
+                  expires: DateTime.now().add(_memCacheTtl),
+                );
+                if (kDebugMode) {
+                  debugPrint('[LyricsFlow] DISK_CACHE_HIT key=$cacheKey source=${result.source}');
+                }
+                return result;
+              }
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    final isVidTrack =
+        track.isVideo ||
+        track.id.startsWith('vid-') ||
+        track.id.startsWith('video-') ||
+        Track.detectIsVideo(track.title, track.album, coverUrl: track.coverUrl);
     final fullA = MediaNormalizer.cleanArtistName(track.artist);
+    final cleanA = cleanArtist(track.artist);
+    final baseT = isVidTrack
+        ? MediaNormalizer.cleanVideoTitle(track.title, knownArtists: fullA)
+        : track.title;
+    final cleanT = cleanTitle(baseT);
     final videoId =
         track.id.startsWith('yt-') ? track.id.substring(3) : track.id;
 
@@ -1331,6 +1598,49 @@ class LyricsService {
 
   /// Scores a candidate track against song name, artist, album, and duration.
   /// Returns `null` if the candidate should be rejected.
+  static final Map<String, RegExp> _explicitLangTagPatterns = {
+    'tamil': RegExp(r'(?:^|[\s\(\[\-_|:])(?:tamil|tamizh|kollywood)(?:$|[\s\)\]\-_|:])', caseSensitive: false),
+    'telugu': RegExp(r'(?:^|[\s\(\[\-_|:])(?:telugu|tollywood)(?:$|[\s\)\]\-_|:])', caseSensitive: false),
+    'hindi': RegExp(r'(?:^|[\s\(\[\-_|:])(?:hindi|bollywood)(?:$|[\s\)\]\-_|:])', caseSensitive: false),
+    'malayalam': RegExp(r'(?:^|[\s\(\[\-_|:])(?:malayalam|mollywood)(?:$|[\s\)\]\-_|:])', caseSensitive: false),
+    'kannada': RegExp(r'(?:^|[\s\(\[\-_|:])(?:kannada|sandalwood)(?:$|[\s\)\]\-_|:])', caseSensitive: false),
+    'punjabi': RegExp(r'(?:^|[\s\(\[\-_|:])(?:punjabi|pollywood)(?:$|[\s\)\]\-_|:])', caseSensitive: false),
+    'bengali': RegExp(r'(?:^|[\s\(\[\-_|:])bengali(?:$|[\s\)\]\-_|:])', caseSensitive: false),
+    'marathi': RegExp(r'(?:^|[\s\(\[\-_|:])marathi(?:$|[\s\)\]\-_|:])', caseSensitive: false),
+    'korean': RegExp(r'(?:^|[\s\(\[\-_|:])(?:korean|k-pop|kpop)(?:$|[\s\)\]\-_|:])', caseSensitive: false),
+    'japanese': RegExp(r'(?:^|[\s\(\[\-_|:])(?:japanese|j-pop|jpop)(?:$|[\s\)\]\-_|:])', caseSensitive: false),
+    'spanish': RegExp(r'(?:^|[\s\(\[\-_|:])(?:spanish|español|espanol)(?:$|[\s\)\]\-_|:])', caseSensitive: false),
+    'english': RegExp(r'(?:^|[\s\(\[\-_|:])english(?:$|[\s\)\]\-_|:])', caseSensitive: false),
+  };
+
+  /// Returns true when candidate title/album/artist explicitly carries a conflicting
+  /// dubbed language tag (e.g. `(Telugu)` when expected language is `tamil`).
+  @visibleForTesting
+  static bool isLanguageTagConflicted(
+    String candidateMeta,
+    String expectedLanguage, {
+    String targetMeta = '',
+  }) {
+    final exp = expectedLanguage.toLowerCase().trim();
+    if (exp.isEmpty || candidateMeta.trim().isEmpty) return false;
+
+    final candScript = detectScriptLanguage(candidateMeta);
+    if (candScript != null && candScript != exp) {
+      return true;
+    }
+
+    for (final entry in _explicitLangTagPatterns.entries) {
+      if (entry.key == exp) continue;
+      if (entry.value.hasMatch(candidateMeta)) {
+        if (targetMeta.isNotEmpty && entry.value.hasMatch(targetMeta)) {
+          continue;
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
   static int? _scoreMetadataCandidate({
     required String candTitle,
     required String candArtist,
@@ -1342,6 +1652,7 @@ class LyricsService {
     required String fullArtist,
     required String targetAlbum,
     required int targetDurationSeconds,
+    String targetLanguage = '',
     bool hasWbw = false,
   }) {
     final cleanCandTitle = candTitle.trim();
@@ -1350,12 +1661,23 @@ class LyricsService {
     }
     if (hasDisallowedVariant(cleanCandTitle, targetRawTitle)) return null;
 
+    final expLang = targetLanguage.toLowerCase().trim();
+    final candMeta = '$cleanCandTitle $candAlbum'.trim();
+    final targetMeta = '$targetRawTitle $targetAlbum'.trim();
+    if (expLang.isNotEmpty &&
+        isLanguageTagConflicted(candMeta, expLang, targetMeta: targetMeta)) {
+      return null;
+    }
+
     final targetArtists = splitArtists(fullArtist);
+    final matchedArtistCount = targetArtists
+        .where((a) => isArtistMatch(candArtist, a))
+        .length;
     final artistOk =
         primaryArtist.isEmpty ||
         isArtistMatch(candArtist, primaryArtist) ||
         isArtistMatch(candArtist, fullArtist) ||
-        targetArtists.any((a) => isArtistMatch(candArtist, a));
+        matchedArtistCount > 0;
 
     final candDurSec = candDuration?.round() ?? 0;
     final durDiff = (targetDurationSeconds > 0 && candDurSec > 0)
@@ -1397,6 +1719,9 @@ class LyricsService {
     var score = 10;
     if (artistOk) {
       score += 80;
+      if (matchedArtistCount > 1) {
+        score += (matchedArtistCount - 1) * 25;
+      }
     } else if (validAlbumRescue) {
       score += 25;
     }
@@ -1441,6 +1766,12 @@ class LyricsService {
     }
 
     if (hasWbw) score += 20;
+    if (expLang.isNotEmpty) {
+      final tagRe = _explicitLangTagPatterns[expLang];
+      if (tagRe != null && tagRe.hasMatch(candMeta)) {
+        score += 45;
+      }
+    }
 
     return score;
   }
@@ -1456,6 +1787,7 @@ class LyricsService {
     required String fullArtist,
     required String album,
     required int durationSeconds,
+    String targetLanguage = '',
   }) {
     final scored = <({int score, Map<String, dynamic> hit})>[];
 
@@ -1483,6 +1815,7 @@ class LyricsService {
         fullArtist: fullArtist,
         targetAlbum: album,
         targetDurationSeconds: durationSeconds,
+        targetLanguage: targetLanguage,
       );
       if (score != null) {
         scored.add((score: score, hit: hit));
@@ -1520,31 +1853,12 @@ class LyricsService {
     }
 
     try {
-      final query = primaryArtist.isNotEmpty
-          ? '$title $primaryArtist'.trim()
-          : title.trim();
+      final triedIsrcs = <String>{};
 
-      var rawHits = await queryLrcRed(query, const Duration(milliseconds: 3500));
-      var ranked = rankLrcRedHits(
-        rawHits,
-        title: title,
-        rawTitle: rawTitle,
-        primaryArtist: primaryArtist,
-        fullArtist: fullArtist,
-        album: album,
-        durationSeconds: durationSeconds,
-      );
-
-      // Fallback title-only or secondary-artist query when primary query yields no valid hits
-      if (ranked.isEmpty && primaryArtist.isNotEmpty) {
-        final altArtists = splitArtists(fullArtist)
-            .where((a) => a.toLowerCase() != primaryArtist.toLowerCase())
-            .toList();
-        final altQuery = altArtists.isNotEmpty
-            ? '$title ${altArtists.first}'.trim()
-            : title;
-        rawHits = await queryLrcRed(altQuery, const Duration(milliseconds: 3000));
-        ranked = rankLrcRedHits(
+      Future<LyricsResult?> resolveFromHits(
+        List<Map<String, dynamic>> rawHits,
+      ) async {
+        final ranked = rankLrcRedHits(
           rawHits,
           title: title,
           rawTitle: rawTitle,
@@ -1552,51 +1866,94 @@ class LyricsService {
           fullArtist: fullArtist,
           album: album,
           durationSeconds: durationSeconds,
+          targetLanguage: lang,
         );
-        if (ranked.isEmpty && altArtists.isNotEmpty) {
-          rawHits = await queryLrcRed(title, const Duration(milliseconds: 3000));
-          ranked = rankLrcRedHits(
-            rawHits,
-            title: title,
-            rawTitle: rawTitle,
-            primaryArtist: primaryArtist,
-            fullArtist: fullArtist,
-            album: album,
-            durationSeconds: durationSeconds,
-          );
+        LyricsResult? bestHit;
+        var bestScore = -999999;
+
+        for (final hit in ranked.take(8)) {
+          final isrc = (hit['isrc'] ?? '').toString().trim();
+          if (isrc.isEmpty || !triedIsrcs.add(isrc)) continue;
+          final lrcUri = Uri.parse('https://lrc.red/s/$isrc.lrc');
+          final lrcRes = await _client
+              .get(
+                lrcUri,
+                headers: {'User-Agent': 'ZenifyApp/1.0 (https://zenify.app)'},
+              )
+              .timeout(const Duration(milliseconds: 3000));
+
+          if (lrcRes.statusCode == 200) {
+            final lrcContent = utf8.decode(lrcRes.bodyBytes);
+            if (lang.isNotEmpty && !isLanguageCompatible(lrcContent, lang)) {
+              continue;
+            }
+
+            final parsed = LrcParser.parse(lrcContent);
+            if (parsed.lines.isNotEmpty && parsed.synced) {
+              final hasWordTimings = parsed.lines.any(
+                (l) => l['words'] != null && (l['words'] as List).isNotEmpty,
+              );
+              final langAffinity = lang.isNotEmpty
+                  ? scoreLyricsLanguageMatch(lrcContent, lang)
+                  : 0;
+              final candidate = LyricsResult(
+                lines: parsed.lines,
+                synced: true,
+                source: hasWordTimings ? 'lrc_red_wbw' : 'lrc_red',
+                rawLrc: lrcContent,
+              );
+              // Immediate return when expected language is clearly confirmed
+              if (lang.isEmpty || langAffinity >= 15) {
+                return candidate;
+              }
+              if (langAffinity > bestScore) {
+                bestScore = langAffinity;
+                bestHit = candidate;
+              }
+            }
+          }
         }
+        return bestHit;
       }
 
-      if (ranked.isEmpty) return null;
+      final query = primaryArtist.isNotEmpty
+          ? '$title $primaryArtist'.trim()
+          : title.trim();
 
-      for (final hit in ranked.take(4)) {
-        final isrc = (hit['isrc'] ?? '').toString().trim();
-        final lrcUri = Uri.parse('https://lrc.red/s/$isrc.lrc');
-        final lrcRes = await _client
-            .get(
-              lrcUri,
-              headers: {'User-Agent': 'ZenifyApp/1.0 (https://zenify.app)'},
-            )
-            .timeout(const Duration(milliseconds: 3000));
+      var res = await resolveFromHits(
+        await queryLrcRed(query, const Duration(milliseconds: 3500)),
+      );
+      if (res != null) return res;
 
-        if (lrcRes.statusCode == 200) {
-          final lrcContent = utf8.decode(lrcRes.bodyBytes);
-          if (lang.isNotEmpty && !isLanguageCompatible(lrcContent, lang)) {
-            continue;
-          }
+      // Try language-qualified query when initial hits were absent or wrong-language
+      if (lang.isNotEmpty) {
+        final langQuery = primaryArtist.isNotEmpty
+            ? '$title $lang $primaryArtist'.trim()
+            : '$title $lang'.trim();
+        res = await resolveFromHits(
+          await queryLrcRed(langQuery, const Duration(milliseconds: 3000)),
+        );
+        if (res != null) return res;
+      }
 
-          final parsed = LrcParser.parse(lrcContent);
-          if (parsed.lines.isNotEmpty && parsed.synced) {
-            final hasWordTimings = parsed.lines.any(
-              (l) => l['words'] != null && (l['words'] as List).isNotEmpty,
-            );
-            return LyricsResult(
-              lines: parsed.lines,
-              synced: true,
-              source: hasWordTimings ? 'lrc_red_wbw' : 'lrc_red',
-              rawLrc: lrcContent,
-            );
-          }
+      // Fallback title-only or secondary-artist query when earlier queries yielded no valid hits
+      if (primaryArtist.isNotEmpty) {
+        final altArtists = splitArtists(fullArtist)
+            .where((a) => a.toLowerCase() != primaryArtist.toLowerCase())
+            .toList();
+        final altQuery = altArtists.isNotEmpty
+            ? '$title ${altArtists.first}'.trim()
+            : title;
+        res = await resolveFromHits(
+          await queryLrcRed(altQuery, const Duration(milliseconds: 3000)),
+        );
+        if (res != null) return res;
+
+        if (altArtists.isNotEmpty) {
+          res = await resolveFromHits(
+            await queryLrcRed(title, const Duration(milliseconds: 3000)),
+          );
+          if (res != null) return res;
         }
       }
     } catch (e) {
@@ -1654,17 +2011,30 @@ class LyricsService {
       return null;
     }
 
-    // 1. Direct GET /api/get + targeted /api/search in parallel
+    // 1. Direct GET /api/get + targeted /api/search (+ language-scoped search when known)
     final directFuture = fetchDirect(title, primaryArtist);
     final searchFuture = fetchSearch(
       primaryArtist.isNotEmpty
           ? {'track_name': title, 'artist_name': primaryArtist}
           : {'q': title},
     );
+    final Future<List<Map<dynamic, dynamic>>?> langSearchFuture =
+        (lang.isNotEmpty && lang != 'english')
+        ? fetchSearch({
+            'q': primaryArtist.isNotEmpty
+                ? '$title $lang $primaryArtist'.trim()
+                : '$title $lang'.trim(),
+          })
+        : Future<List<Map<dynamic, dynamic>>?>.value(null);
 
-    final results = await Future.wait([directFuture, searchFuture]);
+    final results = await Future.wait([
+      directFuture,
+      searchFuture,
+      langSearchFuture,
+    ]);
     final directJson = results[0] as Map<String, dynamic>?;
     final searchList = results[1] as List<Map<dynamic, dynamic>>?;
+    final langSearchList = results[2] as List<Map<dynamic, dynamic>>?;
 
     ({LyricsResult? synced, String? plain}) pickBestFromCandidates(
       List<Map<dynamic, dynamic>> list,
@@ -1690,6 +2060,7 @@ class LyricsService {
           fullArtist: fullArtist,
           targetAlbum: album,
           targetDurationSeconds: durationSeconds,
+          targetLanguage: lang,
         );
         if (baseScore == null) continue;
 
@@ -1713,6 +2084,9 @@ class LyricsService {
               )) {
                 score += 20;
               }
+              if (lang.isNotEmpty) {
+                score += scoreLyricsLanguageMatch(syncedLyrics, lang);
+              }
               if (score > bestScore) {
                 bestScore = score;
                 bestSynced = LyricsResult(
@@ -1733,6 +2107,7 @@ class LyricsService {
     final combinedWave1 = <Map<dynamic, dynamic>>[
       ?directJson,
       ...?searchList,
+      ...?langSearchList,
     ];
     if (combinedWave1.isNotEmpty) {
       final res = pickBestFromCandidates(combinedWave1);
@@ -1779,6 +2154,9 @@ class LyricsService {
       fallbackQueries.add(
         fetchSearch({'track_name': coreSegment, 'artist_name': primaryArtist}),
       );
+    }
+    if (lang.isNotEmpty && title.trim().length >= 2) {
+      fallbackQueries.add(fetchSearch({'q': '$title $lang'.trim()}));
     }
     if (title.trim().length >= 3) {
       fallbackQueries.add(fetchSearch({'track_name': title}));
@@ -1899,7 +2277,10 @@ class LyricsService {
       source: source,
       rawLrc: rawLrc,
     );
-    _memCache[cacheKey] = result;
+    _memCache[cacheKey] = (
+      result: result,
+      expires: DateTime.now().add(_memCacheTtl),
+    );
 
     // Cache persistently on disk only when synced
     if (synced) {
@@ -1914,6 +2295,7 @@ class LyricsService {
                 'rawLrc': rawLrc,
                 'artist': artist,
                 'title': title,
+                'cachedAt': DateTime.now().millisecondsSinceEpoch,
               }),
             );
           })
@@ -1930,7 +2312,10 @@ class LyricsService {
   ) {
     final result = LyricsResult(lines: lines, synced: false, source: source);
     // In-memory cache only; do NOT lock disk into plain lyrics permanently!
-    _memCache[cacheKey] = result;
+    _memCache[cacheKey] = (
+      result: result,
+      expires: DateTime.now().add(const Duration(minutes: 5)),
+    );
     return result;
   }
 }

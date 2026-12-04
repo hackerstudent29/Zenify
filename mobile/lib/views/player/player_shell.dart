@@ -229,7 +229,8 @@ Rect _landscapeArtRect(Size size, EdgeInsets safe) {
       .min(size.height - vPad * 2, size.width * 0.46)
       .clamp(120.0, 640.0)
       .toDouble();
-  final left = safe.left + _landscapePad(size);
+  final symSafe = math.max(safe.left, safe.right);
+  final left = symSafe + _landscapePad(size);
   final top = (size.height - side) / 2;
   return Rect.fromLTWH(left, top, side, side);
 }
@@ -279,8 +280,8 @@ const SpringDescription _kSkipSpring = SpringDescription(
 /// Cover docking spring (art <-> header). Critically damped: no bounce.
 const SpringDescription _kDockSpring = SpringDescription(
   mass: 1,
-  stiffness: 480,
-  damping: 44, // ζ≈1
+  stiffness: 360,
+  damping: 38, // ζ≈1
 );
 
 /// Sheet close spring. CRITICALLY damped (damping = 2·√stiffness). Softer than
@@ -497,6 +498,7 @@ class PlayerShellState extends State<PlayerShell>
   late final AnimationController _bodyIn;
   late final AnimationController _chrome;
   late final AnimationController _artX;
+  late final AnimationController _vidX;
   late final AnimationController _miniX;
   late final AnimationController _press;
   late final AnimationController _videoUiC; // landscape video controls
@@ -547,6 +549,7 @@ class PlayerShellState extends State<PlayerShell>
   bool _videoFill = false;
   double _vidScale = 1.0;
   double _vidDrag = 0.0;
+  double _vidDragX = 0.0;
 
   /// true while ANYTHING is moving (sheet, dock glide, body fade, drag,
   /// close). Used to mute the lyrics / queue tickers so the whole frame
@@ -566,6 +569,8 @@ class PlayerShellState extends State<PlayerShell>
 
   bool _landscape = false;
   bool _videoUiShown = true;
+  bool _videoLyrics = false;
+  int _videoLyricsOffsetMs = 0;
   Timer? _videoUiTimer;
 
   bool _chromeHidden = false;
@@ -607,6 +612,7 @@ class PlayerShellState extends State<PlayerShell>
   bool _bakeFailed = false;
   int _bakeAttempts = 0;
   DateTime? _nextBakeRetryAt;
+  Timer? _bakeRetryTimer;
   bool _paletteReady = false;
 
   List<Color> _palette = [
@@ -626,6 +632,7 @@ class PlayerShellState extends State<PlayerShell>
 
   bool _playing = false;
   bool _isVideo = false;
+  bool _lastIsVideo = false;
   dynamic _duration;
 
   // gesture state
@@ -644,6 +651,7 @@ class PlayerShellState extends State<PlayerShell>
     _bodyIn = AnimationController.unbounded(vsync: this, value: 0);
     _chrome = AnimationController.unbounded(vsync: this, value: 0);
     _artX = AnimationController.unbounded(vsync: this, value: 0);
+    _vidX = AnimationController.unbounded(vsync: this, value: 0);
     _miniX = AnimationController.unbounded(vsync: this, value: 0);
     _press = AnimationController.unbounded(vsync: this, value: 1);
     _videoUiC = AnimationController.unbounded(vsync: this, value: 1);
@@ -716,18 +724,6 @@ class PlayerShellState extends State<PlayerShell>
     });
   }
 
-  /// Landscape: let the heavy body build + lay out for two frames while it is
-  /// invisible / unpainted, THEN spring it in. No jank on the first frame.
-  Future<void> _warmThenShowBody(int token) async {
-    for (var i = 0; i < 2; i++) {
-      await WidgetsBinding.instance.endOfFrame;
-      if (!mounted || token != _panelToken) return;
-    }
-    if (_panel != _Panel.art) _showBody();
-  }
-
-  /// The dock / tab bar (blurred glass) must NOT animate back in while the
-  /// sheet is still travelling down. See [_kDockReturnAt].
   void _syncDockVisibility() {
     if (_closing &&
         _sheet.value < _kDockReturnAt &&
@@ -771,6 +767,7 @@ class PlayerShellState extends State<PlayerShell>
     _skipBackPulse.dispose();
     _skipFwdPulse.dispose();
     _warmTimer?.cancel();
+    _bakeRetryTimer?.cancel();
     _mountTimer?.cancel();
     _idleTimer?.cancel();
     _scrollGraceTimer?.cancel();
@@ -787,6 +784,7 @@ class PlayerShellState extends State<PlayerShell>
       _bodyIn,
       _chrome,
       _artX,
+      _vidX,
       _miniX,
       _press,
       _videoUiC,
@@ -796,8 +794,21 @@ class PlayerShellState extends State<PlayerShell>
       c.dispose();
     }
     _preferredMode = _Panel.art;
+    _syncSystemUiForOrientation(false);
     SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
     super.dispose();
+  }
+
+  bool _immersiveBarsActive = false;
+
+  void _syncSystemUiForOrientation(bool immersive) {
+    if (_immersiveBarsActive == immersive) return;
+    _immersiveBarsActive = immersive;
+    if (immersive) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    } else {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
   }
 
   bool get _reduceMotion =>
@@ -983,6 +994,8 @@ class PlayerShellState extends State<PlayerShell>
     _bakeFailed = false;
     _bakeAttempts = 0;
     _nextBakeRetryAt = null;
+    _bakeRetryTimer?.cancel();
+    _bakeRetryTimer = null;
   }
 
   /// Makes sure the current cover is baked in both modes.
@@ -1024,6 +1037,7 @@ class PlayerShellState extends State<PlayerShell>
         CachedNetworkImageProvider(url);
     _bakingUrl = url;
     _bakeAttempts++;
+    _bakeRetryTimer?.cancel();
     BleedArtworkService.instance
         .load(url, provider, fallbackUrl: fallbackUrl)
         .then((art) {
@@ -1034,18 +1048,27 @@ class PlayerShellState extends State<PlayerShell>
               _applyBleed(art);
             } else {
               _bakeFailed = true;
-              _nextBakeRetryAt = _bakeAttempts < 3
-                  ? DateTime.now().add(Duration(seconds: 3 * _bakeAttempts))
-                  : null;
+              if (_bakeAttempts < 3) {
+                final delay = Duration(seconds: 2 * _bakeAttempts);
+                _nextBakeRetryAt = DateTime.now().add(delay);
+                _bakeRetryTimer?.cancel();
+                _bakeRetryTimer = Timer(delay, () {
+                  if (!mounted || _bleedUrl != url || _bleedArt != null) return;
+                  _ensureBleed();
+                });
+              } else {
+                _nextBakeRetryAt = null;
+              }
             }
           });
         });
   }
 
   void _syncTrack(dynamic track) {
-    final key = '${track.title}|${track.artist}|${track.coverUrl}';
+    final key = '${track.id}|${track.title}|${track.artist}|${track.coverUrl}';
     if (key == _trackKey) return;
     _trackKey = key;
+    _videoLyricsOffsetMs = 0;
     final url = (track.coverUrl as String?) ?? '';
     final trackId = track.id?.toString();
     _bleedUrl = MediaNormalizer.upgradeArtworkUrl(url, videoId: trackId);
@@ -1053,6 +1076,8 @@ class PlayerShellState extends State<PlayerShell>
     _bakeFailed = false;
     _bakeAttempts = 0;
     _nextBakeRetryAt = null;
+    _bakeRetryTimer?.cancel();
+    _bakeRetryTimer = null;
     final peeked =
         BleedArtworkService.instance.peek(_bleedUrl) ??
         BleedArtworkService.instance.peek(url);
@@ -1063,9 +1088,27 @@ class PlayerShellState extends State<PlayerShell>
             backdrop: peeked.backdrop,
             average: peeked.average,
             scrim: peeked.scrim,
+            meshColors: peeked.meshColors,
+            regions: peeked.regions,
           )
         : peeked;
     _bakingUrl = null;
+
+    // Synchronously check if palette is already cached for immediate color switch (<16ms)
+    final nextIsVideo = track is Track ? track.isVideo : _isVideo;
+    if (nextIsVideo != _lastIsVideo) {
+      _dir = 0; // Smooth cross-dissolve when morphing Song <-> Video
+      _lastIsVideo = nextIsVideo;
+      if (nextIsVideo &&
+          (_panel == _Panel.lyrics || _bodyPanel == _Panel.lyrics)) {
+        _panel = _Panel.art;
+        _bodyPanel = _Panel.art;
+        _bodyShowing = false;
+        _dock.value = 0.0;
+        _bodyIn.value = 0.0;
+        _setChromeHidden(false);
+      }
+    }
 
     // Synchronously check if palette is already cached for immediate color switch (<16ms)
     final cachedPalette = peekPalette(url) ?? peekPalette(_bleedUrl);
@@ -1093,7 +1136,11 @@ class PlayerShellState extends State<PlayerShell>
     }
 
     // Follow the user's active player mode (e.g. lyrics mode) for the next song too
-    if (_open && _preferredMode == _Panel.lyrics && _panel != _Panel.lyrics) {
+    // (only for non-video songs; video songs only display lyrics in landscape mode).
+    if (!nextIsVideo &&
+        _open &&
+        _preferredMode == _Panel.lyrics &&
+        _panel != _Panel.lyrics) {
       _panel = _Panel.lyrics;
       _bodyPanel = _Panel.lyrics;
       _bodyShowing = true;
@@ -1109,6 +1156,8 @@ class PlayerShellState extends State<PlayerShell>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
 
+      if (context.read<PlayerState>().isSwitchingMediaModeNotifier.value)
+        return;
       final queue = context.read<QueueState>();
       queue.syncCurrent(track);
 
@@ -1121,7 +1170,9 @@ class PlayerShellState extends State<PlayerShell>
           videoId: nextTrack.id,
         );
         if (nextBleed.isNotEmpty) {
-          unawaited(extractPalette(nextCover.isNotEmpty ? nextCover : nextBleed));
+          unawaited(
+            extractPalette(nextCover.isNotEmpty ? nextCover : nextBleed),
+          );
           final nextProv =
               BleedArtworkService.providerForUrl(nextBleed) ??
               CachedNetworkImageProvider(nextBleed);
@@ -1158,6 +1209,18 @@ class PlayerShellState extends State<PlayerShell>
   }
 
   void _syncPlaying(bool playing) {
+    if (playing &&
+        _bleedArt == null &&
+        !_isVideo &&
+        _bleedUrl.isNotEmpty &&
+        _bakingUrl == null &&
+        _bakeFailed) {
+      _bakeFailed = false;
+      _nextBakeRetryAt = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _ensureBleed();
+      });
+    }
     if (_wasPlaying == playing) return;
     final first = _wasPlaying == null;
     _wasPlaying = playing;
@@ -1373,8 +1436,29 @@ class PlayerShellState extends State<PlayerShell>
     });
   }
 
+  void _stepVideoLyricsOffset(int deltaMs) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _videoLyricsOffsetMs = (_videoLyricsOffsetMs + deltaMs)
+          .clamp(-kLyricsSyncMaxOffsetMs, kLyricsSyncMaxOffsetMs)
+          .toInt();
+    });
+    _pokeVideoUi();
+  }
+
+  void _resetVideoLyricsOffset() {
+    if (_videoLyricsOffsetMs != 0) {
+      HapticFeedback.lightImpact();
+      setState(() => _videoLyricsOffsetMs = 0);
+    } else {
+      HapticFeedback.selectionClick();
+    }
+    _pokeVideoUi();
+  }
+
   void _expandVideoToLandscape() {
     HapticFeedback.lightImpact();
+    _syncSystemUiForOrientation(true);
     SystemChrome.setPreferredOrientations(const [
       DeviceOrientation.landscapeLeft,
       DeviceOrientation.landscapeRight,
@@ -1383,6 +1467,7 @@ class PlayerShellState extends State<PlayerShell>
 
   void _exitLandscapeToPortrait() {
     HapticFeedback.lightImpact();
+    _syncSystemUiForOrientation(false);
     SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
     Future.delayed(const Duration(milliseconds: 600), () {
       if (mounted && _open && !_landscape) {
@@ -1566,6 +1651,7 @@ class PlayerShellState extends State<PlayerShell>
       _instantSwap = true;
     });
     _syncGlide();
+    _syncSystemUiForOrientation(false);
     SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
     // Give the dock / tab bar back one frame AFTER the cover has landed, so
     // its glass animation never competes with the close glide.
@@ -1649,6 +1735,11 @@ class PlayerShellState extends State<PlayerShell>
     // One spring on `_bodyIn` drives the whole cross-fade (controls scale /
     // fade out, body lifts / fades in). Interruptible, velocity-carrying.
     if (_landscape) {
+      if (p == _Panel.lyrics) {
+        try {
+          context.read<PlayerState>().requestLyricsNow();
+        } catch (_) {}
+      }
       if (p == _Panel.art) {
         _bodyShowing = false;
         _bodyToken++;
@@ -1668,23 +1759,40 @@ class PlayerShellState extends State<PlayerShell>
         _startScrollGrace();
         if (p == _Panel.lyrics) _scheduleIdle();
       } else {
-        _warmThenShowBody(token);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || token != _panelToken || _panel == _Panel.art) return;
+          _showBody();
+        });
       }
       return;
     }
 
     if (p == _Panel.art) {
-      // body fades out FAST (it is the only heavy thing), cover glides back.
+      // Fade the heavy lyrics/queue body out FIRST so it is completely skipped
+      // from painting before the cover springs back to center (prevents
+      // frame-drops on dense lyrics from swallowing the dock spring).
       _bodyShowing = false;
       _bodyToken++;
-      _bodyIn.animateTo(0.0, duration: _kBodyFadeOut, curve: Curves.easeIn);
+      final wasVisible = _bodyIn.value > 0.05;
+      final fadeFut = _bodyIn.animateTo(
+        0.0,
+        duration: _kBodyFadeOut,
+        curve: Curves.easeIn,
+      );
       // unmount the old body only after it has fully faded out
       _mountTimer = Timer(const Duration(milliseconds: 500), () {
         if (mounted && _panel == _Panel.art && _bodyPanel != _Panel.art) {
           setState(() => _bodyPanel = _Panel.art);
         }
       });
-      _dock.springTo(0, spring: _kDockSpring, velocity: _dock.velocity);
+      if (!wasVisible) {
+        _dock.springTo(0, spring: _kDockSpring, velocity: _dock.velocity);
+      } else {
+        fadeFut.whenComplete(() {
+          if (!mounted || token != _panelToken || _panel != _Panel.art) return;
+          _dock.springTo(0, spring: _kDockSpring, velocity: _dock.velocity);
+        });
+      }
       return;
     }
 
@@ -2030,6 +2138,7 @@ class PlayerShellState extends State<PlayerShell>
       _landscape = land;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
+        _syncSystemUiForOrientation(land && (_open || _sheet.value > 0.05));
         final inPanel = _panel != _Panel.art;
         final dockTarget = (!land && inPanel) ? 1.0 : 0.0;
         // spring the dock instead of jumping: pause-scale, radius and halo
@@ -2053,6 +2162,19 @@ class PlayerShellState extends State<PlayerShell>
     _syncTrack(track);
     _ensureBleed();
     _syncPlaying(_playing);
+
+    if (_panel == _Panel.lyrics &&
+        !player.isLoadingLyrics &&
+        !player.hasLyrics) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_panel == _Panel.lyrics &&
+            !player.isLoadingLyrics &&
+            !player.hasLyrics) {
+          _setPanel(_Panel.art);
+        }
+      });
+    }
 
     // pre-mount the sheet once, so opening never builds it mid-animation
     _warmTimer ??= Timer(const Duration(milliseconds: 700), () {
@@ -2379,6 +2501,14 @@ class PlayerShellState extends State<PlayerShell>
 
   /* ───────────────────────── ARTWORK OVERLAY (the ONE morphing cover) ───────────────────────── */
 
+  ({double w, double h}) _dockSize(double targetAr) {
+    if (!_isVideo) return (w: 56.0, h: 56.0);
+    if (targetAr >= 1.0) {
+      return (w: 56.0, h: (56.0 / targetAr).clamp(28.0, 56.0));
+    }
+    return (w: (56.0 * targetAr).clamp(28.0, 56.0), h: 56.0);
+  }
+
   Widget _buildArtOverlay(
     PlayerState player,
     dynamic track,
@@ -2410,352 +2540,374 @@ class PlayerShellState extends State<PlayerShell>
             final mini = _miniGeo(safe).artRect(size, ar);
             // Landscape: video flies out to FULL SCREEN, normal songs to the
             // square slot on the left. Portrait is unchanged.
-            final targetBig = _isVideo
+            final rawTargetBig = _isVideo
                 ? (land
                       ? _videoFullRect(size, ar)
                       : _videoBigRect(size, safe, ar))
                 : land
                 ? _landscapeArtRect(size, safe)
                 : (bleed ? _bleedRect(size, safe) : _bigOrFallback(size, safe));
-            final dockH = 50.0;
-            final dockW = _isVideo
-                ? (dockH * targetAr).clamp(50.0, 105.0)
-                : 56.0;
-            final dockTop = safe.top + 29 + (56.0 - dockH) / 2;
-            final docked = Rect.fromLTWH(24, dockTop, dockW, dockH);
-            final big = targetBig.size;
+            return TweenAnimationBuilder<Rect?>(
+              tween: RectTween(end: rawTargetBig),
+              duration: const Duration(milliseconds: 340),
+              curve: Curves.easeOutCubic,
+              builder: (context, animRect, _) {
+                final targetBig = animRect ?? rawTargetBig;
+                final dockSz = _dockSize(targetAr);
+                final dockH = dockSz.h;
+                final dockW = dockSz.w;
+                final dockTop = safe.top + 29 + (56.0 - dockH) / 2;
+                final docked = Rect.fromLTWH(24, dockTop, dockW, dockH);
+                final big = targetBig.size;
 
-            final media = _TrackMediaView(
-              player: player,
-              coverUrl: url,
-              isVideo: _isVideo,
-              videoFit: _docked ? BoxFit.cover : BoxFit.contain,
-            );
+                final media = _TrackMediaView(
+                  player: player,
+                  coverUrl: url,
+                  isVideo: _isVideo,
+                  videoFit: BoxFit.contain,
+                );
 
-            final cover = RepaintBoundary(
-              child: SizedBox(
-                width: big.width,
-                height: big.height,
-                child: XfadeLayer(
-                  motion: true,
-                  incoming: AnimatedSwitcher(
-                    duration: CrossfadeController.instance.session.value != null
-                        ? Duration.zero
-                        : const Duration(milliseconds: 220),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeIn,
-                    transitionBuilder: (child, anim) {
-                      final incoming = child.key == currentKey;
-                      return FadeTransition(
-                        opacity: anim,
-                        child: SlideTransition(
-                          position: Tween<Offset>(
-                            begin: Offset((incoming ? 0.08 : -0.08) * _dir, 0),
-                            end: Offset.zero,
-                          ).animate(anim),
-                          child: child,
+                final cover = RepaintBoundary(
+                  child: SizedBox(
+                    width: big.width,
+                    height: big.height,
+                    child: XfadeLayer(
+                      motion: true,
+                      incoming: AnimatedSwitcher(
+                        duration:
+                            CrossfadeController.instance.session.value != null
+                            ? Duration.zero
+                            : const Duration(milliseconds: 220),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeIn,
+                        transitionBuilder: (child, anim) {
+                          final incoming = child.key == currentKey;
+                          return FadeTransition(
+                            opacity: anim,
+                            child: SlideTransition(
+                              position: Tween<Offset>(
+                                begin: Offset(
+                                  (incoming ? 0.08 : -0.08) * _dir,
+                                  0,
+                                ),
+                                end: Offset.zero,
+                              ).animate(anim),
+                              child: child,
+                            ),
+                          );
+                        },
+                        child: SizedBox.expand(
+                          key: currentKey,
+                          child: bleed
+                              ? BleedArtworkImage(
+                                  art: _isVideo ? null : _bleedArt,
+                                  plain: media,
+                                  dock: _dock,
+                                  sheet: _sheet,
+                                )
+                              : media,
                         ),
-                      );
-                    },
-                    child: SizedBox.expand(
-                      key: currentKey,
-                      child: bleed
-                          ? BleedArtworkImage(
-                              art: _isVideo ? null : _bleedArt,
-                              plain: media,
-                              dock: _dock,
-                              sheet: _sheet,
-                            )
-                          : media,
-                    ),
-                  ),
-                  outgoing: (s) {
-                    final a = bleed
-                        ? BleedArtworkService.instance.peek(
-                            MediaNormalizer.upgradeArtworkUrl(s.from.coverUrl),
-                          )
-                        : null;
-                    return a != null
-                        ? RawImage(
-                            image: a.image,
-                            fit: BoxFit.fill,
-                            filterQuality: FilterQuality.medium,
-                          )
-                        : CoverImage(s.from.coverUrl);
-                  },
-                ),
-              ),
-            );
-
-            final bool fluidMesh = SettingsState.instance.fluidMeshBg;
-            final glowColor = fluidMesh
-                ? (_bleedArt?.average ??
-                      (_palette.isNotEmpty
-                          ? _palette.first
-                          : const Color(0xFFB4123A)))
-                : Colors.transparent;
-            final glow = RepaintBoundary(
-              child: Center(
-                child: Container(
-                  width: big.width * 0.88,
-                  height: big.height * 0.88,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(big.width * 0.44),
-                    boxShadow: [
-                      BoxShadow(
-                        color: glowColor.withValues(alpha: 0.5),
-                        blurRadius: 60,
-                        spreadRadius: 8,
                       ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-            final shadow = RepaintBoundary(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(big.width * 0.032),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.45),
-                      blurRadius: 36,
-                      offset: const Offset(0, 16),
+                      outgoing: (s) {
+                        final a = bleed
+                            ? BleedArtworkService.instance.peek(
+                                MediaNormalizer.upgradeArtworkUrl(
+                                  s.from.coverUrl,
+                                ),
+                              )
+                            : null;
+                        return a != null
+                            ? RawImage(
+                                image: a.image,
+                                fit: BoxFit.fill,
+                                filterQuality: FilterQuality.medium,
+                              )
+                            : CoverImage(s.from.coverUrl);
+                      },
                     ),
-                  ],
-                ),
-              ),
-            );
+                  ),
+                );
 
-            return Positioned.fill(
-              child: AnimatedBuilder(
-                animation: Listenable.merge([
-                  _sheet,
-                  _dock,
-                  _pause,
-                  _artX,
-                  _press,
-                  _rot,
-                ]),
-                child: cover,
-                builder: (context, child) {
-                  final t = _sheet.value.clamp(0.0, 1.0);
-                  final d = _dock.value.clamp(0.0, 1.0).toDouble();
+                final bool fluidMesh = SettingsState.instance.fluidMeshBg;
+                final glowColor = fluidMesh
+                    ? (_bleedArt?.average ??
+                          (_palette.isNotEmpty
+                              ? _palette.first
+                              : const Color(0xFFB4123A)))
+                    : Colors.transparent;
+                final glow = RepaintBoundary(
+                  child: Center(
+                    child: Container(
+                      width: big.width * 0.88,
+                      height: big.height * 0.88,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(big.width * 0.44),
+                        boxShadow: [
+                          BoxShadow(
+                            color: glowColor.withValues(alpha: 0.5),
+                            blurRadius: 60,
+                            spreadRadius: 8,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+                final shadow = RepaintBoundary(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(big.width * 0.032),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.45),
+                          blurRadius: 36,
+                          offset: const Offset(0, 16),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
 
-                  final dest = Rect.lerp(targetBig, docked, d)!;
-                  final tgt = Rect.lerp(_rotFrom ?? dest, dest, _rotRaw)!;
-                  _curRect = tgt;
-                  final px = Curves.easeOutQuad.transform(t);
-                  final sp = (t + px) / 2;
-                  var cx = lerpDouble(mini.center.dx, tgt.center.dx, px)!;
-                  var cy = lerpDouble(mini.center.dy, tgt.center.dy, t)!;
-                  final rotT = _rotFrom == null ? 0.0 : 1.0 - _rotRaw;
-                  final rotAng = _rotA0 * rotT;
-                  if (rotT != 0.0) {
-                    final nc = size.center(Offset.zero);
-                    final vx = cx - nc.dx, vy = cy - nc.dy;
-                    final cs = math.cos(rotAng), sn = math.sin(rotAng);
-                    cx = nc.dx + vx * cs - vy * sn;
-                    cy = nc.dy + vx * sn + vy * cs;
-                  }
+                return Positioned.fill(
+                  child: AnimatedBuilder(
+                    animation: Listenable.merge([
+                      _sheet,
+                      _dock,
+                      _pause,
+                      _artX,
+                      _press,
+                      _rot,
+                    ]),
+                    child: cover,
+                    builder: (context, child) {
+                      final t = _sheet.value.clamp(0.0, 1.0);
+                      final d = _dock.value.clamp(0.0, 1.0).toDouble();
 
-                  // landscape video lands edge to edge: radius melts to 0
-                  final radius = lerpDouble(
-                    _kRadiusMini,
-                    landVideo
-                        ? 0.0
-                        : lerpDouble(
-                            _kRadiusBig,
-                            _isVideo ? 10.0 : _kRadiusDocked,
-                            d,
-                          )!,
-                    t,
-                  )!;
+                      final dest = Rect.lerp(targetBig, docked, d)!;
+                      final tgt = Rect.lerp(_rotFrom ?? dest, dest, _rotRaw)!;
+                      _curRect = tgt;
+                      final px = Curves.easeOutQuad.transform(t);
+                      final sp = (t + px) / 2;
+                      var cx = lerpDouble(mini.center.dx, tgt.center.dx, px)!;
+                      var cy = lerpDouble(mini.center.dy, tgt.center.dy, t)!;
+                      final rotT = _rotFrom == null ? 0.0 : 1.0 - _rotRaw;
+                      final rotAng = _rotA0 * rotT;
+                      if (rotT != 0.0) {
+                        final nc = size.center(Offset.zero);
+                        final vx = cx - nc.dx, vy = cy - nc.dy;
+                        final cs = math.cos(rotAng), sn = math.sin(rotAng);
+                        cx = nc.dx + vx * cs - vy * sn;
+                        cy = nc.dy + vx * sn + vy * cs;
+                      }
 
-                  final pauseValue = bleed ? 1.0 : _pause.value;
-                  final pressValue = bleed ? 1.0 : _press.value;
-                  final pauseScale = (landVideo || bleed)
-                      ? 1.0
-                      : ((1 - (1 - pauseValue) * (1 - d) * t) * pressValue);
-                  final dx = _artX.value * t * (1 - d);
+                      // landscape video lands edge to edge: radius melts to 0
+                      final radius = lerpDouble(
+                        _kRadiusMini,
+                        landVideo
+                            ? 0.0
+                            : lerpDouble(
+                                _kRadiusBig,
+                                _isVideo ? 10.0 : _kRadiusDocked,
+                                d,
+                              )!,
+                        t,
+                      )!;
 
-                  final ww = lerpDouble(mini.width, tgt.width, sp)!;
-                  final hh = lerpDouble(mini.height, tgt.height, sp)!;
-                  final geomScale = math.max(ww / big.width, hh / big.height);
-                  final s = geomScale * pauseScale;
-                  final m =
-                      Matrix4.translationValues(cx + dx, cy, 0) *
-                      Matrix4.rotationZ(rotAng) *
-                      Matrix4.diagonal3Values(s, s, 1) *
-                      Matrix4.translationValues(
-                        -big.width / 2,
-                        -big.height / 2,
-                        0,
+                      final pauseValue = bleed ? 1.0 : _pause.value;
+                      final pressValue = bleed ? 1.0 : _press.value;
+                      final pauseScale = (landVideo || bleed)
+                          ? 1.0
+                          : ((1 - (1 - pauseValue) * (1 - d) * t) * pressValue);
+                      final dx = _artX.value * t * (1 - d);
+
+                      final ww = lerpDouble(mini.width, tgt.width, sp)!;
+                      final hh = lerpDouble(mini.height, tgt.height, sp)!;
+                      final geomScale = math.max(
+                        ww / big.width,
+                        hh / big.height,
                       );
+                      final s = geomScale * pauseScale;
+                      final m =
+                          Matrix4.translationValues(cx + dx, cy, 0) *
+                          Matrix4.rotationZ(rotAng) *
+                          Matrix4.diagonal3Values(s, s, 1) *
+                          Matrix4.translationValues(
+                            -big.width / 2,
+                            -big.height / 2,
+                            0,
+                          );
 
-                  final pauseHalo = bleed
-                      ? 1.0
-                      : _smooth((pauseValue - _kPaused) / (1 - _kPaused));
-                  final haloO = landVideo
-                      ? 0.0
-                      : (_smooth((t - 0.9) / 0.1) *
-                                (1 - _smooth(d / 0.12)) *
-                                pauseHalo *
-                                _smooth((_rotV - 0.55) / 0.45))
-                            .clamp(0.0, 1.0)
-                            .toDouble();
+                      final pauseHalo = bleed
+                          ? 1.0
+                          : _smooth((pauseValue - _kPaused) / (1 - _kPaused));
+                      final haloO = landVideo
+                          ? 0.0
+                          : (_smooth((t - 0.9) / 0.1) *
+                                    (1 - _smooth(d / 0.12)) *
+                                    pauseHalo *
+                                    _smooth((_rotV - 0.55) / 0.45))
+                                .clamp(0.0, 1.0)
+                                .toDouble();
 
-                  final skipClip = bleed && d < 0.05 && t > 0.9;
-                  // Landscape video: the cover flies to the full-screen rect
-                  // (opening OR rotating) and dissolves into the sheet's own
-                  // video at the very end.
-                  final coverFade = landVideo
-                      ? math.max(
-                          1.0 - _smooth((t - 0.75) / 0.23),
-                          1.0 - _smooth((_rotV - 0.8) / 0.18),
-                        )
-                      : 1.0;
-                  final hidden =
-                      (!_open && t <= 0.001) ||
-                      (landVideo && coverFade <= 0.002);
+                      final skipClip = bleed && d < 0.05 && t > 0.9;
+                      // Landscape video: the cover flies to the full-screen rect
+                      // (opening OR rotating) and dissolves into the sheet's own
+                      // video at the very end.
+                      final coverFade = landVideo
+                          ? math.max(
+                              1.0 - _smooth((t - 0.75) / 0.23),
+                              1.0 - _smooth((_rotV - 0.8) / 0.18),
+                            )
+                          : 1.0;
+                      final hidden =
+                          (!_open && t <= 0.001) ||
+                          (landVideo && coverFade <= 0.002);
 
-                  return Offstage(
-                    offstage: hidden,
-                    child: Opacity(
-                      opacity: coverFade,
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Positioned(
-                            key: const ValueKey('halo'),
-                            left: targetBig.left,
-                            top: targetBig.top,
-                            width: big.width,
-                            height: big.height,
-                            child: Transform.translate(
-                              offset: Offset(
-                                cx + dx - targetBig.center.dx,
-                                cy - targetBig.center.dy,
-                              ),
-                              child: IgnorePointer(
-                                child: Opacity(
-                                  opacity: haloO,
-                                  child: bleed ? glow : shadow,
+                      return Offstage(
+                        offstage: hidden,
+                        child: Opacity(
+                          opacity: coverFade,
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Positioned(
+                                key: const ValueKey('halo'),
+                                left: targetBig.left,
+                                top: targetBig.top,
+                                width: big.width,
+                                height: big.height,
+                                child: Transform.translate(
+                                  offset: Offset(
+                                    cx + dx - targetBig.center.dx,
+                                    cy - targetBig.center.dy,
+                                  ),
+                                  child: IgnorePointer(
+                                    child: Opacity(
+                                      opacity: haloO,
+                                      child: bleed ? glow : shadow,
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
-                          ),
-                          Positioned(
-                            key: const ValueKey('cover'),
-                            left: 0,
-                            top: 0,
-                            width: big.width,
-                            height: big.height,
-                            child: Transform(
-                              transform: m,
-                              child: IgnorePointer(
-                                ignoring: t < 0.95 || landVideo,
-                                child: Semantics(
-                                  button: true,
-                                  label: _docked
-                                      ? 'Show album art'
-                                      : 'Show lyrics',
-                                  child: GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onTapDown: (_) {
-                                      if (!bleed && !_isVideo) {
-                                        _press.springTo(
-                                          0.94,
-                                          spring: _kPressSpring,
-                                        );
-                                      }
-                                    },
-                                    onTapUp: (_) => _press.springTo(
-                                      1,
-                                      spring: _kReleaseSpring,
-                                    ),
-                                    onTapCancel: () => _press.springTo(
-                                      1,
-                                      spring: _kReleaseSpring,
-                                    ),
-                                    onTap: () {
-                                      if (_docked) {
-                                        _setPanel(_Panel.art);
-                                        return;
-                                      }
-                                      if (_isVideo)
-                                        return; // In art mode, video doesn't flip on tap
-                                      _setPanel(_Panel.lyrics);
-                                    },
-                                    // landscape: the cover never docks, so swipe-to-skip stays on
-                                    onPanStart: (_docked && !land)
-                                        ? null
-                                        : _artStart,
-                                    onPanUpdate: (_docked && !land)
-                                        ? null
-                                        : _artUpdate,
-                                    onPanEnd: (_docked && !land)
-                                        ? null
-                                        : _artEnd,
-                                    onPanCancel: (_docked && !land)
-                                        ? null
-                                        : () => _artEnd(DragEndDetails()),
-                                    child: ClipRRect(
-                                      clipper: _WindowClipper(
-                                        Size(ww / geomScale, hh / geomScale),
-                                        radius / s,
-                                      ),
-                                      clipBehavior: skipClip
-                                          ? Clip.none
-                                          : Clip.antiAlias,
-                                      child: Stack(
-                                        fit: StackFit.expand,
-                                        children: [
-                                          child!,
-                                          if (_isVideo && !land && t > 0.85)
-                                            Positioned(
-                                              left: 12,
-                                              top: 12,
-                                              child: Opacity(
-                                                opacity:
-                                                    ((((t - 0.85) / 0.15) *
-                                                                (1 - d * 2.5)) *
-                                                            _smooth(
-                                                              (_rotV - 0.7) /
-                                                                  0.3,
-                                                            ))
-                                                        .clamp(0.0, 1.0),
-                                                child: _SpringButton(
-                                                  size: 42,
-                                                  label:
-                                                      'Expand video to landscape',
-                                                  onTap:
-                                                      _expandVideoToLandscape,
-                                                  child: _vidDisc(
-                                                    38,
-                                                    const _BracketIcon(
-                                                      size: 18,
-                                                      color: Colors.white,
-                                                      collapse: false,
+                              Positioned(
+                                key: const ValueKey('cover'),
+                                left: 0,
+                                top: 0,
+                                width: big.width,
+                                height: big.height,
+                                child: Transform(
+                                  transform: m,
+                                  child: IgnorePointer(
+                                    ignoring: t < 0.95 || landVideo,
+                                    child: Semantics(
+                                      button: true,
+                                      label: _docked
+                                          ? 'Show album art'
+                                          : 'Show lyrics',
+                                      child: GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTapDown: (_) {
+                                          if ((!bleed || _docked) && !_isVideo) {
+                                            _press.springTo(
+                                              0.94,
+                                              spring: _kPressSpring,
+                                            );
+                                          }
+                                        },
+                                        onTapUp: (_) => _press.springTo(
+                                          1,
+                                          spring: _kReleaseSpring,
+                                        ),
+                                        onTapCancel: () => _press.springTo(
+                                          1,
+                                          spring: _kReleaseSpring,
+                                        ),
+                                        onTap: () {
+                                          if (_docked) {
+                                            _setPanel(_Panel.art);
+                                            return;
+                                          }
+                                          if (_isVideo)
+                                            return; // In art mode, video doesn't flip on tap
+                                          _setPanel(_Panel.lyrics);
+                                        },
+                                        // landscape: the cover never docks, so swipe-to-skip stays on
+                                        onPanStart: (_docked && !land)
+                                            ? null
+                                            : _artStart,
+                                        onPanUpdate: (_docked && !land)
+                                            ? null
+                                            : _artUpdate,
+                                        onPanEnd: (_docked && !land)
+                                            ? null
+                                            : _artEnd,
+                                        onPanCancel: (_docked && !land)
+                                            ? null
+                                            : () => _artEnd(DragEndDetails()),
+                                        child: ClipRRect(
+                                          clipper: _WindowClipper(
+                                            Size(
+                                              ww / geomScale,
+                                              hh / geomScale,
+                                            ),
+                                            radius / s,
+                                          ),
+                                          clipBehavior: skipClip
+                                              ? Clip.none
+                                              : Clip.antiAlias,
+                                          child: Stack(
+                                            fit: StackFit.expand,
+                                            children: [
+                                              child!,
+                                              if (_isVideo && !land && t > 0.85)
+                                                Positioned(
+                                                  left: 12,
+                                                  top: 12,
+                                                  child: Opacity(
+                                                    opacity:
+                                                        ((((t - 0.85) / 0.15) *
+                                                                    (1 -
+                                                                        d *
+                                                                            2.5)) *
+                                                                _smooth(
+                                                                  (_rotV -
+                                                                          0.7) /
+                                                                      0.3,
+                                                                ))
+                                                            .clamp(0.0, 1.0),
+                                                    child: _SpringButton(
+                                                      size: 42,
+                                                      label:
+                                                          'Expand video to landscape',
+                                                      onTap:
+                                                          _expandVideoToLandscape,
+                                                      child: _vidDisc(
+                                                        38,
+                                                        const _BracketIcon(
+                                                          size: 18,
+                                                          color: Colors.white,
+                                                          collapse: false,
+                                                        ),
+                                                      ),
                                                     ),
                                                   ),
                                                 ),
-                                              ),
-                                            ),
-                                        ],
+                                            ],
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
             );
           },
         );
@@ -2784,28 +2936,35 @@ class PlayerShellState extends State<PlayerShell>
             // ClipRect keeps everything inside this ONE sheet.
             if (fluidMesh)
               ClipRect(
-                child: BleedBackdrop(
-                  coverUrl: _shownCover ?? '',
-                  trackId: track.id,
-                  art: _bakeFailed ? null : _bleedArt,
-                  pending:
-                      !_bakeFailed && _bleedArt == null && _bleedUrl.isNotEmpty,
-                  fallback: _fallbackColors(),
-                  flow: !_reduceMotion,
-                  isPlaying: _playing,
-                  positionNotifier: player.positionNotifier,
-                  duration: player.duration,
-                  // drift freezes while anything moves: all GPU goes to the motion
-                  paused: () =>
-                      _reduceMotion ||
-                      _dragging ||
-                      _closing ||
-                      _sheet.isAnimating ||
-                      _dock.isAnimating ||
-                      _bodyIn.isAnimating ||
-                      _chrome.isAnimating ||
-                      _rot.isAnimating ||
-                      _videoUiC.isAnimating,
+                child: ListenableBuilder(
+                  listenable: SettingsState.instance,
+                  builder: (context, _) => BleedBackdrop(
+                    coverUrl: _shownCover ?? '',
+                    trackId: track.id,
+                    art: _bakeFailed ? null : _bleedArt,
+                    pending:
+                        !_bakeFailed &&
+                        _bleedArt == null &&
+                        _bleedUrl.isNotEmpty,
+                    fallback: _fallbackColors(),
+                    flow: !_reduceMotion,
+                    isPlaying: _playing,
+                    beatReactive: SettingsState.instance.beatReactiveBleed,
+                    spectrumStream: player.spectrumStream,
+                    positionNotifier: player.positionNotifier,
+                    duration: player.duration,
+                    // drift freezes while anything moves: all GPU goes to the motion
+                    paused: () =>
+                        _reduceMotion ||
+                        _dragging ||
+                        _closing ||
+                        _sheet.isAnimating ||
+                        _dock.isAnimating ||
+                        _bodyIn.isAnimating ||
+                        _chrome.isAnimating ||
+                        _rot.isAnimating ||
+                        _videoUiC.isAnimating,
+                  ),
                 ),
               ),
             AnimatedContainer(
@@ -2972,26 +3131,42 @@ class PlayerShellState extends State<PlayerShell>
         // empty: the artwork itself is drawn (and animated) by the overlay
         return const SizedBox.expand(key: ValueKey('art'));
       case _Panel.lyrics:
+        final lyricsOwnerKey = context.select<PlayerState, String?>(
+          (p) => p.lyricsTrackId,
+        );
+        final resolvedLyricsKey = lyricsOwnerKey ?? _trackKey;
         return RepaintBoundary(
           key: const ValueKey('lyrics-body'),
-          child: KeyedSubtree(
-            key: ValueKey('lyrics-$_trackKey'),
-            child: NotificationListener<ScrollNotification>(
-              onNotification: _onPanelScroll,
-              child: _dismissOnOverscroll(
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(0, 2, 0, 0),
-                  child: _lyricsFade(
-                    // tickers run ONLY while nothing moves: the glide / drag /
-                    // close own the whole frame budget
-                    ValueListenableBuilder<bool>(
-                      valueListenable: _dockGliding,
-                      child:
-                          widget.lyricsBuilder?.call(context) ??
-                          LyricsSheet(immersiveListenable: _lyricsImmersive),
-                      builder: (_, gliding, lyrics) => TickerMode(
-                        enabled: !gliding && _bodyShowing && _open,
-                        child: lyrics!,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 650),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, anim) =>
+                FadeTransition(opacity: anim, child: child),
+            layoutBuilder: (cur, prev) =>
+                Stack(fit: StackFit.expand, children: [...prev, ?cur]),
+            child: KeyedSubtree(
+              key: ValueKey('lyrics-$resolvedLyricsKey'),
+              child: NotificationListener<ScrollNotification>(
+                onNotification: _onPanelScroll,
+                child: _dismissOnOverscroll(
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 2, 0, 0),
+                    child: _lyricsFade(
+                      // tickers run ONLY while nothing moves: the glide / drag /
+                      // close own the whole frame budget
+                      ValueListenableBuilder<bool>(
+                        valueListenable: _dockGliding,
+                        child:
+                            widget.lyricsBuilder?.call(context) ??
+                            LyricsSheet(
+                              immersiveListenable: _lyricsImmersive,
+                              lockTrackId: lyricsOwnerKey,
+                            ),
+                        builder: (_, gliding, lyrics) => TickerMode(
+                          enabled: !gliding && _bodyShowing && _open,
+                          child: lyrics!,
+                        ),
                       ),
                     ),
                   ),
@@ -3499,6 +3674,17 @@ class PlayerShellState extends State<PlayerShell>
         meta,
         controls,
         tools,
+        Positioned(
+          top: safe.top + 6,
+          right: 18,
+          child: _rotReveal(
+            begin: 0.04,
+            slide: false,
+            child: _sheetFade(
+              child: _chromeFade(child: _buildMediaModeSwitchTopIcon(player)),
+            ),
+          ),
+        ),
       ],
     );
 
@@ -3527,9 +3713,10 @@ class PlayerShellState extends State<PlayerShell>
     _lyricsFadeEnd = 0.99;
 
     final pad = _landscapePad(size);
+    final symSafe = math.max(safe.left, safe.right);
     final paneLeft = art.right + 40;
-    final paneRight = math.max(safe.right + pad, size.width - paneLeft - 560);
-    final fullRight = math.max(12.0, safe.right + 12.0);
+    final paneRight = math.max(symSafe + pad, size.width - paneLeft - 560);
+    final fullRight = math.max(12.0, symSafe + 12.0);
 
     Widget buildControlsColumn(double w, double h, bool spaceBetween) {
       final transportH = (h * 0.30).clamp(68.0, 92.0).toDouble();
@@ -3703,47 +3890,87 @@ class PlayerShellState extends State<PlayerShell>
             padding: EdgeInsets.only(right: rightEdge),
             child: Align(
               alignment: Alignment(lerpDouble(0.0, 1.0, b)!, 0.0),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  slot(
-                    hideLyrics,
-                    PlateButton(
-                      size: 46,
-                      active: inLyrics,
-                      onTap: hasLyrics
-                          ? () => _togglePanel(_Panel.lyrics)
-                          : null,
-                      child: Opacity(
-                        opacity: hasLyrics ? 1.0 : 0.28,
-                        child: SpringPop(
-                          trigger: inLyrics,
-                          scale: 0.3,
-                          child: Icon(
-                            inLyrics
-                                ? CupertinoIcons.quote_bubble_fill
-                                : CupertinoIcons.quote_bubble,
-                            size: 22,
+              child: ValueListenableBuilder<Track?>(
+                valueListenable: player.counterpartTrackNotifier,
+                builder: (_, counterpart, _) {
+                  final hasCounterpart = counterpart != null;
+                  final gap = hasCounterpart
+                      ? (anyPanel ? 40.0 * hf : 40.0)
+                      : (anyPanel ? 104.0 * hf : 104.0);
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      slot(
+                        hideLyrics,
+                        PlateButton(
+                          size: 46,
+                          active: inLyrics,
+                          onTap: hasLyrics
+                              ? () => _togglePanel(_Panel.lyrics)
+                              : null,
+                          child: Opacity(
+                            opacity: hasLyrics ? 1.0 : 0.28,
+                            child: SpringPop(
+                              trigger: inLyrics,
+                              scale: 0.3,
+                              child: Icon(
+                                inLyrics
+                                    ? CupertinoIcons.quote_bubble_fill
+                                    : CupertinoIcons.quote_bubble,
+                                size: 22,
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                  SizedBox(width: anyPanel ? 104.0 * hf : 104.0),
-                  slot(
-                    hideQueue,
-                    PlateButton(
-                      size: 46,
-                      active: inQueue,
-                      onTap: () => _togglePanel(_Panel.queue),
-                      child: SpringPop(
-                        trigger: inQueue,
-                        scale: 0.3,
-                        child: const Icon(CupertinoIcons.list_bullet, size: 24),
+                      SizedBox(width: gap),
+                      if (hasCounterpart) ...[
+                        slot(
+                          anyPanel,
+                          ValueListenableBuilder<bool>(
+                            valueListenable:
+                                player.isSwitchingMediaModeNotifier,
+                            builder: (_, switching, _) => PlateButton(
+                              size: 46,
+                              onTap: switching
+                                  ? null
+                                  : () {
+                                      HapticFeedback.lightImpact();
+                                      player.toggleSongVideoMode();
+                                    },
+                              child: switching
+                                  ? const CupertinoActivityIndicator(
+                                      color: Colors.white,
+                                      radius: 9,
+                                    )
+                                  : const Icon(
+                                      CupertinoIcons.videocam_fill,
+                                      size: 22,
+                                    ),
+                            ),
+                          ),
+                        ),
+                        SizedBox(width: gap),
+                      ],
+                      slot(
+                        hideQueue,
+                        PlateButton(
+                          size: 46,
+                          active: inQueue,
+                          onTap: () => _togglePanel(_Panel.queue),
+                          child: SpringPop(
+                            trigger: inQueue,
+                            scale: 0.3,
+                            child: const Icon(
+                              CupertinoIcons.list_bullet,
+                              size: 24,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                ],
+                    ],
+                  );
+                },
               ),
             ),
           );
@@ -3816,6 +4043,8 @@ class PlayerShellState extends State<PlayerShell>
     final artist = track is Track
         ? track.artist
         : MediaNormalizer.formatArtists(track?.artist?.toString());
+    // Symmetric horizontal margin clearing camera cutouts evenly on both sides
+    final edgeX = math.max(24.0, math.max(safe.left, safe.right) + 12.0);
 
     double fillOf(double? aspect) {
       final fit = _videoFullRect(size, _clampAr(aspect ?? (16 / 9)));
@@ -3879,7 +4108,7 @@ class PlayerShellState extends State<PlayerShell>
                     // exit (top left)
                     Positioned(
                       top: safe.top + 16,
-                      left: safe.left + 24,
+                      left: edgeX,
                       child: Opacity(
                         opacity: o,
                         child: Transform.translate(
@@ -3903,41 +4132,193 @@ class PlayerShellState extends State<PlayerShell>
                         ),
                       ),
                     ),
-                    // fit / fill (top right), only when it changes anything
-                    if (canFill)
-                      Positioned(
-                        top: safe.top + 16,
-                        right: safe.right + 24,
-                        child: Opacity(
-                          opacity: o,
-                          child: Transform.translate(
-                            offset: Offset(0, -14 * (1 - o)),
-                            child: Transform.scale(
-                              scale: pop,
-                              child: _SpringButton(
-                                size: 52,
-                                label: _videoFill
-                                    ? 'Fit to screen'
-                                    : 'Fill screen',
-                                onTap: _toggleFill,
-                                child: _vidDisc(
-                                  46,
-                                  Icon(
-                                    _videoFill
-                                        ? CupertinoIcons
-                                              .arrow_down_right_arrow_up_left
-                                        : CupertinoIcons
-                                              .arrow_up_left_arrow_down_right,
-                                    color: Colors.white,
-                                    size: 20,
+                    // lyrics syncer (top center, when lyrics are turned on)
+                    Positioned(
+                      top: safe.top + 16,
+                      left: edgeX + 184,
+                      right: edgeX + 184,
+                      child: Selector<PlayerState, ({bool synced, bool hasLines})>(
+                        selector: (_, p) => (
+                          synced: p.lyricsSynced,
+                          hasLines: p.lyricsLines.isNotEmpty,
+                        ),
+                        builder: (_, data, _) {
+                          final showSyncer =
+                              _videoLyrics && data.synced && data.hasLines;
+                          return Align(
+                            alignment: Alignment.topCenter,
+                            child: IgnorePointer(
+                              ignoring: !showSyncer,
+                              child: AnimatedOpacity(
+                                opacity: showSyncer ? o : 0.0,
+                                duration: const Duration(milliseconds: 220),
+                                curve: Curves.easeOutCubic,
+                                child: Transform.translate(
+                                  offset: Offset(0, -14 * (1 - o)),
+                                  child: Transform.scale(
+                                    scale: pop * (showSyncer ? 1.0 : 0.94),
+                                    child: SizedBox(
+                                      height: 52,
+                                      child: Center(
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: VideoLyricsSyncBar(
+                                            offsetMs: _videoLyricsOffsetMs,
+                                            onStep: _stepVideoLyricsOffset,
+                                            onReset: _resetVideoLyricsOffset,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
+                          );
+                        },
+                      ),
+                    ),
+                    // lyrics + switch to song + fit/fill (top right)
+                    Positioned(
+                      top: safe.top + 16,
+                      right: edgeX,
+                      child: Opacity(
+                        opacity: o,
+                        child: Transform.translate(
+                          offset: Offset(0, -14 * (1 - o)),
+                          child: Transform.scale(
+                            scale: pop,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                ValueListenableBuilder<Track?>(
+                                  valueListenable:
+                                      player.counterpartTrackNotifier,
+                                  builder: (_, counterpart, _) {
+                                    final hasNextBtn =
+                                        counterpart != null || canFill;
+                                    return Padding(
+                                      padding: EdgeInsets.only(
+                                        right: hasNextBtn ? 10 : 0,
+                                      ),
+                                      child: _SpringButton(
+                                        size: 52,
+                                        label: _videoLyrics
+                                            ? 'Hide lyrics'
+                                            : 'Show lyrics',
+                                        onTap: () {
+                                          HapticFeedback.lightImpact();
+                                          setState(
+                                            () => _videoLyrics = !_videoLyrics,
+                                          );
+                                          if (_videoLyrics) {
+                                            player.requestLyricsNow();
+                                          }
+                                          _pokeVideoUi();
+                                        },
+                                        child: Container(
+                                          width: 46,
+                                          height: 46,
+                                          alignment: Alignment.center,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: _videoLyrics
+                                                ? Colors.white.withValues(
+                                                    alpha: 0.28,
+                                                  )
+                                                : const Color(0x66000000),
+                                            border: _videoLyrics
+                                                ? Border.all(
+                                                    color: Colors.white
+                                                        .withValues(
+                                                          alpha: 0.55,
+                                                        ),
+                                                    width: 1.0,
+                                                  )
+                                                : null,
+                                          ),
+                                          child: Icon(
+                                            _videoLyrics
+                                                ? CupertinoIcons
+                                                      .quote_bubble_fill
+                                                : CupertinoIcons.quote_bubble,
+                                            color: Colors.white,
+                                            size: 20,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                                ValueListenableBuilder<Track?>(
+                                  valueListenable:
+                                      player.counterpartTrackNotifier,
+                                  builder: (_, counterpart, _) {
+                                    if (counterpart == null) {
+                                      return const SizedBox.shrink();
+                                    }
+                                    return ValueListenableBuilder<bool>(
+                                      valueListenable:
+                                          player.isSwitchingMediaModeNotifier,
+                                      builder: (_, switching, _) => Padding(
+                                        padding: EdgeInsets.only(
+                                          right: canFill ? 10 : 0,
+                                        ),
+                                        child: _SpringButton(
+                                          size: 52,
+                                          label: 'Switch to Song',
+                                          onTap: switching
+                                              ? () {}
+                                              : () {
+                                                  HapticFeedback.lightImpact();
+                                                  player.toggleSongVideoMode();
+                                                  _pokeVideoUi();
+                                                },
+                                          child: _vidDisc(
+                                            46,
+                                            switching
+                                                ? const CupertinoActivityIndicator(
+                                                    color: Colors.white,
+                                                    radius: 9,
+                                                  )
+                                                : const Icon(
+                                                    CupertinoIcons.music_note_2,
+                                                    color: Colors.white,
+                                                    size: 20,
+                                                  ),
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                                if (canFill)
+                                  _SpringButton(
+                                    size: 52,
+                                    label: _videoFill
+                                        ? 'Fit to screen'
+                                        : 'Fill screen',
+                                    onTap: _toggleFill,
+                                    child: _vidDisc(
+                                      46,
+                                      Icon(
+                                        _videoFill
+                                            ? CupertinoIcons
+                                                  .arrow_down_right_arrow_up_left
+                                            : CupertinoIcons
+                                                  .arrow_up_left_arrow_down_right,
+                                        color: Colors.white,
+                                        size: 20,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    // prev · -10 · play / pause · +10 · next
+                    ),
+                    // -10 · play / pause · +10
                     Center(
                       child: Opacity(
                         opacity: o,
@@ -3946,25 +4327,6 @@ class PlayerShellState extends State<PlayerShell>
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              _SpringButton(
-                                size: 56,
-                                label: 'Previous track',
-                                onTap: _prev,
-                                child: SpringPop(
-                                  pulse: _prevPulse,
-                                  dx: -8,
-                                  scale: 0.1,
-                                  child: _vidDisc(
-                                    50,
-                                    const Icon(
-                                      CupertinoIcons.backward_fill,
-                                      color: Colors.white,
-                                      size: 24,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 22),
                               _SkipSpinButton(
                                 size: 72,
                                 forward: false,
@@ -4010,25 +4372,6 @@ class PlayerShellState extends State<PlayerShell>
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 22),
-                              _SpringButton(
-                                size: 56,
-                                label: 'Next track',
-                                onTap: _next,
-                                child: SpringPop(
-                                  pulse: _nextPulse,
-                                  dx: 8,
-                                  scale: 0.1,
-                                  child: _vidDisc(
-                                    50,
-                                    const Icon(
-                                      CupertinoIcons.forward_fill,
-                                      color: Colors.white,
-                                      size: 24,
-                                    ),
-                                  ),
-                                ),
-                              ),
                             ],
                           ),
                         ),
@@ -4036,8 +4379,8 @@ class PlayerShellState extends State<PlayerShell>
                     ),
                     // artist · title · seekbar (bottom)
                     Positioned(
-                      left: safe.left + 24,
-                      right: safe.right + 24,
+                      left: edgeX,
+                      right: edgeX,
                       bottom: safe.bottom + 14,
                       child: Opacity(
                         opacity: o,
@@ -4125,37 +4468,116 @@ class PlayerShellState extends State<PlayerShell>
       behavior: HitTestBehavior.opaque,
       onTapUp: (d) => _onVideoTapUp(d.localPosition, size),
       onScaleStart: (_) {
+        _vidX.stop();
         _vidScale = 1.0;
         _vidDrag = 0.0;
+        _vidDragX = 0.0;
       },
       onScaleUpdate: (d) {
         if (d.pointerCount >= 2) {
           _vidScale = d.scale;
         } else {
           _vidDrag += d.focalPointDelta.dy;
+          _vidDragX += d.focalPointDelta.dx;
+          if (_vidDragX.abs() > _vidDrag.abs()) {
+            _vidX.value += d.focalPointDelta.dx * 0.78;
+          }
         }
       },
       onScaleEnd: (d) {
+        final vx = d.velocity.pixelsPerSecond.dx;
+        final vy = d.velocity.pixelsPerSecond.dy;
         if (_vidScale > 1.12 && !_videoFill) {
           _toggleFill();
         } else if (_vidScale < 0.88 && _videoFill) {
           _toggleFill();
         } else if (_vidScale == 1.0 &&
-            (_vidDrag > 90 ||
-                (_vidDrag > 30 && d.velocity.pixelsPerSecond.dy > 900))) {
+            _vidDragX.abs() > _vidDrag.abs() * 1.2 &&
+            (_vidDragX.abs() > 60 ||
+                (_vidDragX.abs() > 25 && vx.abs() > 450))) {
+          if (_vidDragX < 0) {
+            _next();
+          } else {
+            _prev();
+          }
+        } else if (_vidScale == 1.0 &&
+            (_vidDrag > 90 || (_vidDrag > 30 && vy > 900))) {
           _exitLandscapeToPortrait(); // swipe down
         }
+        _vidX.springTo(0, spring: kSoftSpring, velocity: vx * 0.65);
         _vidScale = 1.0;
         _vidDrag = 0.0;
+        _vidDragX = 0.0;
       },
       child: Stack(
         fit: StackFit.expand,
         children: [
           black,
-          videoLayer,
+          AnimatedBuilder(
+            animation: _vidX,
+            child: videoLayer,
+            builder: (_, c) {
+              final x = _vidX.value;
+              if (x == 0.0) return c!;
+              final op = (1.0 - (x.abs() / (size.width * 0.75)))
+                  .clamp(0.45, 1.0)
+                  .toDouble();
+              return Opacity(
+                opacity: op,
+                child: Transform.translate(offset: Offset(x, 0), child: c),
+              );
+            },
+          ),
           Positioned.fill(
             child: IgnorePointer(child: _SkipFlashLayer(flash: _skipFlash)),
           ),
+          if (_videoLyrics)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: AnimatedBuilder(
+                  animation: Listenable.merge([_videoUiC, _rot]),
+                  builder: (_, _) {
+                    final uiO = _videoUiC.value.clamp(0.0, 1.0).toDouble();
+                    final rotO = _smooth((_rotV - 0.65) / 0.35);
+                    return Opacity(
+                      opacity: rotO,
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          left: edgeX,
+                          right: edgeX,
+                          bottom: safe.bottom + 18 + 98 * uiO,
+                        ),
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          child:
+                              Selector<
+                                PlayerState,
+                                ({
+                                  List<Map<String, dynamic>> lines,
+                                  bool synced,
+                                })
+                              >(
+                                selector: (_, p) => (
+                                  lines: p.lyricsLines,
+                                  synced: p.lyricsSynced,
+                                ),
+                                builder: (_, data, _) =>
+                                    VideoLyricsGlassCaption(
+                                      rawLines: data.lines,
+                                      isSynced: data.synced,
+                                      position: player.positionNotifier,
+                                      isPlaying: _playing,
+                                      visible: _videoLyrics,
+                                      offsetMs: _videoLyricsOffsetMs,
+                                    ),
+                              ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
           ui,
         ],
       ),
@@ -4234,8 +4656,7 @@ class PlayerShellState extends State<PlayerShell>
       valueListenable: player.videoAspectNotifier,
       builder: (_, aspect, _) {
         final targetAr = _isVideo ? _clampAr(aspect ?? (16 / 9)) : 1.0;
-        final dockH = 50.0;
-        final dockW = _isVideo ? (dockH * targetAr).clamp(50.0, 105.0) : 56.0;
+        final dockW = _dockSize(targetAr).w;
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onPanStart: (_) => _dragStart(),
@@ -4278,6 +4699,79 @@ class PlayerShellState extends State<PlayerShell>
               ],
             ),
           ),
+        );
+      },
+    );
+  }
+
+  Widget _buildMediaModeSwitchTopIcon(PlayerState player) {
+    return ValueListenableBuilder<Track?>(
+      valueListenable: player.counterpartTrackNotifier,
+      builder: (_, counterpart, _) {
+        if (counterpart == null) return const SizedBox.shrink();
+        return ValueListenableBuilder<bool>(
+          valueListenable: player.isSwitchingMediaModeNotifier,
+          builder: (_, switching, _) {
+            final toVideo = !_isVideo;
+            return Semantics(
+              button: true,
+              label: toVideo ? 'Switch to Video' : 'Switch to Song',
+              child: PressableScale(
+                scale: 0.94,
+                onTap: switching
+                    ? null
+                    : () {
+                        HapticFeedback.lightImpact();
+                        player.toggleSongVideoMode();
+                      },
+                child: Container(
+                  height: 30,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(15),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.18),
+                      width: 0.6,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (switching)
+                        const SizedBox(
+                          width: 13,
+                          height: 13,
+                          child: CupertinoActivityIndicator(
+                            color: Colors.white,
+                            radius: 6.5,
+                          ),
+                        )
+                      else
+                        Icon(
+                          toVideo
+                              ? CupertinoIcons.videocam_fill
+                              : CupertinoIcons.music_note_2,
+                          color: Colors.white,
+                          size: 13.5,
+                        ),
+                      const SizedBox(width: 5),
+                      Text(
+                        toVideo ? 'Video' : 'Song',
+                        style: const TextStyle(
+                          fontFamily: 'SF Pro',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -0.2,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
         );
       },
     );

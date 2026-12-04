@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/models/track.dart';
 import 'package:mobile/services/lyrics_service.dart';
 
 void main() {
@@ -403,6 +404,66 @@ void main() {
       expect(srtRes.lines[0]['endMs'], equals(43000));
       expect(srtRes.lines[1]['startMs'], equals(41000));
       expect(srtRes.lines[1]['endMs'], equals(50000));
+    });
+  });
+
+  group('Dubbed Song Language Matching (e.g. Powerhouse Tamil vs Telugu)', () {
+    test('detectLanguage distinguishes Powerhouse Tamil vs Telugu dubbed version', () {
+      expect(
+        Track.detectLanguage('Powerhouse', 'Anirudh Ravichander, Arivu', 'Coolie'),
+        equals('tamil'),
+      );
+      expect(
+        Track.detectLanguage(
+          'Powerhouse (From "Coolie") (Telugu)',
+          'Anirudh Ravichander',
+          'Coolie (Telugu)',
+        ),
+        equals('telugu'),
+      );
+    });
+
+    test('rankLrcRedHits rejects conflicting Telugu dubbed hits for Tamil targetLanguage', () {
+      final hits = [
+        {
+          'isrc': 'ISRC_TELUGU',
+          'title': 'Powerhouse (Telugu)',
+          'artist': 'Anirudh Ravichander',
+          'album': 'Coolie (Telugu)',
+          'duration': 206,
+        },
+        {
+          'isrc': 'ISRC_TAMIL',
+          'title': 'Powerhouse',
+          'artist': 'Anirudh Ravichander, Arivu',
+          'album': 'Coolie (Tamil)',
+          'duration': 206,
+        },
+      ];
+
+      final ranked = LyricsService.rankLrcRedHits(
+        hits,
+        title: 'Powerhouse',
+        rawTitle: 'Powerhouse',
+        primaryArtist: 'Anirudh Ravichander',
+        fullArtist: 'Anirudh Ravichander, Arivu',
+        album: 'Coolie',
+        durationSeconds: 206,
+        targetLanguage: 'tamil',
+      );
+
+      expect(ranked.length, equals(1));
+      expect(ranked.first['isrc'], equals('ISRC_TAMIL'));
+    });
+
+    test('isLanguageCompatible rejects romanized Telugu lyrics on Tamil song even with minor word overlap', () {
+      const romanizedTelugu =
+          'Nuvvu nenu ikkada unnanu chala ledu undhi cheppave manasulo '
+          'gundello naaku neetho kalisi naan';
+      expect(
+        LyricsService.isLanguageCompatible(romanizedTelugu, 'tamil'),
+        isFalse,
+      );
     });
   });
 }

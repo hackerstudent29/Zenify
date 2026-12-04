@@ -12,9 +12,69 @@ import 'album_resolver.dart';
 import 'country_service.dart';
 import 'innertube_transport.dart';
 import 'settings_service.dart';
+import 'suggest_less_service.dart';
+import 'user_preferences_service.dart';
 
 // Existing code imports InnerTubeException from this file; keep that working.
 export 'innertube_transport.dart' show InnerTubeException;
+
+class AlbumReleaseRef {
+  const AlbumReleaseRef({
+    required this.title,
+    required this.artist,
+    required this.coverUrl,
+    this.browseId,
+    this.year,
+    this.albumType,
+    this.isSingle = false,
+    this.isPlaylist = false,
+  });
+
+  final String title;
+  final String artist;
+  final String coverUrl;
+  final String? browseId;
+  final int? year;
+  final String? albumType;
+  final bool isSingle;
+  final bool isPlaylist;
+}
+
+class AlbumArtistRef {
+  const AlbumArtistRef({required this.name, this.browseId, this.imageUrl = ''});
+
+  final String name;
+  final String? browseId;
+  final String imageUrl;
+}
+
+class AlbumExtrasResult {
+  const AlbumExtrasResult({
+    this.albumMusicVideos = const [],
+    this.moreArtistVideos = const [],
+    this.moreByArtist = const [],
+    this.otherVersions = const [],
+    this.youMightAlsoLike = const [],
+    this.featuredPlaylists = const [],
+    this.relatedSongs = const [],
+    this.artists = const [],
+    this.similarArtists = const [],
+    this.description,
+    this.detectedLanguage,
+  });
+
+  final List<Track> albumMusicVideos;
+  final List<Track> moreArtistVideos;
+  final List<AlbumReleaseRef> moreByArtist;
+  final List<AlbumReleaseRef> otherVersions;
+  final List<AlbumReleaseRef> youMightAlsoLike;
+  final List<AlbumReleaseRef> featuredPlaylists;
+  final List<Track> relatedSongs;
+  final List<AlbumArtistRef> artists;
+  final List<AlbumArtistRef> similarArtists;
+  final String? description;
+  final String? detectedLanguage;
+}
 
 /// On-device YouTube Music (WEB_REMIX) client.
 ///
@@ -72,15 +132,15 @@ class InnerTubeService {
 
   final InnerTubeTransport _t = InnerTubeTransport.instance;
 
-  // Cache lifetimes. Longer = fewer requests = fewer blocks.
-  static const _tSearch = Duration(minutes: 10);
-  static const _tSuggest = Duration(minutes: 5);
-  static const _tHome = Duration(minutes: 10);
-  static const _tCharts = Duration(minutes: 30);
-  static const _tReleases = Duration(minutes: 30);
-  static const _tArtistCard = Duration(hours: 24);
-  static const _tArtistPage = Duration(minutes: 30);
-  static const _tNext = Duration(minutes: 5);
+  // Cache lifetimes. Balanced so YouTube Music updates are picked up promptly without hammering.
+  static const _tSearch = Duration(minutes: 5);
+  static const _tSuggest = Duration(minutes: 3);
+  static const _tHome = Duration(minutes: 3);
+  static const _tCharts = Duration(minutes: 5);
+  static const _tReleases = Duration(minutes: 5);
+  static const _tArtistCard = Duration(minutes: 30);
+  static const _tArtistPage = Duration(minutes: 5);
+  static const _tNext = Duration(minutes: 2);
 
   ({List<ReleaseSummary> albums, List<ReleaseSummary> singles})?
   _homeReleasesCache;
@@ -91,6 +151,8 @@ class InnerTubeService {
   void clearCache() {
     _homeReleasesCache = null;
     _homeReleasesExpires = null;
+    _videoDetailsCache.clear();
+    _albumExtraMetaCache.clear();
     AlbumResolver.clearCache();
     _t.clearCache();
   }
@@ -141,7 +203,7 @@ class InnerTubeService {
             'videoId': videoId,
             'quality': quality ?? SettingsState.instance.audioQuality,
             if (wantVideo) 'wantVideo': true,
-            if (maxVideoHeight != null) 'maxVideoHeight': maxVideoHeight,
+            'maxVideoHeight': ?maxVideoHeight,
             if (!allowHls) 'allowHls': false,
           });
       if (res == null) return null;
@@ -493,6 +555,21 @@ class InnerTubeService {
     final q = query.trim();
     if (q.isEmpty) return const [];
     try {
+      if (_useNative && !forceRefresh) {
+        final nativeRaw = await searchVideosNative(q);
+        if (nativeRaw.isNotEmpty) {
+          final nativeTracks = <Track>[];
+          final seen = <String>{};
+          for (final item in nativeRaw) {
+            final t = _nativeVideoMapToTrack(item);
+            if (t != null && seen.add(t.id)) {
+              nativeTracks.add(t);
+            }
+          }
+          if (nativeTracks.isNotEmpty) return nativeTracks;
+        }
+      }
+
       final res = await post(
         'search',
         {'query': q, 'params': _videosFilter},
@@ -512,7 +589,8 @@ class InnerTubeService {
           a = extracted;
         } else {
           final formatted = MediaNormalizer.formatArtists(a);
-          a = (formatted.toLowerCase() == 'unknown artist' ||
+          a =
+              (formatted.toLowerCase() == 'unknown artist' ||
                   MediaNormalizer.isDistributorOrLabel(formatted))
               ? ''
               : formatted;
@@ -537,6 +615,1080 @@ class InnerTubeService {
       if (kDebugMode) debugPrint('[InnerTube] searchVideos error: $e');
       return const [];
     }
+  }
+
+  Track? _nativeVideoMapToTrack(Map<String, dynamic> item) {
+    final id = (item['id'] as String?)?.trim() ?? '';
+    if (id.isEmpty) return null;
+    final rawTitle = (item['title'] as String?)?.trim() ?? '';
+    if (rawTitle.isEmpty) return null;
+
+    final rawArtists = item['artists'] as List?;
+    final artistRefs = parseArtistRefs(rawArtists);
+    var a = artistRefs.isNotEmpty
+        ? ArtistRef.formatList(artistRefs)
+        : MediaNormalizer.formatArtists(
+            rawArtists?.map((x) => x is Map ? x['name'] : x).toList(),
+          );
+    if (a.isEmpty ||
+        a.toLowerCase() == 'unknown artist' ||
+        MediaNormalizer.isDistributorOrLabel(a) ||
+        MediaNormalizer.isNonArtistCreditSegment(a)) {
+      a = MediaNormalizer.extractArtistsFromVideoTitle(rawTitle);
+    }
+    final cleanVidTitle = MediaNormalizer.cleanVideoTitle(
+      rawTitle,
+      knownArtists: a,
+    );
+    final thumb = MediaNormalizer.upgradeArtworkUrl(
+      item['thumbnail'] as String?,
+      videoId: id,
+    );
+    final dur = (item['duration'] as num?)?.toInt() ?? 0;
+    return Track(
+      id: 'yt-$id',
+      title: cleanVidTitle.isNotEmpty ? cleanVidTitle : rawTitle,
+      artist: a,
+      artists: artistRefs,
+      album: 'Music Video',
+      coverUrl: thumb,
+      durationSeconds: dur > 0 ? dur : 210,
+      language: Track.detectLanguage(rawTitle, a, '') ?? '',
+      source: 'youtube',
+      isVideo: true,
+    );
+  }
+
+  static final RegExp _noisyVideoRe = RegExp(
+    r'\b(reaction|review|tutorial|guitar lesson|piano cover|whatsapp status|status|shorts|interview|behind the scenes|teaser|trailer|making of|karaoke|instrumental cover|lyric|lyrics|lyrical|fan edit|fan made|amv|fmv|gmv|slowed|reverb|sped up|nightcore|8d|bass boosted|mashup|jukebox|nonstop|non-stop|medley|all songs|full album|parody|bgm|ringtone|promo|glimpse)\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _conditionalNoiseRe = RegExp(
+    r'\b(remix|cover|live|unplugged|concert|lofi|lo-fi|acoustic)\b',
+    caseSensitive: false,
+  );
+
+  static Set<String> _titleTokens(String s) {
+    final cleaned = MediaNormalizer.cleanCompactTitle(
+      s,
+    ).toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}\s]', unicode: true), ' ');
+    return cleaned
+        .split(RegExp(r'\s+'))
+        .where((w) => w.length >= 2 && w != 'the' && w != 'from' && w != 'and')
+        .toSet();
+  }
+
+  static Set<String> _artistTokens(String s) {
+    final cleaned = MediaNormalizer.stripIdNoise(
+      MediaNormalizer.formatArtists(s),
+    ).toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}\s]', unicode: true), ' ');
+    return cleaned
+        .split(RegExp(r'\s+'))
+        .where(
+          (w) =>
+              w.length >= 2 && w != 'unknown' && w != 'artist' && w != 'feat',
+        )
+        .toSet();
+  }
+
+  static const Set<String> _benignVideoWords = {
+    'official',
+    'music',
+    'video',
+    'song',
+    'full',
+    'hd',
+    '4k',
+    'uhd',
+    'audio',
+    'ft',
+    'feat',
+    'featuring',
+    'starring',
+    'movie',
+    'film',
+    'ost',
+    'soundtrack',
+    'lyrical',
+    'version',
+    'prod',
+  };
+
+  static Set<String> _movieTokens(Track source) {
+    const genericAlbums = {
+      '',
+      'single',
+      'unknown album',
+      'youtube music',
+      'music video',
+    };
+    final parts = <String>[];
+    final alb = source.album.trim();
+    if (!genericAlbums.contains(alb.toLowerCase())) {
+      parts.add(alb);
+    }
+    final fromMatch = RegExp(
+      r'\(\s*from\s+"([^"]+)"\s*\)|\(\s*from\s+([^)]+)\)',
+      caseSensitive: false,
+    ).firstMatch(source.title);
+    if (fromMatch != null) {
+      final m = (fromMatch.group(1) ?? fromMatch.group(2) ?? '').trim();
+      if (m.isNotEmpty) parts.add(m);
+    }
+    if (parts.isEmpty) return const {};
+    final joined = parts
+        .join(' ')
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^\p{L}\p{N}\s]', unicode: true), ' ');
+    return joined
+        .split(RegExp(r'\s+'))
+        .where(
+          (w) =>
+              w.length >= 3 &&
+              w != 'from' &&
+              w != 'the' &&
+              w != 'original' &&
+              w != 'motion' &&
+              w != 'picture' &&
+              w != 'soundtrack',
+        )
+        .toSet();
+  }
+
+  static int? _parseCompactCount(String? raw) {
+    if (raw == null) return null;
+    final clean = raw.trim().toUpperCase().replaceAll(',', '');
+    if (clean.isEmpty) return null;
+    final m = RegExp(r'^(\d+(?:\.\d+)?)\s*([KMB])?').firstMatch(clean);
+    if (m == null) return null;
+    final numVal = double.tryParse(m.group(1)!);
+    if (numVal == null) return null;
+    switch (m.group(2)) {
+      case 'B':
+        return (numVal * 1000000000).round();
+      case 'M':
+        return (numVal * 1000000).round();
+      case 'K':
+        return (numVal * 1000).round();
+      default:
+        return numVal.round();
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getArtistVideosNative({
+    required String artistName,
+    String? artistId,
+  }) async {
+    if (!_useNative) return const [];
+    try {
+      final res = await _nativeChannel
+          .invokeMethod<List<dynamic>>('getArtistVideos', {
+            'artistName': artistName,
+            if (artistId != null && artistId.trim().isNotEmpty)
+              'artistId': artistId.trim(),
+          })
+          .timeout(const Duration(seconds: 4), onTimeout: () => null);
+      if (res == null) return const [];
+      return res
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    } catch (e) {
+      if (kDebugMode) debugPrint('[InnerTube] Native getArtistVideos error: $e');
+      return const [];
+    }
+  }
+
+  static const Map<String, String> _langIsoMap = {
+    'ta': 'tamil',
+    'tam': 'tamil',
+    'tamil': 'tamil',
+    'te': 'telugu',
+    'tel': 'telugu',
+    'telugu': 'telugu',
+    'hi': 'hindi',
+    'hin': 'hindi',
+    'hindi': 'hindi',
+    'ml': 'malayalam',
+    'mal': 'malayalam',
+    'malayalam': 'malayalam',
+    'kn': 'kannada',
+    'kan': 'kannada',
+    'kannada': 'kannada',
+    'pa': 'punjabi',
+    'pan': 'punjabi',
+    'punjabi': 'punjabi',
+    'bn': 'bengali',
+    'ben': 'bengali',
+    'bengali': 'bengali',
+    'mr': 'marathi',
+    'mar': 'marathi',
+    'marathi': 'marathi',
+    'en': 'english',
+    'eng': 'english',
+    'english': 'english',
+    'ko': 'korean',
+    'kor': 'korean',
+    'korean': 'korean',
+    'ja': 'japanese',
+    'jpn': 'japanese',
+    'japanese': 'japanese',
+    'es': 'spanish',
+    'spa': 'spanish',
+    'spanish': 'spanish',
+    'ar': 'arabic',
+    'ara': 'arabic',
+    'arabic': 'arabic',
+  };
+
+  static final Map<String, RegExp> _counterpartLangTagPatterns = {
+    'tamil': RegExp(r'\b(tamil|tamizh|kollywood)\b|[\(\[]\s*ta\s*[\)\]]', caseSensitive: false),
+    'telugu': RegExp(r'\b(telugu|tollywood)\b|[\(\[]\s*te\s*[\)\]]', caseSensitive: false),
+    'hindi': RegExp(r'\b(hindi|bollywood)\b|[\(\[]\s*hi\s*[\)\]]', caseSensitive: false),
+    'malayalam': RegExp(r'\b(malayalam|mollywood)\b|[\(\[]\s*ml\s*[\)\]]', caseSensitive: false),
+    'kannada': RegExp(r'\b(kannada|sandalwood)\b|[\(\[]\s*kn\s*[\)\]]', caseSensitive: false),
+    'punjabi': RegExp(r'\b(punjabi|pollywood)\b|[\(\[]\s*pa\s*[\)\]]', caseSensitive: false),
+    'bengali': RegExp(r'\bbengali\b', caseSensitive: false),
+    'marathi': RegExp(r'\bmarathi\b', caseSensitive: false),
+    'english': RegExp(r'\benglish\b', caseSensitive: false),
+    'korean': RegExp(r'\b(korean|k-pop|kpop)\b', caseSensitive: false),
+    'japanese': RegExp(r'\b(japanese|j-pop|jpop)\b', caseSensitive: false),
+    'spanish': RegExp(r'\b(spanish|español|espanol)\b', caseSensitive: false),
+  };
+
+  static String? _canonicalLang(String? raw) {
+    if (raw == null) return null;
+    final clean = raw.toLowerCase().trim();
+    if (clean.isEmpty) return null;
+    return _langIsoMap[clean] ?? clean;
+  }
+
+  static Set<String> _explicitLangsInText(String text) {
+    final found = <String>{};
+    if (text.trim().isEmpty) return found;
+    for (final rune in text.runes) {
+      if (rune >= 0x0B80 && rune <= 0x0BFF) found.add('tamil');
+      if (rune >= 0x0C00 && rune <= 0x0C7F) found.add('telugu');
+      if (rune >= 0x0900 && rune <= 0x097F) found.add('hindi');
+      if (rune >= 0x0D00 && rune <= 0x0D7F) found.add('malayalam');
+      if (rune >= 0x0C80 && rune <= 0x0CF2) found.add('kannada');
+      if (rune >= 0x0980 && rune <= 0x09FF) found.add('bengali');
+      if (rune >= 0x0A00 && rune <= 0x0A7F) found.add('punjabi');
+      if (rune >= 0x3040 && rune <= 0x30FF) found.add('japanese');
+      if ((rune >= 0xAC00 && rune <= 0xD7AF) || (rune >= 0x1100 && rune <= 0x11FF)) {
+        found.add('korean');
+      }
+      if (rune >= 0x0600 && rune <= 0x06FF) found.add('arabic');
+    }
+    for (final entry in _counterpartLangTagPatterns.entries) {
+      if (entry.value.hasMatch(text)) found.add(entry.key);
+    }
+    return found;
+  }
+
+  static String? _trackCanonicalLang(Track track) {
+    final explicit = _canonicalLang(track.language);
+    if (explicit != null && explicit.isNotEmpty) return explicit;
+    final fromText = _explicitLangsInText('${track.title} ${track.album}');
+    if (fromText.isNotEmpty) return fromText.first;
+    return _canonicalLang(
+      Track.detectLanguage(track.title, track.artist, track.album),
+    );
+  }
+
+  static bool _isCounterpartLanguageConflicted({
+    required Track source,
+    required String candMeta,
+    String? candLangField,
+    String? description,
+  }) {
+    final srcLang = _trackCanonicalLang(source);
+    final srcExplicit = _explicitLangsInText('${source.title} ${source.album}');
+    final candExplicit = _explicitLangsInText(candMeta);
+    final candField = _canonicalLang(candLangField);
+
+    if (srcLang != null && srcLang.isNotEmpty) {
+      for (final lang in candExplicit) {
+        if (lang != srcLang && !srcExplicit.contains(lang)) {
+          return true;
+        }
+      }
+      if (candField != null &&
+          candField.isNotEmpty &&
+          candField != srcLang &&
+          !srcExplicit.contains(candField)) {
+        return true;
+      }
+      if (description != null && description.trim().isNotEmpty) {
+        final head = description.length > 240
+            ? description.substring(0, 240)
+            : description;
+        final descLangs = _explicitLangsInText(head);
+        if (descLangs.isNotEmpty && !descLangs.contains(srcLang)) {
+          for (final lang in descLangs) {
+            if (lang != srcLang && !srcExplicit.contains(lang)) {
+              return true;
+            }
+          }
+        }
+      }
+      return false;
+    }
+
+    if (srcExplicit.isNotEmpty && candExplicit.isNotEmpty) {
+      return srcExplicit.intersection(candExplicit).isEmpty;
+    }
+    return false;
+  }
+
+  @visibleForTesting
+  static double scoreCounterpartCandidate({
+    required Track source,
+    required Track candidate,
+    required bool wantVideo,
+    String? musicVideoType,
+    String? rawCandidateTitle,
+    int? views,
+    int? likes,
+    String? description,
+    String? channelAuthor,
+    int? channelSubscribers,
+    bool isVerifiedChannel = false,
+    bool fromArtistChannel = false,
+  }) {
+    final rawLower = (rawCandidateTitle ?? candidate.title).toLowerCase();
+    final srcLower = source.title.toLowerCase();
+    final descLower = (description ?? '').toLowerCase();
+
+    final candLangMeta =
+        '${rawCandidateTitle ?? ''} ${candidate.title} ${candidate.album} ${candidate.artist} ${channelAuthor ?? ''}';
+    if (_isCounterpartLanguageConflicted(
+      source: source,
+      candMeta: candLangMeta,
+      candLangField: candidate.language,
+      description: description,
+    )) {
+      return -100.0;
+    }
+
+    if (wantVideo) {
+      if (_noisyVideoRe.hasMatch(rawLower)) return -100.0;
+      if (descLower.isNotEmpty &&
+          RegExp(
+            r'\b(fan edit|fan made|whatsapp status|status video|unofficial video|parody)\b',
+            caseSensitive: false,
+          ).hasMatch(descLower)) {
+        return -100.0;
+      }
+      for (final m in _conditionalNoiseRe.allMatches(rawLower)) {
+        final word = m.group(0)!.toLowerCase();
+        if (!srcLower.contains(word)) {
+          return -100.0;
+        }
+      }
+    }
+
+    final srcTokens = _titleTokens(source.title);
+    final candTokens = _titleTokens(candidate.title);
+    if (srcTokens.isEmpty || candTokens.isEmpty) return -100.0;
+
+    final overlap = srcTokens.intersection(candTokens).length;
+    if (overlap == 0) return -100.0;
+
+    final coverage = overlap / srcTokens.length;
+    // Short titles (1-2 words) must match all tokens; longer titles >= 80%.
+    final minCoverage = srcTokens.length <= 2 ? 0.99 : 0.80;
+    if (coverage < minCoverage) return -100.0;
+
+    final mvt = (musicVideoType ?? '').toUpperCase();
+    final isOmv =
+        mvt == 'MUSIC_VIDEO_TYPE_OMV' ||
+        mvt == 'MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC_VIDEO';
+    final isUgc = mvt == 'MUSIC_VIDEO_TYPE_UGC';
+
+    // Always require artist match whenever source has a known artist
+    // (checking candidate artist, publisher channel, compact/VEVO names, raw title, or description).
+    final srcArtistTokens = _artistTokens(source.artist);
+    final candArtistTokens = _artistTokens(candidate.artist);
+    String compactNorm(String s) => s
+        .toLowerCase()
+        .replaceAll(RegExp(r'(vevo|official|topic|music)$'), '')
+        .replaceAll(RegExp(r'[^a-z0-9]'), '');
+    final pubNorm = compactNorm(channelAuthor ?? '');
+    final srcCompact = compactNorm(source.artist);
+    final candCompact = compactNorm(candidate.artist);
+    final srcArtistCompact = srcArtistTokens.join();
+    bool publisherMatchesArtist = false;
+    if (pubNorm.isNotEmpty && srcArtistTokens.isNotEmpty) {
+      publisherMatchesArtist =
+          (srcArtistCompact.length >= 3 && pubNorm.contains(srcArtistCompact)) ||
+          (srcCompact.length >= 3 && pubNorm.contains(srcCompact)) ||
+          srcArtistTokens.any((tok) => tok.length >= 3 && pubNorm.contains(tok));
+    }
+
+    bool artistMatched = fromArtistChannel || publisherMatchesArtist;
+    if (!artistMatched && srcCompact.length >= 3 && candCompact.length >= 3) {
+      if (srcCompact.contains(candCompact) || candCompact.contains(srcCompact)) {
+        artistMatched = true;
+      }
+    }
+    bool artistInDesc = false;
+    final movieToks = _movieTokens(source);
+    final movieInTitleOrDesc =
+        movieToks.isNotEmpty &&
+        movieToks.any((w) => rawLower.contains(w) || descLower.contains(w));
+    if (srcArtistTokens.isNotEmpty) {
+      final artOverlap = srcArtistTokens.intersection(candArtistTokens).length;
+      if (artOverlap > 0) {
+        artistMatched = true;
+      } else if (!artistMatched) {
+        for (final tok in srcArtistTokens) {
+          if (tok.length >= 3 && rawLower.contains(tok)) {
+            artistMatched = true;
+            break;
+          }
+          if (tok.length >= 3 &&
+              descLower.isNotEmpty &&
+              descLower.contains(tok)) {
+            artistMatched = true;
+            artistInDesc = true;
+            break;
+          }
+        }
+      }
+      // Major verified music labels (Think Music, Sony Music South, T-Series, etc.)
+      // often omit the composer/singer from the video title when listing movie/cast.
+      final verifiedMajorLabelMatch =
+          wantVideo &&
+          isVerifiedChannel &&
+          (channelSubscribers ?? 0) >= 100000 &&
+          (movieInTitleOrDesc || (views ?? 0) >= 500000);
+      if (!artistMatched && !verifiedMajorLabelMatch) {
+        return -100.0;
+      }
+    }
+
+    // Reject fake/unofficial fan uploads when publisher metadata is available
+    // and fails channel match, verification, and 50K subscriber threshold.
+    if (wantVideo &&
+        !fromArtistChannel &&
+        !isOmv &&
+        !isVerifiedChannel &&
+        !publisherMatchesArtist &&
+        channelAuthor != null &&
+        channelAuthor.trim().isNotEmpty &&
+        channelSubscribers != null &&
+        channelSubscribers < 50000) {
+      return -100.0;
+    }
+
+    // Reject low-authority candidates stuffed with unrelated title words (e.g., mashups/compilations),
+    // while allowing verified/popular official videos that list movie, cast, and label credits.
+    final extraCandTokens = candTokens
+        .difference(srcTokens)
+        .difference(srcArtistTokens)
+        .difference(candArtistTokens)
+        .difference(movieToks)
+        .difference(_benignVideoWords);
+    final hasHighAuthority =
+        isOmv ||
+        fromArtistChannel ||
+        (isVerifiedChannel && (channelSubscribers ?? 0) >= 50000) ||
+        (views ?? 0) >= 100000;
+    if (!hasHighAuthority) {
+      if (srcTokens.length <= 2 && extraCandTokens.length > 3) {
+        return -100.0;
+      }
+      if (candTokens.length > 5 && (overlap / candTokens.length) < 0.25) {
+        return -100.0;
+      }
+    }
+
+    // Strict duration matching: reject shorts/promos and >75s mismatches.
+    if (source.durationSeconds >= 90 &&
+        candidate.durationSeconds > 0 &&
+        candidate.durationSeconds < 45) {
+      return -100.0;
+    }
+    double durationScore = 0.0;
+    if (source.durationSeconds > 0 && candidate.durationSeconds > 0) {
+      final diff = (source.durationSeconds - candidate.durationSeconds).abs();
+      final allowCinematicDiff =
+          isOmv ||
+          fromArtistChannel ||
+          isVerifiedChannel ||
+          (!wantVideo && mvt == 'MUSIC_VIDEO_TYPE_ATV');
+      final maxDiff = allowCinematicDiff ? 150 : 75;
+      if (diff > maxDiff) {
+        return -100.0;
+      } else if (diff <= 15) {
+        durationScore = 5.0;
+      } else if (diff <= 40) {
+        durationScore = 2.5;
+      } else if (diff <= 75) {
+        durationScore = 1.0;
+      }
+    }
+
+    // Heavy weighting on views and likes for famous/popular official music videos.
+    double viewScore = 0.0;
+    if (wantVideo && views != null && views > 0) {
+      if (views < 5000 && !isOmv) {
+        return -100.0;
+      }
+      if (views >= 500000000) {
+        viewScore = 20.0;
+      } else if (views >= 100000000) {
+        viewScore = 16.0;
+      } else if (views >= 10000000) {
+        viewScore = 12.0;
+      } else if (views >= 1000000) {
+        viewScore = 8.5;
+      } else if (views >= 100000) {
+        viewScore = 5.0;
+      } else if (views >= 20000) {
+        viewScore = 2.0;
+      }
+    }
+
+    double likeScore = 0.0;
+    if (wantVideo && likes != null && likes > 0) {
+      if (likes >= 5000000) {
+        likeScore = 14.0;
+      } else if (likes >= 1000000) {
+        likeScore = 11.0;
+      } else if (likes >= 100000) {
+        likeScore = 8.0;
+      } else if (likes >= 10000) {
+        likeScore = 4.5;
+      } else if (likes >= 1000) {
+        likeScore = 2.0;
+      }
+    }
+
+    // Description verification: title, artist, and movie/album name.
+    double descScore = 0.0;
+    if (descLower.isNotEmpty) {
+      if (movieToks.isNotEmpty) {
+        final movieHits = movieToks.where((w) => descLower.contains(w)).length;
+        if (movieHits > 0) {
+          descScore += 7.0 * (movieHits / movieToks.length);
+        }
+      }
+      final titleHits = srcTokens.where((w) => descLower.contains(w)).length;
+      if (titleHits == srcTokens.length) {
+        descScore += 4.5;
+      } else if (titleHits > 0) {
+        descScore += 2.0;
+      }
+      if (artistInDesc ||
+          srcArtistTokens.any((w) => w.length >= 3 && descLower.contains(w))) {
+        descScore += 4.5;
+      }
+    }
+
+    // Publisher channel authority: >=50K subscribers, verified badge, and artist channel.
+    double channelScore = 0.0;
+    if (wantVideo) {
+      if (fromArtistChannel) {
+        channelScore += 18.0;
+      }
+      if (publisherMatchesArtist) {
+        channelScore += 8.0;
+      }
+      if (isVerifiedChannel) {
+        channelScore += 10.0;
+        if (publisherMatchesArtist) {
+          channelScore += 6.0;
+        }
+      }
+      if (channelSubscribers != null && channelSubscribers > 0) {
+        if (channelSubscribers >= 10000000) {
+          channelScore += 14.0;
+        } else if (channelSubscribers >= 1000000) {
+          channelScore += 10.0;
+        } else if (channelSubscribers >= 100000) {
+          channelScore += 7.0;
+        } else if (channelSubscribers >= 50000) {
+          channelScore += 5.0;
+        } else if (channelSubscribers < 5000 && !isOmv && !fromArtistChannel) {
+          channelScore -= 8.0;
+        }
+      }
+    }
+
+    double score =
+        coverage * 10.0 +
+        durationScore +
+        viewScore +
+        likeScore +
+        descScore +
+        channelScore;
+    if (artistMatched) score += 6.0;
+    if (isOmv) {
+      score += 12.0;
+    } else if (isUgc) {
+      score -= 4.0;
+    }
+
+    if (!wantVideo && mvt == 'MUSIC_VIDEO_TYPE_ATV') {
+      score += 14.0;
+    }
+
+    if (wantVideo &&
+        (rawLower.contains('official video') ||
+            rawLower.contains('official music video') ||
+            rawLower.contains('video song'))) {
+      score += 2.0;
+    }
+
+    final srcLang = _trackCanonicalLang(source);
+    if (srcLang != null && srcLang.isNotEmpty) {
+      final matchedLangs = _explicitLangsInText(
+        '$candLangMeta ${descLower.length > 240 ? descLower.substring(0, 240) : descLower}',
+      );
+      if (matchedLangs.contains(srcLang)) {
+        score += 8.0;
+      }
+    }
+
+    score -= extraCandTokens.length * 0.75;
+    return score;
+  }
+
+  Future<Track?> _invokeNativeCounterpart(
+    String rawYtId, {
+    required Track fallbackSource,
+    required bool cpIsVideo,
+  }) async {
+    if (!_useNative) return null;
+    try {
+      final res = await _nativeChannel
+          .invokeMethod<dynamic>('getCounterpart', {'videoId': rawYtId})
+          .timeout(const Duration(seconds: 5), onTimeout: () => null);
+      if (res is! Map) return null;
+      final m = Map<String, dynamic>.from(res);
+      final cpId = (m['id'] as String?)?.trim() ?? '';
+      if (cpId.isEmpty || cpId == rawYtId) return null;
+
+      final rawTitle = (m['title'] as String?)?.trim() ?? fallbackSource.title;
+      final mvt = (m['musicVideoType'] as String?)?.trim().toUpperCase() ?? '';
+      if (cpIsVideo &&
+          mvt != 'MUSIC_VIDEO_TYPE_OMV' &&
+          mvt != 'MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC_VIDEO') {
+        // Only fast-return verified OMV counterparts; let UGC/unverified items
+        // go through artist-channel, subscriber, and verified-channel scoring.
+        return null;
+      }
+
+      final rawArtists = m['artists'] as List?;
+      final artistRefs = parseArtistRefs(rawArtists);
+      final artists = artistRefs.isNotEmpty
+          ? ArtistRef.formatList(artistRefs)
+          : MediaNormalizer.formatArtists(
+              rawArtists?.map((a) => a is Map ? a['name'] : a).toList(),
+            );
+      final albumMap = (m['album'] is Map) ? (m['album'] as Map) : null;
+      final albumName = albumMap?['name'] as String?;
+      final albumBrowseId = albumMap?['id'] as String?;
+      final thumb = MediaNormalizer.upgradeArtworkUrl(
+        m['thumbnail'] as String?,
+        videoId: cpId,
+      );
+      final dur =
+          (m['duration'] as num?)?.toInt() ?? fallbackSource.durationSeconds;
+      final cleanTitle = cpIsVideo
+          ? MediaNormalizer.cleanVideoTitle(rawTitle, knownArtists: artists)
+          : MediaNormalizer.cleanTitle(rawTitle);
+
+      final candLang =
+          Track.detectLanguage(rawTitle, artists, albumName ?? '') ??
+          fallbackSource.language;
+      if (_isCounterpartLanguageConflicted(
+        source: fallbackSource,
+        candMeta: '$rawTitle $artists ${albumName ?? ''}',
+        candLangField: candLang,
+      )) {
+        return null;
+      }
+
+      return Track(
+        id: 'yt-$cpId',
+        title: cleanTitle.isNotEmpty ? cleanTitle : rawTitle,
+        artist: artists.isNotEmpty ? artists : fallbackSource.artist,
+        artists: artistRefs.isNotEmpty ? artistRefs : fallbackSource.artists,
+        album: cpIsVideo
+            ? 'Music Video'
+            : MediaNormalizer.resolveTrackAlbum(albumName, rawTitle: rawTitle),
+        albumBrowseId: cpIsVideo ? null : albumBrowseId,
+        coverUrl: thumb,
+        durationSeconds: dur > 0 ? dur : fallbackSource.durationSeconds,
+        language: candLang,
+        source: 'youtube',
+        isVideo: cpIsVideo,
+      );
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[InnerTube] getCounterpart native error: $e');
+      }
+      return null;
+    }
+  }
+
+  /// Resolves the Song <-> Video counterpart for [track] using YouTube Music's
+  /// official `next` wrapper counterpart first (including resolving an ATV YT
+  /// Music song ID for non-YT tracks), then falling back to strict OMV-aware
+  /// InnerTube search.
+  Future<Track?> getCounterpartTrack(Track track) async {
+    final currentlyVideo =
+        track.isVideo ||
+        Track.detectIsVideo(track.title, track.album, coverUrl: track.coverUrl);
+    final wantVideo = !currentlyVideo;
+
+    final rawYtId = track.id.replaceFirst('yt-', '').trim();
+    final hasValidYtId =
+        rawYtId.length == 11 &&
+        !rawYtId.contains(' ') &&
+        !rawYtId.startsWith('http') &&
+        !rawYtId.startsWith('gen-');
+
+    // 1. Official YouTube Music `next` counterpart (1:1 Song <-> Video link)
+    if (_useNative && hasValidYtId) {
+      final exact = await _invokeNativeCounterpart(
+        rawYtId,
+        fallbackSource: track,
+        cpIsVideo: wantVideo,
+      );
+      if (exact != null) return exact;
+    }
+
+    // 2. Build clean query for fallback resolution
+    final rawArtist = MediaNormalizer.stripIdNoise(
+      MediaNormalizer.formatArtists(track.artist),
+    );
+    var cleanArtist =
+        (rawArtist.isEmpty || rawArtist.toLowerCase() == 'unknown artist')
+        ? ''
+        : rawArtist.split(',').first.trim();
+    cleanArtist = cleanArtist
+        .replaceAll(
+          RegExp(r'\s*(?:vevo|official|topic)$', caseSensitive: false),
+          '',
+        )
+        .trim();
+    final baseTitle = currentlyVideo
+        ? MediaNormalizer.cleanVideoTitle(track.title, knownArtists: cleanArtist)
+        : track.title;
+    final cleanTitle = MediaNormalizer.cleanCompactTitle(baseTitle);
+    if (cleanTitle.isEmpty) return null;
+    final query = '$cleanTitle $cleanArtist'.trim();
+    final srcLang = _trackCanonicalLang(track);
+    final regionalLang =
+        (srcLang != null &&
+            srcLang.isNotEmpty &&
+            srcLang != 'english' &&
+            !query.toLowerCase().contains(srcLang))
+        ? srcLang
+        : null;
+    final langQuery = regionalLang != null ? '$query $regionalLang' : null;
+
+    // 2a. For non-YT tracks (e.g. JioSaavn / R2) switching to Video, first find
+    // the exact YT Music ATV song and ask YT Music `next` for its official OMV.
+    if (wantVideo && !hasValidYtId && _useNative) {
+      final songHits = await searchSongsNative(
+        query,
+      ).timeout(const Duration(seconds: 5), onTimeout: () => const []);
+      for (final s in songHits.take(3)) {
+        final sYtId = s.id.replaceFirst('yt-', '').trim();
+        if (sYtId.length != 11) continue;
+        final score = scoreCounterpartCandidate(
+          source: track,
+          candidate: s,
+          wantVideo: false,
+          musicVideoType: 'MUSIC_VIDEO_TYPE_ATV',
+        );
+        if (score >= 10.0) {
+          final exact = await _invokeNativeCounterpart(
+            sYtId,
+            fallbackSource: track,
+            cpIsVideo: true,
+          );
+          if (exact != null) return exact;
+          break;
+        }
+      }
+    }
+
+    // 3. Strict OMV + Artist-Channel + Verified-Publisher search
+    final scoredCandidates = <({
+      Track track,
+      String? mvt,
+      String? rawTitle,
+      int? views,
+      bool fromArtistChannel,
+    })>[];
+    if (wantVideo) {
+      if (_useNative) {
+        final primaryArtistId = track.artists.isNotEmpty
+            ? track.artists.first.id
+            : null;
+        final results = await Future.wait([
+          searchVideosNative(
+            query,
+          ).timeout(const Duration(seconds: 5), onTimeout: () => const []),
+          if (langQuery != null)
+            searchVideosNative(
+              langQuery,
+            ).timeout(const Duration(seconds: 5), onTimeout: () => const [])
+          else
+            Future.value(const <Map<String, dynamic>>[]),
+          if (cleanArtist.isNotEmpty ||
+              (primaryArtistId != null && primaryArtistId.isNotEmpty))
+            getArtistVideosNative(
+              artistName: cleanArtist,
+              artistId: primaryArtistId,
+            )
+          else
+            Future.value(const <Map<String, dynamic>>[]),
+        ]);
+        final nativeRaw = results[0];
+        final langNativeRaw = results[1];
+        final artistRaw = results[2];
+        final seenIds = <String>{};
+
+        void addNativeItem(
+          Map<String, dynamic> item, {
+          required bool fromArtist,
+        }) {
+          final t = _nativeVideoMapToTrack(item);
+          if (t == null || t.id.isEmpty) return;
+          if (!seenIds.add(t.id)) {
+            if (fromArtist) {
+              final idx = scoredCandidates.indexWhere((e) => e.track.id == t.id);
+              if (idx >= 0) {
+                final prev = scoredCandidates[idx];
+                scoredCandidates[idx] = (
+                  track: prev.track,
+                  mvt: prev.mvt,
+                  rawTitle: prev.rawTitle,
+                  views: prev.views,
+                  fromArtistChannel: true,
+                );
+              }
+            }
+            return;
+          }
+          scoredCandidates.add((
+            track: t,
+            mvt: item['musicVideoType']?.toString(),
+            rawTitle: item['title']?.toString(),
+            views: (item['views'] as num?)?.toInt(),
+            fromArtistChannel: fromArtist || item['isArtistChannel'] == true,
+          ));
+        }
+
+        for (final item in artistRaw) {
+          addNativeItem(item, fromArtist: true);
+        }
+        for (final item in langNativeRaw) {
+          addNativeItem(item, fromArtist: false);
+        }
+        for (final item in nativeRaw) {
+          addNativeItem(item, fromArtist: false);
+        }
+      }
+      if (scoredCandidates.isEmpty) {
+        final httpVideos = await searchVideos(
+          query,
+        ).timeout(const Duration(seconds: 5), onTimeout: () => const []);
+        for (final v in httpVideos) {
+          scoredCandidates.add((
+            track: v,
+            mvt: null,
+            rawTitle: v.title,
+            views: null,
+            fromArtistChannel: false,
+          ));
+        }
+      }
+    } else {
+      var songs = await searchSongsNative(
+        query,
+      ).timeout(const Duration(seconds: 5), onTimeout: () => const []);
+      if (songs.isEmpty) {
+        songs = (await search(query).timeout(
+          const Duration(seconds: 5),
+          onTimeout: () => const [],
+        )).where((t) => !t.isVideo).toList();
+      }
+      for (final s in songs) {
+        scoredCandidates.add((
+          track: s,
+          mvt: 'MUSIC_VIDEO_TYPE_ATV',
+          rawTitle: s.title,
+          views: null,
+          fromArtistChannel: false,
+        ));
+      }
+    }
+
+    bool isViableForMetaEnrich(
+      Track candidate,
+      String? rawCandidateTitle,
+    ) {
+      final rawLower = (rawCandidateTitle ?? candidate.title).toLowerCase();
+      final srcLower = track.title.toLowerCase();
+      if (_isCounterpartLanguageConflicted(
+        source: track,
+        candMeta:
+            '${rawCandidateTitle ?? ''} ${candidate.title} ${candidate.album} ${candidate.artist}',
+        candLangField: candidate.language,
+      )) {
+        return false;
+      }
+      if (_noisyVideoRe.hasMatch(rawLower)) return false;
+      for (final m in _conditionalNoiseRe.allMatches(rawLower)) {
+        final word = m.group(0)!.toLowerCase();
+        if (!srcLower.contains(word)) return false;
+      }
+      final srcTokens = _titleTokens(track.title);
+      final candTokens = _titleTokens(candidate.title);
+      if (srcTokens.isEmpty || candTokens.isEmpty) return false;
+      final overlap = srcTokens.intersection(candTokens).length;
+      final minCov = srcTokens.length <= 2 ? 0.99 : 0.80;
+      if ((overlap / srcTokens.length) < minCov) return false;
+      if (track.durationSeconds >= 90 &&
+          candidate.durationSeconds > 0 &&
+          candidate.durationSeconds < 45) {
+        return false;
+      }
+      if (track.durationSeconds > 0 && candidate.durationSeconds > 0) {
+        if ((track.durationSeconds - candidate.durationSeconds).abs() > 150) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    Future<Track?> pickBestCandidate(
+      List<({
+        Track track,
+        String? mvt,
+        String? rawTitle,
+        int? views,
+        bool fromArtistChannel,
+      })> candidates,
+    ) async {
+      final Map<String, Map<String, dynamic>> mediaMeta = {};
+      if (wantVideo && _useNative && candidates.isNotEmpty) {
+        final primaryIds = <String>[];
+        final secondaryIds = <String>[];
+        for (final entry in candidates) {
+          final c = entry.track;
+          if (c.id.isEmpty || c.id == track.id) continue;
+          final rawId = c.id.replaceFirst('yt-', '').trim();
+          if (rawId.length != 11) continue;
+          final preScore = scoreCounterpartCandidate(
+            source: track,
+            candidate: c,
+            wantVideo: true,
+            musicVideoType: entry.mvt,
+            rawCandidateTitle: entry.rawTitle,
+            views: entry.views,
+            fromArtistChannel: entry.fromArtistChannel,
+          );
+          if (preScore > 0) {
+            if (!primaryIds.contains(rawId)) primaryIds.add(rawId);
+          } else if (isViableForMetaEnrich(c, entry.rawTitle)) {
+            if (!secondaryIds.contains(rawId)) secondaryIds.add(rawId);
+          }
+        }
+        final viableIds = <String>[
+          ...primaryIds,
+          ...secondaryIds.where((id) => !primaryIds.contains(id)),
+        ].take(6).toList();
+        if (viableIds.isNotEmpty) {
+          try {
+            final res = await _nativeChannel
+                .invokeMethod<dynamic>('getMediaInfoBatch', {
+                  'videoIds': viableIds,
+                })
+                .timeout(const Duration(seconds: 4), onTimeout: () => null);
+            if (res is Map) {
+              res.forEach((k, v) {
+                if (v is Map) {
+                  mediaMeta[k.toString()] = Map<String, dynamic>.from(v);
+                }
+              });
+            }
+          } catch (_) {}
+        }
+      }
+
+      Track? best;
+      double bestScore = 12.0; // Strict minimum confidence threshold
+      for (final entry in candidates) {
+        final c = entry.track;
+        if (c.id.isEmpty || c.id == track.id) continue;
+        if (!wantVideo && c.isVideo) continue;
+        final rawId = c.id.replaceFirst('yt-', '').trim();
+        final meta = mediaMeta[rawId];
+        final metaViews = (meta?['views'] as num?)?.toInt();
+        final metaLikes = (meta?['likes'] as num?)?.toInt();
+        final metaDesc = meta?['description'] as String?;
+        final metaAuthor = meta?['author'] as String?;
+        final metaSubs = _parseCompactCount(meta?['subscribers'] as String?);
+        final metaVerified = meta?['verified'] == true;
+        final score = scoreCounterpartCandidate(
+          source: track,
+          candidate: c,
+          wantVideo: wantVideo,
+          musicVideoType: entry.mvt,
+          rawCandidateTitle: entry.rawTitle,
+          views: metaViews ?? entry.views,
+          likes: metaLikes,
+          description: metaDesc,
+          channelAuthor: metaAuthor,
+          channelSubscribers: metaSubs,
+          isVerifiedChannel: metaVerified,
+          fromArtistChannel: entry.fromArtistChannel,
+        );
+        if (score > bestScore) {
+          bestScore = score;
+          best = c.copyWith(isVideo: wantVideo);
+        }
+      }
+      return best;
+    }
+
+    var best = await pickBestCandidate(scoredCandidates);
+    if (best == null && wantVideo && _useNative) {
+      // Fallback to regular YouTube video search when YT Music's video shelf
+      // returned only lyric/status uploads or missed label-channel official videos.
+      final seenNative = scoredCandidates.map((e) => e.track.id).toSet();
+      final fallbackQuery = regionalLang != null
+          ? '$query $regionalLang official video'
+          : '$query official video';
+      final httpVideos = await searchVideos(
+        fallbackQuery,
+      ).timeout(const Duration(seconds: 5), onTimeout: () => const []);
+      final fallbackCandidates = [
+        for (final v in httpVideos)
+          if (!seenNative.contains(v.id))
+            (
+              track: v,
+              mvt: null as String?,
+              rawTitle: v.title as String?,
+              views: null as int?,
+              fromArtistChannel: false,
+            ),
+      ];
+      if (fallbackCandidates.isNotEmpty) {
+        best = await pickBestCandidate(fallbackCandidates);
+      }
+    }
+    return best;
   }
 
   List<Track> _parseSearchTracks(Map<String, dynamic> json) {
@@ -624,8 +1776,7 @@ class InnerTubeService {
               album: isCardVid ? 'Music Video' : 'Single',
               coverUrl: _cover(thumbs, cardVideoId),
               durationSeconds: parsedDur ?? 210,
-              language:
-                  Track.detectLanguage(norm.title, cardArtist, '') ?? '',
+              language: Track.detectLanguage(norm.title, cardArtist, '') ?? '',
               source: 'youtube',
               isVideo: isCardVid,
             );
@@ -1088,7 +2239,9 @@ class InnerTubeService {
               );
             }
           }
-          if (tracks.isNotEmpty) return tracks;
+          if (tracks.isNotEmpty) {
+            return SuggestLessService.instance.filterTracks(tracks);
+          }
         }
       } catch (e) {
         if (kDebugMode) debugPrint('[InnerTube] Native getHomeFeed error: $e');
@@ -1103,7 +2256,7 @@ class InnerTubeService {
         ttl: _tHome,
         forceRefresh: forceRefresh,
       );
-      return _collectShelfTracks(res);
+      return SuggestLessService.instance.filterTracks(_collectShelfTracks(res));
     } catch (e) {
       if (kDebugMode) debugPrint('[InnerTube] getHomeFeed error: $e');
       return const [];
@@ -1276,9 +2429,8 @@ class InnerTubeService {
             '${primaryLanguage.trim()} movie album hits'
           else
             'new music albums',
-          if (favoriteArtists.isNotEmpty &&
-              favoriteArtists.first.trim().isNotEmpty)
-            '${favoriteArtists.first.trim()} album',
+          for (final art in favoriteArtists.take(2))
+            if (art.trim().isNotEmpty) '${art.trim()} album',
         ];
         for (final q in queries) {
           futures.add(
@@ -2519,6 +3671,27 @@ class InnerTubeService {
               ? artistsList.join(', ')
               : (albumMap['artist']?.toString() ?? artistName);
           final year = (albumMap['year'] as num?)?.toInt();
+          final firstArtistId = rawArtists
+              ?.whereType<Map>()
+              .map((a) => (a['id'] ?? '').toString().trim())
+              .firstWhere((id) => id.startsWith('UC'), orElse: () => '');
+          final rawOtherVersions = (res['otherVersions'] as List? ?? const [])
+              .whereType<Map>()
+              .map((m) => Map<String, dynamic>.from(m))
+              .toList();
+          if (resolvedBrowseId != null && resolvedBrowseId.isNotEmpty) {
+            _albumExtraMetaCache[resolvedBrowseId] = (
+              artistBrowseId: firstArtistId != null && firstArtistId.isNotEmpty
+                  ? firstArtistId
+                  : null,
+              otherVersions: rawOtherVersions,
+              expires: DateTime.now().add(_tAlbumExtraMeta),
+            );
+          }
+          final nativeDescription =
+              (res['description'] ?? albumMap['description'])
+                  ?.toString()
+                  .trim();
           final rawSongs = res['songs'] as List? ?? const [];
           final tracks = <Track>[];
           for (final s in rawSongs) {
@@ -2542,6 +3715,7 @@ class InnerTubeService {
                 ),
                 durationSeconds: (s['duration'] as num?)?.toInt() ?? 210,
                 source: 'youtube',
+                isVideo: s['isVideo'] == true,
               ),
             );
           }
@@ -2561,7 +3735,10 @@ class InnerTubeService {
               artists: artistsList,
               year: year,
               label: null,
-              description: null,
+              description:
+                  (nativeDescription != null && nativeDescription.isNotEmpty)
+                  ? nativeDescription
+                  : null,
               albumType: computedType,
             );
           }
@@ -2621,8 +3798,31 @@ class InnerTubeService {
           }
         }
 
-        final strapline = header?['straplineTextOne']?['runs']?[0]?['text']
-            ?.toString();
+        final straplineRun = header?['straplineTextOne']?['runs']?[0];
+        final strapline = straplineRun?['text']?.toString();
+        String? webArtistId =
+            straplineRun?['navigationEndpoint']?['browseEndpoint']?['browseId']
+                ?.toString();
+        if (webArtistId == null || !webArtistId.startsWith('UC')) {
+          webArtistId = null;
+          for (final run in subtitleRuns) {
+            final bid =
+                run['navigationEndpoint']?['browseEndpoint']?['browseId']
+                    ?.toString();
+            if (bid != null && bid.startsWith('UC')) {
+              webArtistId = bid;
+              break;
+            }
+          }
+        }
+        if (browseId.isNotEmpty && webArtistId != null) {
+          _albumExtraMetaCache[browseId] = (
+            artistBrowseId: webArtistId,
+            otherVersions:
+                _albumExtraMetaCache[browseId]?.otherVersions ?? const [],
+            expires: DateTime.now().add(_tAlbumExtraMeta),
+          );
+        }
         final description = header?['description']?['runs']?[0]?['text']
             ?.toString();
 
@@ -2704,6 +3904,721 @@ class InnerTubeService {
       }
     }
     return null;
+  }
+
+  static const Duration _tAlbumExtraMeta = Duration(minutes: 15);
+  final Map<
+    String,
+    ({
+      String? artistBrowseId,
+      List<Map<String, dynamic>> otherVersions,
+      DateTime expires,
+    })
+  >
+  _albumExtraMetaCache = {};
+
+  /// Detects primary language across the album title, artist, and tracks.
+  static String? detectAlbumLanguage({
+    required String albumTitle,
+    required String artistName,
+    List<Track> tracks = const [],
+  }) {
+    final trackSample = tracks.take(8).map((t) => t.title).join(' ');
+    final direct = Track.detectLanguage(
+      '$albumTitle $trackSample',
+      artistName,
+      albumTitle,
+    );
+    if (direct != null && direct.isNotEmpty) return direct.toLowerCase();
+    for (final t in tracks.take(8)) {
+      if (t.language.trim().isNotEmpty) {
+        return t.language.trim().toLowerCase();
+      }
+    }
+    return null;
+  }
+
+  /// Scores and orders candidate related albums by YouTube relevance,
+  /// album language affinity, user preferred/listened languages, and era.
+  @visibleForTesting
+  static List<AlbumReleaseRef> rankRelatedReleasesByLanguage({
+    required List<AlbumReleaseRef> nativeRelated,
+    required List<AlbumReleaseRef> supplementary,
+    required String currentAlbumTitle,
+    required String currentArtistName,
+    String? currentBrowseId,
+    String? albumLanguage,
+    List<String> preferredLanguages = const [],
+    int? releaseYear,
+    Set<String> excludeBrowseIds = const {},
+    Set<String> excludeTitles = const {},
+  }) {
+    final normCurrTitle = AlbumResolver.normalizeForMatch(currentAlbumTitle);
+    final prefLangsLower = preferredLanguages
+        .map((l) => l.trim().toLowerCase())
+        .where((l) => l.isNotEmpty)
+        .toSet();
+    final albumLangLower = albumLanguage?.trim().toLowerCase();
+
+    final seenKeys = <String>{};
+    final scored = <({AlbumReleaseRef item, int score, int order})>[];
+    var idx = 0;
+
+    void consider(AlbumReleaseRef r, {required bool fromNativeRelated}) {
+      final order = idx++;
+      final titleClean = MediaNormalizer.cleanAlbumTitle(r.title);
+      if (titleClean.isEmpty || !AlbumResolver.isValidAlbumTitle(titleClean)) {
+        return;
+      }
+      final bid = r.browseId?.trim() ?? '';
+      if (bid.isNotEmpty &&
+          ((currentBrowseId != null && bid == currentBrowseId) ||
+              excludeBrowseIds.contains(bid))) {
+        return;
+      }
+      final normTitle = AlbumResolver.normalizeForMatch(titleClean);
+      if (normTitle.isEmpty ||
+          normTitle == normCurrTitle ||
+          excludeTitles.contains(normTitle) ||
+          AlbumResolver.isVariantConflict(currentAlbumTitle, titleClean)) {
+        return;
+      }
+      final dedupeKey = bid.isNotEmpty ? bid : normTitle;
+      if (!seenKeys.add(dedupeKey)) return;
+
+      var score = fromNativeRelated ? 65 : 25;
+      final candLang = Track.detectLanguage(
+        r.title,
+        r.artist,
+        titleClean,
+      )?.toLowerCase();
+
+      if (albumLangLower != null && albumLangLower.isNotEmpty) {
+        if (candLang == albumLangLower) {
+          score += 55;
+        } else if (candLang != null &&
+            candLang.isNotEmpty &&
+            candLang != 'english' &&
+            candLang != albumLangLower &&
+            !prefLangsLower.contains(candLang)) {
+          // Deprioritize unrelated regional-language albums when album language is known
+          score -= 45;
+        } else if (albumLangLower != 'english' && candLang == 'english') {
+          score -= 20;
+        }
+      }
+
+      if (candLang != null && prefLangsLower.contains(candLang)) {
+        score += 25;
+      }
+
+      if (releaseYear != null &&
+          r.year != null &&
+          (r.year! - releaseYear).abs() <= 4) {
+        score += 12;
+      }
+
+      // Slight variety diversity: avoid flooding with the exact same artist already in "More by"
+      if (currentArtistName.isNotEmpty &&
+          r.artist.isNotEmpty &&
+          AlbumResolver.artistsOverlap(currentArtistName, r.artist)) {
+        score -= 30;
+      }
+
+      scored.add((
+        item: AlbumReleaseRef(
+          title: titleClean,
+          artist: MediaNormalizer.formatArtists(r.artist),
+          coverUrl: r.coverUrl,
+          browseId: r.browseId,
+          year: r.year,
+          albumType: r.albumType,
+          isSingle: r.isSingle,
+          isPlaylist: r.isPlaylist,
+        ),
+        score: score,
+        order: order,
+      ));
+    }
+
+    for (final r in nativeRelated) {
+      consider(r, fromNativeRelated: true);
+    }
+    for (final r in supplementary) {
+      consider(r, fromNativeRelated: false);
+    }
+
+    scored.sort((a, b) {
+      final cmp = b.score.compareTo(a.score);
+      return cmp != 0 ? cmp : a.order.compareTo(b.order);
+    });
+    return scored.map((e) => e.item).take(14).toList();
+  }
+
+  /// Pure-Dart matching separating video songs belonging to tracks inside [trackTitles]
+  /// from other music videos by [artistName].
+  @visibleForTesting
+  static ({List<Track> albumVideos, List<Track> moreArtistVideos})
+  partitionAlbumAndArtistVideos({
+    required List<Track> candidates,
+    required List<String> trackTitles,
+    required String albumTitle,
+    required String artistName,
+    Map<String, String> rawTitlesById = const {},
+  }) {
+    final matched = <Track>[];
+    final matchedIds = <String>{};
+    final matchedTitles = <String>{};
+
+    bool isNoisyVideo(String title) => RegExp(
+      r'\b(reaction|review|tutorial|guitar lesson|piano cover|whatsapp status|shorts|interview|behind the scenes|teaser|trailer|making of|slowed|reverb|lofi|lo-fi|8d|sped\s*up|speed\s*up|karaoke|ringtone|bgm|mashup|tribute)\b',
+      caseSensitive: false,
+    ).hasMatch(title);
+
+    for (final tTitle in trackTitles) {
+      final hit = candidates.cast<Track?>().firstWhere((v) {
+        if (v == null || v.id.isEmpty) return false;
+        if (matchedIds.contains(v.id)) return false;
+        final rawCheckTitle = rawTitlesById[v.id] ?? v.title;
+        if (isNoisyVideo(rawCheckTitle) || isNoisyVideo(v.title)) return false;
+        if (AlbumResolver.isVariantConflict(
+          '$tTitle $albumTitle',
+          rawCheckTitle,
+        )) {
+          return false;
+        }
+        if (!AlbumResolver.titlesMatch(tTitle, v.title)) return false;
+        if (artistName.trim().isEmpty || artistName == 'Artist') return true;
+        return AlbumResolver.artistsOverlap(artistName, v.artist) ||
+            MediaNormalizer.splitArtistNames(artistName).any(
+              (a) =>
+                  a.length >= 3 &&
+                  v.title.toLowerCase().contains(a.toLowerCase()),
+            );
+      }, orElse: () => null);
+      if (hit != null) {
+        matchedIds.add(hit.id);
+        final normT = AlbumResolver.normalizeForMatch(hit.title);
+        if (normT.isNotEmpty) matchedTitles.add(normT);
+        matched.add(hit.copyWith(isVideo: true, album: 'Music Video'));
+      }
+    }
+
+    final others = <Track>[];
+    final seenOtherIds = <String>{...matchedIds};
+    for (final v in candidates) {
+      if (v.id.isEmpty || !seenOtherIds.add(v.id)) continue;
+      final rawCheckTitle = rawTitlesById[v.id] ?? v.title;
+      if (isNoisyVideo(rawCheckTitle) || isNoisyVideo(v.title)) continue;
+      final normT = AlbumResolver.normalizeForMatch(v.title);
+      if (normT.isNotEmpty && matchedTitles.contains(normT)) continue;
+      if (trackTitles.any(
+        (tTitle) =>
+            AlbumResolver.titlesMatch(tTitle, v.title) &&
+            AlbumResolver.isVariantConflict(
+              '$tTitle $albumTitle',
+              rawCheckTitle,
+            ),
+      )) {
+        continue;
+      }
+      if (artistName.trim().isNotEmpty &&
+          artistName != 'Artist' &&
+          !AlbumResolver.artistsOverlap(artistName, v.artist) &&
+          !MediaNormalizer.splitArtistNames(artistName).any(
+            (a) =>
+                a.length >= 3 &&
+                v.title.toLowerCase().contains(a.toLowerCase()),
+          )) {
+        continue;
+      }
+      others.add(v.copyWith(isVideo: true, album: 'Music Video'));
+    }
+
+    return (albumVideos: matched, moreArtistVideos: others);
+  }
+
+  Track _mapNativeVideoItem(Map item, {required String fallbackArtist}) {
+    final rawId = (item['id'] ?? '').toString().trim();
+    final cleanId = rawId.startsWith('yt-') ? rawId.substring(3) : rawId;
+    final rawTitle = (item['title'] ?? 'Video').toString();
+    final rawArtist = MediaNormalizer.formatArtists(
+      (item['artists'] as List?)?.map((a) => a is Map ? a['name'] : a).toList(),
+    );
+    var resolvedArtist = rawArtist;
+    if (resolvedArtist.isEmpty ||
+        resolvedArtist.toLowerCase() == 'unknown artist' ||
+        MediaNormalizer.isDistributorOrLabel(resolvedArtist) ||
+        MediaNormalizer.isNonArtistCreditSegment(resolvedArtist)) {
+      resolvedArtist = MediaNormalizer.extractArtistsFromVideoTitle(
+        rawTitle,
+        defaultArtist: fallbackArtist,
+      );
+    }
+    if (resolvedArtist.isEmpty ||
+        MediaNormalizer.isDistributorOrLabel(resolvedArtist)) {
+      resolvedArtist = fallbackArtist.isNotEmpty ? fallbackArtist : 'Artist';
+    }
+    final cleanVidTitle = MediaNormalizer.cleanVideoTitle(
+      rawTitle,
+      knownArtists: resolvedArtist,
+    );
+    var vidYear = item['year']?.toString();
+    if (vidYear == null || vidYear.isEmpty) {
+      final ym = RegExp(r'\b(19\d{2}|20\d{2})\b').firstMatch(rawTitle);
+      if (ym != null) vidYear = ym.group(0);
+    }
+    return Track(
+      id: cleanId.startsWith('yt-') ? cleanId : 'yt-$cleanId',
+      title: cleanVidTitle.isNotEmpty ? cleanVidTitle : rawTitle,
+      artist: resolvedArtist,
+      album: 'Music Video',
+      coverUrl: MediaNormalizer.upgradeArtworkUrl(
+        item['thumbnail'] as String?,
+        videoId: cleanId,
+      ),
+      durationSeconds: (item['duration'] as num?)?.toInt() ?? 240,
+      language:
+          Track.detectLanguage(rawTitle, resolvedArtist, 'Music Video') ?? '',
+      source: 'youtube',
+      isVideo: true,
+      year: vidYear,
+    );
+  }
+
+  AlbumReleaseRef? _mapReleaseMap(
+    Map item, {
+    bool isPlaylist = false,
+    String? defaultArtist,
+  }) {
+    final title = (item['title'] ?? '').toString().trim();
+    if (title.isEmpty) return null;
+    final rawBid = (item['browseId'] ?? item['id'])?.toString().trim();
+    final artistFromList = MediaNormalizer.formatArtists(
+      (item['artists'] as List?)?.map((a) => a is Map ? a['name'] : a).toList(),
+    );
+    final authorMap = item['author'];
+    final authorName = authorMap is Map
+        ? (authorMap['name'] ?? '').toString()
+        : (authorMap?.toString() ?? '');
+    final rawArtist = artistFromList.isNotEmpty
+        ? artistFromList
+        : (authorName.isNotEmpty ? authorName : (defaultArtist ?? ''));
+    final rawType = (item['albumType'] ?? '').toString().trim();
+    final isSingleFlag =
+        !isPlaylist &&
+        (item['isSingle'] == true ||
+            rawType.toLowerCase() == 'single' ||
+            AlbumResolver.isSingleReleaseTitle(title));
+    return AlbumReleaseRef(
+      title: isSingleFlag
+          ? MediaNormalizer.cleanTitle(title)
+          : (isPlaylist
+                ? MediaNormalizer.cleanPlaylistTitle(title)
+                : MediaNormalizer.cleanAlbumTitle(title)),
+      artist: rawArtist,
+      coverUrl: MediaNormalizer.upgradeArtworkUrl(
+        (item['thumbnail'] ?? item['coverUrl']) as String?,
+      ),
+      browseId: (rawBid != null && rawBid.isNotEmpty) ? rawBid : null,
+      year: item['year'] is num
+          ? (item['year'] as num).toInt()
+          : int.tryParse(item['year']?.toString() ?? ''),
+      albumType: isPlaylist
+          ? 'Playlist'
+          : (rawType.isNotEmpty
+                ? rawType
+                : (isSingleFlag ? 'Single' : 'Album')),
+      isSingle: isSingleFlag,
+      isPlaylist: isPlaylist,
+    );
+  }
+
+  /// Fetches rich discovery sections for an Album page:
+  /// - Video songs belonging to the tracks in this album (when available)
+  /// - Other music videos by the same artist
+  /// - Other versions (Deluxe, Explicit/Clean, Live, Instrumental)
+  /// - More albums/singles by the same artist
+  /// - Language- and taste-matched "You might also like" albums
+  /// - Featured On playlists & Artists row with avatars
+  Future<AlbumExtrasResult> getAlbumExtras({
+    required String albumTitle,
+    required String artistName,
+    List<Track> tracks = const [],
+    String? browseId,
+    String? artistBrowseId,
+    int? releaseYear,
+  }) async {
+    final cleanAlbumTitle = MediaNormalizer.cleanAlbumTitle(albumTitle);
+    final cleanArtistName = MediaNormalizer.stripIdNoise(
+      MediaNormalizer.formatArtists(artistName),
+    );
+    final sampleVideoId = tracks.isNotEmpty
+        ? tracks.first.id.replaceFirst('yt-', '')
+        : '';
+    final rawCachedMeta = browseId != null
+        ? _albumExtraMetaCache[browseId]
+        : null;
+    final cachedMeta =
+        (rawCachedMeta != null &&
+            DateTime.now().isBefore(rawCachedMeta.expires))
+        ? rawCachedMeta
+        : null;
+    final effectiveArtistBrowseId =
+        (artistBrowseId != null && artistBrowseId.isNotEmpty)
+        ? artistBrowseId
+        : (cachedMeta?.artistBrowseId ?? '');
+
+    final albumLang = detectAlbumLanguage(
+      albumTitle: cleanAlbumTitle,
+      artistName: cleanArtistName,
+      tracks: tracks,
+    );
+    final prefLangs = UserPreferencesService.instance.effectiveLanguages;
+    final trackTitles = tracks
+        .map((t) => MediaNormalizer.cleanCompactTitle(t.title))
+        .where((t) => t.isNotEmpty)
+        .toList();
+
+    var albumVideos = tracks
+        .where((t) => AlbumResolver.isVideoTrack(t))
+        .map((t) => t.copyWith(isVideo: true, album: 'Music Video'))
+        .toList();
+    var moreArtistVideos = <Track>[];
+    var moreByArtist = <AlbumReleaseRef>[];
+    var otherVersions = <AlbumReleaseRef>[
+      if (cachedMeta != null)
+        for (final m in cachedMeta.otherVersions)
+          if (_mapReleaseMap(m, defaultArtist: cleanArtistName) != null)
+            _mapReleaseMap(m, defaultArtist: cleanArtistName)!,
+    ];
+    var nativeRelatedAlbums = <AlbumReleaseRef>[];
+    var featuredPlaylists = <AlbumReleaseRef>[];
+    var relatedSongs = <Track>[];
+    var similarArtists = <AlbumArtistRef>[];
+    String? description;
+    String? resolvedArtistId = effectiveArtistBrowseId.isNotEmpty
+        ? effectiveArtistBrowseId
+        : null;
+    String? resolvedArtistThumb;
+
+    if (_useNative) {
+      try {
+        final raw = await _nativeChannel
+            .invokeMethod<Map<dynamic, dynamic>>('getAlbumExtras', {
+              'videoId': sampleVideoId,
+              'albumTitle': cleanAlbumTitle,
+              'artistName': cleanArtistName,
+              'artistBrowseId': effectiveArtistBrowseId,
+              'albumBrowseId': browseId ?? '',
+              'trackTitles': trackTitles,
+            })
+            .timeout(const Duration(seconds: 12), onTimeout: () => null);
+        if (raw != null && raw.isNotEmpty) {
+          final rid = raw['resolvedArtistId']?.toString().trim();
+          if (rid != null && rid.isNotEmpty) resolvedArtistId = rid;
+          final rThumb = raw['resolvedArtistThumb']?.toString().trim();
+          if (rThumb != null && rThumb.isNotEmpty) {
+            resolvedArtistThumb = MediaNormalizer.upgradeArtworkUrl(
+              rThumb,
+              isArtistAvatar: true,
+            );
+          }
+          final rawDesc = raw['description']?.toString().trim();
+          if (rawDesc != null && rawDesc.isNotEmpty) description = rawDesc;
+
+          final rawTitlesById = <String, String>{};
+          final rawAlbumMaps = (raw['albumVideos'] as List? ?? const [])
+              .whereType<Map>()
+              .toList();
+          final rawArtistMaps = (raw['moreArtistVideos'] as List? ?? const [])
+              .whereType<Map>()
+              .toList();
+          for (final m in [...rawAlbumMaps, ...rawArtistMaps]) {
+            final rid = (m['id'] ?? '').toString().trim();
+            final rtitle = (m['title'] ?? '').toString().trim();
+            if (rid.isNotEmpty && rtitle.isNotEmpty) {
+              rawTitlesById[rid.startsWith('yt-') ? rid : 'yt-$rid'] = rtitle;
+            }
+          }
+          final rawAlbumVids = rawAlbumMaps
+              .map(
+                (m) => _mapNativeVideoItem(m, fallbackArtist: cleanArtistName),
+              )
+              .where((t) => t.id != 'yt-' && t.title.isNotEmpty)
+              .toList();
+          final rawArtistVids = rawArtistMaps
+              .map(
+                (m) => _mapNativeVideoItem(m, fallbackArtist: cleanArtistName),
+              )
+              .where((t) => t.id != 'yt-' && t.title.isNotEmpty)
+              .toList();
+
+          final combinedVids = <String, Track>{};
+          for (final v in [...albumVideos, ...rawAlbumVids, ...rawArtistVids]) {
+            combinedVids.putIfAbsent(v.id, () => v);
+          }
+          final partitioned = partitionAlbumAndArtistVideos(
+            candidates: combinedVids.values.toList(),
+            trackTitles: trackTitles,
+            albumTitle: cleanAlbumTitle,
+            artistName: cleanArtistName,
+            rawTitlesById: rawTitlesById,
+          );
+          albumVideos = partitioned.albumVideos;
+          moreArtistVideos = partitioned.moreArtistVideos;
+
+          moreByArtist = (raw['moreByArtist'] as List? ?? const [])
+              .whereType<Map>()
+              .map((m) => _mapReleaseMap(m, defaultArtist: cleanArtistName))
+              .whereType<AlbumReleaseRef>()
+              .toList();
+
+          if (otherVersions.isEmpty) {
+            otherVersions = (raw['otherVersions'] as List? ?? const [])
+                .whereType<Map>()
+                .map((m) => _mapReleaseMap(m, defaultArtist: cleanArtistName))
+                .whereType<AlbumReleaseRef>()
+                .toList();
+          }
+
+          nativeRelatedAlbums = (raw['relatedAlbums'] as List? ?? const [])
+              .whereType<Map>()
+              .map((m) => _mapReleaseMap(m))
+              .whereType<AlbumReleaseRef>()
+              .toList();
+
+          featuredPlaylists = (raw['relatedPlaylists'] as List? ?? const [])
+              .whereType<Map>()
+              .map((m) => _mapReleaseMap(m, isPlaylist: true))
+              .whereType<AlbumReleaseRef>()
+              .toList();
+
+          for (final rs in (raw['relatedSongs'] as List? ?? const [])) {
+            if (rs is! Map) continue;
+            final id = (rs['id'] ?? '').toString().trim();
+            if (id.isEmpty) continue;
+            final albumMap = rs['album'];
+            relatedSongs.add(
+              Track(
+                id: id.startsWith('yt-') ? id : 'yt-$id',
+                title: MediaNormalizer.cleanTitle(rs['title'] as String?),
+                artist: MediaNormalizer.formatArtists(
+                  (rs['artists'] as List?)
+                      ?.map((a) => a is Map ? a['name'] : a)
+                      .toList(),
+                ),
+                album: albumMap is Map
+                    ? MediaNormalizer.cleanAlbumTitle(
+                        albumMap['name'] as String?,
+                      )
+                    : '',
+                albumBrowseId: _extractAlbumBrowseIdFromMap(albumMap),
+                coverUrl: MediaNormalizer.upgradeArtworkUrl(
+                  rs['thumbnail'] as String?,
+                  videoId: id,
+                ),
+                durationSeconds: (rs['duration'] as num?)?.toInt() ?? 210,
+                source: 'youtube',
+                isVideo: rs['isVideo'] == true,
+              ),
+            );
+          }
+
+          similarArtists = (raw['similarArtists'] as List? ?? const [])
+              .whereType<Map>()
+              .map((a) {
+                final aName = MediaNormalizer.cleanArtistName(
+                  a['title'] as String?,
+                );
+                if (aName.isEmpty) return null;
+                final img = a['thumbnail']?.toString() ?? '';
+                return AlbumArtistRef(
+                  name: aName,
+                  browseId: a['id']?.toString(),
+                  imageUrl: img.isNotEmpty
+                      ? MediaNormalizer.upgradeArtworkUrl(
+                          img,
+                          isArtistAvatar: true,
+                        )
+                      : '',
+                );
+              })
+              .whereType<AlbumArtistRef>()
+              .toList();
+        }
+      } catch (e) {
+        if (kDebugMode)
+          debugPrint('[InnerTube] getAlbumExtras native error: $e');
+      }
+    }
+
+    // Supplement video songs / more-by / language-related albums when sparse or non-native
+    final primaryArtist =
+        MediaNormalizer.splitArtistNames(cleanArtistName).firstOrNull ??
+        cleanArtistName;
+    final supplementaryRelated = <AlbumReleaseRef>[];
+
+    if (albumVideos.isEmpty && trackTitles.isNotEmpty && !_useNative) {
+      try {
+        final vidHits = await searchVideos(
+          '$cleanAlbumTitle $primaryArtist official video'.trim(),
+        );
+        final artistVids = primaryArtist.isNotEmpty
+            ? await searchVideos('$primaryArtist music videos')
+            : <Track>[];
+        final part = partitionAlbumAndArtistVideos(
+          candidates: [...vidHits, ...artistVids],
+          trackTitles: trackTitles,
+          albumTitle: cleanAlbumTitle,
+          artistName: cleanArtistName,
+        );
+        albumVideos = part.albumVideos;
+        moreArtistVideos = part.moreArtistVideos;
+      } catch (_) {}
+    }
+
+    final sameLangNativeCount = nativeRelatedAlbums.where((r) {
+      if (albumLang == null) return true;
+      return Track.detectLanguage(r.title, r.artist, r.title)?.toLowerCase() ==
+          albumLang;
+    }).length;
+
+    if (nativeRelatedAlbums.length < 6 ||
+        (albumLang != null && sameLangNativeCount < 3)) {
+      final langQuery =
+          albumLang ??
+          (prefLangs.isNotEmpty ? prefLangs.first.toLowerCase() : null);
+      final queries = <String>[
+        if (langQuery != null && langQuery.isNotEmpty)
+          (AlbumResolver.extractSoundtrackName(albumTitle) != null ||
+                  tracks.length >= 4 && albumLang != 'english')
+              ? '$langQuery movie hit albums'
+              : '$langQuery top albums',
+        if (primaryArtist.isNotEmpty) '$primaryArtist similar albums',
+      ];
+      try {
+        final searchBatches = await Future.wait(
+          queries
+              .take(2)
+              .map(
+                (q) => searchAlbumsNative(
+                  q,
+                ).catchError((_) => <Map<String, dynamic>>[]),
+              ),
+        );
+        for (final batch in searchBatches) {
+          for (final m in batch) {
+            final ref = _mapReleaseMap(m);
+            if (ref != null) supplementaryRelated.add(ref);
+          }
+        }
+      } catch (_) {}
+    }
+
+    // Fallback More by <Artist> if native channel gave none
+    final currentNorm = AlbumResolver.normalizeForMatch(cleanAlbumTitle);
+    moreByArtist = moreByArtist.where((r) {
+      if (browseId != null && r.browseId == browseId) return false;
+      if (AlbumResolver.normalizeForMatch(r.title) == currentNorm) return false;
+      if (AlbumResolver.isVariantConflict(cleanAlbumTitle, r.title))
+        return false;
+      return AlbumResolver.isValidAlbumTitle(r.title);
+    }).toList();
+
+    final excludeMoreIds = moreByArtist
+        .map((r) => r.browseId)
+        .whereType<String>()
+        .toSet();
+    final excludeMoreTitles = moreByArtist
+        .map((r) => AlbumResolver.normalizeForMatch(r.title))
+        .toSet();
+
+    final youMightAlsoLike = rankRelatedReleasesByLanguage(
+      nativeRelated: nativeRelatedAlbums,
+      supplementary: supplementaryRelated,
+      currentAlbumTitle: cleanAlbumTitle,
+      currentArtistName: cleanArtistName,
+      currentBrowseId: browseId,
+      albumLanguage: albumLang,
+      preferredLanguages: prefLangs,
+      releaseYear: releaseYear,
+      excludeBrowseIds: excludeMoreIds,
+      excludeTitles: excludeMoreTitles,
+    );
+
+    // Resolve performing artists list (up to 6 performers) with avatars
+    final splitNames = <String>[
+      ...MediaNormalizer.splitArtistNames(cleanArtistName),
+      for (final t in tracks.take(8))
+        ...MediaNormalizer.splitArtistNames(t.artist),
+    ];
+    final seenArtistNames = <String>{};
+    final uniqueArtists = <String>[];
+    for (final a in splitNames) {
+      final clean = MediaNormalizer.cleanArtistName(a);
+      if (clean.isEmpty ||
+          clean.toLowerCase() == 'unknown artist' ||
+          clean.toLowerCase() == 'various artists' ||
+          clean == 'Artist' ||
+          MediaNormalizer.isDistributorOrLabel(clean) ||
+          !seenArtistNames.add(clean.toLowerCase())) {
+        continue;
+      }
+      uniqueArtists.add(clean);
+      if (uniqueArtists.length >= 6) break;
+    }
+
+    final resolvedArtists = <AlbumArtistRef>[];
+    if (uniqueArtists.isNotEmpty) {
+      final avatarFutures = uniqueArtists.asMap().entries.map((entry) async {
+        final i = entry.key;
+        final name = entry.value;
+        if (i == 0 &&
+            resolvedArtistThumb != null &&
+            resolvedArtistThumb.isNotEmpty) {
+          return AlbumArtistRef(
+            name: name,
+            browseId: resolvedArtistId,
+            imageUrl: resolvedArtistThumb,
+          );
+        }
+        try {
+          final hits = await searchArtists(name, limit: 2);
+          final first = hits.firstOrNull;
+          return AlbumArtistRef(
+            name: name,
+            browseId: first?.id ?? (i == 0 ? resolvedArtistId : null),
+            imageUrl: first?.image ?? '',
+          );
+        } catch (_) {
+          return AlbumArtistRef(
+            name: name,
+            browseId: i == 0 ? resolvedArtistId : null,
+          );
+        }
+      });
+      resolvedArtists.addAll(await Future.wait(avatarFutures));
+    }
+
+    return AlbumExtrasResult(
+      albumMusicVideos: albumVideos,
+      moreArtistVideos: SuggestLessService.instance.filterTracks(
+        moreArtistVideos,
+      ),
+      moreByArtist: moreByArtist.take(14).toList(),
+      otherVersions: otherVersions.take(10).toList(),
+      youMightAlsoLike: youMightAlsoLike,
+      featuredPlaylists: featuredPlaylists.take(12).toList(),
+      relatedSongs: SuggestLessService.instance
+          .filterTracks(relatedSongs)
+          .take(12)
+          .toList(),
+      artists: resolvedArtists,
+      similarArtists: similarArtists.take(10).toList(),
+      description: description,
+      detectedLanguage: albumLang,
+    );
   }
 
   /// Fetches playlist tracklist and metadata from YouTube Music playlistId / browseId.
@@ -2902,33 +4817,54 @@ class InnerTubeService {
   }
 
   static const int _maxVideoDetailsCache = 200;
-  final Map<String, VideoDetailsResult> _videoDetailsCache = {};
+  static const Duration _tVideoDetails = Duration(minutes: 15);
+  final Map<String, ({VideoDetailsResult res, DateTime expires})>
+  _videoDetailsCache = {};
   final Map<String, Future<VideoDetailsResult?>> _videoDetailsInflight = {};
 
   void _storeVideoDetails(String cleanId, VideoDetailsResult res) {
+    final a = res.artists.trim().toLowerCase();
+    // Never pin "Unknown Artist" in cache so future fetches can recover real credits.
+    if (a.isEmpty || a == 'unknown artist') return;
     if (_videoDetailsCache.length >= _maxVideoDetailsCache &&
         !_videoDetailsCache.containsKey(cleanId)) {
       _videoDetailsCache.remove(_videoDetailsCache.keys.first);
     }
-    _videoDetailsCache[cleanId] = res;
+    _videoDetailsCache[cleanId] = (
+      res: res,
+      expires: DateTime.now().add(_tVideoDetails),
+    );
   }
 
   /// Synchronously returns already-cached video details without hitting the network.
   VideoDetailsResult? getCachedVideoDetails(String videoId) {
     final cleanId = videoId.replaceFirst(RegExp(r'^(yt-|yt:)'), '').trim();
     if (cleanId.isEmpty) return null;
-    return _videoDetailsCache[cleanId];
+    final entry = _videoDetailsCache[cleanId];
+    if (entry == null) return null;
+    if (DateTime.now().isAfter(entry.expires)) {
+      _videoDetailsCache.remove(cleanId);
+      return null;
+    }
+    return entry.res;
   }
 
   /// Fetches comprehensive video details including original upload/posted date,
   /// description credits, YouTube "Music in this video" panel, clean song title,
   /// and authentic artist names (bypassing distributors/producers/actors).
-  Future<VideoDetailsResult?> getVideoDetails(String videoId) async {
+  Future<VideoDetailsResult?> getVideoDetails(
+    String videoId, {
+    bool forceRefresh = false,
+  }) async {
     final cleanId = videoId.replaceFirst(RegExp(r'^(yt-|yt:)'), '').trim();
     if (cleanId.isEmpty) return null;
 
-    final cached = _videoDetailsCache[cleanId];
-    if (cached != null) return cached;
+    if (!forceRefresh) {
+      final cached = getCachedVideoDetails(cleanId);
+      if (cached != null) return cached;
+    } else {
+      _videoDetailsCache.remove(cleanId);
+    }
 
     final inflight = _videoDetailsInflight[cleanId];
     if (inflight != null) return inflight;
@@ -2946,6 +4882,45 @@ class InnerTubeService {
 
     _videoDetailsInflight[cleanId] = fut;
     return fut;
+  }
+
+  /// Enriches a single audio or video track when its artist is missing / "Unknown Artist".
+  Future<Track> enrichTrackArtistIfUnknown(
+    Track track, {
+    bool forceRefresh = false,
+  }) async {
+    final rawArtist = track.artist.trim().toLowerCase();
+    if (rawArtist.isNotEmpty &&
+        rawArtist != 'unknown artist' &&
+        !MediaNormalizer.isDistributorOrLabel(track.artist)) {
+      return track;
+    }
+    final cleanId = track.id.replaceFirst(RegExp(r'^(yt-|yt:)'), '').trim();
+    if (cleanId.isEmpty) return track;
+
+    final details = await getVideoDetails(cleanId, forceRefresh: forceRefresh);
+    if (details == null) return track;
+
+    final resolvedArtist = details.artists.trim();
+    if (resolvedArtist.isEmpty ||
+        resolvedArtist.toLowerCase() == 'unknown artist' ||
+        MediaNormalizer.isDistributorOrLabel(resolvedArtist)) {
+      return track;
+    }
+
+    final refs = ArtistRef.splitFromName(resolvedArtist);
+    final nextTitle =
+        (details.cleanTitle.isNotEmpty && details.cleanTitle != 'Unknown Title')
+        ? details.cleanTitle
+        : track.title;
+    return track.copyWith(
+      title: nextTitle,
+      artist: resolvedArtist,
+      artists: refs.isNotEmpty ? refs : track.artists,
+      year: (details.year != null && details.year!.isNotEmpty)
+          ? details.year
+          : track.year,
+    );
   }
 
   static void _scanMusicInfoRowsJson(dynamic node, Map<String, String> out) {
@@ -3079,7 +5054,8 @@ class InnerTubeService {
     );
 
     final rawPanelArtist = (musicPanelArtist ?? '').trim();
-    final panelArtist = (rawPanelArtist.isNotEmpty &&
+    final panelArtist =
+        (rawPanelArtist.isNotEmpty &&
             !MediaNormalizer.isDistributorOrLabel(rawPanelArtist) &&
             !MediaNormalizer.isNonArtistCreditSegment(rawPanelArtist))
         ? MediaNormalizer.formatArtists(rawPanelArtist)
@@ -3088,18 +5064,19 @@ class InnerTubeService {
     final rawPanelSong = (musicPanelSong ?? '').trim();
     final panelSong =
         rawPanelSong.isNotEmpty &&
-                !MediaNormalizer.isDistributorOrLabel(rawPanelSong)
-            ? rawPanelSong
-            : null;
+            !MediaNormalizer.isDistributorOrLabel(rawPanelSong)
+        ? rawPanelSong
+        : null;
     final rawPanelAlbum = (musicPanelAlbum ?? '').trim();
     final panelAlbum =
         rawPanelAlbum.isNotEmpty &&
-                !MediaNormalizer.isDistributorOrLabel(rawPanelAlbum)
-            ? MediaNormalizer.cleanAlbumTitle(rawPanelAlbum)
-            : null;
+            !MediaNormalizer.isDistributorOrLabel(rawPanelAlbum)
+        ? MediaNormalizer.cleanAlbumTitle(rawPanelAlbum)
+        : null;
 
     var artists = '';
-    if (descArtists.isNotEmpty && descArtists.toLowerCase() != 'unknown artist') {
+    if (descArtists.isNotEmpty &&
+        descArtists.toLowerCase() != 'unknown artist') {
       artists = descArtists;
     } else if (panelArtist.isNotEmpty &&
         panelArtist.toLowerCase() != 'unknown artist') {
@@ -3141,10 +5118,9 @@ class InnerTubeService {
             ? '$cleanTitle $movieHint'
             : cleanTitle;
         final candidates = _useNative
-            ? await searchSongsNative(songQuery).timeout(
-                const Duration(seconds: 4),
-                onTimeout: () => const [],
-              )
+            ? await searchSongsNative(
+                songQuery,
+              ).timeout(const Duration(seconds: 4), onTimeout: () => const [])
             : const <Track>[];
         for (final cand in candidates) {
           if (cand.isVideo) continue;
@@ -3192,10 +5168,7 @@ class InnerTubeService {
   }
 
   /// Checks whether a video track needs background enrichment (noisy title, distributor/missing artist, or missing year).
-  static bool needsVideoEnrichment(
-    Track vt, {
-    bool requireYear = false,
-  }) {
+  static bool needsVideoEnrichment(Track vt, {bool requireYear = false}) {
     final cleanedTitle = MediaNormalizer.cleanVideoTitle(
       vt.title,
       knownArtists: vt.artist,
@@ -3211,9 +5184,10 @@ class InnerTubeService {
         cleanedTitle != vt.title ||
         vt.title.contains('|') ||
         vt.title.contains('#') ||
-        RegExp(r'\b(video\s*song|lyric(?:al)?\s*video|official\s*video|4k)\b',
-                caseSensitive: false)
-            .hasMatch(vt.title);
+        RegExp(
+          r'\b(video\s*song|lyric(?:al)?\s*video|official\s*video|4k)\b',
+          caseSensitive: false,
+        ).hasMatch(vt.title);
     final badYear =
         requireYear &&
         (vt.year == null ||
@@ -3247,22 +5221,24 @@ class InnerTubeService {
       knownArtists: resolvedArtist,
       knownMovieOrAlbum:
           details.musicPanelAlbum ??
-          MediaNormalizer.extractMovieOrAlbumFromDescription(details.description),
-      descriptionTitle:
-          details.cleanTitle.isNotEmpty
-              ? details.cleanTitle
-              : (details.musicPanelSong ??
-                  MediaNormalizer.extractTitleFromDescription(details.description)),
+          MediaNormalizer.extractMovieOrAlbumFromDescription(
+            details.description,
+          ),
+      descriptionTitle: details.cleanTitle.isNotEmpty
+          ? details.cleanTitle
+          : (details.musicPanelSong ??
+                MediaNormalizer.extractTitleFromDescription(
+                  details.description,
+                )),
     );
 
-    final resolvedYear =
-        (details.year != null && details.year!.isNotEmpty)
-            ? details.year
-            : vt.year;
+    final resolvedYear = (details.year != null && details.year!.isNotEmpty)
+        ? details.year
+        : vt.year;
 
     final nextArtist = resolvedArtist.isNotEmpty ? resolvedArtist : vt.artist;
-    final refs = nextArtist.isNotEmpty &&
-            nextArtist.toLowerCase() != 'unknown artist'
+    final refs =
+        nextArtist.isNotEmpty && nextArtist.toLowerCase() != 'unknown artist'
         ? ArtistRef.splitFromName(nextArtist)
         : vt.artists;
 
@@ -3396,8 +5372,7 @@ class InnerTubeService {
     }
 
     // 2. Direct YouTube WEB player (+ conditional next panel) endpoint fallback
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 8);
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
       final req = await client.postUrl(
         Uri.parse(
@@ -3749,7 +5724,12 @@ class InnerTubeService {
 
   Future<List<Track>> fetchRelated(Track seed, {String? targetLanguage}) async {
     final cleanId = seed.id.replaceFirst('yt-', '').trim();
-    final raw = await getNextQueue(cleanId);
+    final seedIsVid =
+        seed.isVideo ||
+        Track.detectIsVideo(seed.title, seed.album, coverUrl: seed.coverUrl);
+    final raw = cleanId.length == 11
+        ? await getNextQueue(cleanId)
+        : const <Track>[];
     final targetLang = (targetLanguage != null && targetLanguage.isNotEmpty)
         ? targetLanguage.toLowerCase()
         : (seed.language.isNotEmpty
@@ -3757,48 +5737,101 @@ class InnerTubeService {
               : (Track.detectLanguage(seed.title, seed.artist, seed.album) ??
                     ''));
 
-    final results = <Track>[];
+    final verifiedSameLang = <Track>[];
+    final sameArtistUnknown = <Track>[];
+    final otherUnknown = <Track>[];
     final seen = <String>{seed.id, cleanId};
+    final seedArtistTokens = seed.artist
+        .toLowerCase()
+        .split(RegExp(r'[,&]|\bfeat\.?\b|\bft\.?\b'))
+        .map((s) => s.trim())
+        .where((s) => s.length >= 3)
+        .toSet();
 
-    bool isMatch(Track t) {
+    bool checkCandidate(Track t) {
       final tClean = t.id.replaceFirst('yt-', '');
       if (seen.contains(t.id) || seen.contains(tClean)) return false;
+      final tIsVid =
+          t.isVideo ||
+          Track.detectIsVideo(t.title, t.album, coverUrl: t.coverUrl) ||
+          t.album.toLowerCase().trim() == 'music video';
+      // Strict audio vs video parity
+      if (tIsVid != seedIsVid) return false;
+
       if (targetLang.isEmpty) return true;
       final tLang = t.language.isNotEmpty
           ? t.language.toLowerCase()
           : (Track.detectLanguage(t.title, t.artist, t.album) ?? '');
-      if (tLang.isEmpty) return true;
-      return tLang == targetLang;
+      if (tLang.isNotEmpty) return tLang == targetLang;
+      return false;
     }
 
-    // 1. Filter raw nextQueue by target language so conflicting languages (e.g. Hindi in Tamil) never leak
-    for (final t in raw) {
-      if (isMatch(t)) {
-        seen.add(t.id);
-        seen.add(t.id.replaceFirst('yt-', ''));
-        results.add(t);
+    void addCandidate(Track t, {required bool fromTaggedSearch}) {
+      final tClean = t.id.replaceFirst('yt-', '');
+      if (seen.contains(t.id) || seen.contains(tClean)) return;
+      final tIsVid =
+          t.isVideo ||
+          Track.detectIsVideo(t.title, t.album, coverUrl: t.coverUrl) ||
+          t.album.toLowerCase().trim() == 'music video';
+      if (tIsVid != seedIsVid) return;
+
+      seen.add(t.id);
+      if (tClean.isNotEmpty) seen.add(tClean);
+
+      if (targetLang.isEmpty) {
+        verifiedSameLang.add(t);
+        return;
+      }
+
+      if (checkCandidate(t)) {
+        verifiedSameLang.add(t);
+        return;
+      }
+
+      final tLang = t.language.isNotEmpty
+          ? t.language.toLowerCase()
+          : (Track.detectLanguage(t.title, t.artist, t.album) ?? '');
+      if (tLang.isNotEmpty) return; // Explicit different language rejected
+
+      final tArtLower = t.artist.toLowerCase();
+      final sharesArtist = seedArtistTokens.any((a) => tArtLower.contains(a));
+      if (sharesArtist || fromTaggedSearch) {
+        sameArtistUnknown.add(t);
+      } else {
+        otherUnknown.add(t);
       }
     }
 
-    // 2. If YouTube's nextQueue had language drift or returned fewer than 10 tracks, backfill with search in same language!
-    if (results.length < 10) {
+    // 1. Filter raw nextQueue strictly by audio/video parity and verified language
+    for (final t in raw) {
+      addCandidate(t, fromTaggedSearch: false);
+    }
+
+    // 2. Backfill with targeted same-language & media-type search
+    if (verifiedSameLang.length < 15) {
       try {
+        final leadArtist = seed.artist.split(',').first.trim();
+        final mediaWord = seedIsVid ? 'music video' : 'songs';
         final query = targetLang.isNotEmpty
-            ? '${seed.artist} $targetLang songs'
-            : '${seed.artist} radio';
-        final searchHits = await search(query);
+            ? '$leadArtist $targetLang $mediaWord'
+            : '$leadArtist $mediaWord';
+        final searchHits = seedIsVid
+            ? await searchVideos(query)
+            : await search(query);
         for (final t in searchHits) {
-          if (isMatch(t)) {
-            seen.add(t.id);
-            seen.add(t.id.replaceFirst('yt-', ''));
-            results.add(t);
-            if (results.length >= 25) break;
-          }
+          addCandidate(t, fromTaggedSearch: targetLang.isNotEmpty);
         }
       } catch (_) {}
     }
 
-    return results;
+    final results = <Track>[
+      ...verifiedSameLang,
+      ...sameArtistUnknown,
+      if (verifiedSameLang.isEmpty && sameArtistUnknown.isEmpty)
+        ...otherUnknown,
+    ];
+
+    return SuggestLessService.instance.filterTracks(results);
   }
 
   // ────────────────────────────── Album & Metadata Resolution ───────────────────

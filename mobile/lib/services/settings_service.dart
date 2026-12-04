@@ -81,6 +81,9 @@ class SettingsState extends ChangeNotifier {
   bool _crossfadeAutoFx = true;
   bool get crossfadeAutoFx => _crossfadeAutoFx;
 
+  Set<String> _disabledAutoCrossfadeStyles = const {};
+  Set<String> get disabledAutoCrossfadeStyles => _disabledAutoCrossfadeStyles;
+
   bool _autoplaySimilar = true;
   bool get autoplaySimilar => _autoplaySimilar;
 
@@ -90,6 +93,9 @@ class SettingsState extends ChangeNotifier {
   // Sleep timer minutes: 0 means inactive
   int _sleepTimerMinutes = 0;
   int get sleepTimerMinutes => _sleepTimerMinutes;
+
+  bool _sleepFadeOut = true;
+  bool get sleepFadeOut => _sleepFadeOut;
 
   bool _pauseOnDisconnect = true;
   bool get pauseOnDisconnect => _pauseOnDisconnect;
@@ -117,6 +123,9 @@ class SettingsState extends ChangeNotifier {
 
   bool _fullBleedArtworkPlayer = false;
   bool get fullBleedArtworkPlayer => _fullBleedArtworkPlayer;
+
+  bool _beatReactiveBleed = true;
+  bool get beatReactiveBleed => _beatReactiveBleed;
 
   bool _reduceMotion = false;
   bool get reduceMotion => _reduceMotion;
@@ -255,10 +264,14 @@ class SettingsState extends ChangeNotifier {
     _crossfadeSeconds = _prefs.getInt('zen_crossfade_sec') ?? 0;
     _crossfadeStyle = _prefs.getString('zen_crossfade_style') ?? _prefs.getString('crossfadeStyle') ?? 'smooth';
     _crossfadeAutoFx = _prefs.getBool('zen_crossfade_auto_fx') ?? true;
+    final disabledList =
+        _prefs.getStringList('zen_crossfade_disabled_auto_styles') ?? const [];
+    _disabledAutoCrossfadeStyles = disabledList.toSet();
     _pushCrossfade();
     _autoplaySimilar = _prefs.getBool('zen_autoplay_similar') ?? true;
     _autoHideDetails = _prefs.getBool('zen_auto_hide_details') ?? true;
     _pauseOnDisconnect = _prefs.getBool('zen_pause_on_disconnect') ?? true;
+    _sleepFadeOut = _prefs.getBool('zen_sleep_fade_out') ?? true;
     _resumeWhereLeftOff = _prefs.getBool('zen_resume_where_left_off') ?? true;
     _lyricsDefaultScript = _prefs.getString('zen_lyrics_script') ?? 'original';
     _lyricsScale = _prefs.getDouble('zen_lyrics_scale') ?? 1.0;
@@ -267,6 +280,7 @@ class SettingsState extends ChangeNotifier {
     _dynamicAlbumColors = _prefs.getBool('zen_dynamic_album_colors') ?? true;
     _fluidMeshBg = _prefs.getBool('zen_fluid_mesh_bg') ?? true;
     _fullBleedArtworkPlayer = _prefs.getBool('zen_full_bleed_artwork_player') ?? false;
+    _beatReactiveBleed = _prefs.getBool('zen_beat_reactive_bleed') ?? true;
     _reduceMotion = _prefs.getBool('zen_reduce_motion') ?? false;
     _themeMode = _prefs.getString('zen_theme_mode') ?? 'dark';
     _glassEffects = _prefs.getBool('zen_glass_effects') ?? true;
@@ -597,6 +611,25 @@ class SettingsState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void toggleAutoCrossfadeStyle(String id) {
+    final next = Set<String>.from(_disabledAutoCrossfadeStyles);
+    if (next.contains(id)) {
+      next.remove(id);
+    } else {
+      next.add(id);
+    }
+    _disabledAutoCrossfadeStyles = Set.unmodifiable(next);
+    _prefs.setStringList('zen_crossfade_disabled_auto_styles', next.toList());
+    notifyListeners();
+  }
+
+  void resetAutoCrossfadeStyles() {
+    if (_disabledAutoCrossfadeStyles.isEmpty) return;
+    _disabledAutoCrossfadeStyles = const {};
+    _prefs.remove('zen_crossfade_disabled_auto_styles');
+    notifyListeners();
+  }
+
   void _pushCrossfade() => AudioPlayer.setGlobalCrossfade(crossfadeSeconds * 1000, _crossfadeStyle);
 
   void setAutoplaySimilar(bool val) {
@@ -617,6 +650,13 @@ class SettingsState extends ChangeNotifier {
 
   void setSleepTimer(int minutes) {
     _sleepTimerMinutes = minutes;
+    notifyListeners();
+  }
+
+  void setSleepFadeOut(bool val) {
+    if (_sleepFadeOut == val) return;
+    _sleepFadeOut = val;
+    _prefs.setBool('zen_sleep_fade_out', val);
     notifyListeners();
   }
 
@@ -675,6 +715,13 @@ class SettingsState extends ChangeNotifier {
     if (_fullBleedArtworkPlayer == val) return;
     _fullBleedArtworkPlayer = val;
     _prefs.setBool('zen_full_bleed_artwork_player', val);
+    notifyListeners();
+  }
+
+  void setBeatReactiveBleed(bool val) {
+    if (_beatReactiveBleed == val) return;
+    _beatReactiveBleed = val;
+    _prefs.setBool('zen_beat_reactive_bleed', val);
     notifyListeners();
   }
 

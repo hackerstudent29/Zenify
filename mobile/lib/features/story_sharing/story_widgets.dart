@@ -21,6 +21,7 @@ class ZenType {
           {FontWeight weight = FontWeight.w700, double? ls, double height = 1.08}) =>
       TextStyle(
         fontFamily: 'SF Pro Display',
+        fontFamilyFallback: const ['Tamil Sangam MN', 'Catamaran'],
         fontSize: size,
         fontWeight: weight,
         letterSpacing: ls ?? -size * 0.024,
@@ -32,6 +33,7 @@ class ZenType {
           {FontWeight weight = FontWeight.w500, double ls = 0, double height = 1.2}) =>
       TextStyle(
         fontFamily: 'SF Pro Text',
+        fontFamilyFallback: const ['Tamil Sangam MN', 'Catamaran'],
         fontSize: size,
         fontWeight: weight,
         letterSpacing: ls,
@@ -43,7 +45,7 @@ class ZenType {
           {FontWeight weight = FontWeight.w600, double height = 1.12}) =>
       TextStyle(
         fontFamily: 'New York',
-        fontFamilyFallback: const ['Georgia', 'Times New Roman', 'serif'],
+        fontFamilyFallback: const ['Tamil Sangam MN', 'Catamaran', 'Georgia', 'Times New Roman', 'serif'],
         fontSize: size,
         fontWeight: weight,
         letterSpacing: -size * 0.016,
@@ -66,7 +68,7 @@ class ZenType {
           {FontWeight weight = FontWeight.w800, double height = 1.1}) =>
       TextStyle(
         fontFamily: 'SF Pro Rounded',
-        fontFamilyFallback: const ['SF Pro Display', 'Roboto'],
+        fontFamilyFallback: const ['SF Pro Display', 'Tamil Sangam MN', 'Catamaran', 'Roboto'],
         fontSize: size,
         fontWeight: weight,
         letterSpacing: -size * 0.01,

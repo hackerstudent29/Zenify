@@ -5,18 +5,17 @@ import 'package:path_provider/path_provider.dart';
 
 import '../domain/listen_event.dart';
 import '../domain/replay_period.dart';
-import 'exclusion_store.dart';
+import '../core/exclusion_snapshot.dart';
 
-/// Stream-based reader for the persistent JSONL listening journal.
+/// True streaming reader for the append-only JSONL listening journal.
 ///
-/// Features:
-/// - Reads as a stream (memory efficient, never loads entire huge journal at once).
-/// - Skips corrupt or incomplete lines cleanly without aborting.
-/// - Supports v1 -> v2 automatic schema migration.
+/// Never loads the whole file: bytes are decoded and split into lines lazily,
+/// so memory stays flat no matter how large the journal grows. Corrupt or
+/// truncated lines (e.g. app killed mid-write) are skipped and counted.
 class ReplayJournalReader {
   const ReplayJournalReader();
 
-  /// Reads all events from default journal file.
+  /// Convenience helper for lightweight background engagement checks.
   static Future<List<ListenEvent>> readAll() async {
     File file;
     try {
@@ -26,52 +25,39 @@ class ReplayJournalReader {
     } catch (_) {
       file = File('listen_journal.jsonl');
     }
-    const reader = ReplayJournalReader();
-    return reader.readEvents(file).toList();
+    return const ReplayJournalReader().readEvents(file).toList();
   }
 
-  /// Reads [ListenEvent] records from [file] as a stream.
-  /// If [onCorruptLine] is provided, it receives the count of unparseable lines.
   Stream<ListenEvent> readEvents(
     File file, {
     void Function(int corruptCount)? onCorruptLine,
   }) async* {
-    if (!file.existsSync() && !await file.exists()) return;
+    if (!await file.exists()) return;
 
-    var corruptCount = 0;
-
-    List<String> lines;
+    var corrupt = 0;
     try {
-      lines = file.readAsLinesSync();
-    } catch (_) {
-      try {
-        lines = await file.readAsLines();
-      } catch (_) {
-        return;
-      }
-    }
-
-    for (final line in lines) {
-      final trimmed = line.trim();
-      if (trimmed.isEmpty) continue;
-
-      try {
-        final decoded = jsonDecode(trimmed);
-        if (decoded is Map<String, dynamic>) {
-          yield ListenEvent.fromJson(decoded);
-        } else if (decoded is Map) {
-          yield ListenEvent.fromJson(Map<String, dynamic>.from(decoded));
-        } else {
-          corruptCount++;
+      final lines = file
+          .openRead()
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .transform(const LineSplitter());
+      await for (final line in lines) {
+        final t = line.trim();
+        if (t.isEmpty) continue;
+        try {
+          final decoded = jsonDecode(t);
+          if (decoded is Map) {
+            yield ListenEvent.fromJson(Map<String, dynamic>.from(decoded));
+          } else {
+            corrupt++;
+          }
+        } catch (_) {
+          corrupt++;
         }
-      } catch (_) {
-        corruptCount++;
       }
+    } on FileSystemException {
+      // File vanished or became unreadable mid-read: return what we have.
     }
-
-    if (corruptCount > 0 && onCorruptLine != null) {
-      onCorruptLine(corruptCount);
-    }
+    if (corrupt > 0) onCorruptLine?.call(corrupt);
   }
 }
 
@@ -87,7 +73,7 @@ class ReplayEventSource {
   static Stream<ListenEvent> eligible({
     required File journalFile,
     required ReplayPeriod period,
-    required ExclusionStore exclusions,
+    required ExclusionChecker exclusions,
     void Function(int count)? onCorruptLine,
   }) async* {
     const reader = ReplayJournalReader();
@@ -104,7 +90,7 @@ class ReplayEventSource {
   /// Streams all eligible, non-excluded events across all time (for lifetime badges/milestones).
   static Stream<ListenEvent> allEligible({
     required File journalFile,
-    required ExclusionStore exclusions,
+    required ExclusionChecker exclusions,
     void Function(int count)? onCorruptLine,
   }) async* {
     const reader = ReplayJournalReader();

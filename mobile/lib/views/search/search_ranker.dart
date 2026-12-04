@@ -951,6 +951,7 @@ class SearchRanker {
     // 7. Quality & Penalties
     double qualityBoost = 0.0;
     double penalties = 0.0;
+    double videoViewBoost = 0.0;
 
     if (item is SearchSongItem) {
       if (item.isOfficialAudio) qualityBoost += 0.08;
@@ -990,6 +991,53 @@ class SearchRanker {
       }
     } else if (item is SearchArtistItem) {
       if (item.isVerified) qualityBoost += 0.08;
+    } else if (item is SearchVideoItem) {
+      final views = item.views > 0
+          ? item.views
+          : QueryPreprocessor.parseCountString(item.viewCountText);
+      final tLower = item.title.toLowerCase();
+      final qLower = intent.normalizedQuery;
+
+      if (tLower.contains('cover') && !qLower.contains('cover')) {
+        penalties += 0.25;
+      }
+      if (tLower.contains('karaoke') && !qLower.contains('karaoke')) {
+        penalties += 0.30;
+      }
+      if (tLower.contains('reaction') && !qLower.contains('reaction')) {
+        penalties += 0.40;
+      }
+      if ((tLower.contains('8d') ||
+              tLower.contains('slowed') ||
+              tLower.contains('reverb') ||
+              tLower.contains('sped up') ||
+              tLower.contains('nightcore')) &&
+          !qLower.contains('8d') &&
+          !qLower.contains('slowed') &&
+          !qLower.contains('sped') &&
+          !qLower.contains('nightcore')) {
+        penalties += 0.20;
+      }
+
+      if (views > 0) {
+        if (views < 5000) {
+          penalties += 0.18;
+        } else if (textScore >= 0.35) {
+          if (views >= 100000000) {
+            videoViewBoost += 0.32;
+          } else if (views >= 10000000) {
+            videoViewBoost += 0.25;
+          } else if (views >= 1000000) {
+            videoViewBoost += 0.18;
+          } else if (views >= 100000) {
+            videoViewBoost += 0.10;
+          } else if (views >= 20000) {
+            videoViewBoost += 0.04;
+          }
+          videoViewBoost +=
+              (math.log(1.0 + views) / math.ln10 / 9.0).clamp(0.0, 1.0) * 0.12;
+        }
+      }
     }
 
     final qualityComponent = qualityBoost * weights.quality;
@@ -1020,6 +1068,7 @@ class SearchRanker {
         popComponent +
         personalComponent +
         qualityComponent +
+        videoViewBoost +
         affinityBoost -
         penalties;
 
@@ -1065,10 +1114,10 @@ class SearchRanker {
           ? item.views
           : QueryPreprocessor.parseCountString(item.viewCountText);
       if (views > 0) {
-        // 100M views = 1.0, 10M = 0.875, 1M = 0.75
-        return (math.log(1.0 + views) / math.ln10 / 8.0).clamp(0.0, 1.0);
+        // 100M+ views = ~0.94-1.0, 10M = 0.82, 1M = 0.71, 100K = 0.59, 1K = 0.35
+        return (math.log(1.0 + views) / math.ln10 / 8.5).clamp(0.0, 1.0);
       }
-      return item.sourceStream == 'suggestion' ? 0.82 : 0.35;
+      return item.sourceStream == 'suggestion' ? 0.75 : 0.20;
     }
     if (item is SearchSongItem) {
       var base = item.isOfficialAudio ? 0.62 : 0.42;
@@ -1152,6 +1201,19 @@ class SearchRanker {
             ? ArtistRef.formatList(item.artists)
             : item.subtitle,
       );
+    } else if (item is SearchVideoItem) {
+      targetText = QueryPreprocessor.normalize(item.title);
+      coreTarget = QueryPreprocessor.coreTitle(item.title);
+      final rawArtist =
+          (item.channel != null && item.channel!.trim().isNotEmpty)
+          ? item.channel!
+          : item.subtitle;
+      final lowerArtist = rawArtist.trim().toLowerCase();
+      if (lowerArtist.isNotEmpty &&
+          lowerArtist != 'video' &&
+          lowerArtist != 'youtube') {
+        artistText = QueryPreprocessor.normalize(rawArtist);
+      }
     } else {
       targetText = QueryPreprocessor.normalize(item.title);
       coreTarget = QueryPreprocessor.coreTitle(item.title);
@@ -1192,7 +1254,9 @@ class SearchRanker {
       }
     }
 
-    if (item is SearchSongItem && artistText != null && artistText.isNotEmpty) {
+    if ((item is SearchSongItem || item is SearchVideoItem) &&
+        artistText != null &&
+        artistText.isNotEmpty) {
       // Also check if user typed combined "Song Artist" (e.g. "Kesariya Arijit Singh")
       final combined = '$targetText $artistText'.trim();
       final coreCombined = coreTarget.isNotEmpty

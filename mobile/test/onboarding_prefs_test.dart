@@ -286,6 +286,7 @@ void main() {
           providers: [
             ChangeNotifierProvider<AuthState>.value(value: auth),
             ChangeNotifierProvider<SettingsState>.value(value: settings),
+            ChangeNotifierProvider<PlayerState>(create: (_) => PlayerState()),
           ],
           child: const MaterialApp(home: SettingsScreen()),
         ),
@@ -304,9 +305,11 @@ void main() {
           child: const MaterialApp(home: InsightsScreen()),
         ),
       );
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('Replay'), findsWidgets);
       expect(find.byType(InsightsScreen), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 200));
     },
   );
 

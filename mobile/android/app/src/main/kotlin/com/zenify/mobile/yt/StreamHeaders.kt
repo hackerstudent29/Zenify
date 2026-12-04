@@ -24,14 +24,17 @@ object StreamHeaders {
             h["Sec-Fetch-Site"] = "cross-site"
         }
 
-        // Apply fallback/extracted headers
+        // Apply fallback/extracted headers (preserve identity Accept-Encoding for exact range math)
         for ((k, v) in fallbackHeaders) {
-            if (!h.containsKey(k)) {
-                h[k] = v
+            if (k.equals("Accept-Encoding", ignoreCase = true) || v.isBlank()) continue
+            val existingKey = h.keys.firstOrNull { it.equals(k, ignoreCase = true) }
+            if (existingKey != null && existingKey != k) {
+                h.remove(existingKey)
             }
+            h[k] = v
         }
 
-        if (!h.containsKey("User-Agent")) {
+        if (h.keys.none { it.equals("User-Agent", ignoreCase = true) }) {
             h["User-Agent"] = defaultUaFor(c)
         }
 

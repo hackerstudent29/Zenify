@@ -80,9 +80,12 @@ class AlbumResolver {
     caseSensitive: false,
   );
 
-  static final LinkedHashMap<String, ValidatedAlbumResult?> _parentAlbumCache =
-      LinkedHashMap<String, ValidatedAlbumResult?>();
+  static final LinkedHashMap<String, ({ValidatedAlbumResult? res, DateTime expires})>
+  _parentAlbumCache =
+      LinkedHashMap<String, ({ValidatedAlbumResult? res, DateTime expires})>();
   static const int _maxCacheEntries = 64;
+  static const Duration _hitTtl = Duration(minutes: 10);
+  static const Duration _missTtl = Duration(minutes: 1);
 
   static void clearCache() => _parentAlbumCache.clear();
 
@@ -275,20 +278,28 @@ class AlbumResolver {
   static Future<ValidatedAlbumResult?> resolveValidatedParentAlbumForTrack(
     Track song, {
     String? excludeBrowseId,
+    bool forceRefresh = false,
   }) async {
     if (isVideoTrack(song)) return null;
 
     final cacheKey =
         '${song.id}|${song.albumBrowseId ?? ''}|${song.album}|${excludeBrowseId ?? ''}';
-    if (_parentAlbumCache.containsKey(cacheKey)) {
-      return _parentAlbumCache[cacheKey];
+    if (!forceRefresh && _parentAlbumCache.containsKey(cacheKey)) {
+      final entry = _parentAlbumCache[cacheKey]!;
+      if (DateTime.now().isBefore(entry.expires)) {
+        return entry.res;
+      }
+      _parentAlbumCache.remove(cacheKey);
     }
 
     ValidatedAlbumResult? store(ValidatedAlbumResult? res) {
       if (_parentAlbumCache.length >= _maxCacheEntries) {
         _parentAlbumCache.remove(_parentAlbumCache.keys.first);
       }
-      _parentAlbumCache[cacheKey] = res;
+      _parentAlbumCache[cacheKey] = (
+        res: res,
+        expires: DateTime.now().add(res != null ? _hitTtl : _missTtl),
+      );
       return res;
     }
 

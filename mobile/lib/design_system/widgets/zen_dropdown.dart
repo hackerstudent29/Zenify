@@ -17,6 +17,7 @@ import '../../services/library_store.dart';
 import '../../services/lyrics_service.dart';
 import '../../services/player_state.dart';
 import '../../services/settings_service.dart';
+import '../../services/suggest_less_service.dart';
 import '../../utils/media_normalizer.dart';
 import '../../views/details/album_screen.dart';
 import '../../views/details/artist_popup.dart';
@@ -24,10 +25,12 @@ import '../../views/details/artist_screen.dart';
 import '../../views/details/song_credits_screen.dart';
 import '../../views/lyrics/full_lyrics_screen.dart';
 import '../../views/shell_screen.dart' show ShellNavigationScope;
+import '../../views/support/report_issue_sheet.dart';
 import '../tokens/app_colors.dart';
 import '../zen.dart';
 import 'monogram_avatar.dart';
 import 'pressable_scale.dart';
+import 'sleep_timer_sheet.dart';
 
 /// Single item within a ZenDropdown action menu.
 class ZenDropdownItem {
@@ -617,11 +620,13 @@ class _TrackActionSheetContentState extends State<_TrackActionSheetContent> {
       _liked = false;
     }
     DownloadService.instance.addListener(_onDownloadChanged);
+    SuggestLessService.instance.addListener(_onDownloadChanged);
   }
 
   @override
   void dispose() {
     DownloadService.instance.removeListener(_onDownloadChanged);
+    SuggestLessService.instance.removeListener(_onDownloadChanged);
     super.dispose();
   }
 
@@ -697,6 +702,7 @@ class _TrackActionSheetContentState extends State<_TrackActionSheetContent> {
     final isDownloaded = dl.isDownloaded(effectiveTrack.id);
     final isDownloading = dl.isDownloading(effectiveTrack.id);
     final downloadedItem = dl.getDownloaded(effectiveTrack.id);
+    final isSuppressed = SuggestLessService.instance.isSuppressed(effectiveTrack);
 
     final isVideoTrack =
         effectiveTrack.isVideo || AlbumResolver.isVideoTrack(effectiveTrack);
@@ -790,6 +796,29 @@ class _TrackActionSheetContentState extends State<_TrackActionSheetContent> {
         title: 'Play next',
         icon: CupertinoIcons.arrow_turn_right_up,
         onTap: widget.onPlayNext ?? () => player?.playNext(effectiveTrack),
+      ),
+      // Sleep Timer (10 min - 6 hrs / End of song)
+      ZenDropdownItem(
+        title: 'Sleep Timer',
+        subtitle: (player?.sleepTimerActive == true)
+            ? (player!.sleepAtEndOfTrack
+                ? 'Ends after current ${isVideoTrack ? "video" : "song"}'
+                : 'Stops in ${SleepTimerSheet.formatCountdown(player.sleepRemaining ?? Duration.zero)}')
+            : '10 min – 6 hrs',
+        icon: (player?.sleepTimerActive == true)
+            ? CupertinoIcons.moon_zzz_fill
+            : CupertinoIcons.moon_zzz,
+        iconColor: (player?.sleepTimerActive == true)
+            ? const Color(0xFFE11D48)
+            : null,
+        onTap: () {
+          if (widget.callerContext.mounted) {
+            SleepTimerSheet.show(
+              widget.callerContext,
+              landscape: widget.isLandscape,
+            );
+          }
+        },
       ),
       // 3. Add to playlist
       ZenDropdownItem(
@@ -993,28 +1022,66 @@ class _TrackActionSheetContentState extends State<_TrackActionSheetContent> {
               }
             },
       ),
-      // 6. Report
+      // 6. Suggest less / Undo Suggest Less (Persisted per user + survives updates/reinstalls)
+      ZenDropdownItem(
+        title: isSuppressed ? 'Undo Suggest Less' : 'Suggest less',
+        subtitle: isSuppressed
+            ? 'Hidden from suggestions · Tap to restore'
+            : 'Stop suggesting this song',
+        icon: isSuppressed
+            ? CupertinoIcons.hand_thumbsdown_fill
+            : CupertinoIcons.hand_thumbsdown,
+        iconColor: isSuppressed ? Zen.rose : null,
+        isSelected: isSuppressed,
+        onTap: () {
+          unawaited(() async {
+            final nowSuppressed =
+                await SuggestLessService.instance.toggleSuggestLess(
+              effectiveTrack,
+            );
+            HapticFeedback.lightImpact();
+            IslandNotifier.instance.show(
+              IslandNotification(
+                id: 'suggest_less_${effectiveTrack.id}_${DateTime.now().millisecondsSinceEpoch}',
+                title: nowSuppressed
+                    ? 'Suggesting Ultra Less'
+                    : 'Suggestions Restored',
+                body: nowSuppressed
+                    ? '${IslandNotification.itemTitle(effectiveTrack.title, fallback: widget.title)} · Tap again to undo'
+                    : IslandNotification.itemTitle(
+                        effectiveTrack.title,
+                        fallback: widget.title,
+                      ),
+                leading: Icon(
+                  nowSuppressed
+                      ? CupertinoIcons.hand_thumbsdown_fill
+                      : CupertinoIcons.hand_thumbsup_fill,
+                  color: nowSuppressed ? Zen.rose : Colors.white70,
+                  size: 18,
+                ),
+              ),
+            );
+          }());
+        },
+      ),
+      // 7. Report (Opens structured issue reporter with self-suggested solutions & up to 5 screenshots)
       ZenDropdownItem(
         title: 'Report',
+        subtitle: 'Issue type, solution & up to 5 screenshots',
         icon: CupertinoIcons.flag,
         onTap:
             widget.onReport ??
             () {
-              IslandNotifier.instance.show(
-                IslandNotification(
-                  id: 'report_${widget.title.hashCode}',
-                  title: 'Reported',
-                  body: IslandNotification.itemTitle(
-                    effectiveTrack.title,
-                    fallback: widget.title,
-                  ),
-                  leading: const Icon(
-                    CupertinoIcons.checkmark_shield_fill,
-                    color: Color(0xFFE11D48),
-                    size: 18,
-                  ),
-                ),
-              );
+              final targetCtx = widget.callerContext.mounted
+                  ? widget.callerContext
+                  : widget.callerNav.context;
+              if (targetCtx.mounted) {
+                ReportIssueSheet.show(
+                  targetCtx,
+                  track: effectiveTrack,
+                  landscape: widget.isLandscape,
+                );
+              }
             },
       ),
       // Extra items if supplied

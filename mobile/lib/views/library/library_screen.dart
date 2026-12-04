@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart'
     show
         CupertinoActivityIndicator,
@@ -3751,14 +3750,15 @@ class _Cover extends StatelessWidget {
             )
           : _ph;
     } else {
-      content = CachedNetworkImage(
-        imageUrl: url,
+      content = ZenCachedArtwork(
+        url: url,
+        targetSize: 400,
+        memCacheWidth: 400,
         fit: BoxFit.cover,
         width: double.infinity,
         height: double.infinity,
-        memCacheWidth: 400,
-        fadeInDuration: const Duration(milliseconds: 180),
-        errorWidget: (context, u, e) => _ph,
+        fadeInDuration: const Duration(milliseconds: 160),
+        errorWidget: _ph,
       );
     }
     return ClipRRect(
@@ -3779,18 +3779,18 @@ class _Avatar extends StatelessWidget {
       width: size,
       height: size,
       color: Colors.white.withValues(alpha: 0.08),
-      child: url.isEmpty
-          ? Icon(Icons.person_rounded, size: size * 0.5, color: Colors.white38)
-          : CachedNetworkImage(
-              imageUrl: url,
-              fit: BoxFit.cover,
-              memCacheWidth: (size * 2).toInt(),
-              errorWidget: (context, u, e) => Icon(
-                Icons.person_rounded,
-                size: size * 0.5,
-                color: Colors.white38,
-              ),
-            ),
+      child: ZenCachedArtwork(
+        url: url,
+        targetSize: (size * 2).toInt(),
+        memCacheWidth: (size * 2).toInt(),
+        isArtistAvatar: true,
+        fit: BoxFit.cover,
+        errorWidget: Icon(
+          Icons.person_rounded,
+          size: size * 0.5,
+          color: Colors.white38,
+        ),
+      ),
     ),
   );
 }
@@ -3802,12 +3802,12 @@ class _Collage extends StatelessWidget {
   final double radius;
 
   Widget _img(String u) => SizedBox.expand(
-    child: CachedNetworkImage(
-      imageUrl: u,
+    child: ZenCachedArtwork(
+      url: u,
+      targetSize: 300,
+      memCacheWidth: 300,
       fit: BoxFit.cover,
-      memCacheWidth: 400,
-      errorWidget: (context, url, e) =>
-          Container(color: Colors.white.withValues(alpha: 0.06)),
+      errorWidget: Container(color: Colors.white.withValues(alpha: 0.06)),
     ),
   );
 

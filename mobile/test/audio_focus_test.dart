@@ -152,6 +152,34 @@ void main() {
       );
       expect(find.byIcon(CupertinoIcons.pause_fill), findsAtLeastNWidgets(1));
 
+      // Simulate notification ducking: song must NOT stop and buttons stay playing
+      eventSink!.success({
+        'type': 'audioFocus',
+        'state': 'ducked',
+        'positionMs': 43100,
+      });
+      eventSink!.success({'type': 'position', 'ms': 43500});
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(player.isPlaying, isTrue);
+      expect(player.isInterruptedByAudioFocus, isFalse);
+      expect(
+        player.positionNotifier.value,
+        equals(const Duration(milliseconds: 43500)),
+      );
+      expect(find.byIcon(CupertinoIcons.pause_fill), findsAtLeastNWidgets(1));
+
+      eventSink!.success({
+        'type': 'audioFocus',
+        'state': 'unducked',
+        'positionMs': 44000,
+      });
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(player.isPlaying, isTrue);
+      expect(player.isInterruptedByAudioFocus, isFalse);
+      expect(find.byIcon(CupertinoIcons.pause_fill), findsAtLeastNWidgets(1));
+
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 16));
       player.dispose();

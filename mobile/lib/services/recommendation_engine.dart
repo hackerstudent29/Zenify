@@ -9,12 +9,14 @@
 import 'dart:math' as math;
 
 import '../models/track.dart';
+import 'album_resolver.dart';
 import 'artist_service.dart';
 import 'country_service.dart';
 import 'innertube_service.dart';
 import 'library_store.dart';
 import 'listening_history_service.dart';
 import 'smart_queue_engine.dart';
+import 'suggest_less_service.dart';
 import 'user_preferences_service.dart';
 
 /// Weights for composite ranking score (Normalized to 100.0)
@@ -46,6 +48,8 @@ class UserTasteProfile {
   final Set<String> weekTrackIds;
   final Set<String> likedTrackIds;
   final Set<String> skippedTrackSignatures;
+  final Set<String> suppressedTrackIds;
+  final Set<String> suppressedTrackSignatures;
   final String primaryLanguage;
   final String primaryGenre;
 
@@ -61,6 +65,8 @@ class UserTasteProfile {
     required this.weekTrackIds,
     required this.likedTrackIds,
     required this.skippedTrackSignatures,
+    this.suppressedTrackIds = const {},
+    this.suppressedTrackSignatures = const {},
     required this.primaryLanguage,
     required this.primaryGenre,
   });
@@ -107,18 +113,38 @@ class RecommendationEngine {
         .toList();
     final topArtists = history.topListenedArtistNames;
 
-    // 5. Genres
-    final genres = prefs.genres
-        .map((g) => g.trim())
-        .where((g) => g.isNotEmpty)
-        .toList();
+    // 5. Genres (explicit preferences + qualified genres inferred from listening history)
+    final seenGenres = <String>{};
+    final genres = <String>[];
+    for (final g in prefs.genres) {
+      final clean = g.trim();
+      if (clean.isNotEmpty && seenGenres.add(clean.toLowerCase())) {
+        genres.add(clean);
+      }
+    }
+    final allHistory = history.recentTracks;
+    if (allHistory.isNotEmpty) {
+      final histGenreCounts = <String, int>{};
+      for (final t in allHistory) {
+        final g = SmartQueueEngine.detectGenre(t).trim().toLowerCase();
+        if (g.isNotEmpty) {
+          histGenreCounts[g] = (histGenreCounts[g] ?? 0) + 1;
+        }
+      }
+      final sortedGenres = histGenreCounts.entries.toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+      for (final e in sortedGenres) {
+        if (e.value >= 2 && seenGenres.add(e.key)) {
+          genres.add(e.key);
+        }
+      }
+    }
 
     // 6. Anti-repetition sets from recent history
     final recent24hIds = <String>{};
     final recent24hSigs = <String>{};
     final weekIds = <String>{};
 
-    final allHistory = history.recentTracks;
     for (final t in allHistory) {
       final id = t.id.replaceFirst('yt-', '').trim();
       final sig = SmartQueueEngine.normalizeSignature(t.title, t.artist);
@@ -150,7 +176,7 @@ class RecommendationEngine {
     final primaryLang = recLangs.isNotEmpty
         ? recLangs.first
         : (prefs.primaryLanguage ?? '');
-    final primaryGenre = genres.isNotEmpty ? genres.first : 'Acoustic & Pop';
+    final primaryGenre = genres.isNotEmpty ? genres.first : '';
 
     return UserTasteProfile(
       selectedLanguages: selectedLangs,
@@ -164,6 +190,8 @@ class RecommendationEngine {
       weekTrackIds: weekIds,
       likedTrackIds: likedIds,
       skippedTrackSignatures: skippedSigs,
+      suppressedTrackIds: SuggestLessService.instance.suppressedTrackIds,
+      suppressedTrackSignatures: SuggestLessService.instance.suppressedSignatures,
       primaryLanguage: primaryLang,
       primaryGenre: primaryGenre,
     );
@@ -173,14 +201,29 @@ class RecommendationEngine {
   // Hard Eligibility Filtering & Composite Scoring
   // ───────────────────────────────────────────────────────────────────────────
 
+  bool _isSuppressedTrack(Track track, UserTasteProfile profile) {
+    if (SuggestLessService.instance.isSuppressed(track)) return true;
+    final cleanId = SuggestLessService.canonicalTrackKey(track.id);
+    if (profile.suppressedTrackIds.contains(track.id) ||
+        (cleanId.isNotEmpty && profile.suppressedTrackIds.contains(cleanId))) {
+      return true;
+    }
+    final sig = SmartQueueEngine.normalizeSignature(track.title, track.artist);
+    if (sig.isNotEmpty && profile.suppressedTrackSignatures.contains(sig)) {
+      return true;
+    }
+    return false;
+  }
+
   /// Checks if a candidate track is eligible under the user's taste profile.
   bool isEligible(
     Track track,
     UserTasteProfile profile, {
     bool allowRecent = false,
   }) {
-    // 1. Playability check
+    // 1. Playability & Suggest Less check (strict no-suggestion enforcement)
     if (track.id.isEmpty || track.title.trim().isEmpty) return false;
+    if (_isSuppressedTrack(track, profile)) return false;
 
     final cleanId = track.id.replaceFirst('yt-', '').trim();
     final sig = SmartQueueEngine.normalizeSignature(track.title, track.artist);
@@ -218,6 +261,51 @@ class RecommendationEngine {
     return true;
   }
 
+  static String _canonicalGenreTag(String raw) {
+    final g = raw.toLowerCase().trim();
+    if (g.isEmpty) return '';
+    if (g.contains('lofi') || g.contains('lo-fi') || g.contains('chill')) return 'lofi';
+    if (g.contains('acoustic') || g.contains('unplugged')) return 'acoustic';
+    if (g.contains('hip') || g.contains('rap') || g.contains('trap') || g.contains('drill')) return 'hiphop';
+    if (g.contains('edm') || g.contains('electro') || g.contains('dance') || g.contains('party') || g.contains('club')) return 'electronic';
+    if (g.contains('rock') || g.contains('metal') || g.contains('punk')) return 'rock';
+    if (g.contains('indie')) return 'indie';
+    if (g.contains('devotional') || g.contains('sufi') || g.contains('bhajan') || g.contains('qawwali') || g.contains('gospel')) return 'devotional';
+    if (g.contains('r&b') || g.contains('rnb') || g.contains('soul')) return 'rnb';
+    if (g.contains('classical') || g.contains('carnatic') || g.contains('hindustani')) return 'classical';
+    if (g.contains('roman') || g.contains('melody') || g.contains('love') || g.contains('pop')) return 'romance';
+    if (g.contains('sad') || g.contains('melancholy') || g.contains('heartbreak')) return 'melancholy';
+    return g;
+  }
+
+  static double _genreAffinityScore(Track candidate, UserTasteProfile profile) {
+    if (profile.preferredGenres.isEmpty) return 0.0;
+    final prefTags = profile.preferredGenres
+        .map(_canonicalGenreTag)
+        .where((g) => g.isNotEmpty)
+        .toSet();
+    if (prefTags.isEmpty) return 0.0;
+
+    final detected = SmartQueueEngine.detectGenre(candidate);
+    final candTag = _canonicalGenreTag(detected);
+    final rawText = '${candidate.title} ${candidate.album} ${candidate.artist}'.toLowerCase();
+
+    if (candTag.isNotEmpty && prefTags.contains(candTag)) {
+      return RecommendationWeights.genreAffinity;
+    }
+    for (final p in profile.preferredGenres) {
+      final token = p.toLowerCase().trim();
+      if (token.isNotEmpty && rawText.contains(token)) {
+        return RecommendationWeights.genreAffinity;
+      }
+    }
+    if (candTag.isNotEmpty && !prefTags.contains(candTag)) {
+      // Gentle penalty for explicit contrasting genre when user has clear genre tastes
+      return -6.0;
+    }
+    return 0.0;
+  }
+
   /// Calculates composite score for a candidate track based on the user's profile.
   double calculateScore({
     required Track candidate,
@@ -244,12 +332,14 @@ class RecommendationEngine {
         score += 25.0; // Primary language match
       } else if (idx > 0) {
         score += 18.0; // Secondary qualified language match
+      } else if (recLangsLower.isNotEmpty) {
+        score -= 30.0; // Explicit language mismatch penalty
       }
     } else {
-      score += 12.0; // Neutral for instrumental/unclassified
+      score += 8.0; // Neutral for instrumental/unclassified
     }
 
-    // B. Artist Affinity (25%)
+    // B. Artist Affinity (20%)
     final favArtistsLower = profile.favoriteArtists
         .map((a) => a.toLowerCase().trim())
         .toList();
@@ -266,28 +356,31 @@ class RecommendationEngine {
         candidate.artistNames.any(
           (a) => topArtistsLower.contains(a.toLowerCase().trim()),
         )) {
-      score += RecommendationWeights.artistAffinity * 0.80;
+      score += RecommendationWeights.artistAffinity * 0.85;
     }
 
-    // C. Behavioural Feedback (20%)
+    // C. Genre Affinity (15%)
+    score += _genreAffinityScore(candidate, profile);
+
+    // D. Behavioural Feedback (15%)
     if (profile.likedTrackIds.contains(candidate.id) ||
         profile.likedTrackIds.contains(
           candidate.id.replaceFirst('yt-', '').trim(),
         )) {
-      score += 15.0; // Loved song bonus
+      score += RecommendationWeights.behaviouralScore; // Loved song bonus
     }
     if (profile.skippedTrackSignatures.contains(candSig)) {
-      score -= 15.0; // Repeated skip penalty
+      score -= RecommendationWeights.behaviouralScore; // Repeated skip penalty
     }
 
-    // D. Audio Energy Match (15%)
+    // E. Audio Energy Match (10%)
     final candEnergy = SmartQueueEngine.estimateEnergy(candidate);
     final energyDelta = (candEnergy - targetEnergy).abs();
     score +=
         (1.0 - energyDelta.clamp(0.0, 1.0)) *
         RecommendationWeights.audioEnergySimilarity;
 
-    // E. 7-Day Cooldown Penalty (-20% if played recently)
+    // F. 7-Day Cooldown Penalty
     if (profile.weekTrackIds.contains(candidate.id) ||
         profile.weekTrackIds.contains(
           candidate.id.replaceFirst('yt-', '').trim(),
@@ -295,7 +388,7 @@ class RecommendationEngine {
       score -= 8.0;
     }
 
-    // F. Freshness / Discovery (+10%)
+    // G. Freshness / Discovery (+10%)
     if (!profile.weekTrackIds.contains(candidate.id)) {
       score += RecommendationWeights.discoveryFreshness;
     }
@@ -315,12 +408,13 @@ class RecommendationEngine {
   }) {
     if (candidates.isEmpty) return const [];
 
-    // 1. Deduplicate candidates by ID and normalized signature
+    // 1. Deduplicate candidates by ID and normalized signature, strictly removing suppressed tracks
     final deduped = <Track>[];
     final seenIds = <String>{};
     final seenSigs = <String>{};
 
     for (final t in candidates) {
+      if (_isSuppressedTrack(t, profile)) continue;
       final cleanId = t.id.replaceFirst('yt-', '').trim();
       final sig = SmartQueueEngine.normalizeSignature(t.title, t.artist);
       if (seenIds.add(t.id) && seenIds.add(cleanId)) {
@@ -329,11 +423,20 @@ class RecommendationEngine {
         }
       }
     }
+    if (deduped.isEmpty) return const [];
 
     // 2. Filter by eligibility (language compatibility & 24h anti-repetition)
-    final eligible = deduped
+    var eligible = deduped
         .where((t) => isEligible(t, profile, allowRecent: allowRecent))
         .toList();
+
+    // If strict 24h anti-repetition left no tracks, allow recent tracks while STILL
+    // strictly enforcing language compatibility and suppression!
+    if (eligible.isEmpty && !allowRecent) {
+      eligible = deduped
+          .where((t) => isEligible(t, profile, allowRecent: true))
+          .toList();
+    }
 
     final pool = eligible.isNotEmpty ? eligible : deduped;
 
@@ -411,12 +514,21 @@ class RecommendationEngine {
     final profile = buildTasteProfile();
     final futures = <Future<List<Track>>>[];
 
-    // 1. Related to most recent non-skipped track
+    // 1. Related to most recent non-skipped track (or liked song if history empty)
     final recentHistory = ListeningHistoryService.instance.getRecentTracks();
-    if (recentHistory.isNotEmpty) {
+    final likedTracks = LibraryStore.instance.likedTracks;
+    final seedTrack = recentHistory.isNotEmpty
+        ? recentHistory.first
+        : (likedTracks.isNotEmpty ? likedTracks.first : null);
+    if (seedTrack != null) {
       futures.add(
         InnerTubeService.instance
-            .fetchRelated(recentHistory.first)
+            .fetchRelated(
+              seedTrack,
+              targetLanguage: profile.primaryLanguage.isNotEmpty
+                  ? profile.primaryLanguage
+                  : null,
+            )
             .timeout(const Duration(seconds: 4), onTimeout: () => <Track>[])
             .catchError((_) => <Track>[]),
       );
@@ -453,14 +565,31 @@ class RecommendationEngine {
       );
     }
 
-    // 4. Primary language hits
-    if (profile.primaryLanguage.isNotEmpty) {
-      final q = profile.primaryGenre.isNotEmpty
-          ? '${profile.primaryLanguage} ${profile.primaryGenre} top hits'
-          : '${profile.primaryLanguage} ${forceRefresh ? "popular" : "trending"} hits';
+    // 4. Recommended languages + preferred genre hits (up to 2 languages)
+    final queryLangs = profile.recommendedLanguages.take(2).toList();
+    if (queryLangs.isNotEmpty) {
+      for (int i = 0; i < queryLangs.length; i++) {
+        final lang = queryLangs[i];
+        final genrePart = (i < profile.preferredGenres.length)
+            ? profile.preferredGenres[i]
+            : profile.primaryGenre;
+        final q = genrePart.isNotEmpty
+            ? '$lang $genrePart ${forceRefresh ? "popular" : "top"} hits'
+            : '$lang ${forceRefresh ? "popular" : "trending"} hits';
+        futures.add(
+          InnerTubeService.instance
+              .search(q, forceRefresh: forceRefresh)
+              .timeout(const Duration(seconds: 4), onTimeout: () => <Track>[])
+              .catchError((_) => <Track>[]),
+        );
+      }
+    } else if (profile.primaryGenre.isNotEmpty) {
       futures.add(
         InnerTubeService.instance
-            .search(q, forceRefresh: forceRefresh)
+            .search(
+              '${profile.primaryGenre} ${forceRefresh ? "popular" : "top"} songs',
+              forceRefresh: forceRefresh,
+            )
             .timeout(const Duration(seconds: 4), onTimeout: () => <Track>[])
             .catchError((_) => <Track>[]),
       );
@@ -568,7 +697,7 @@ class RecommendationEngine {
     );
 
     final timeQuery = profile.primaryLanguage.isNotEmpty
-        ? '${profile.primaryLanguage} ${profile.primaryGenre.isNotEmpty ? profile.primaryGenre : "acoustic"} morning hits'
+        ? '${profile.primaryLanguage} ${profile.primaryGenre.isNotEmpty ? "${profile.primaryGenre} " : ""}${timeCtx.defaultSearchTerm}'
         : (profile.primaryGenre.isNotEmpty
               ? '${profile.primaryGenre} ${timeCtx.defaultSearchTerm}'
               : timeCtx.defaultSearchTerm);
@@ -682,5 +811,125 @@ class RecommendationEngine {
     }
 
     return result.take(limit).toList();
+  }
+
+  /// Filters and ranks Album / Single releases strictly by user's language,
+  /// favorite/listened artists, history albums, and preferred genres.
+  List<ReleaseSummary> filterAndRankReleases(
+    List<ReleaseSummary> releases, {
+    UserTasteProfile? profile,
+    int limit = 15,
+  }) {
+    if (releases.isEmpty) return const [];
+    final p = profile ?? buildTasteProfile();
+
+    final recLangsLower = p.recommendedLanguages
+        .map((l) => l.toLowerCase().trim())
+        .where((l) => l.isNotEmpty)
+        .toList();
+    final favArtistsLower = p.favoriteArtists
+        .map((a) => a.toLowerCase().trim())
+        .where((a) => a.isNotEmpty)
+        .toSet();
+    final topArtistsLower = p.topListenedArtists
+        .map((a) => a.toLowerCase().trim())
+        .where((a) => a.isNotEmpty)
+        .toSet();
+    final prefGenresLower = p.preferredGenres
+        .map(_canonicalGenreTag)
+        .where((g) => g.isNotEmpty)
+        .toSet();
+
+    // Albums & artists from listening history / liked tracks
+    final historyAlbums = <String>{};
+    for (final t in ListeningHistoryService.instance.recentTracks) {
+      final alb = t.album.trim().toLowerCase();
+      if (alb.isNotEmpty && alb != 'single' && alb != 'unknown album') {
+        historyAlbums.add(alb);
+      }
+    }
+    for (final t in LibraryStore.instance.likedTracks) {
+      final alb = t.album.trim().toLowerCase();
+      if (alb.isNotEmpty && alb != 'single' && alb != 'unknown album') {
+        historyAlbums.add(alb);
+      }
+    }
+
+    final scored = <({ReleaseSummary release, double score, bool langMatched, bool artistMatched})>[];
+    final seenIds = <String>{};
+
+    for (final r in releases) {
+      final id = (r.browseId ?? '').trim().isNotEmpty
+          ? r.browseId!.trim()
+          : '${r.title.toLowerCase().trim()}|${r.artist.toLowerCase().trim()}';
+      if (!seenIds.add(id)) continue;
+      final dummy = Track(
+        id: id,
+        title: r.title,
+        artist: r.artist,
+        album: r.title,
+        coverUrl: r.coverUrl,
+        durationSeconds: 0,
+      );
+      final lang = SmartQueueEngine.detectLanguage(dummy).toLowerCase().trim();
+      final artistLower = r.artist.toLowerCase().trim();
+      final titleLower = r.title.toLowerCase().trim();
+
+      final isFavArtist = favArtistsLower.any(
+        (a) => artistLower.contains(a) || a.contains(artistLower),
+      );
+      final isTopArtist = topArtistsLower.any(
+        (a) => artistLower.contains(a) || a.contains(artistLower),
+      );
+      final isHistAlbum = historyAlbums.contains(titleLower);
+      final artistMatched = isFavArtist || isTopArtist || isHistAlbum;
+
+      // Reject explicit conflicting language unless it's a directly favored artist/album
+      if (recLangsLower.isNotEmpty &&
+          lang.isNotEmpty &&
+          !recLangsLower.contains(lang) &&
+          !artistMatched) {
+        continue;
+      }
+
+      double score = 0.0;
+      bool langMatched = false;
+      if (lang.isNotEmpty && recLangsLower.isNotEmpty) {
+        final idx = recLangsLower.indexOf(lang);
+        if (idx == 0) {
+          score += 30.0;
+          langMatched = true;
+        } else if (idx > 0) {
+          score += 22.0;
+          langMatched = true;
+        }
+      }
+
+      if (isFavArtist) score += 28.0;
+      if (isTopArtist) score += 20.0;
+      if (isHistAlbum) score += 16.0;
+
+      if (prefGenresLower.isNotEmpty) {
+        final gTag = _canonicalGenreTag(SmartQueueEngine.detectGenre(dummy));
+        if (gTag.isNotEmpty && prefGenresLower.contains(gTag)) {
+          score += 12.0;
+        }
+      }
+
+      scored.add((
+        release: r,
+        score: score,
+        langMatched: langMatched,
+        artistMatched: artistMatched,
+      ));
+    }
+
+    if (scored.isEmpty) return releases.take(limit).toList();
+    scored.sort((a, b) => b.score.compareTo(a.score));
+
+    // Prefer releases that actually match user's language or artist taste when available
+    final matched = scored.where((e) => e.langMatched || e.artistMatched).toList();
+    final pool = matched.length >= 4 ? matched : scored;
+    return pool.take(limit).map((e) => e.release).toList();
   }
 }

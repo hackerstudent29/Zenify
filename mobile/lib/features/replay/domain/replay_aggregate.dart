@@ -22,6 +22,16 @@ class ArtistStat {
 
   int get minutes => (listenedMs / 60000).round();
 
+  ArtistStat copyWith({String? imageUrl}) => ArtistStat(
+        artistName: artistName,
+        listenedMs: listenedMs,
+        qualifiedPlays: qualifiedPlays,
+        trackCount: trackCount,
+        tracks: tracks,
+        imageUrl: imageUrl ?? this.imageUrl,
+        isNewDiscovery: isNewDiscovery,
+      );
+
   Map<String, dynamic> toJson() => {
         'artistName': artistName,
         'listenedMs': listenedMs,
@@ -182,20 +192,31 @@ class ComposerStat {
     required this.listenedMs,
     required this.qualifiedPlays,
     this.topTracks = const [],
+    this.imageUrl,
   });
 
   final String composerName;
   final int listenedMs;
   final int qualifiedPlays;
   final List<SongStat> topTracks;
+  final String? imageUrl;
 
   int get minutes => (listenedMs / 60000).round();
+
+  ComposerStat copyWith({String? imageUrl}) => ComposerStat(
+        composerName: composerName,
+        listenedMs: listenedMs,
+        qualifiedPlays: qualifiedPlays,
+        topTracks: topTracks,
+        imageUrl: imageUrl ?? this.imageUrl,
+      );
 
   Map<String, dynamic> toJson() => {
         'composerName': composerName,
         'listenedMs': listenedMs,
         'qualifiedPlays': qualifiedPlays,
         'topTracks': topTracks.map((t) => t.toJson()).toList(),
+        if (imageUrl != null) 'imageUrl': imageUrl,
       };
 
   factory ComposerStat.fromJson(Map<String, dynamic> json) => ComposerStat(
@@ -207,6 +228,7 @@ class ComposerStat {
                 .map((t) => SongStat.fromJson(Map<String, dynamic>.from(t)))
                 .toList()
             : const [],
+        imageUrl: json['imageUrl']?.toString(),
       );
 }
 
@@ -217,20 +239,31 @@ class SingerStat {
     required this.listenedMs,
     required this.qualifiedPlays,
     this.topTracks = const [],
+    this.imageUrl,
   });
 
   final String singerName;
   final int listenedMs;
   final int qualifiedPlays;
   final List<SongStat> topTracks;
+  final String? imageUrl;
 
   int get minutes => (listenedMs / 60000).round();
+
+  SingerStat copyWith({String? imageUrl}) => SingerStat(
+        singerName: singerName,
+        listenedMs: listenedMs,
+        qualifiedPlays: qualifiedPlays,
+        topTracks: topTracks,
+        imageUrl: imageUrl ?? this.imageUrl,
+      );
 
   Map<String, dynamic> toJson() => {
         'singerName': singerName,
         'listenedMs': listenedMs,
         'qualifiedPlays': qualifiedPlays,
         'topTracks': topTracks.map((t) => t.toJson()).toList(),
+        if (imageUrl != null) 'imageUrl': imageUrl,
       };
 
   factory SingerStat.fromJson(Map<String, dynamic> json) => SingerStat(
@@ -242,6 +275,7 @@ class SingerStat {
                 .map((t) => SongStat.fromJson(Map<String, dynamic>.from(t)))
                 .toList()
             : const [],
+        imageUrl: json['imageUrl']?.toString(),
       );
 }
 
@@ -427,6 +461,18 @@ class DiscoveryStat {
   final List<ArtistStat> newFoundGems;
   final ArtistStat? topNewArtist;
 
+  DiscoveryStat copyWith({
+    List<ArtistStat>? newFoundGems,
+    ArtistStat? topNewArtist,
+  }) =>
+      DiscoveryStat(
+        newArtistsCount: newArtistsCount,
+        totalArtistsCount: totalArtistsCount,
+        newRatio: newRatio,
+        newFoundGems: newFoundGems ?? this.newFoundGems,
+        topNewArtist: topNewArtist ?? this.topNewArtist,
+      );
+
   Map<String, dynamic> toJson() => {
         'newArtistsCount': newArtistsCount,
         'totalArtistsCount': totalArtistsCount,
@@ -550,6 +596,35 @@ class LanguageStat {
       );
 }
 
+/// Genre breakdown stat aggregated from track metadata.
+class GenreStat {
+  const GenreStat({
+    required this.genre,
+    required this.listenedMs,
+    required this.songCount,
+    required this.percentage,
+  });
+
+  final String genre;
+  final int listenedMs;
+  final int songCount;
+  final double percentage;
+
+  Map<String, dynamic> toJson() => {
+        'genre': genre,
+        'listenedMs': listenedMs,
+        'songCount': songCount,
+        'percentage': percentage,
+      };
+
+  factory GenreStat.fromJson(Map<String, dynamic> json) => GenreStat(
+        genre: json['genre']?.toString() ?? 'Unknown',
+        listenedMs: (json['listenedMs'] as num?)?.toInt() ?? 0,
+        songCount: (json['songCount'] as num?)?.toInt() ?? 0,
+        percentage: (json['percentage'] as num?)?.toDouble() ?? 0.0,
+      );
+}
+
 /// Marathon continuous listening session (gaps <= 5 min, min 30 min duration).
 class MarathonSession {
   const MarathonSession({
@@ -626,6 +701,7 @@ class ReplayAggregate {
     required this.totalStarts,
     required this.topArtists,
     required this.topSongs,
+    this.topVideos = const [],
     required this.topAlbums,
     required this.topComposers,
     required this.topSingers,
@@ -646,6 +722,7 @@ class ReplayAggregate {
     this.marathon,
     this.firstSongOfPeriod,
     this.languages = const [],
+    this.genres = const [],
     this.previousPeriod,
   });
 
@@ -656,6 +733,7 @@ class ReplayAggregate {
 
   final List<ArtistStat> topArtists;
   final List<SongStat> topSongs;
+  final List<SongStat> topVideos;
   final List<AlbumStat> topAlbums;
   final List<ComposerStat> topComposers;
   final List<SingerStat> topSingers;
@@ -679,6 +757,7 @@ class ReplayAggregate {
   final MarathonSession? marathon;
   final SongStat? firstSongOfPeriod;
   final List<LanguageStat> languages;
+  final List<GenreStat> genres;
 
   final ReplayAggregate? previousPeriod;
 
@@ -708,6 +787,65 @@ class ReplayAggregate {
         previousPeriod!.topArtists.first.artistName.toLowerCase();
   }
 
+  /// Returns a copy with resolved artist profile [images] (keyed by lowercase artist name).
+  ReplayAggregate withArtistImages(Map<String, String> images) {
+    if (images.isEmpty) return this;
+    ArtistStat apply(ArtistStat a) {
+      if (a.imageUrl != null && a.imageUrl!.isNotEmpty) return a;
+      final url = images[a.artistName.toLowerCase()];
+      return (url != null && url.isNotEmpty) ? a.copyWith(imageUrl: url) : a;
+    }
+
+    ComposerStat applyComposer(ComposerStat c) {
+      if (c.imageUrl != null && c.imageUrl!.isNotEmpty) return c;
+      final url = images[c.composerName.toLowerCase()];
+      return (url != null && url.isNotEmpty) ? c.copyWith(imageUrl: url) : c;
+    }
+
+    SingerStat applySinger(SingerStat s) {
+      if (s.imageUrl != null && s.imageUrl!.isNotEmpty) return s;
+      final url = images[s.singerName.toLowerCase()];
+      return (url != null && url.isNotEmpty) ? s.copyWith(imageUrl: url) : s;
+    }
+
+    return ReplayAggregate(
+      period: period,
+      totalListenedMs: totalListenedMs,
+      totalQualifiedPlays: totalQualifiedPlays,
+      totalStarts: totalStarts,
+      topArtists: [for (final a in topArtists) apply(a)],
+      topSongs: topSongs,
+      topVideos: topVideos,
+      topAlbums: topAlbums,
+      topComposers: [for (final c in topComposers) applyComposer(c)],
+      topSingers: [for (final s in topSingers) applySinger(s)],
+      topMovie: topMovie,
+      daypart: daypart,
+      dayOfWeekMinutes: dayOfWeekMinutes,
+      heatmapDays: heatmapDays,
+      dayTopSongs: dayTopSongs,
+      loops: loops,
+      heavyRotation: heavyRotation,
+      skips: skips,
+      discovery: discovery.copyWith(
+        newFoundGems: [for (final a in discovery.newFoundGems) apply(a)],
+        topNewArtist: discovery.topNewArtist != null
+            ? apply(discovery.topNewArtist!)
+            : null,
+      ),
+      geography: geography,
+      decades: decades,
+      loyalty: loyalty,
+      offlineDataSavedBytes: offlineDataSavedBytes,
+      completionRate: completionRate,
+      marathon: marathon,
+      firstSongOfPeriod: firstSongOfPeriod,
+      languages: languages,
+      genres: genres,
+      previousPeriod: previousPeriod,
+    );
+  }
+
   Map<String, dynamic> toJson() => {
         'periodKey': period.key,
         'totalListenedMs': totalListenedMs,
@@ -715,6 +853,7 @@ class ReplayAggregate {
         'totalStarts': totalStarts,
         'topArtists': topArtists.map((a) => a.toJson()).toList(),
         'topSongs': topSongs.map((s) => s.toJson()).toList(),
+        'topVideos': topVideos.map((v) => v.toJson()).toList(),
         'topAlbums': topAlbums.map((a) => a.toJson()).toList(),
         'topComposers': topComposers.map((c) => c.toJson()).toList(),
         'topSingers': topSingers.map((s) => s.toJson()).toList(),
@@ -735,6 +874,7 @@ class ReplayAggregate {
         'marathon': marathon?.toJson(),
         'firstSongOfPeriod': firstSongOfPeriod?.toJson(),
         'languages': languages.map((l) => l.toJson()).toList(),
+        'genres': genres.map((g) => g.toJson()).toList(),
       };
 
   factory ReplayAggregate.fromJson(Map<String, dynamic> json) {
@@ -749,6 +889,12 @@ class ReplayAggregate {
 
     final topSongs = (json['topSongs'] is List)
         ? (json['topSongs'] as List)
+            .map((s) => SongStat.fromJson(Map<String, dynamic>.from(s)))
+            .toList()
+        : <SongStat>[];
+
+    final topVideos = (json['topVideos'] is List)
+        ? (json['topVideos'] as List)
             .map((s) => SongStat.fromJson(Map<String, dynamic>.from(s)))
             .toList()
         : <SongStat>[];
@@ -870,6 +1016,12 @@ class ReplayAggregate {
             .toList()
         : <LanguageStat>[];
 
+    final genres = (json['genres'] is List)
+        ? (json['genres'] as List)
+            .map((g) => GenreStat.fromJson(Map<String, dynamic>.from(g)))
+            .toList()
+        : <GenreStat>[];
+
     return ReplayAggregate(
       period: period,
       totalListenedMs: (json['totalListenedMs'] as num?)?.toInt() ?? 0,
@@ -877,6 +1029,7 @@ class ReplayAggregate {
       totalStarts: (json['totalStarts'] as num?)?.toInt() ?? 0,
       topArtists: topArtists,
       topSongs: topSongs,
+      topVideos: topVideos,
       topAlbums: topAlbums,
       topComposers: topComposers,
       topSingers: topSingers,
@@ -897,6 +1050,7 @@ class ReplayAggregate {
       marathon: marathon,
       firstSongOfPeriod: firstSongOfPeriod,
       languages: languages,
+      genres: genres,
     );
   }
 }

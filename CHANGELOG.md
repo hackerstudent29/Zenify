@@ -2,6 +2,29 @@
 
 All notable user updates and improvements to Zenify are documented here.
 
+## [1.1.23] - 2026-12-04
+
+> 🎉 **Zenify v1.1.23:** Seamless Song ↔ Music Video switching, Liquid Glass Replay & Insights (v2), Sleep Timer, immersive landscape gestures, and language-accurate lyrics.
+
+### What's New
+- **Instant Song ↔ Music Video Switching**:
+  - Switch seamlessly between studio audio (with official album artwork) and official music videos directly inside the player in portrait, landscape audio, and full-screen landscape video modes.
+- **Replay & Listening Insights (v2) — Liquid Glass Redesign**:
+  - Redesigned Replay with blurred top-artist parallax hero, bento stats, snapping carousels, coverflow/podium layouts, week capsules, genre bubbles, sliding glass tabs, Match & Quiz, and a dedicated **Video Songs** section (`VideosPage`).
+  - Original cover art and artist/composer/singer portrait enrichment across all Replay sections, plus strict multi-track album filtering.
+- **Sleep Timer & Personalization Controls**:
+  - Added a 10m–6h Sleep Timer with custom presets, End of current song/video, +10m extend, and 4s audio fade-out, alongside **Suggest Less** and **Report Issue** actions.
+- **Landscape Video Lyrics Syncer & Immersive Full-Screen**:
+  - Added a frosted-glass timing syncer (`- 0.0s +`), swipe-to-skip gestures, and system-bar-free full-screen landscape playback.
+
+### Fixes & Improvements
+- **Lyrics Typography & Language Accuracy**:
+  - Unified bold lyrics typography across 50+ languages (Catamaran for Tamil on Android, SF Pro for Latin), added strict language compatibility checks, and fixed long hyphenated line wrapping.
+- **Dynamic Bleed Artwork Shader & Cleaner Crossfade**:
+  - Upgraded the player backdrop with `artmesh.frag` and removed the echo/delay crossfade for cleaner blends.
+- **Replay Sheet Opacity & Playback Stability**:
+  - Fixed translucent Replay modal sheets, `RenderFlex` overflows, Song ↔ Video matching for Tamil/regional/label tracks, and landscape Lyrics first-tap behavior.
+
 ## [1.1.22] - 2026-11-25 (Stable Version 1)
 
 > 🎉 **Stable Version 1:** Zenify v1.1.22 marks the official **Stable Version 1** milestone release of Zenify for Android.

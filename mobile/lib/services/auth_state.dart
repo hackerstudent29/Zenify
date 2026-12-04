@@ -12,6 +12,7 @@ import 'library_store.dart';
 import 'listening_tracker_service.dart';
 import 'secure_storage_service.dart';
 import 'settings_service.dart';
+import 'suggest_less_service.dart';
 import 'user_preferences_service.dart';
 
 class UserProfile {
@@ -152,6 +153,12 @@ class AuthState extends ChangeNotifier {
         _user = UserProfile.fromJson(jsonDecode(raw) as Map<String, dynamic>);
       }
       unawaited(LibraryStore.instance.switchUser(_user?.id));
+      unawaited(
+        SuggestLessService.instance.switchUser(
+          _user?.id,
+          isGuest: _user?.isGuest ?? true,
+        ),
+      );
       if (isLoggedIn) {
         unawaited(syncUserCloudData());
       }
@@ -406,6 +413,8 @@ class AuthState extends ChangeNotifier {
       unawaited(SettingsState.instance.fetchServerSettings());
       // 4. Restore listening history & Replay journal from backend
       unawaited(ListeningTrackerService.instance.restoreHistoryFromServer());
+      // 5. Restore Suggest Less track suppressions from DB
+      unawaited(SuggestLessService.instance.syncWithBackend());
     } catch (e) {
       if (kDebugMode) debugPrint('[AuthState] syncUserCloudData error: $e');
     }
@@ -445,6 +454,7 @@ class AuthState extends ChangeNotifier {
     await prefs.remove(_kUserKey);
     await prefs.remove(_kGuestDismissedAtKey);
     LibraryStore.instance.clearForSignOut();
+    unawaited(SuggestLessService.instance.clearForSignOut());
     IslandNotifier.instance.show(
       IslandNotification(
         id: 'auth_signout_${DateTime.now().millisecondsSinceEpoch}',
@@ -466,5 +476,11 @@ class AuthState extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kUserKey, jsonEncode(_user!.toJson()));
     unawaited(LibraryStore.instance.switchUser(_user?.id));
+    unawaited(
+      SuggestLessService.instance.switchUser(
+        _user?.id,
+        isGuest: _user?.isGuest ?? false,
+      ),
+    );
   }
 }

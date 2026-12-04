@@ -160,7 +160,13 @@ class ListenEvent {
 
     // Determine start time (handles legacy 'startedAt' ISO strings)
     final startStr = json['startedAtUtc']?.toString() ?? json['startedAt']?.toString() ?? '';
-    final startedAt = DateTime.tryParse(startStr)?.toUtc() ?? DateTime.now().toUtc();
+    // A missing/garbled timestamp must NOT silently become "now" (that would
+    // inject phantom plays into the current period). Reject -> counted corrupt.
+    final parsedStart = DateTime.tryParse(startStr);
+    if (parsedStart == null) {
+      throw FormatException('ListenEvent: invalid startedAt', startStr);
+    }
+    final startedAt = parsedStart.toUtc();
 
     // Determine end time
     final endStr = json['endedAtUtc']?.toString() ?? json['endedAt']?.toString();
@@ -170,7 +176,8 @@ class ListenEvent {
     final tzMin = (json['tzOffsetMin'] as num?)?.toInt() ?? startedAt.timeZoneOffset.inMinutes;
 
     // Durations
-    final listened = (json['listenedMs'] as num?)?.toInt() ?? 0;
+    // Clamp: negative or absurd (> 6h for one play) values are sensor/clock glitches.
+    final listened = ((json['listenedMs'] as num?)?.toInt() ?? 0).clamp(0, 21600000);
     final dur = (json['durationMs'] as num?)?.toInt() ??
         (json['trackDurationMs'] as num?)?.toInt() ??
         0;

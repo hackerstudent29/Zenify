@@ -3,7 +3,6 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart'
     show CupertinoActivityIndicator, CupertinoIcons;
 import 'package:flutter/foundation.dart';
@@ -32,6 +31,7 @@ import '../../services/listening_history_service.dart';
 import '../../services/innertube_service.dart';
 import '../../services/media_router.dart';
 import '../../services/recommendation_engine.dart';
+import '../../services/suggest_less_service.dart';
 import '../../services/user_preferences_service.dart';
 import '../../services/update_service.dart';
 import '../../utils/media_normalizer.dart';
@@ -237,57 +237,33 @@ class _Img extends StatelessWidget {
     this.circular = false,
     this.cacheWidth = 520,
     this.fit = BoxFit.cover,
+    this.fallbackVideoId,
   });
   final String url;
   final double radius;
   final bool circular;
   final int cacheWidth;
   final BoxFit fit;
+  final String? fallbackVideoId;
 
   @override
   Widget build(BuildContext context) {
-    final resolved = MediaNormalizer.upgradeArtworkUrl(
-      url,
-      isArtistAvatar: circular,
-    );
-    final img = CachedNetworkImage(
-      imageUrl: resolved,
-      fit: fit,
+    final img = ZenCachedArtwork(
+      url: url,
+      fallbackVideoId: fallbackVideoId,
+      targetSize: cacheWidth,
       memCacheWidth: cacheWidth,
-      fadeInDuration: const Duration(milliseconds: 220),
-      placeholder: (context, url) => Container(color: AppColors.surface2),
-      errorWidget: (context, errUrl, error) {
-        if (errUrl.contains('maxresdefault.jpg')) {
-          return CachedNetworkImage(
-            imageUrl: errUrl.replaceAll('maxresdefault.jpg', 'sddefault.jpg'),
-            fit: fit,
-            memCacheWidth: cacheWidth,
-            fadeInDuration: const Duration(milliseconds: 220),
-            placeholder: (_, _) => Container(color: AppColors.surface2),
-            errorWidget: (_, sdUrl, _) => CachedNetworkImage(
-              imageUrl: sdUrl.replaceAll('sddefault.jpg', 'hqdefault.jpg'),
-              fit: fit,
-              memCacheWidth: cacheWidth,
-              errorWidget: (_, _, _) => Container(
-                color: AppColors.surface2,
-                child: Icon(
-                  circular
-                      ? CupertinoIcons.person_fill
-                      : Icons.music_note_rounded,
-                  color: AppColors.textTertiary,
-                ),
-              ),
-            ),
-          );
-        }
-        return Container(
-          color: AppColors.surface2,
-          child: Icon(
-            circular ? CupertinoIcons.person_fill : Icons.music_note_rounded,
-            color: AppColors.textTertiary,
-          ),
-        );
-      },
+      isArtistAvatar: circular,
+      fit: fit,
+      fadeInDuration: const Duration(milliseconds: 160),
+      placeholder: Container(color: AppColors.surface2),
+      errorWidget: Container(
+        color: AppColors.surface2,
+        child: Icon(
+          circular ? CupertinoIcons.person_fill : Icons.music_note_rounded,
+          color: AppColors.textTertiary,
+        ),
+      ),
     );
     if (circular) return ClipOval(child: img);
     if (radius <= 0) return img;
@@ -1144,7 +1120,7 @@ class _HomeVideoCard extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    _Img(track.coverUrl, radius: _kCardR, cacheWidth: 720),
+                    _Img(track.coverUrl, radius: _kCardR, cacheWidth: 420, fallbackVideoId: track.id),
                     if (current)
                       ColoredBox(
                         color: Colors.black.withValues(alpha: 0.44),
@@ -1268,7 +1244,7 @@ class _FrostCard extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              _Img(track.coverUrl, radius: 0, cacheWidth: 640),
+              _Img(track.coverUrl, radius: 0, cacheWidth: 420, fallbackVideoId: track.id),
               Positioned(
                 left: 0,
                 right: 0,
@@ -1384,7 +1360,7 @@ class _FeatureCard extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    _Img(track.coverUrl, radius: 0, cacheWidth: 720),
+                    _Img(track.coverUrl, radius: 0, cacheWidth: 420, fallbackVideoId: track.id),
                     Positioned(
                       right: 10,
                       bottom: 10,
@@ -1471,7 +1447,7 @@ class _WideCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                child: _Img(track.coverUrl, radius: 8, cacheWidth: 360),
+                child: _Img(track.coverUrl, radius: 8, cacheWidth: 240, fallbackVideoId: track.id),
               ),
             ),
             const SizedBox(width: 14),
@@ -1615,7 +1591,7 @@ class _GalleryTile extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              _Img(track.coverUrl, radius: 0, cacheWidth: large ? 640 : 360),
+              _Img(track.coverUrl, radius: 0, cacheWidth: large ? 480 : 360, fallbackVideoId: track.id),
               DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -2253,7 +2229,7 @@ class _SongRow extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      _Img(track.coverUrl, radius: 6.0, cacheWidth: 200),
+                      _Img(track.coverUrl, radius: 6.0, cacheWidth: 160, fallbackVideoId: track.id),
                       if (current)
                         Container(
                           decoration: BoxDecoration(
@@ -2721,18 +2697,39 @@ class _MarqueeRow extends StatefulWidget {
 }
 
 class _MarqueeRowState extends State<_MarqueeRow>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   static const double _tileW = 190, _tileH = 108;
   late final ScrollController _sc = ScrollController(
     initialScrollOffset: widget.startOffset,
   );
   late final _ticker = createTicker(_tick);
   Duration _last = Duration.zero;
+  bool _routeAndTickerEnabled = true;
+  bool _appActive = true;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _ticker.start();
+  }
+
+  void _syncTicker() {
+    final want = _routeAndTickerEnabled && _appActive;
+    if (!want) {
+      if (_ticker.isActive) _ticker.stop();
+    } else if (!_ticker.isActive) {
+      _last = Duration.zero;
+      _ticker.start();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final active = state == AppLifecycleState.resumed;
+    if (_appActive == active) return;
+    _appActive = active;
+    _syncTicker();
   }
 
   @override
@@ -2740,20 +2737,12 @@ class _MarqueeRowState extends State<_MarqueeRow>
     super.didChangeDependencies();
     final isCurrent = ModalRoute.of(context)?.isCurrent ?? true;
     final enabled = TickerMode.valuesOf(context).enabled;
-    if (!isCurrent || !enabled) {
-      if (_ticker.isActive) _ticker.stop();
-    } else {
-      if (!_ticker.isActive) {
-        _last = Duration.zero;
-        _ticker.start();
-      }
-    }
+    _routeAndTickerEnabled = isCurrent && enabled;
+    _syncTicker();
   }
 
   void _tick(Duration t) {
-    final isCurrent = ModalRoute.of(context)?.isCurrent ?? true;
-    final enabled = TickerMode.valuesOf(context).enabled;
-    if (!isCurrent || !enabled) {
+    if (!_routeAndTickerEnabled || !_appActive) {
       _ticker.stop();
       return;
     }
@@ -2766,6 +2755,7 @@ class _MarqueeRowState extends State<_MarqueeRow>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _ticker.dispose();
     _sc.dispose();
     super.dispose();
@@ -3258,6 +3248,12 @@ class _HomeScreenState extends State<HomeScreen> {
       t.album.toLowerCase() != 'music video' &&
       t.album.toLowerCase() != 'video';
 
+  static List<Track> _allowAudio(Iterable<Track> list) => SuggestLessService
+      .instance
+      .filterTracks(list)
+      .where(_isAudioTrack)
+      .toList();
+
   @override
   void initState() {
     super.initState();
@@ -3268,7 +3264,26 @@ class _HomeScreenState extends State<HomeScreen> {
     ListeningHistoryService.instance.historyNotifier.addListener(
       _onHistoryChanged,
     );
+    SuggestLessService.instance.addListener(_onSuggestLessChanged);
     _loadAllHomeData();
+  }
+
+  void _onSuggestLessChanged() {
+    if (!mounted) return;
+    final sl = SuggestLessService.instance;
+    setState(() {
+      _quickPicks = sl.filterTracks(_quickPicks);
+      _newReleases = sl.filterTracks(_newReleases);
+      _timeOfDayTracks = sl.filterTracks(_timeOfDayTracks);
+      _moodTracks = sl.filterTracks(_moodTracks);
+      _chartTracks = sl.filterTracks(_chartTracks);
+      _homeVideos = sl.filterTracks(_homeVideos);
+      _favoriteArtistTracks = sl.filterTracks(_favoriteArtistTracks);
+      _secondFavoriteArtistTracks = sl.filterTracks(_secondFavoriteArtistTracks);
+      _rediscover = sl.filterTracks(_rediscover);
+      _watchAgainVideos = sl.filterTracks(_watchAgainVideos);
+      _rediscoverVideos = sl.filterTracks(_rediscoverVideos);
+    });
   }
 
   void _onCountryChanged() {
@@ -3407,6 +3422,7 @@ class _HomeScreenState extends State<HomeScreen> {
     ListeningHistoryService.instance.historyNotifier.removeListener(
       _onHistoryChanged,
     );
+    SuggestLessService.instance.removeListener(_onSuggestLessChanged);
     super.dispose();
   }
 
@@ -3585,15 +3601,30 @@ class _HomeScreenState extends State<HomeScreen> {
                   ? (results[1] as List<Track>)
                   : <Track>[];
 
-              // Interleave language chart songs with national chart songs
+              // Interleave language chart songs with national chart songs,
+              // then filter & rank strictly by user's taste profile.
               final seen = <String>{};
               final combinedChartTracks = <Track>[];
-              for (final t in langChartTracks.take(8)) {
+              for (final t in langChartTracks.take(12)) {
                 if (seen.add(t.id)) combinedChartTracks.add(t);
               }
               for (final t in chartData.tracks) {
                 if (seen.add(t.id)) combinedChartTracks.add(t);
               }
+              final recEngine = RecommendationEngine.instance;
+              final tasteProfile = recEngine.buildTasteProfile();
+              final rankedChartTracks =
+                  (tasteProfile.recommendedLanguages.isNotEmpty ||
+                      tasteProfile.favoriteArtists.isNotEmpty ||
+                      tasteProfile.topListenedArtists.isNotEmpty ||
+                      tasteProfile.preferredGenres.isNotEmpty)
+                  ? recEngine.filterAndRankCandidates(
+                      candidates: combinedChartTracks,
+                      profile: tasteProfile,
+                      limit: 16,
+                      allowRecent: true,
+                    )
+                  : combinedChartTracks;
 
               final personalizedArtists =
                   <({String image, String name, String subs})>[];
@@ -3679,8 +3710,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 }
               }
 
-              // 4. Regional chart artists (only as controlled discovery fill-in)
-              if (personalizedArtists.length < 8) {
+              // 4. Regional chart artists (only as cold-start discovery fill-in)
+              if (personalizedArtists.length < 5) {
                 for (final a in chartData.artists) {
                   final split = MediaNormalizer.splitArtistNames(a.name);
                   for (final name in split) {
@@ -3733,9 +3764,8 @@ class _HomeScreenState extends State<HomeScreen> {
               });
 
               setState(() {
-                if (combinedChartTracks.isNotEmpty) {
-                  _chartTracks = combinedChartTracks
-                      .where(_isAudioTrack)
+                if (rankedChartTracks.isNotEmpty) {
+                  _chartTracks = _allowAudio(rankedChartTracks)
                       .take(16)
                       .toList();
                 }
@@ -3759,13 +3789,27 @@ class _HomeScreenState extends State<HomeScreen> {
             )
             .then((releases) {
               if (!mounted) return;
-              if (releases.albums.isNotEmpty || releases.singles.isNotEmpty) {
+              final tasteProfile = RecommendationEngine.instance
+                  .buildTasteProfile();
+              final rankedAlbums = RecommendationEngine.instance
+                  .filterAndRankReleases(
+                    releases.albums,
+                    profile: tasteProfile,
+                    limit: 16,
+                  );
+              final rankedSingles = RecommendationEngine.instance
+                  .filterAndRankReleases(
+                    releases.singles,
+                    profile: tasteProfile,
+                    limit: 16,
+                  );
+              if (rankedAlbums.isNotEmpty || rankedSingles.isNotEmpty) {
                 setState(() {
-                  if (releases.albums.isNotEmpty) {
-                    _homeAlbums = releases.albums;
+                  if (rankedAlbums.isNotEmpty) {
+                    _homeAlbums = rankedAlbums;
                   }
-                  if (releases.singles.isNotEmpty) {
-                    _homeSingles = releases.singles;
+                  if (rankedSingles.isNotEmpty) {
+                    _homeSingles = rankedSingles;
                   }
                 });
               }
@@ -3782,7 +3826,8 @@ class _HomeScreenState extends State<HomeScreen> {
             .searchVideos(vidQuery, forceRefresh: refresh)
             .then((videos) {
               if (mounted && videos.isNotEmpty) {
-                final initialVids = videos
+                final initialVids = SuggestLessService.instance
+                    .filterTracks(videos)
                     .map((v) => v.copyWith(isVideo: true))
                     .take(12)
                     .toList();
@@ -3821,7 +3866,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final tracks = await InnerTubeService.instance.search('$artistName hits');
       if (mounted) {
         setState(() {
-          _favoriteArtistTracks = tracks.where(_isAudioTrack).take(8).toList();
+          _favoriteArtistTracks = _allowAudio(tracks).take(8).toList();
         });
       }
     } catch (_) {}
@@ -3832,10 +3877,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final tracks = await InnerTubeService.instance.search('$artistName hits');
       if (mounted) {
         setState(() {
-          _secondFavoriteArtistTracks = tracks
-              .where(_isAudioTrack)
-              .take(8)
-              .toList();
+          _secondFavoriteArtistTracks = _allowAudio(tracks).take(8).toList();
         });
       }
     } catch (_) {}
@@ -3869,7 +3911,7 @@ class _HomeScreenState extends State<HomeScreen> {
         .then((tracks) {
           if (mounted && _mood == index) {
             setState(() {
-              _moodTracks = tracks.where(_isAudioTrack).take(16).toList();
+              _moodTracks = _allowAudio(tracks).take(16).toList();
               _loadingMood = false;
             });
           }
@@ -3894,12 +3936,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
     switch (mixType) {
       case 'supermix':
-        final pool = <Track>{
+        final pool = _allowAudio({
           ..._favoriteArtistTracks,
           ..._secondFavoriteArtistTracks,
           ..._quickPicks,
           ..._recentHistory,
-        }.toList();
+        });
         if (pool.isNotEmpty) {
           pool.shuffle();
           play(pool, 0);
@@ -3909,7 +3951,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 '$langPrefix${primaryGenre.isNotEmpty ? "$primaryGenre " : ""}top hits supermix',
               )
               .then((tracks) {
-                if (tracks.isNotEmpty) play(tracks, 0);
+                final filtered = SuggestLessService.instance.filterTracks(tracks);
+                if (filtered.isNotEmpty) play(filtered, 0);
               });
         }
         break;
@@ -3919,7 +3962,8 @@ class _HomeScreenState extends State<HomeScreen> {
             ? '$primaryLang ${primaryGenre.isNotEmpty ? primaryGenre : "indie"} fresh discoveries'
             : '${langPrefix}fresh discoveries indie tracks';
         InnerTubeService.instance.search(q).then((tracks) {
-          if (tracks.isNotEmpty) play(tracks, 0);
+          final filtered = SuggestLessService.instance.filterTracks(tracks);
+          if (filtered.isNotEmpty) play(filtered, 0);
         });
         break;
 
@@ -3928,7 +3972,8 @@ class _HomeScreenState extends State<HomeScreen> {
             ? '$primaryLang chill acoustic melodies $primaryGenre'
             : '${langPrefix}chill acoustic melodies';
         InnerTubeService.instance.search(q).then((tracks) {
-          if (tracks.isNotEmpty) play(tracks, 0);
+          final filtered = SuggestLessService.instance.filterTracks(tracks);
+          if (filtered.isNotEmpty) play(filtered, 0);
         });
         break;
 
@@ -3937,7 +3982,8 @@ class _HomeScreenState extends State<HomeScreen> {
             ? '$primaryLang workout high energy hits $primaryGenre'
             : '${langPrefix}workout high energy dance hits';
         InnerTubeService.instance.search(q).then((tracks) {
-          if (tracks.isNotEmpty) play(tracks, 0);
+          final filtered = SuggestLessService.instance.filterTracks(tracks);
+          if (filtered.isNotEmpty) play(filtered, 0);
         });
         break;
     }

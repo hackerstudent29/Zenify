@@ -102,6 +102,7 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
     @Volatile private var normalizeVolume: Boolean = false
     @Volatile private var currentSongLoudnessDb: Double? = null
     @Volatile private var retriedId: String? = null
+    @Volatile private var retriedCount: Int = 0
     private val playGeneration = AtomicInteger(0)
     private val nextGeneration = AtomicInteger(0)
     private var lastDuration = -1L
@@ -114,29 +115,65 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
     @Volatile private var pausedFocusPositionMs: Long = 0L
     @Volatile private var focusLostAtMs: Long = 0L
     @Volatile private var sawExternalAudioAfterLoss: Boolean = false
+    @Volatile private var isDuckedByFocus: Boolean = false
+    @Volatile private var isDuckedByNotifPlayback: Boolean = false
+    @Volatile private var transientPauseGraceActive: Boolean = false
+    @Volatile private var duckStartedAtMs: Long = 0L
 
     private var focusRequest: AudioFocusRequest? = null
     private var playbackCallback: Any? = null
+    private var notificationMonitorCallback: Any? = null
     private var quietResumeRunnable: Runnable? = null
+    private var transientCheckRunnable: Runnable? = null
+    private var transientLateCheckRunnable: Runnable? = null
+    private var duckRampRunnable: Runnable? = null
+    private var duckWatchdogRunnable: Runnable? = null
+    private var notifRestoreRunnable: Runnable? = null
 
     private val audioManager: AudioManager?
         get() = if (::ctx.isInitialized) ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager else null
 
     private val focusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         main.post {
+            Log.d("ZenAudioPlugin", "onAudioFocusChange=$focusChange playing=${player?.isPlaying}")
             when (focusChange) {
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                    pauseForExternalAudio(permanentLoss = false)
+                    transientPauseGraceActive = false
+                    startDuckingForNotification(fromFocusChange = true)
+                }
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                    val am = audioManager
+                    if (am?.mode == AudioManager.MODE_NORMAL &&
+                        !isExternalAudioActive(null) &&
+                        !isExternalRecordingActive()
+                    ) {
+                        // Notifications on many OEM ROMs request AUDIOFOCUS_GAIN_TRANSIENT before
+                        // starting their notification AudioTrack (or via SoundPool). Duck immediately
+                        // without stopping playback, and re-verify shortly that no media/call/mic starts.
+                        transientPauseGraceActive = true
+                        startDuckingForNotification(fromFocusChange = true)
+                        scheduleTransientNotificationRecheck()
+                    } else {
+                        resetDuckingImmediate()
+                        pauseForExternalAudio(permanentLoss = false)
+                    }
                 }
                 AudioManager.AUDIOFOCUS_LOSS -> {
+                    resetDuckingImmediate()
                     pauseForExternalAudio(permanentLoss = true)
                 }
                 AudioManager.AUDIOFOCUS_GAIN -> {
+                    transientPauseGraceActive = false
+                    transientCheckRunnable?.let { main.removeCallbacks(it) }
+                    transientCheckRunnable = null
+                    transientLateCheckRunnable?.let { main.removeCallbacks(it) }
+                    transientLateCheckRunnable = null
                     stopPlaybackMonitor()
                     hasAudioFocus = true
                     if (resumeOnFocusGain) {
                         resumeAfterExternalAudio()
+                    } else if (isDuckedByFocus || isDuckedByNotifPlayback || duckVol < 0.99f) {
+                        restoreVolumeAfterNotification()
                     }
                 }
             }
@@ -153,7 +190,7 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
                         .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
                         .build()
                 )
-                .setWillPauseWhenDucked(true)
+                .setWillPauseWhenDucked(false)
                 .setAcceptsDelayedFocusGain(true)
                 .setOnAudioFocusChangeListener(focusChangeListener, main)
                 .build()
@@ -186,7 +223,11 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
 
     private fun abandonAudioFocus() {
         hasAudioFocus = false
+        transientCheckRunnable?.let { main.removeCallbacks(it) }
+        transientCheckRunnable = null
         stopPlaybackMonitor()
+        stopNotificationMonitor()
+        resetDuckingImmediate()
         val am = audioManager ?: return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -198,26 +239,281 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
         } catch (_: Throwable) {}
     }
 
+    private fun isNotificationUsage(usage: Int): Boolean = when (usage) {
+        android.media.AudioAttributes.USAGE_NOTIFICATION,
+        android.media.AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT,
+        android.media.AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_DELAYED,
+        android.media.AudioAttributes.USAGE_NOTIFICATION_EVENT -> true
+        else -> false
+    }
+
+    private fun isNotificationPlaybackActive(configs: List<AudioPlaybackConfiguration>?): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        val am = audioManager ?: return false
+        val activeConfigs = configs ?: try {
+            am.activePlaybackConfigurations
+        } catch (_: Throwable) {
+            emptyList()
+        }
+        return activeConfigs.any { cfg -> isNotificationUsage(cfg.audioAttributes.usage) }
+    }
+
+    private fun isExternalRecordingActive(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
+        val am = audioManager ?: return false
+        return try {
+            am.activeRecordingConfigurations.isNotEmpty()
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     private fun isExternalAudioActive(configs: List<AudioPlaybackConfiguration>?): Boolean {
         val am = audioManager ?: return false
         if (am.mode != AudioManager.MODE_NORMAL) return true
-        if (am.isMusicActive && player?.isPlaying != true) return true
+        val ownMediaCount =
+            (if (player?.isPlaying == true) 1 else 0) +
+            (if (fadePlayer?.isPlaying == true) 1 else 0) +
+            (if (xf?.inn?.isPlaying == true && xf?.inn !== player) 1 else 0)
+        if (am.isMusicActive && ownMediaCount == 0) return true
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
         val activeConfigs = configs ?: try {
             am.activePlaybackConfigurations
         } catch (_: Throwable) {
             emptyList()
         }
+        val mediaCount = activeConfigs.count { cfg ->
+            cfg.audioAttributes.usage == android.media.AudioAttributes.USAGE_MEDIA
+        }
+        if (mediaCount > ownMediaCount) return true
         return activeConfigs.any { cfg ->
             when (cfg.audioAttributes.usage) {
-                android.media.AudioAttributes.USAGE_MEDIA,
                 android.media.AudioAttributes.USAGE_GAME,
                 android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION,
+                android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE,
                 android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE,
                 android.media.AudioAttributes.USAGE_ASSISTANT,
                 android.media.AudioAttributes.USAGE_UNKNOWN -> true
                 else -> false
             }
+        }
+    }
+
+    private fun applyCurrentVolume() {
+        if (xf != null) return
+        val v = effectiveVol()
+        val p = player
+        if (p != null && p.isCommandAvailable(Player.COMMAND_SET_VOLUME)) {
+            p.volume = v
+        }
+        val fp = fadePlayer
+        if (fp != null && fp.isCommandAvailable(Player.COMMAND_SET_VOLUME)) {
+            fp.volume = v
+        }
+    }
+
+    private fun animateDuckVolume(target: Float, durationMs: Long) {
+        duckRampRunnable?.let { main.removeCallbacks(it) }
+        duckRampRunnable = null
+        val clamped = target.coerceIn(0.15f, 1f)
+        val start = duckVol
+        if (abs(start - clamped) < 0.01f || durationMs <= 0L) {
+            duckVol = clamped
+            applyCurrentVolume()
+            return
+        }
+        val startedAt = SystemClock.uptimeMillis()
+        val r = object : Runnable {
+            override fun run() {
+                val t = ((SystemClock.uptimeMillis() - startedAt).toFloat() / durationMs.toFloat())
+                    .coerceIn(0f, 1f)
+                // Smooth ease-out curve so volume duck/restore has zero clicks.
+                val eased = 1f - (1f - t) * (1f - t)
+                duckVol = start + (clamped - start) * eased
+                applyCurrentVolume()
+                if (t < 1f) {
+                    main.postDelayed(this, 16L)
+                } else {
+                    duckRampRunnable = null
+                }
+            }
+        }
+        duckRampRunnable = r
+        main.post(r)
+    }
+
+    private fun startDuckingForNotification(fromFocusChange: Boolean) {
+        val p = player
+        val isPlaybackLive = p?.playWhenReady == true ||
+            p?.isPlaying == true ||
+            fadePlayer?.isPlaying == true ||
+            xf != null
+        if (!isPlaybackLive || resumeOnFocusGain) return
+
+        notifRestoreRunnable?.let { main.removeCallbacks(it) }
+        notifRestoreRunnable = null
+        if (fromFocusChange) {
+            isDuckedByFocus = true
+        } else {
+            isDuckedByNotifPlayback = true
+        }
+        duckStartedAtMs = SystemClock.elapsedRealtime()
+        val target = if (isDuckedByFocus) 0.36f else 0.48f
+        if (duckVol > target + 0.01f) {
+            animateDuckVolume(target, 95L)
+        }
+        emit(
+            mapOf(
+                "type" to "audioFocus",
+                "state" to "ducked",
+                "positionMs" to (p?.currentPosition ?: 0L).coerceAtLeast(0L)
+            )
+        )
+        scheduleDuckWatchdog()
+    }
+
+    private fun scheduleDuckWatchdog() {
+        duckWatchdogRunnable?.let { main.removeCallbacks(it) }
+        val r = object : Runnable {
+            override fun run() {
+                if (!isDuckedByFocus && !isDuckedByNotifPlayback) {
+                    duckWatchdogRunnable = null
+                    return
+                }
+                val elapsed = SystemClock.elapsedRealtime() - duckStartedAtMs
+                val notifStillActive = isNotificationPlaybackActive(null)
+                // Restore as soon as the notification chime finishes (min 650ms grace if focus-driven),
+                // or enforce a 4s safety cap so the player never stays ducked indefinitely.
+                if ((!notifStillActive && (elapsed >= 650L || !isDuckedByFocus)) || elapsed >= 4000L) {
+                    duckWatchdogRunnable = null
+                    restoreVolumeAfterNotification()
+                } else {
+                    main.postDelayed(this, 350L)
+                }
+            }
+        }
+        duckWatchdogRunnable = r
+        main.postDelayed(r, 700L)
+    }
+
+    private fun restoreVolumeAfterNotification() {
+        notifRestoreRunnable?.let { main.removeCallbacks(it) }
+        notifRestoreRunnable = null
+        duckWatchdogRunnable?.let { main.removeCallbacks(it) }
+        duckWatchdogRunnable = null
+        val wasDucked = isDuckedByFocus || isDuckedByNotifPlayback || duckVol < 0.99f
+        isDuckedByFocus = false
+        isDuckedByNotifPlayback = false
+        if (wasDucked) {
+            animateDuckVolume(1f, 220L)
+            emit(
+                mapOf(
+                    "type" to "audioFocus",
+                    "state" to "unducked",
+                    "positionMs" to (player?.currentPosition ?: 0L).coerceAtLeast(0L)
+                )
+            )
+        }
+    }
+
+    private fun resetDuckingImmediate() {
+        transientPauseGraceActive = false
+        transientCheckRunnable?.let { main.removeCallbacks(it) }
+        transientCheckRunnable = null
+        transientLateCheckRunnable?.let { main.removeCallbacks(it) }
+        transientLateCheckRunnable = null
+        notifRestoreRunnable?.let { main.removeCallbacks(it) }
+        notifRestoreRunnable = null
+        duckWatchdogRunnable?.let { main.removeCallbacks(it) }
+        duckWatchdogRunnable = null
+        duckRampRunnable?.let { main.removeCallbacks(it) }
+        duckRampRunnable = null
+        isDuckedByFocus = false
+        isDuckedByNotifPlayback = false
+        duckVol = 1f
+    }
+
+    private fun scheduleTransientNotificationRecheck() {
+        transientCheckRunnable?.let { main.removeCallbacks(it) }
+        transientLateCheckRunnable?.let { main.removeCallbacks(it) }
+        val earlyCheck = Runnable {
+            transientCheckRunnable = null
+            if (!transientPauseGraceActive || resumeOnFocusGain) return@Runnable
+            if (isExternalAudioActive(null) || isExternalRecordingActive()) {
+                resetDuckingImmediate()
+                pauseForExternalAudio(permanentLoss = false)
+            }
+        }
+        val lateCheck = Runnable {
+            transientLateCheckRunnable = null
+            if (!transientPauseGraceActive || resumeOnFocusGain) return@Runnable
+            transientPauseGraceActive = false
+            if (isExternalAudioActive(null) || isExternalRecordingActive()) {
+                resetDuckingImmediate()
+                pauseForExternalAudio(permanentLoss = false)
+            }
+        }
+        transientCheckRunnable = earlyCheck
+        transientLateCheckRunnable = lateCheck
+        main.postDelayed(earlyCheck, 180L)
+        main.postDelayed(lateCheck, 450L)
+    }
+
+    private fun startNotificationMonitor() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (notificationMonitorCallback != null) return
+        val am = audioManager ?: return
+        val cb = object : AudioManager.AudioPlaybackCallback() {
+            override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
+                val p = player
+                if (p == null || !p.playWhenReady || resumeOnFocusGain) return
+                val currentAm = audioManager ?: return
+                if (currentAm.mode != AudioManager.MODE_NORMAL ||
+                    isExternalAudioActive(configs) ||
+                    isExternalRecordingActive()
+                ) {
+                    if (transientPauseGraceActive) {
+                        resetDuckingImmediate()
+                        pauseForExternalAudio(permanentLoss = false)
+                    }
+                    return
+                }
+                if (isNotificationPlaybackActive(configs)) {
+                    startDuckingForNotification(fromFocusChange = false)
+                } else if (isDuckedByNotifPlayback && !isDuckedByFocus) {
+                    notifRestoreRunnable?.let { main.removeCallbacks(it) }
+                    val r = Runnable {
+                        notifRestoreRunnable = null
+                        if (!isNotificationPlaybackActive(null) && !isDuckedByFocus) {
+                            restoreVolumeAfterNotification()
+                        }
+                    }
+                    notifRestoreRunnable = r
+                    main.postDelayed(r, 180L)
+                }
+            }
+        }
+        notificationMonitorCallback = cb
+        try {
+            am.registerAudioPlaybackCallback(cb, main)
+        } catch (_: Throwable) {
+            notificationMonitorCallback = null
+        }
+    }
+
+    private fun stopNotificationMonitor() {
+        notifRestoreRunnable?.let { main.removeCallbacks(it) }
+        notifRestoreRunnable = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val cb = notificationMonitorCallback as? AudioManager.AudioPlaybackCallback
+            notificationMonitorCallback = null
+            if (cb != null) {
+                try {
+                    audioManager?.unregisterAudioPlaybackCallback(cb)
+                } catch (_: Throwable) {}
+            }
+        } else {
+            notificationMonitorCallback = null
         }
     }
 
@@ -294,6 +590,8 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
 
         hasAudioFocus = false
         allowNetworkBuffering = false
+        stopNotificationMonitor()
+        resetDuckingImmediate()
 
         if (!wasActive) {
             if (resumeOnFocusGain) {
@@ -350,9 +648,11 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
 
         resumeOnFocusGain = false
         stopPlaybackMonitor()
+        resetDuckingImmediate()
         allowNetworkBuffering = true
+        fadeVol = 1f
         if (p.isCommandAvailable(Player.COMMAND_SET_VOLUME)) {
-            p.volume = userVol
+            p.volume = effectiveVol()
         }
         if (abs(p.currentPosition - pausedFocusPositionMs) > 250L &&
             p.playbackState != Player.STATE_ENDED
@@ -369,6 +669,7 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
         if (p.isCommandAvailable(Player.COMMAND_PLAY_PAUSE)) {
             p.play()
         }
+        startNotificationMonitor()
         emitProgressSnapshot(p)
         emitState()
         updateTickerState()
@@ -382,18 +683,21 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
     }
 
     // ───────────────── CROSSFADE ENGINE ─────────────────
-    private val XF_LEAD_MS = 2200L                 // how early Dart is told to arm
+    private val XF_LEAD_MS = 4000L                 // how early Dart is told to arm
     @Volatile private var xfConfigMs = 0L
     @Volatile private var xfStyle = "smooth"
     @Volatile private var xfBpm = 0f
     private var xfFx = XfFxProcessor()
     @Volatile private var userVol = 1f
+    @Volatile private var fadeVol = 1f
+    @Volatile private var duckVol = 1f
+    private fun effectiveVol(): Float = (userVol * fadeVol * duckVol).coerceIn(0f, 1f)
     private var dueSentFor: String? = null
     private var xf: Xf? = null
 
     private class Xf(
-        val out: ExoPlayer?, val inn: ExoPlayer, val style: String, val ms: Long,
-        val outFx: XfFxProcessor?, val inFx: XfFxProcessor, val bpm: Float,
+        val out: ExoPlayer?, val inn: ExoPlayer, var style: String, var ms: Long,
+        val outFx: XfFxProcessor?, val inFx: XfFxProcessor, var bpm: Float,
     ) {
         var started = false; var elapsed = 0L; var last = 0L; var lastRate = 0L
         var outSpeed = 1f; var inSpeed = 1f
@@ -411,19 +715,19 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
         return when (style) {
             "linear" -> floatArrayOf(1f - f, f)
             "s_curve", "rnb_glide", "hp_riser" -> { val e = ss(f); floatArrayOf(cos(e * h), sin(e * h)) }
-            "dj_blend", "bass_swap", "stutter_gate" -> {
+            "dj_blend", "bass_swap" -> {
                 val i = ss(f / 0.45f); val o = 1f - ss((f - 0.55f) / 0.45f)
                 val n = sqrt(i * i + o * o); val g = if (n > 1f) 1f / n else 1f
                 floatArrayOf(o * g, i * g)
             }
+            "stutter_gate" -> floatArrayOf(1f - ss((f - 0.65f) / 0.35f), ss((f - 0.35f) / 0.50f))
             "dip" -> floatArrayOf(1f - ss(f / 0.55f), ss((f - 0.45f) / 0.55f))
             "turntable" -> floatArrayOf((1f - f) * (1f - f), sin(ss((f - 0.1f) / 0.9f) * h))
             "filter_sweep" -> floatArrayOf(1f - ss((f - 0.35f) / 0.65f), ss(f / 0.65f))
-            "echo_out" -> floatArrayOf(1f - ss(f / 0.5f), ss((f - 0.3f) / 0.5f))
-            "reverb_wash" -> floatArrayOf(1f - ss(f / 0.6f), ss((f - 0.3f) / 0.6f))
-            "tape_stop" -> floatArrayOf(1f - ss((f - 0.55f) / 0.45f), ss((f - 0.4f) / 0.4f))
+            "reverb_wash" -> floatArrayOf(1f - ss(f / 0.65f), ss((f - 0.30f) / 0.60f))
+            "tape_stop" -> floatArrayOf(1f - ss((f - 0.45f) / 0.33f), ss((f - 0.40f) / 0.40f))
             "spin_up" -> floatArrayOf(1f - ss(f / 0.7f), ss(f / 0.6f))
-            "slam_cut" -> floatArrayOf(1f - ss((f - 0.46f) / 0.06f), ss((f - 0.47f) / 0.04f))
+            "slam_cut" -> floatArrayOf(1f - ss((f - 0.48f) / 0.05f), ss((f - 0.49f) / 0.04f))
             else -> floatArrayOf(cos(f * h), sin(f * h))   // smooth, radio_tune, lofi_dive, flanger_sweep, auto
         }
     }
@@ -434,31 +738,45 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
         val g = xfGains(style, f)[if (out) 0 else 1]
         p.vol = g
         val beat = if (bpm in 60f..200f) 60000f / bpm else 500f
-        val tail = if (f < 0.8f) 1f else 1f - ss((f - 0.8f) / 0.2f)   // lets echo/reverb ring out
+        val tail = if (f < 0.85f) 1f else 1f - ss((f - 0.85f) / 0.15f)   // lets echo/reverb ring out
         when (style) {
-            "rnb_glide" -> { if (out) p.lp = logF(18000f, 450f, ss(f)) else p.hp = logF(1600f, 20f, ss(f)) }
-            "bass_swap" -> { p.lowDb = if (out) -30f * ss((f - 0.45f) / 0.1f) else -30f * (1f - ss((f - 0.5f) / 0.1f)) }
+            "rnb_glide" -> {
+                if (out) { p.lp = logF(8500f, 220f, ss(f / 0.78f)); p.q = 1.25f }
+                else { p.hp = logF(2200f, 20f, ss(f / 0.75f)); p.q = 1.15f }
+            }
+            "bass_swap" -> {
+                p.lowFreq = 340f
+                p.lowDb = if (out) -32f * ss((f - 0.22f) / 0.26f) else -32f * (1f - ss((f - 0.48f) / 0.20f))
+            }
             "filter_sweep" -> {
-                if (out) { p.lp = logF(20000f, 180f, ss(f / 0.9f)); p.q = 2.2f }
-                else { p.hp = logF(3000f, 20f, ss(f / 0.9f)); p.q = 1.4f }
+                if (out) { p.lp = logF(9500f, 140f, ss(f / 0.75f)); p.q = 3.0f }
+                else { p.hp = logF(4200f, 20f, ss(f / 0.75f)); p.q = 2.2f }
             }
-            "hp_riser" -> { if (out) p.hp = logF(20f, 700f, ss(f)) else { p.hp = logF(4500f, 20f, ss(f)); p.q = 1.2f } }
-            "echo_out" -> if (out) { p.vol = tail; p.dry = g; p.echo = 0.65f * ss(f / 0.25f); p.fb = 0.55f; p.echoMs = beat * 0.75f }
+            "hp_riser" -> {
+                if (out) { p.hp = logF(20f, 2400f, ss(f / 0.85f)); p.q = 1.8f }
+                else { p.hp = logF(5500f, 20f, ss(f / 0.85f)); p.q = 2.0f }
+            }
             "reverb_wash" -> {
-                if (out) { p.vol = tail; p.dry = g; p.verb = 0.75f * ss(f / 0.4f); p.lp = logF(20000f, 3500f, ss(f)) }
-                else p.hp = logF(1800f, 20f, ss((f - 0.3f) / 0.5f))
+                if (out) { p.vol = tail; p.dry = g; p.verb = 1.10f * ss(f / 0.30f); p.lp = logF(18000f, 2200f, ss(f)) }
+                else { p.hp = logF(2200f, 20f, ss((f - 0.25f) / 0.60f)) }
             }
-            "tape_stop" -> if (out) { val t = (f / 0.7f).coerceIn(0f, 1f); p.speed = 1f - 0.85f * t * t; p.lp = logF(20000f, 900f, t) }
-            "turntable" -> if (out) p.speed = 1f - 0.5f * ss(f / 0.9f)
-            "spin_up" -> if (!out) { p.speed = lerpF(0.55f, 1f, ss(f / 0.6f)); p.lp = logF(1500f, 20000f, ss(f / 0.7f)) }
-            "stutter_gate" -> if (out) { p.gateHz = (1000f / beat) * lerpF(2f, 8f, f); p.gateDepth = lerpF(0.3f, 1f, f) }
-            "lofi_dive" -> { if (out) { p.hold = 1 + (f * 14f).toInt(); p.lp = logF(20000f, 1800f, f) } else p.lp = logF(2200f, 20000f, ss(f)) }
-            "flanger_sweep" -> { p.flange = if (out) ss(f / 0.8f) else 1f - ss(f) }
+            "tape_stop" -> if (out) { val t = (f / 0.78f).coerceIn(0f, 1f); p.speed = 1f - 0.76f * t * t; p.lp = logF(16000f, 650f, t) }
+            "turntable" -> if (out) p.speed = 1f - 0.55f * ss(f / 0.82f)
+            "spin_up" -> if (!out) { p.speed = lerpF(0.45f, 1f, ss(f / 0.65f)); p.lp = logF(1200f, 20000f, ss(f / 0.72f)) }
+            "stutter_gate" -> if (out) { p.gateHz = (1000f / beat) * lerpF(2f, 8f, f); p.gateDepth = lerpF(0.85f, 1f, f) }
+            "lofi_dive" -> {
+                if (out) { p.hold = 2 + (f * 22f).toInt(); p.crushBits = (7 - (f * 3f).toInt()).coerceIn(4, 7); p.lp = logF(9000f, 1600f, f) }
+                else { p.lp = logF(2200f, 20000f, ss(f / 0.78f)) }
+            }
+            "flanger_sweep" -> { p.flange = if (out) ss(f / 0.65f) else 1f - ss(f / 0.70f) }
             "radio_tune" -> {
-                if (out) { p.hp = logF(20f, 500f, ss(f)); p.lp = logF(20000f, 2800f, ss(f)) }
-                else { p.hp = logF(500f, 20f, ss(f)); p.lp = logF(2800f, 20000f, ss(f)) }
+                if (out) { p.hp = logF(20f, 950f, ss(f / 0.75f)); p.lp = logF(14000f, 1900f, ss(f / 0.75f)); p.q = 1.9f }
+                else { p.hp = logF(950f, 20f, ss(f / 0.80f)); p.lp = logF(1900f, 14000f, ss(f / 0.80f)); p.q = 1.7f }
             }
-            "slam_cut" -> if (out) { p.vol = tail; p.dry = g; p.verb = 0.7f * ss((f - 0.4f) / 0.1f) }
+            "slam_cut" -> if (out) {
+                p.vol = if (f < 0.90f) 1f else 1f - ss((f - 0.90f) / 0.10f)
+                p.dry = g; p.verb = if (f < 0.44f) 0f else 1.15f * ss((f - 0.44f) / 0.12f)
+            }
         }
         return p
     }
@@ -471,35 +789,53 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
             val now = SystemClock.uptimeMillis()
             val o = x.out
             if (!x.started) {
-                val rem = if (o != null && o.duration != C.TIME_UNSET) o.duration - o.currentPosition else 0L
+                val hasDur = o != null && o.duration != C.TIME_UNSET
+                val rem = if (hasDur) (o.duration - o.currentPosition).coerceAtLeast(0L) else 0L
+                val outEnded = o == null || o.playbackState == Player.STATE_ENDED || (hasDur && rem <= 100L)
                 val ready = x.inn.playbackState == Player.STATE_READY
-                val go = rem <= x.ms && (ready || rem <= x.ms * 85 / 100)
+                val go = outEnded || (rem <= x.ms && (ready || rem <= minOf(x.ms, 1200L)))
                 if (!go) {
-                    val waitMs = if (rem > x.ms) (rem - x.ms).coerceIn(20L, 250L) else 20L
+                    val waitMs = if (hasDur && rem > x.ms) (rem - x.ms).coerceIn(20L, 250L) else 20L
                     main.postDelayed(this, waitMs)
                     return
                 }
-                x.started = true; x.last = now
+                if (!outEnded && hasDur && rem < x.ms) {
+                    x.ms = rem.coerceAtLeast(250L)
+                }
+                val po0 = xfPlan(x.style, 0f, true, x.bpm)
+                val pi0 = xfPlan(x.style, 0f, false, x.bpm)
+                if (o != null && abs(po0.speed - x.outSpeed) > 0.01f && o.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
+                    x.outSpeed = po0.speed
+                    o.playbackParameters = PlaybackParameters(pending.speed * po0.speed, pending.pitch * po0.speed)
+                }
+                if (abs(pi0.speed - x.inSpeed) > 0.01f && x.inn.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
+                    x.inSpeed = pi0.speed
+                    x.inn.playbackParameters = PlaybackParameters(pending.speed * pi0.speed, pending.pitch * pi0.speed)
+                }
+                x.started = true; x.last = now; x.lastRate = now
                 x.inn.volume = 0f
                 x.inn.playWhenReady = true
+                Log.i("ZenAudioPlugin", "xfTick START style=${x.style} ms=${x.ms} bpm=${x.bpm}")
                 emitState()
                 emit(mapOf("type" to "crossfade", "phase" to "start", "ms" to x.ms, "style" to x.style))
             }
-            val dt = now - x.last; x.last = now
-            if (x.inn.playWhenReady) x.elapsed += dt
+            val dt = (now - x.last).coerceIn(0L, 100L); x.last = now
+            if (x.inn.playWhenReady && (x.inn.isPlaying || x.inn.playbackState == Player.STATE_READY || o?.isPlaying == true || o == null || o.playbackState == Player.STATE_ENDED)) {
+                x.elapsed += dt
+            }
             val f = (x.elapsed.toFloat() / x.ms).coerceIn(0f, 1f)
             val po = xfPlan(x.style, f, true, x.bpm)
             val pi = xfPlan(x.style, f, false, x.bpm)
-            o?.volume = (userVol * po.vol).coerceIn(0f, 1f)
-            x.inn.volume = (userVol * pi.vol).coerceIn(0f, 1f)
+            o?.volume = (userVol * duckVol * po.vol).coerceIn(0f, 1f)
+            x.inn.volume = (userVol * duckVol * pi.vol).coerceIn(0f, 1f)
             x.outFx?.apply(po); x.inFx.apply(pi)
-            if (now - x.lastRate >= 90) {
+            if (now - x.lastRate >= 50) {
                 x.lastRate = now
-                if (o != null && abs(po.speed - x.outSpeed) > 0.01f) {
+                if (o != null && abs(po.speed - x.outSpeed) > 0.01f && o.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
                     x.outSpeed = po.speed
                     o.playbackParameters = PlaybackParameters(pending.speed * po.speed, pending.pitch * po.speed)
                 }
-                if (abs(pi.speed - x.inSpeed) > 0.01f) {
+                if (abs(pi.speed - x.inSpeed) > 0.01f && x.inn.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
                     x.inSpeed = pi.speed
                     x.inn.playbackParameters = PlaybackParameters(pending.speed * pi.speed, pending.pitch * pi.speed)
                 }
@@ -537,7 +873,8 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
             inn.playbackParameters = pending
         }
         if (inn.isCommandAvailable(Player.COMMAND_SET_VOLUME)) {
-            inn.volume = userVol
+            fadeVol = 1f
+            inn.volume = effectiveVol()
         }
         xf = null
         emit(mapOf("type" to "crossfade", "phase" to "end"))
@@ -557,10 +894,44 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
                 p.playbackParameters = pending
             }
             if (p.isCommandAvailable(Player.COMMAND_SET_VOLUME)) {
-                p.volume = userVol
+                fadeVol = 1f
+                p.volume = effectiveVol()
             }
         }
         if (had) emit(mapOf("type" to "crossfade", "phase" to "end"))
+    }
+
+    /**
+     * Aborts an armed crossfade whose incoming player has not started fading yet,
+     * promoting [out] back to the active [player] so current playback continues
+     * uninterrupted without transitioning to a removed next track.
+     */
+    private fun cancelUnstartedXfadeKeepingOutgoing(): Boolean {
+        val x = xf ?: return false
+        val out = x.out ?: return false
+        if (x.started) return false
+        main.removeCallbacks(xfTick)
+        safeReleasePlayer(x.inn)
+        out.setAudioAttributes(
+            AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
+            /* handleAudioFocus = */ false
+        )
+        if (out.isCommandAvailable(Player.COMMAND_SET_VOLUME)) {
+            fadeVol = 1f
+            out.volume = effectiveVol()
+        }
+        if (out.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
+            out.playbackParameters = pending
+        }
+        player = out
+        fadePlayer = null
+        xf = null
+        dueSentFor = null
+        xfFx = x.outFx ?: XfFxProcessor()
+        emit(mapOf("type" to "crossfade", "phase" to "end"))
+        updateTickerState()
+        updateDueTickerState()
+        return true
     }
 
         /** Replaces `p.prepare(); p.playWhenReady = true` everywhere. */
@@ -574,12 +945,21 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
             resumeOnFocusGain = false
             stopPlaybackMonitor()
             allowNetworkBuffering = true
+            if (p.isCommandAvailable(Player.COMMAND_SET_VOLUME)) {
+                p.volume = effectiveVol()
+            }
             val granted = requestAudioFocus()
             p.prepare()
             if (granted) {
                 p.playWhenReady = true
+                startNotificationMonitor()
             } else {
                 p.playWhenReady = false
+                if (resumeOnFocusGain) {
+                    focusLostAtMs = SystemClock.elapsedRealtime()
+                    sawExternalAudioAfterLoss = true
+                    startPlaybackMonitor()
+                }
                 emitState()
             }
             updateTickerState()
@@ -596,7 +976,8 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
             val id = currentMediaId
             if (p != null && xfConfigMs > 0 && xf == null && p.isPlaying && id != null && dueSentFor != id) {
                 val d = p.duration
-                if (d != C.TIME_UNSET && d > xfConfigMs * 2 + 2000) {
+                val minTrackDurationMs = maxOf(xfConfigMs * 2 + 2000L, xfConfigMs + XF_LEAD_MS + 2000L)
+                if (d != C.TIME_UNSET && d > minTrackDurationMs) {
                     val rem = d - p.currentPosition
                     if (rem in 1..(xfConfigMs + XF_LEAD_MS)) {
                         dueSentFor = id
@@ -1191,6 +1572,7 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
                 }
                 currentMediaId = mediaItem?.mediaId
                 retriedId = null
+                retriedCount = 0
                 val id = mediaItem?.mediaId
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && id != null && videoIds.remove(id) && !isVideoItem) {
                     startVideoUpgrade(id, mediaItem.mediaMetadata)
@@ -1202,18 +1584,48 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
                 if (p !== player) return
                 stopTicker()
                 val id = currentMediaId
-                val is403 = error.message?.contains("403") == true || error.errorCodeName.contains("BAD_HTTP_STATUS")
+                fun causeChainContains(t: Throwable?, needle: String): Boolean {
+                    var cur = t
+                    var depth = 0
+                    while (cur != null && depth++ < 8) {
+                        if (cur.message?.contains(needle, ignoreCase = true) == true) return true
+                        cur = cur.cause
+                    }
+                    return false
+                }
+                val is403 = causeChainContains(error, "403") || error.errorCodeName.contains("BAD_HTTP_STATUS")
+                val resolveExhausted = causeChainContains(error, "resolve failed")
+                val isParsingError =
+                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED
                 val retryable = error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
                     error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED ||
                     error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
                     error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
+                    error.errorCode == PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE ||
+                    isParsingError ||
                     is403
-                if (id != null && retryable && retriedId != id) {
+                val attemptsForCurrent = if (retriedId == id) retriedCount else 0
+                val maxRetriesForTrack = if (resolveExhausted) 0 else 2
+                if (id != null && retryable && attemptsForCurrent < maxRetriesForTrack) {
+                    retriedCount = attemptsForCurrent + 1
                     retriedId = id
-                    val client = YtEngine.urlCache.findAnyForVideo(id)?.client ?: "IOS"
-                    YtEngine.markClientFailed(id, client)
-                    YtDataSource.evictMedia(ctx, id)
+                    val cached = YtEngine.urlCache["$id#${YtEngine.currentQuality}"]
+                        ?: YtEngine.urlCache.findAnyForVideo(id)
                     val pos = p.currentPosition.coerceAtLeast(0L)
+                    if (!isCurrentVideo && isParsingError && cached != null && isHlsUrl(cached.url)) {
+                        activeHeaders = cached.headers
+                        p.setMediaItem(audioItem(id, p.mediaMetadata), pos)
+                        beginPlayback(p)
+                        return
+                    }
+                    val client = cached?.client
+                    if (!client.isNullOrBlank()) {
+                        YtEngine.markClientFailed(id, client)
+                    }
+                    YtDataSource.evictMedia(ctx, id)
                     if (isCurrentVideo) {
                         attachVideoSurface(p)
                         p.setMediaItem(MediaItem.Builder()
@@ -1226,8 +1638,7 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
                     } else {
                         p.setMediaItem(audioItem(id, p.mediaMetadata), pos)
                     }
-                    p.prepare()
-                    p.playWhenReady = true
+                    beginPlayback(p)
                     return
                 }
                 currentMediaId?.let { failedId ->
@@ -1248,9 +1659,18 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
         return p
     }
 
+    private fun trimUpcomingMediaItems(p: ExoPlayer?) {
+        if (p == null || !p.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS)) return
+        val idx = p.currentMediaItemIndex
+        if (idx >= 0 && p.mediaItemCount > idx + 1) {
+            p.removeMediaItems(idx + 1, p.mediaItemCount)
+        }
+    }
+
     private fun prepareCrossfade(crossfadeMs: Long): ExoPlayer {
         cancelXfade()
         val old = player
+        trimUpcomingMediaItems(old)
         val oldFx = xfFx
         // CRITICAL: stop the old player from reacting to audio-focus loss when the new one takes focus
         old?.setAudioAttributes(
@@ -1275,9 +1695,29 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
         return np
     }
 
-    private fun audioItem(id: String, md: MediaMetadata) = MediaItem.Builder()
-        .setMediaId(id).setCustomCacheKey(id).setUri(resolveMediaUri(id, false))
-        .setMediaMetadata(md).setTag("audio").build()
+    private fun isHlsUrl(raw: String?): Boolean =
+        !raw.isNullOrBlank() && (raw.contains("/manifest/hls") || raw.contains(".m3u8"))
+
+    private fun audioItem(id: String, md: MediaMetadata): MediaItem {
+        val cached = YtEngine.urlCache["$id#${YtEngine.currentQuality}"]
+        if (cached != null && isHlsUrl(cached.url)) {
+            activeHeaders = cached.headers
+            return MediaItem.Builder()
+                .setMediaId(id)
+                .setUri(Uri.parse(cached.url))
+                .setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+                .setMediaMetadata(md)
+                .setTag("audio")
+                .build()
+        }
+        return MediaItem.Builder()
+            .setMediaId(id)
+            .setCustomCacheKey(id)
+            .setUri(resolveMediaUri(id, false))
+            .setMediaMetadata(md)
+            .setTag("audio")
+            .build()
+    }
 
     private fun startVideoUpgrade(mediaId: String, md: MediaMetadata) {
         val gen = playGeneration.get()
@@ -1343,7 +1783,9 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
         isCurrentVideo = isVideo
         if (loudnessDb != null) currentSongLoudnessDb = loudnessDb
         processor.setLoudnessDb(if (normalizeVolume) currentSongLoudnessDb else 0.0)
-        val shouldCrossfade = crossfadeMs > 0 && player != null && (player?.isPlaying == true || player?.playbackState == Player.STATE_READY)
+        val shouldCrossfade = crossfadeMs > 0 && player != null &&
+            player?.playbackState != Player.STATE_ENDED &&
+            player?.playbackState != Player.STATE_IDLE
         val p = if (shouldCrossfade) {
             prepareCrossfade(crossfadeMs)
         } else {
@@ -1359,6 +1801,7 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
         if (!isVideo) {
             videoJob?.cancel()
             retriedId = null
+            retriedCount = 0
             if (p.isCommandAvailable(Player.COMMAND_SET_VIDEO_SURFACE)) {
                 try {
                     p.clearVideoSurface()
@@ -1373,6 +1816,7 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
 
         videoJob?.cancel()
         retriedId = null
+        retriedCount = 0
         attachVideoSurface(p)
         emit(mapOf("type" to "videoSize", "width" to 0, "height" to 0))
         lastDuration = -1L
@@ -1418,10 +1862,14 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
         dueSentFor = null
         playGeneration.incrementAndGet()
         currentMediaId = mediaId
+        retriedId = null
+        retriedCount = 0
         isCurrentVideo = isVideo || !videoUrl.isNullOrBlank()
         if (loudnessDb != null) currentSongLoudnessDb = loudnessDb
         processor.setLoudnessDb(if (normalizeVolume) currentSongLoudnessDb else 0.0)
-        val shouldCrossfade = crossfadeMs > 0 && player != null && (player?.isPlaying == true || player?.playbackState == Player.STATE_READY)
+        val shouldCrossfade = crossfadeMs > 0 && player != null &&
+            player?.playbackState != Player.STATE_ENDED &&
+            player?.playbackState != Player.STATE_IDLE
         val p = if (shouldCrossfade) {
             prepareCrossfade(crossfadeMs)
         } else {
@@ -1449,13 +1897,25 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
             emit(mapOf("type" to "videoSize", "width" to 0, "height" to 0))
             val videoItem = MediaItem.Builder()
                 .setUri(toUri(videoUrl))
-                .apply { if (!mediaId.isNullOrBlank() && !isLocal(videoUrl)) setCustomCacheKey("$mediaId#v") }
+                .apply {
+                    if (isHlsUrl(videoUrl)) {
+                        setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+                    } else if (!mediaId.isNullOrBlank() && !isLocal(videoUrl)) {
+                        setCustomCacheKey("$mediaId#v")
+                    }
+                }
                 .setMediaMetadata(metadata)
                 .setTag("video")
                 .build()
             val audioItem = MediaItem.Builder()
                 .setUri(toUri(url))
-                .apply { if (!mediaId.isNullOrBlank() && !isLocal(url)) setCustomCacheKey(mediaId) }
+                .apply {
+                    if (isHlsUrl(url)) {
+                        setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+                    } else if (!mediaId.isNullOrBlank() && !isLocal(url)) {
+                        setCustomCacheKey(mediaId)
+                    }
+                }
                 .setMediaMetadata(metadata)
                 .setTag("video")
                 .build()
@@ -1478,9 +1938,16 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
                 }
             }
             emit(mapOf("type" to "videoSize", "width" to 0, "height" to 0))
+            val targetHls = isHlsUrl(url)
             val mediaItem = MediaItem.Builder()
                 .setUri(toUri(url))
-                .apply { if (!mediaId.isNullOrBlank() && !isLocal(url)) setCustomCacheKey(if (wantsVideo) "$mediaId#v" else mediaId) }
+                .apply {
+                    if (targetHls) {
+                        setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+                    } else if (!mediaId.isNullOrBlank() && !isLocal(url)) {
+                        setCustomCacheKey(if (wantsVideo) "$mediaId#v" else mediaId)
+                    }
+                }
                 .setMediaMetadata(metadata)
                 .setTag(if (wantsVideo) "video" else "audio")
                 .build()
@@ -1502,9 +1969,11 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
         val curIndex = p.currentMediaItemIndex
         val nextIndex = (curIndex + 1).coerceAtLeast(0)
         if (mediaId.isNullOrBlank()) {
+            videoIds.clear()
             if (p.mediaItemCount > nextIndex) {
                 p.removeMediaItems(nextIndex, p.mediaItemCount)
             }
+            if (xf == null) dueSentFor = null
             return
         }
         val metadata = MediaMetadata.Builder()
@@ -1520,6 +1989,7 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
         } else {
             p.addMediaItem(mediaItem)
         }
+        if (xf == null) dueSentFor = null
         YtEngine.prefetch(listOf(mediaId))
     }
 
@@ -1575,6 +2045,10 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
                                 isVideo = isVideo,
                                 crossfadeMs = crossfadeMs
                             )
+                        } else {
+                            emit(mapOf("type" to "error", "message" to "Missing mediaId and url"))
+                            result.error("INVALID_ARGS", "Missing mediaId and url", null)
+                            return
                         }
                     }
                     result.success(null)
@@ -1594,7 +2068,29 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
                     val parts = raw.split('@')
                     xfStyle = parts[0].let { if (it == "auto") "smooth" else it }
                     xfBpm = parts.getOrNull(1)?.toFloatOrNull() ?: 0f
+                    xf?.let { active ->
+                        if (!active.started && parts[0] != "auto") {
+                            active.style = xfStyle
+                            if (xfBpm > 0f) active.bpm = xfBpm
+                        }
+                    }
+                    Log.i("ZenAudioPlugin", "setCrossfade raw=$raw resolved=$xfStyle ms=$xfConfigMs bpm=$xfBpm activeStarted=${xf?.started}")
+                    if (xfConfigMs > 0) {
+                        trimUpcomingMediaItems(player)
+                    }
                     updateDueTickerState()
+                    result.success(null)
+                }
+                "resetCrossfadeDue" -> {
+                    dueSentFor = null
+                    updateDueTickerState()
+                    result.success(null)
+                }
+                "cancelCrossfade" -> {
+                    val keepOutgoing = call.argument<Boolean>("keepOutgoingIfUnstarted") ?: false
+                    if (!keepOutgoing || !cancelUnstartedXfadeKeepingOutgoing()) {
+                        cancelXfade()
+                    }
                     result.success(null)
                 }
                 "prefetch" -> {
@@ -1659,12 +2155,21 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
                     stopPlaybackMonitor()
                     allowNetworkBuffering = true
                     val p = player
+                    if (p == null || p.mediaItemCount == 0) {
+                        abandonAudioFocus()
+                        emitState()
+                        result.success(null)
+                        return
+                    }
                     if (requestAudioFocus()) {
-                        if (xf?.started != false && p != null) {
-                            if (p.isCommandAvailable(Player.COMMAND_SET_VOLUME)) {
-                                p.volume = userVol
+                        if (xf?.started != false) {
+                            if (xf == null && p.isCommandAvailable(Player.COMMAND_SET_VOLUME)) {
+                                p.volume = effectiveVol()
                             }
-                            if (p.playbackState == Player.STATE_IDLE && p.mediaItemCount > 0) {
+                            if (p.playbackState == Player.STATE_ENDED) {
+                                p.seekToDefaultPosition()
+                                p.prepare()
+                            } else if (p.playbackState == Player.STATE_IDLE) {
                                 p.prepare()
                             }
                             p.playWhenReady = true
@@ -1676,16 +2181,28 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
                         if (fp != null && fp.isCommandAvailable(Player.COMMAND_PLAY_PAUSE)) {
                             fp.play()
                         }
+                        startNotificationMonitor()
+                        emitState()
+                        emitProgressSnapshot(p)
                     } else {
-                        p?.playWhenReady = false
+                        p.playWhenReady = false
+                        if (resumeOnFocusGain) {
+                            focusLostAtMs = SystemClock.elapsedRealtime()
+                            sawExternalAudioAfterLoss = true
+                            startPlaybackMonitor()
+                        }
                         emitState()
                     }
                     updateTickerState()
+                    updateSpectrumTickerState()
                     result.success(null)
                 }
                 "stop" -> {
                     resumeOnFocusGain = false
                     allowNetworkBuffering = false
+                    fadeVol = 1f
+                    retriedId = null
+                    retriedCount = 0
                     abandonAudioFocus()
                     videoJob?.cancel()
                     videoIds.clear()
@@ -1722,6 +2239,7 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
                             resumeOnFocusGain = false
                             allowNetworkBuffering = true
                             requestAudioFocus()
+                            startNotificationMonitor()
                             p.seekTo(idx, ms)
                             p.prepare()
                             p.playWhenReady = true
@@ -1729,6 +2247,7 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
                             resumeOnFocusGain = false
                             allowNetworkBuffering = true
                             requestAudioFocus()
+                            startNotificationMonitor()
                             p.seekTo(idx, ms)
                             p.playWhenReady = true
                         } else {
@@ -1753,6 +2272,7 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
                         }
                     }
                     updateTickerState()
+                    updateSpectrumTickerState()
                     result.success(null)
                 }
                 "getPosition" -> {
@@ -1778,7 +2298,17 @@ class ZenAudioPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityA
                     if (xf == null) {
                         val p = player
                         if (p != null && p.isCommandAvailable(Player.COMMAND_SET_VOLUME)) {
-                            p.volume = userVol
+                            p.volume = effectiveVol()
+                        }
+                    }
+                    result.success(null)
+                }
+                "setFadeVolume" -> {
+                    fadeVol = (call.argument<Number>("v")?.toFloat() ?: 1f).coerceIn(0f, 1f)
+                    if (xf == null) {
+                        val p = player
+                        if (p != null && p.isCommandAvailable(Player.COMMAND_SET_VOLUME)) {
+                            p.volume = effectiveVol()
                         }
                     }
                     result.success(null)

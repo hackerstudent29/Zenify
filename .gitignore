@@ -68,6 +68,7 @@ backend/public/avatars/*
 !backend/public/avatars/placeholder.jpg
 !backend/public/avatars/.gitkeep
 backend/public/covers/*
+backend/data/
 frontend/public/covers/*
 uploads/
 public/uploads/
@@ -117,6 +118,8 @@ mobile/android/*.log
 !frontend/public/downloads/zenify.apk
 !frontend/public/downloads/zenify-v1.1.22.apk
 !frontend/public/downloads/zenify-v1.1.22-universal.apk
+!frontend/public/downloads/zenify-v1.1.23.apk
+!frontend/public/downloads/zenify-v1.1.23-universal.apk
 !frontend/public/downloads/zenify-universal.apk
 !backend/public/downloads/zenify-universal.apk
 backend/public/downloads/*
@@ -126,6 +129,8 @@ frontend/public/downloads/*
 !frontend/public/downloads/zenify.apk
 !frontend/public/downloads/zenify-v1.1.22.apk
 !frontend/public/downloads/zenify-v1.1.22-universal.apk
+!frontend/public/downloads/zenify-v1.1.23.apk
+!frontend/public/downloads/zenify-v1.1.23-universal.apk
 !frontend/public/downloads/zenify-universal.apk
 /room_together_guide/
 *.aab
@@ -161,5 +166,7 @@ desktop.ini
 .idea/
 .vercel/
 devtools_options.yaml
+all_time_index.json
+__pycache__/
 claude creator and notify page design/
 claude*design/

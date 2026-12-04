@@ -651,7 +651,7 @@ class ArtistService {
           musicVideos: musicVideos,
         );
 
-        storeCache(profile, const Duration(hours: 12));
+        storeCache(profile, const Duration(minutes: 15));
         return profile;
       }
     } catch (e) {

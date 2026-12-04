@@ -1,7 +1,9 @@
 import 'dart:async';
 
-import '../../../utils/media_normalizer.dart';
-import '../data/track_meta_store.dart';
+import '../core/artist_names.dart';
+import '../core/percent.dart';
+import '../core/time_split.dart';
+import '../core/track_meta_lookup.dart';
 import 'all_time_index.dart';
 import 'listen_event.dart';
 import 'replay_aggregate.dart';
@@ -19,7 +21,7 @@ class ReplayEngine {
   /// Computes a full [ReplayAggregate] from a stream of eligible events.
   Future<ReplayAggregate> compute({
     required Stream<ListenEvent> events,
-    required TrackMetaStore metaStore,
+    required TrackMetaLookup metaStore,
     required ReplayPeriod period,
     AllTimeIndex? allTimeIndex,
     ReplayAggregate? previousPeriod,
@@ -60,6 +62,10 @@ class ReplayEngine {
     final languageMs = <String, int>{};
     var totalEventsWithKnownLanguage = 0;
 
+    final genreTracks = <String, Set<String>>{};
+    final genreMs = <String, int>{};
+    final genreNames = <String, String>{};
+
     final loopTracker = <String, int>{};
     String? lastTrackId;
     var consecutiveRun = 0;
@@ -98,12 +104,10 @@ class ReplayEngine {
       }
     }
 
-    var lastY = -1;
-    var lastM = -1;
-    var lastD = -1;
-    var lastDayKey = '';
-
     void processEvent(ListenEvent e) {
+      // Defense in depth: the engine never trusts callers to pre-filter.
+      // (Previously Week/Month/Year all aggregated the entire journal.)
+      if (!period.contains(e)) return;
       firstEvent ??= e;
 
       if (marathonEnd != null) {
@@ -160,7 +164,7 @@ class ReplayEngine {
       // 2. Artist Splitting Accumulator (F5)
       final artistKeys = artistSplitCache.putIfAbsent(
         e.artistRaw,
-        () => MediaNormalizer.splitArtistNames(e.artistRaw)
+        () => ArtistNames.split(e.artistRaw)
             .map((a) {
               final clean = a.trim();
               return clean.isNotEmpty ? _ArtistKey(clean, clean.toLowerCase()) : null;
@@ -180,12 +184,18 @@ class ReplayEngine {
 
       // 3. Metadata Enrichment Lookup (F6, F8, F12, F13)
       final meta = metaStore.get(e.trackId);
+      final isVid =
+          (meta?.isVideo == true) || _isLikelyVideo(e.title, e.albumTitle);
+      if (isVid) songAcc.isVideo = true;
 
-      // Album & Movie
+      // Album & Movie (real multi-track albums only; never 'Music Video' / 'Single')
       final effectiveAlbumTitle = meta?.movie ?? e.albumTitle;
       final effectiveAlbumId = meta?.albumId ?? e.albumId ?? effectiveAlbumTitle;
 
-      if (effectiveAlbumId != null && effectiveAlbumId.isNotEmpty) {
+      if (!isVid &&
+          effectiveAlbumId != null &&
+          effectiveAlbumId.isNotEmpty &&
+          _isRealAlbumTitle(effectiveAlbumTitle, e.title)) {
         final albAcc = albumMap.putIfAbsent(
           effectiveAlbumId,
           () => _AlbumAcc(
@@ -243,41 +253,26 @@ class ReplayEngine {
         }
       }
 
-      // 4. Time Intelligence & Daypart Bucketing (F1, F2, F3)
-      final wall = e.localWall;
-      final hour = wall.hour;
-      hourlyMs[hour] += e.listenedMs;
-
-      if (hour >= 5 && hour < 12) {
-        morningMs += e.listenedMs;
-      } else if (hour >= 12 && hour < 17) {
-        afternoonMs += e.listenedMs;
-      } else if (hour >= 17 && hour < 22) {
-        eveningMs += e.listenedMs;
-      } else {
-        nightMs += e.listenedMs;
+      // 4. Time Intelligence (F1, F2, F3): a play is split across the hour
+      // (and day) boundaries it actually spans, using local wall-clock time.
+      for (final slice in splitMsAcrossHours(e.localWall, e.listenedMs)) {
+        if (!slice.start.isBefore(period.endWall)) continue; // spills past period
+        hourlyMs[slice.hour] += slice.ms;
+        switch (daypartOfHour(slice.hour)) {
+          case DaypartKind.morning:
+            morningMs += slice.ms;
+          case DaypartKind.afternoon:
+            afternoonMs += slice.ms;
+          case DaypartKind.evening:
+            eveningMs += slice.ms;
+          case DaypartKind.lateNight:
+            nightMs += slice.ms;
+        }
+        dayOfWeekMs[slice.weekday] = (dayOfWeekMs[slice.weekday] ?? 0) + slice.ms;
+        heatmapMs[slice.dayKey] = (heatmapMs[slice.dayKey] ?? 0) + slice.ms;
+        final daySongs = daySongMs.putIfAbsent(slice.dayKey, () => <String, int>{});
+        daySongs[e.trackId] = (daySongs[e.trackId] ?? 0) + slice.ms;
       }
-
-      dayOfWeekMs[wall.weekday] = (dayOfWeekMs[wall.weekday] ?? 0) + e.listenedMs;
-
-      final y = wall.year;
-      final m = wall.month;
-      final d = wall.day;
-      String dayKey;
-      if (y == lastY && m == lastM && d == lastD) {
-        dayKey = lastDayKey;
-      } else {
-        final mStr = m < 10 ? '0$m' : '$m';
-        final dStr = d < 10 ? '0$d' : '$d';
-        dayKey = '$y-$mStr-$dStr';
-        lastY = y;
-        lastM = m;
-        lastD = d;
-        lastDayKey = dayKey;
-      }
-      heatmapMs[dayKey] = (heatmapMs[dayKey] ?? 0) + e.listenedMs;
-      final daySongs = daySongMs.putIfAbsent(dayKey, () => <String, int>{});
-      daySongs[e.trackId] = (daySongs[e.trackId] ?? 0) + e.listenedMs;
 
       // 5. Decades Breakdown (F13)
       final year = meta?.year;
@@ -294,9 +289,11 @@ class ReplayEngine {
       }
 
       // 6. Geography (F12)
-      final country = meta?.country ?? 'IN';
-      countryTracks.putIfAbsent(country, () => <String>{}).add(e.trackId);
-      countryMs[country] = (countryMs[country] ?? 0) + e.listenedMs;
+      final country = meta?.country; // unknown stays unknown (no silent 'IN')
+      if (country != null && country.isNotEmpty) {
+        countryTracks.putIfAbsent(country, () => <String>{}).add(e.trackId);
+        countryMs[country] = (countryMs[country] ?? 0) + e.listenedMs;
+      }
 
       // 6b. Language Breakdown (Add-On: Languages Bar)
       final lang = meta?.language;
@@ -304,6 +301,18 @@ class ReplayEngine {
         languageTracks.putIfAbsent(lang, () => <String>{}).add(e.trackId);
         languageMs[lang] = (languageMs[lang] ?? 0) + e.listenedMs;
         totalEventsWithKnownLanguage++;
+      }
+
+      // 6c. Genre Breakdown (restored from Insights BreakdownChart)
+      if (meta?.genres.isNotEmpty == true) {
+        for (final rawGenre in meta!.genres) {
+          final cleanGenre = rawGenre.trim();
+          if (cleanGenre.isEmpty || cleanGenre.toLowerCase() == 'unknown') continue;
+          final gKey = cleanGenre.toLowerCase();
+          genreNames.putIfAbsent(gKey, () => cleanGenre);
+          genreTracks.putIfAbsent(gKey, () => <String>{}).add(e.trackId);
+          genreMs[gKey] = (genreMs[gKey] ?? 0) + e.listenedMs;
+        }
       }
 
       // 7. Loop Tracking (F9)
@@ -347,19 +356,39 @@ class ReplayEngine {
       });
 
     final topSongs = <SongStat>[];
+    final topVideos = <SongStat>[];
     for (var i = 0; i < sortedSongs.length; i++) {
       final s = sortedSongs[i];
-      topSongs.add(SongStat(
+      final meta = metaStore.get(s.trackId);
+      final stat = SongStat(
         trackId: s.trackId,
         title: s.title,
         artistRaw: s.artistRaw,
         albumId: s.albumId,
         albumTitle: s.albumTitle,
+        coverUrl: meta?.coverUrl,
         listenedMs: s.listenedMs,
         qualifiedPlays: s.qualifiedPlays,
         rank: i + 1,
         durationMs: s.durationMs,
-      ));
+      );
+      topSongs.add(stat);
+      if (s.isVideo) {
+        topVideos.add(
+          SongStat(
+            trackId: stat.trackId,
+            title: stat.title,
+            artistRaw: stat.artistRaw,
+            albumId: stat.albumId,
+            albumTitle: stat.albumTitle,
+            coverUrl: stat.coverUrl,
+            listenedMs: stat.listenedMs,
+            qualifiedPlays: stat.qualifiedPlays,
+            rank: topVideos.length + 1,
+            durationMs: stat.durationMs,
+          ),
+        );
+      }
     }
 
     // Day Top Songs mapping
@@ -403,12 +432,21 @@ class ReplayEngine {
           isNew = true;
         }
       }
+      String? artistImg;
+      for (final tid in a.trackIds) {
+        final candidateImg = metaStore.get(tid)?.artistImageUrl;
+        if (candidateImg != null && candidateImg.isNotEmpty) {
+          artistImg = candidateImg;
+          break;
+        }
+      }
       topArtists.add(ArtistStat(
         artistName: a.displayName,
         listenedMs: a.listenedMs,
         qualifiedPlays: a.qualifiedPlays,
         trackCount: a.trackIds.length,
         tracks: artistTracks,
+        imageUrl: artistImg,
         isNewDiscovery: isNew,
       ));
     }
@@ -424,10 +462,14 @@ class ReplayEngine {
           .map((id) => songLookup[id])
           .whereType<SongStat>()
           .toList();
+      final albCover = albTracks
+          .map((t) => t.coverUrl)
+          .firstWhere((u) => u != null && u.isNotEmpty, orElse: () => null);
       return AlbumStat(
         albumId: alb.id,
         title: alb.title,
         artistRaw: alb.artistRaw,
+        coverUrl: albCover,
         listenedMs: alb.listenedMs,
         qualifiedPlays: alb.qualifiedPlays,
         distinctTrackCount: alb.distinctTrackIds.length,
@@ -626,20 +668,54 @@ class ReplayEngine {
             otherSongs += languageTracks[sorted[i].key]?.length ?? 0;
           }
         }
-        for (final entry in top4) {
+        final rows = <({String name, int ms, int songs})>[
+          for (final entry in top4)
+            (name: entry.key, ms: entry.value, songs: languageTracks[entry.key]?.length ?? 0),
+          if (otherMs > 0) (name: 'Other', ms: otherMs, songs: otherSongs),
+        ];
+        final pcts = roundPercentsTo100([for (final r in rows) r.ms]);
+        for (var i = 0; i < rows.length; i++) {
           languages.add(LanguageStat(
-            language: entry.key,
-            listenedMs: entry.value,
-            songCount: languageTracks[entry.key]?.length ?? 0,
-            percentage: (entry.value / totalKnownMs) * 100.0,
+            language: rows[i].name,
+            listenedMs: rows[i].ms,
+            songCount: rows[i].songs,
+            percentage: pcts[i].toDouble(),
           ));
         }
-        if (otherMs > 0) {
-          languages.add(LanguageStat(
-            language: 'Other',
-            listenedMs: otherMs,
-            songCount: otherSongs,
-            percentage: (otherMs / totalKnownMs) * 100.0,
+      }
+    }
+
+    // Genre Breakdown (top 6 + Other when > 6)
+    final genres = <GenreStat>[];
+    if (genreMs.isNotEmpty) {
+      final totalGenreMs = genreMs.values.fold<int>(0, (s, v) => s + v);
+      if (totalGenreMs > 0) {
+        final sortedG = genreMs.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+        final topG = sortedG.take(6).toList();
+        var otherGMs = 0;
+        var otherGSongs = 0;
+        if (sortedG.length > 6) {
+          for (var i = 6; i < sortedG.length; i++) {
+            otherGMs += sortedG[i].value;
+            otherGSongs += genreTracks[sortedG[i].key]?.length ?? 0;
+          }
+        }
+        final rows = <({String name, int ms, int songs})>[
+          for (final entry in topG)
+            (
+              name: genreNames[entry.key] ?? entry.key,
+              ms: entry.value,
+              songs: genreTracks[entry.key]?.length ?? 0,
+            ),
+          if (otherGMs > 0) (name: 'Other', ms: otherGMs, songs: otherGSongs),
+        ];
+        final pcts = roundPercentsTo100([for (final r in rows) r.ms]);
+        for (var i = 0; i < rows.length; i++) {
+          genres.add(GenreStat(
+            genre: rows[i].name,
+            listenedMs: rows[i].ms,
+            songCount: rows[i].songs,
+            percentage: pcts[i].toDouble(),
           ));
         }
       }
@@ -652,13 +728,14 @@ class ReplayEngine {
       totalStarts: totalStarts,
       topArtists: topArtists,
       topSongs: topSongs,
+      topVideos: topVideos,
       topAlbums: topAlbums,
       topComposers: topComposers,
       topSingers: topSingers,
       topMovie: topMovie,
       daypart: daypartStat,
-      dayOfWeekMinutes: dayOfWeekMs.map((k, v) => MapEntry(k, (v / 60000).round())),
-      heatmapDays: heatmapMs.map((k, v) => MapEntry(k, (v / 60000).round())),
+      dayOfWeekMinutes: dayOfWeekMs.map((k, v) => MapEntry(k, _minutes(v))),
+      heatmapDays: heatmapMs.map((k, v) => MapEntry(k, _minutes(v))),
       dayTopSongs: dayTopSongs,
       loops: loops,
       heavyRotation: heavyRotation,
@@ -672,8 +749,45 @@ class ReplayEngine {
       marathon: marathon,
       firstSongOfPeriod: firstSong,
       languages: languages,
+      genres: genres,
       previousPeriod: previousPeriod,
     );
+  }
+
+  /// Rounded minutes, but any non-zero listening shows as at least 1 minute.
+  static int _minutes(int ms) {
+    if (ms <= 0) return 0;
+    final m = (ms / 60000).round();
+    return m == 0 ? 1 : m;
+  }
+
+  static const Set<String> _nonAlbumTitles = {
+    '',
+    'music video',
+    'single',
+    'unknown album',
+    'unknown',
+    'youtube music',
+    'podcast',
+    'live',
+  };
+
+  static bool _isRealAlbumTitle(String? albumTitle, String songTitle) {
+    final clean = (albumTitle ?? '').trim().toLowerCase();
+    if (_nonAlbumTitles.contains(clean)) return false;
+    if (clean == songTitle.trim().toLowerCase()) return false;
+    return true;
+  }
+
+  static final RegExp _videoTitleRe = RegExp(
+    r'\b(official\s*(?:music\s*)?video|music\s*video|video\s*song|full\s*video(?:\s*song)?)\b',
+    caseSensitive: false,
+  );
+
+  static bool _isLikelyVideo(String title, String? albumTitle) {
+    final alb = (albumTitle ?? '').trim().toLowerCase();
+    if (alb == 'music video') return true;
+    return _videoTitleRe.hasMatch(title);
   }
 
   static String _countryName(String code) {
@@ -736,6 +850,7 @@ class _SongAcc {
   int qualifiedPlays = 0;
   int totalStarts = 0;
   int skips = 0;
+  bool isVideo = false;
 }
 
 class _ArtistAcc {

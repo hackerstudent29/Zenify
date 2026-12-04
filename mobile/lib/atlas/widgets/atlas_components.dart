@@ -1,7 +1,7 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
 
 import '../../design_system/widgets/equalizer_bars.dart';
+import '../../design_system/widgets/zen_cached_artwork.dart';
 import '../core/atlas_tokens.dart';
 import '../data/atlas_music_source.dart';
 import '../models/atlas_models.dart';
@@ -321,15 +321,16 @@ class AtlasThumb extends StatelessWidget {
       borderRadius: BorderRadius.circular(radius),
       child: u == null || u.isEmpty
           ? ph
-          : CachedNetworkImage(
-              imageUrl: u,
+          : ZenCachedArtwork(
+              url: u,
               width: size,
               height: size,
-              fit: BoxFit.cover,
+              targetSize: (size * 2).round(),
               memCacheWidth: (size * 3).round(),
-              fadeInDuration: const Duration(milliseconds: 180),
-              placeholder: (_, _) => ph,
-              errorWidget: (_, _, _) => ph,
+              fit: BoxFit.cover,
+              fadeInDuration: const Duration(milliseconds: 160),
+              placeholder: ph,
+              errorWidget: ph,
             ),
     );
   }

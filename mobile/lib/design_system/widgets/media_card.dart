@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../../utils/media_normalizer.dart';
 import '../tokens/app_colors.dart';
@@ -8,6 +7,7 @@ import 'equalizer_bars.dart';
 import 'marquee_text.dart';
 import 'monogram_avatar.dart';
 import 'pressable_scale.dart';
+import 'zen_cached_artwork.dart';
 
 /// Reusable Apple Music-style Media Card (albums, playlists, tracks, artists)
 class MediaCard extends StatelessWidget {
@@ -16,6 +16,7 @@ class MediaCard extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.imageUrl,
+    this.fallbackVideoId,
     this.isCircular = false,
     this.width = 170.0,
     this.twoLineTitle = false,
@@ -27,6 +28,7 @@ class MediaCard extends StatelessWidget {
   final String title;
   final String? subtitle;
   final String? imageUrl;
+  final String? fallbackVideoId;
   final bool isCircular;
   final double width;
   final bool twoLineTitle;
@@ -36,32 +38,29 @@ class MediaCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cleanImg = MediaNormalizer.upgradeArtworkUrl(imageUrl);
-    final imageWidget = cleanImg.isNotEmpty && cleanImg.startsWith('http')
-        ? CachedNetworkImage(
-            imageUrl: cleanImg,
-            memCacheWidth: (width * 2.2).toInt().clamp(100, 600),
-            memCacheHeight: (width * 2.2).toInt().clamp(100, 600),
-            fit: BoxFit.cover,
-            width: width,
-            height: width,
-            placeholder: (context, _) => Container(
-              color: AppColors.surface2,
-              child: const Center(
-                child: Icon(Icons.music_note, color: AppColors.textTertiary, size: 32),
-              ),
-            ),
-            errorWidget: (context, error, stackTrace) => MonogramAvatar(
-              name: title,
-              size: width,
-              isCircle: isCircular,
-            ),
-          )
-        : MonogramAvatar(
-            name: title,
-            size: width,
-            isCircle: isCircular,
-          );
+    final fallback = MonogramAvatar(
+      name: title,
+      size: width,
+      isCircle: isCircular,
+    );
+    final imageWidget = ZenCachedArtwork(
+      url: imageUrl,
+      fallbackVideoId: fallbackVideoId,
+      targetSize: (width * 2).round().clamp(160, 480),
+      memCacheWidth: (width * 2.2).toInt().clamp(100, 600),
+      memCacheHeight: (width * 2.2).toInt().clamp(100, 600),
+      isArtistAvatar: isCircular,
+      fit: BoxFit.cover,
+      width: width,
+      height: width,
+      placeholder: Container(
+        color: AppColors.surface2,
+        child: const Center(
+          child: Icon(Icons.music_note, color: AppColors.textTertiary, size: 32),
+        ),
+      ),
+      errorWidget: fallback,
+    );
 
     final double effectiveRadius = borderRadius ?? AppSpacing.rCard;
 

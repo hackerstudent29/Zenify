@@ -27,6 +27,7 @@ import '../../services/artist_service.dart';
 import '../../services/download_service.dart';
 import '../../services/innertube_service.dart';
 import '../../services/library_store.dart';
+import '../../services/media_router.dart';
 import '../../services/player_state.dart';
 import '../../utils/media_normalizer.dart';
 import 'artist_screen.dart';
@@ -199,21 +200,30 @@ class _SnapPhysics extends ScrollPhysics {
 /*  Small widgets                                                       */
 /* ------------------------------------------------------------------ */
 class _Img extends StatelessWidget {
-  const _Img(this.url, {this.radius = 6.0});
+  const _Img(
+    this.url, {
+    this.radius = 6.0,
+    this.fallbackVideoId,
+    this.targetSize = 400,
+  });
   final String url;
   final double radius;
+  final String? fallbackVideoId;
+  final int targetSize;
 
   @override
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(radius),
-    child: CachedNetworkImage(
-      imageUrl: url,
+    child: ZenCachedArtwork(
+      url: url,
+      fallbackVideoId: fallbackVideoId,
+      targetSize: targetSize,
       fit: BoxFit.cover,
       width: double.infinity,
       height: double.infinity,
-      fadeInDuration: const Duration(milliseconds: 260),
-      placeholder: (context, url) => Container(color: AppColors.surface2),
-      errorWidget: (context, url, error) => Container(
+      fadeInDuration: const Duration(milliseconds: 160),
+      placeholder: Container(color: AppColors.surface2),
+      errorWidget: Container(
         color: AppColors.surface2,
         child: const Icon(
           Icons.music_note_rounded,
@@ -275,7 +285,7 @@ class _ActionCircle extends StatelessWidget {
   );
 }
 
-/// A release grouped from search results.
+/// A release grouped from search results or album discovery.
 class _Release {
   _Release(
     this.title,
@@ -283,11 +293,25 @@ class _Release {
     this.cover, {
     this.browseId,
     this.isSingle = false,
+    this.isPlaylist = false,
+    this.year,
   });
   final String title, artist, cover;
   final String? browseId;
   final bool isSingle;
+  final bool isPlaylist;
+  final int? year;
   int count = 0;
+
+  factory _Release.fromRef(AlbumReleaseRef r) => _Release(
+        r.title,
+        r.artist,
+        r.coverUrl,
+        browseId: r.browseId,
+        isSingle: r.isSingle,
+        isPlaylist: r.isPlaylist,
+        year: r.year,
+      )..count = r.isSingle ? 1 : 6;
 }
 
 List<_Release> _group(Iterable<Track> tracks, {String? skip}) {
@@ -364,6 +388,14 @@ class _AlbumScreenState extends State<AlbumScreen>
   List<Track> _tracks = [];
   List<Track> _artistPool = [];
   List<Track> _similarVideoPool = [];
+  List<Track> _albumMusicVideos = [];
+  List<Track> _moreArtistVideos = [];
+  List<_Release> _moreByArtist = [];
+  List<_Release> _otherVersions = [];
+  List<_Release> _youMightAlsoLike = [];
+  List<_Release> _featuredPlaylists = [];
+  List<AlbumArtistRef> _albumArtistRefs = [];
+  bool _extrasLoaded = false;
   final Map<String, String> _videoArtistImages = {};
   ValidatedAlbumResult? _parentAlbum;
   bool _loading = true;
@@ -424,7 +456,12 @@ class _AlbumScreenState extends State<AlbumScreen>
       _loading = true;
     }
     _loadAlbum();
-    _loadMore();
+    if (widget.isVideo ||
+        (widget.initialTracks != null &&
+            widget.initialTracks!.isNotEmpty &&
+            widget.initialTracks!.first.isVideo)) {
+      _loadMore();
+    }
     LibraryStore.instance.ensureLoaded();
     LibraryStore.instance.addListener(_onLibrary);
     _sc.addListener(_onScroll);
@@ -477,7 +514,8 @@ class _AlbumScreenState extends State<AlbumScreen>
   /// off-screen; drift/breathing also rest while the finger is scrolling or app is backgrounded.
   void _syncMotion() {
     if (!mounted) return;
-    final canRun = !_reduceMotion && _routeActive && _heroVisible && _appResumed;
+    final canRun =
+        !_reduceMotion && _routeActive && _heroVisible && _appResumed;
     if (canRun && !_scrolling) {
       if (!_live.isAnimating) _live.repeat(reverse: true);
       if (!_glow.isAnimating) _glow.repeat(reverse: true);
@@ -709,9 +747,9 @@ class _AlbumScreenState extends State<AlbumScreen>
             firstTrack == null ||
             widget.isSingle ||
             !AlbumResolver.isVariantConflict(
-              '${firstTrack.title} ${firstTrack.album}',
-              candidateTitle,
-            ) &&
+                  '${firstTrack.title} ${firstTrack.album}',
+                  candidateTitle,
+                ) &&
                 res.tracks.any(
                   (t) =>
                       !AlbumResolver.isVariantConflict(
@@ -766,6 +804,7 @@ class _AlbumScreenState extends State<AlbumScreen>
             });
             _inspectTracksMetadata();
             _resolveParentAlbumForSingle();
+            _loadAlbumExtras();
           }
           return;
         }
@@ -780,7 +819,10 @@ class _AlbumScreenState extends State<AlbumScreen>
       );
       final validatedMatches = r.where((t) {
         if (AlbumResolver.isVideoTrack(t)) return false;
-        if (AlbumResolver.isVariantConflict(queryTitle, '${t.title} ${t.album}')) {
+        if (AlbumResolver.isVariantConflict(
+          queryTitle,
+          '${t.title} ${t.album}',
+        )) {
           return false;
         }
         if (!AlbumResolver.artistsOverlap(queryArtist, t.artist)) return false;
@@ -807,6 +849,7 @@ class _AlbumScreenState extends State<AlbumScreen>
         });
         _inspectTracksMetadata();
         _resolveParentAlbumForSingle();
+        _loadAlbumExtras();
       }
     } catch (_) {
       if (mounted) setState(() => _loading = false);
@@ -822,13 +865,15 @@ class _AlbumScreenState extends State<AlbumScreen>
     if (!isSing) return;
 
     AlbumResolver.resolveValidatedParentAlbumForTrack(
-      _tracks.first,
-      excludeBrowseId: _resolvedBrowseId,
-    ).then((res) {
-      if (mounted && res != null) {
-        setState(() => _parentAlbum = res);
-      }
-    }).catchError((_) {});
+          _tracks.first,
+          excludeBrowseId: _resolvedBrowseId,
+        )
+        .then((res) {
+          if (mounted && res != null) {
+            setState(() => _parentAlbum = res);
+          }
+        })
+        .catchError((_) {});
   }
 
   void _inspectTracksMetadata() {
@@ -875,7 +920,9 @@ class _AlbumScreenState extends State<AlbumScreen>
         _resolvedArtistName ?? widget.artistName,
       );
       final artistList = MediaNormalizer.splitArtistNames(rawArtist);
-      final primaryArtist = artistList.isNotEmpty ? artistList.first : rawArtist;
+      final primaryArtist = artistList.isNotEmpty
+          ? artistList.first
+          : rawArtist;
       final currentId =
           widget.initialTracks?.firstOrNull?.id.replaceFirst('yt-', '') ?? '';
 
@@ -897,7 +944,8 @@ class _AlbumScreenState extends State<AlbumScreen>
 
       try {
         // 2. Fetch artist music videos + recommended videos in parallel
-        final moreFut = primaryArtist.isNotEmpty &&
+        final moreFut =
+            primaryArtist.isNotEmpty &&
                 primaryArtist != 'Unknown Artist' &&
                 primaryArtist != 'Artist'
             ? InnerTubeService.instance
@@ -905,9 +953,13 @@ class _AlbumScreenState extends State<AlbumScreen>
                   .catchError((_) => <Track>[])
             : Future.value(<Track>[]);
 
-        final recQuery = '${MediaNormalizer.cleanCompactTitle(widget.albumTitle)} $primaryArtist music video'.trim();
+        final recQuery =
+            '${MediaNormalizer.cleanCompactTitle(widget.albumTitle)} $primaryArtist music video'
+                .trim();
         final simFut = InnerTubeService.instance
-            .searchVideos(recQuery.isNotEmpty ? recQuery : 'official music videos')
+            .searchVideos(
+              recQuery.isNotEmpty ? recQuery : 'official music videos',
+            )
             .catchError((_) => <Track>[]);
 
         final results = await Future.wait([moreFut, simFut]);
@@ -944,11 +996,48 @@ class _AlbumScreenState extends State<AlbumScreen>
       } catch (_) {}
       return;
     }
+    if (!_isVideoAlbum && !_extrasLoaded) {
+      unawaited(_loadAlbumExtras());
+      return;
+    }
     try {
       final r = await InnerTubeService.instance.search(widget.artistName);
       if (mounted) setState(() => _artistPool = r);
     } catch (_) {
       /* optional sections just stay hidden */
+    }
+  }
+
+  Future<void> _loadAlbumExtras() async {
+    if (_isVideoAlbum || _extrasLoaded) return;
+    _extrasLoaded = true;
+    try {
+      final extras = await InnerTubeService.instance.getAlbumExtras(
+        albumTitle: _displayAlbumTitle,
+        artistName: _displayArtistName,
+        tracks: _tracks,
+        browseId: _resolvedBrowseId,
+        releaseYear: _releaseYear,
+      );
+      if (!mounted) return;
+      setState(() {
+        _albumMusicVideos = extras.albumMusicVideos;
+        _moreArtistVideos = extras.moreArtistVideos;
+        _moreByArtist = extras.moreByArtist.map(_Release.fromRef).toList();
+        _otherVersions = extras.otherVersions.map(_Release.fromRef).toList();
+        _youMightAlsoLike =
+            extras.youMightAlsoLike.map(_Release.fromRef).toList();
+        _featuredPlaylists =
+            extras.featuredPlaylists.map(_Release.fromRef).toList();
+        _albumArtistRefs = extras.artists;
+        if ((_description == null || _description!.isEmpty) &&
+            extras.description != null &&
+            extras.description!.isNotEmpty) {
+          _description = extras.description;
+        }
+      });
+    } catch (_) {
+      /* optional discovery shelves simply remain hidden on error */
     }
   }
 
@@ -1055,21 +1144,23 @@ class _AlbumScreenState extends State<AlbumScreen>
 
   void _openAlbum(_Release r) {
     final isSing =
-        r.isSingle || AlbumResolver.isSingleReleaseTitle(r.title);
-    Navigator.push(
+        !r.isPlaylist && (r.isSingle || AlbumResolver.isSingleReleaseTitle(r.title));
+    MediaRouter.openRelease(
       context,
-      ZenPageRoute(
-        builder: (_) => AlbumScreen(
-          albumTitle: isSing
-              ? MediaNormalizer.cleanTitle(r.title)
-              : MediaNormalizer.cleanAlbumTitle(r.title),
-          artistName: MediaNormalizer.formatArtists(r.artist),
-          coverUrl: r.cover,
-          browseId: r.browseId,
-          isSingle: isSing,
-        ),
-      ),
+      albumTitle: r.isPlaylist
+          ? r.title
+          : (isSing
+                ? MediaNormalizer.cleanTitle(r.title)
+                : MediaNormalizer.cleanAlbumTitle(r.title)),
+      artistName: MediaNormalizer.formatArtists(r.artist),
+      coverUrl: r.cover,
+      browseId: r.browseId,
+      isSingle: isSing,
     );
+  }
+
+  void _openVideo(Track t) {
+    MediaRouter.openForTrack(context, t.copyWith(isVideo: true));
   }
 
   void _openArtist([String? specificArtist]) {
@@ -1089,7 +1180,8 @@ class _AlbumScreenState extends State<AlbumScreen>
     if (_isSingleReleaseView) {
       // On Singles pages, clicking the name opens sheet showing Artist + validated parent Album for redirection.
       final first = _tracks.firstOrNull;
-      final List<ArtistRef> refs = first != null && first.resolvedArtists.isNotEmpty
+      final List<ArtistRef> refs =
+          first != null && first.resolvedArtists.isNotEmpty
           ? first.resolvedArtists
           : ArtistRef.splitFromName(target);
       MediaNavigationSheet.show(
@@ -1287,7 +1379,8 @@ class _AlbumScreenState extends State<AlbumScreen>
   bool get _isVideoAlbum =>
       widget.isVideo ||
       (_tracks.isNotEmpty && _tracks.first.isVideo) ||
-      (widget.albumTitle.toLowerCase() == 'music video' || widget.albumTitle.toLowerCase() == 'video') ||
+      (widget.albumTitle.toLowerCase() == 'music video' ||
+          widget.albumTitle.toLowerCase() == 'video') ||
       Track.detectIsVideo(widget.albumTitle, widget.albumTitle);
 
   String get _displayAlbumTitle {
@@ -1349,19 +1442,9 @@ class _AlbumScreenState extends State<AlbumScreen>
     (acc, t) => acc + (t.durationSeconds > 0 ? t.durationSeconds : 0),
   );
 
-  /// Apple-style footer duration: "46 minutes" / "1 hour, 12 minutes".
-  String get _footerDuration {
-    final sec = _totalDurationSeconds;
-    if (sec <= 0) return '';
-    final hrs = sec ~/ 3600;
-    final mins = (sec % 3600) ~/ 60;
-    String m(int n) => '$n ${n == 1 ? 'minute' : 'minutes'}';
-    if (hrs > 0) {
-      final h = '$hrs ${hrs == 1 ? 'hour' : 'hours'}';
-      return mins > 0 ? '$h, ${m(mins)}' : h;
-    }
-    return mins > 0 ? m(mins) : '$sec seconds';
-  }
+  /// Exact footer duration: "3 min 23 sec" / "1 hr 12 min 5 sec" / "42 sec".
+  String get _footerDuration =>
+      MediaNormalizer.formatExactDuration(_totalDurationSeconds);
 
   String get _computedAlbumType {
     if (_isVideoAlbum) return 'Music Video';
@@ -1439,8 +1522,11 @@ class _AlbumScreenState extends State<AlbumScreen>
     final theirs = _artistPool.where(
       (t) => !t.artist.toLowerCase().contains(lower),
     );
-    final moreBy = _group(mine, skip: widget.albumTitle);
-    final similar = _group(theirs);
+    final fallbackMoreBy = _group(mine, skip: widget.albumTitle);
+    final fallbackSimilar = _group(theirs);
+    final moreBy = _moreByArtist.isNotEmpty ? _moreByArtist : fallbackMoreBy;
+    final similar =
+        _youMightAlsoLike.isNotEmpty ? _youMightAlsoLike : fallbackSimilar;
 
     final title = _displayAlbumTitle;
     final artists = _albumArtists.isNotEmpty
@@ -1836,8 +1922,12 @@ class _AlbumScreenState extends State<AlbumScreen>
                                   songsCount: _tracks.length,
                                   duration: _footerDuration,
                                   year: _releaseYear,
-                                  label: _isVideoAlbum ? 'Music Video' : _recordLabel,
-                                  customCountLabel: _isVideoAlbum ? '1 Music Video' : null,
+                                  label: _isVideoAlbum
+                                      ? 'Music Video'
+                                      : _recordLabel,
+                                  customCountLabel: _isVideoAlbum
+                                      ? '1 Music Video'
+                                      : null,
                                 ),
                               ),
                             ],
@@ -1849,107 +1939,54 @@ class _AlbumScreenState extends State<AlbumScreen>
                                 ),
                               ),
                               _Reveal(
-                                child: SizedBox(
-                                  height: (math.min(MediaQuery.sizeOf(context).width * 0.72, 320.0) * 9 / 16) + 54,
-                                  child: ListView.builder(
-                                    scrollDirection: Axis.horizontal,
-                                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                                    physics: const BouncingScrollPhysics(),
-                                    itemCount: _artistPool.length,
-                                    itemBuilder: (ctx, i) {
-                                      final t = _artistPool[i];
-                                      final w = math.min(MediaQuery.sizeOf(context).width * 0.72, 320.0);
-                                      return Container(
-                                        width: w,
-                                        margin: const EdgeInsets.only(right: 14),
-                                        child: _AlbumVideoCard(
-                                          track: t,
-                                          onTap: () {
-                                            Navigator.push(
-                                              context,
-                                              ZenPageRoute(
-                                                builder: (_) => AlbumScreen(
-                                                  albumTitle: MediaNormalizer.cleanTitle(t.title),
-                                                  artistName: MediaNormalizer.formatArtists(t.artist),
-                                                  coverUrl: t.coverUrl,
-                                                  initialTracks: [t.copyWith(isVideo: true)],
-                                                  isVideo: true,
-                                                  isSingle: true,
-                                                ),
-                                              ),
-                                            );
-                                          },
-                                        ),
-                                      );
-                                    },
-                                  ),
+                                child: _VideoShelf(
+                                  videos: _artistPool,
+                                  onTap: _openVideo,
                                 ),
                               ),
                             ],
 
-                            if (_isVideoAlbum && _similarVideoPool.isNotEmpty) ...[
+                            if (_isVideoAlbum &&
+                                _similarVideoPool.isNotEmpty) ...[
                               const _Reveal(
                                 child: _SecHeader('You might also like'),
                               ),
                               _Reveal(
-                                child: SizedBox(
-                                  height: (math.min(MediaQuery.sizeOf(context).width * 0.72, 320.0) * 9 / 16) + 54,
-                                  child: ListView.builder(
-                                    scrollDirection: Axis.horizontal,
-                                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                                    physics: const BouncingScrollPhysics(),
-                                    itemCount: _similarVideoPool.length,
-                                    itemBuilder: (ctx, i) {
-                                      final t = _similarVideoPool[i];
-                                      final w = math.min(MediaQuery.sizeOf(context).width * 0.72, 320.0);
-                                      return Container(
-                                        width: w,
-                                        margin: const EdgeInsets.only(right: 14),
-                                        child: _AlbumVideoCard(
-                                          track: t,
-                                          onTap: () {
-                                            Navigator.push(
-                                              context,
-                                              ZenPageRoute(
-                                                builder: (_) => AlbumScreen(
-                                                  albumTitle: MediaNormalizer.cleanTitle(t.title),
-                                                  artistName: MediaNormalizer.formatArtists(t.artist),
-                                                  coverUrl: t.coverUrl,
-                                                  initialTracks: [t.copyWith(isVideo: true)],
-                                                  isVideo: true,
-                                                  isSingle: true,
-                                                ),
-                                              ),
-                                            );
-                                          },
-                                        ),
-                                      );
-                                    },
-                                  ),
+                                child: _VideoShelf(
+                                  videos: _similarVideoPool,
+                                  onTap: _openVideo,
                                 ),
                               ),
                             ],
 
                             if (_isVideoAlbum && artists.isNotEmpty) ...[
-                              const _Reveal(
-                                child: _SecHeader('Artists'),
-                              ),
+                              const _Reveal(child: _SecHeader('Artists')),
                               _Reveal(
                                 child: SizedBox(
                                   height: 118,
                                   child: ListView.builder(
                                     scrollDirection: Axis.horizontal,
-                                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 20,
+                                    ),
                                     physics: const BouncingScrollPhysics(),
                                     itemCount: artists.length,
                                     itemBuilder: (ctx, i) {
                                       final rawA = artists[i];
-                                      final cleanA = MediaNormalizer.cleanArtistName(rawA);
-                                      final dispA = cleanA.isNotEmpty ? cleanA : rawA;
-                                      final avatar = _videoArtistImages[dispA.toLowerCase()] ?? '';
+                                      final cleanA =
+                                          MediaNormalizer.cleanArtistName(rawA);
+                                      final dispA = cleanA.isNotEmpty
+                                          ? cleanA
+                                          : rawA;
+                                      final avatar =
+                                          _videoArtistImages[dispA
+                                              .toLowerCase()] ??
+                                          '';
                                       return Container(
                                         width: 92,
-                                        margin: const EdgeInsets.only(right: 14),
+                                        margin: const EdgeInsets.only(
+                                          right: 14,
+                                        ),
                                         child: _Press(
                                           onTap: () {
                                             Navigator.push(
@@ -1957,7 +1994,9 @@ class _AlbumScreenState extends State<AlbumScreen>
                                               ZenPageRoute(
                                                 builder: (_) => ArtistScreen(
                                                   artistName: dispA,
-                                                  imageUrl: avatar.isNotEmpty ? avatar : null,
+                                                  imageUrl: avatar.isNotEmpty
+                                                      ? avatar
+                                                      : null,
                                                 ),
                                               ),
                                             );
@@ -1972,14 +2011,23 @@ class _AlbumScreenState extends State<AlbumScreen>
                                                   child: avatar.isNotEmpty
                                                       ? _Img(avatar, radius: 0)
                                                       : DecoratedBox(
-                                                          decoration: BoxDecoration(
-                                                            color: Colors.white.withValues(alpha: 0.1),
-                                                            shape: BoxShape.circle,
-                                                          ),
+                                                          decoration:
+                                                              BoxDecoration(
+                                                                color: Colors
+                                                                    .white
+                                                                    .withValues(
+                                                                      alpha:
+                                                                          0.1,
+                                                                    ),
+                                                                shape: BoxShape
+                                                                    .circle,
+                                                              ),
                                                           child: const Center(
                                                             child: Icon(
-                                                              CupertinoIcons.person_fill,
-                                                              color: Colors.white70,
+                                                              CupertinoIcons
+                                                                  .person_fill,
+                                                              color: Colors
+                                                                  .white70,
                                                               size: 30,
                                                             ),
                                                           ),
@@ -2010,12 +2058,53 @@ class _AlbumScreenState extends State<AlbumScreen>
                             ],
 
                             if (!_isVideoAlbum) ...[
+                              if (_albumMusicVideos.isNotEmpty) ...[
+                                const _Reveal(
+                                  child: _SecHeader('Music Videos'),
+                                ),
+                                _Reveal(
+                                  child: _VideoShelf(
+                                    videos: _albumMusicVideos,
+                                    onTap: _openVideo,
+                                  ),
+                                ),
+                              ],
+                              if (_moreArtistVideos.isNotEmpty) ...[
+                                _Reveal(
+                                  child: _SecHeader(
+                                    'More Music Videos by $_displayArtistName',
+                                  ),
+                                ),
+                                _Reveal(
+                                  child: _VideoShelf(
+                                    videos: _moreArtistVideos,
+                                    onTap: _openVideo,
+                                  ),
+                                ),
+                              ],
+                              if (_otherVersions.isNotEmpty) ...[
+                                const _Reveal(
+                                  child: _SecHeader('Other Versions'),
+                                ),
+                                _Reveal(
+                                  child: _ReleaseShelf(
+                                    items: _otherVersions,
+                                    onTap: _openAlbum,
+                                    label: 'Album',
+                                  ),
+                                ),
+                              ],
                               for (final cleanMoreBy in [
                                 moreBy
                                     .where(
                                       (r) =>
-                                          AlbumResolver.isValidAlbumTitle(r.title) &&
-                                          !AlbumResolver.isVariantConflict(title, r.title),
+                                          AlbumResolver.isValidAlbumTitle(
+                                            r.title,
+                                          ) &&
+                                          !AlbumResolver.isVariantConflict(
+                                            title,
+                                            r.title,
+                                          ),
                                     )
                                     .toList(),
                               ])
@@ -2037,8 +2126,13 @@ class _AlbumScreenState extends State<AlbumScreen>
                                 similar
                                     .where(
                                       (r) =>
-                                          AlbumResolver.isValidAlbumTitle(r.title) &&
-                                          !AlbumResolver.isVariantConflict(title, r.title),
+                                          AlbumResolver.isValidAlbumTitle(
+                                            r.title,
+                                          ) &&
+                                          !AlbumResolver.isVariantConflict(
+                                            title,
+                                            r.title,
+                                          ),
                                     )
                                     .toList(),
                               ])
@@ -2054,10 +2148,100 @@ class _AlbumScreenState extends State<AlbumScreen>
                                     ),
                                   ),
                                 ],
+                              if (_featuredPlaylists.isNotEmpty) ...[
+                                const _Reveal(
+                                  child: _SecHeader('Featured On'),
+                                ),
+                                _Reveal(
+                                  child: _ReleaseShelf(
+                                    items: _featuredPlaylists,
+                                    onTap: _openAlbum,
+                                    showArtist: true,
+                                    label: 'Playlist',
+                                  ),
+                                ),
+                              ],
+                              if (_albumArtistRefs.isNotEmpty) ...[
+                                const _Reveal(
+                                  child: _SecHeader('Artists'),
+                                ),
+                                _Reveal(
+                                  child: SizedBox(
+                                    height: 118,
+                                    child: ListView.builder(
+                                      scrollDirection: Axis.horizontal,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 20,
+                                      ),
+                                      physics: const BouncingScrollPhysics(),
+                                      itemCount: _albumArtistRefs.length,
+                                      itemBuilder: (ctx, i) {
+                                        final ar = _albumArtistRefs[i];
+                                        return Container(
+                                          width: 92,
+                                          margin: const EdgeInsets.only(right: 14),
+                                          child: _Press(
+                                            onTap: () => MediaRouter.openArtist(
+                                              context,
+                                              artistName: ar.name,
+                                              browseId: ar.browseId,
+                                              imageUrl: ar.imageUrl.isNotEmpty
+                                                  ? ar.imageUrl
+                                                  : null,
+                                            ),
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                SizedBox(
+                                                  width: 76,
+                                                  height: 76,
+                                                  child: ClipOval(
+                                                    child: ar.imageUrl.isNotEmpty
+                                                        ? _Img(ar.imageUrl, radius: 0)
+                                                        : DecoratedBox(
+                                                            decoration: BoxDecoration(
+                                                              color: Colors.white.withValues(
+                                                                alpha: 0.1,
+                                                              ),
+                                                              shape: BoxShape.circle,
+                                                            ),
+                                                            child: const Center(
+                                                              child: Icon(
+                                                                CupertinoIcons.person_fill,
+                                                                color: Colors.white70,
+                                                                size: 30,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 8),
+                                                Text(
+                                                  ar.name,
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  textAlign: TextAlign.center,
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.w600,
+                                                    letterSpacing: -0.1,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ],
 
                             SizedBox(
-                              height: 180 + MediaQuery.paddingOf(context).bottom,
+                              height:
+                                  180 + MediaQuery.paddingOf(context).bottom,
                             ),
                           ],
                         ),
@@ -2164,7 +2348,13 @@ class _AlbumScreenState extends State<AlbumScreen>
 
   /// Inset square or 16:9 rectangle: 3D tilt (follows the phone), floating drift inside the
   /// frame and a glow behind it that breathes.
-  Widget _insetArt(double top, double heroH, double width, double height, String url) {
+  Widget _insetArt(
+    double top,
+    double heroH,
+    double width,
+    double height,
+    String url,
+  ) {
     final media = _cover(url, 0);
     return SizedBox(
       key: const ValueKey('inset'),
@@ -2368,7 +2558,9 @@ class _TrackRow extends StatelessWidget {
                                       color: AppColors.textSecondary,
                                       fontSize: 14,
                                       fontWeight: FontWeight.w400,
-                                      fontFeatures: [FontFeature.tabularFigures()],
+                                      fontFeatures: [
+                                        FontFeature.tabularFigures(),
+                                      ],
                                     ),
                                   ),
                           ),
@@ -2477,7 +2669,8 @@ class _Footer extends StatelessWidget {
     );
     final hasYear = year != null && year! > 0;
     final hasLabel = label != null && label!.isNotEmpty;
-    final countLabel = customCountLabel ?? '$songsCount ${songsCount == 1 ? 'song' : 'songs'}';
+    final countLabel =
+        customCountLabel ?? '$songsCount ${songsCount == 1 ? 'song' : 'songs'}';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
@@ -2497,12 +2690,45 @@ class _Footer extends StatelessWidget {
   }
 }
 
-/// 16:9 widescreen video card for album screen (replaces square albums for video singles).
-class _AlbumVideoCard extends StatelessWidget {
-  const _AlbumVideoCard({
-    required this.track,
+/// Horizontal 16:9 widescreen carousel for video songs on Album pages.
+class _VideoShelf extends StatelessWidget {
+  const _VideoShelf({
+    required this.videos,
     required this.onTap,
   });
+
+  final List<Track> videos;
+  final void Function(Track) onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final w = math.min(MediaQuery.sizeOf(context).width * 0.72, 320.0);
+    return SizedBox(
+      height: (w * 9 / 16) + 54,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        physics: const BouncingScrollPhysics(),
+        itemCount: videos.length,
+        itemBuilder: (ctx, i) {
+          final t = videos[i];
+          return Container(
+            width: w,
+            margin: const EdgeInsets.only(right: 14),
+            child: _AlbumVideoCard(
+              track: t,
+              onTap: () => onTap(t),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// 16:9 widescreen video card for album screen (replaces square albums for video singles).
+class _AlbumVideoCard extends StatelessWidget {
+  const _AlbumVideoCard({required this.track, required this.onTap});
   final Track track;
   final VoidCallback onTap;
 
@@ -2529,7 +2755,12 @@ class _AlbumVideoCard extends StatelessWidget {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(10),
-                child: _Img(track.coverUrl, radius: 0),
+                child: _Img(
+                  track.coverUrl,
+                  radius: 0,
+                  fallbackVideoId: track.id,
+                  targetSize: 400,
+                ),
               ),
             ),
           ),

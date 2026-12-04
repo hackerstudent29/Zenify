@@ -17,7 +17,9 @@ import '../services/room_deep_links.dart';
 import '../services/search_nav.dart';
 import '../services/update_service.dart';
 import '../services/system_notification_service.dart';
-import '../features/replay/presentation/replay_screen.dart';
+import 'insights/insights_screen.dart';
+import '../features/playlists/domain/playlist_models.dart';
+import '../features/replay/presentation/v2/replay_host_adapter.dart';
 import '../features/replay/data/replay_journal_reader.dart';
 import '../utils/media_normalizer.dart';
 import 'details/album_screen.dart';
@@ -229,9 +231,38 @@ class _ShellScreenState extends State<ShellScreen>
     if (u == 'zenify://atlas') {
       _select(1);
       SystemNotificationService.instance.recordAtlasVisit();
-    } else if (u == 'zenify://replay') {
-      _openInActiveTab(const ReplayScreen());
+    } else if (u == 'zenify://replay' || u.startsWith('zenify://match/')) {
+      _openInActiveTab(const InsightsScreen());
       SystemNotificationService.instance.recordReplayVisit();
+    } else if (u.startsWith('zenify://gift/')) {
+      final token = u.substring('zenify://gift/'.length).split('?').first.trim();
+      if (token.isNotEmpty) {
+        final host = AppReplayHost(playerState: context.read<PlayerState>());
+        host.fetchGift(token).then((gift) {
+          if (!mounted || gift == null) return;
+          host.playTracks(
+            [
+              PlaylistTrack(
+                trackId: gift.trackId,
+                title: gift.title,
+                artist: gift.artist,
+                album: '',
+                coverUrl: gift.coverUrl,
+                durationSec: 210,
+              ),
+            ],
+            title: 'Gift from ${gift.senderName}',
+          );
+          IslandNotifier.instance.show(
+            IslandNotification(
+              id: 'gift_$token',
+              title: 'Gift from ${gift.senderName}',
+              body: gift.note.isNotEmpty ? '${gift.title} — "${gift.note}"' : gift.title,
+              leading: const Icon(CupertinoIcons.gift_fill, color: Color(0xFFE9C46A), size: 18),
+            ),
+          );
+        });
+      }
     } else if (u == 'zenify://update') {
       UpdateService.instance.checkForUpdate(silent: false).then((info) {
         if (mounted && info != null && info.hasUpdate) {

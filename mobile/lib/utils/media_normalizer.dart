@@ -251,7 +251,10 @@ class MediaNormalizer {
       return true;
     }
 
-    if (_distributorSuffixPattern.hasMatch(s) &&
+    if (!RegExp(
+          r'\b(?:music\s+video|video\s+song|lyric(?:al)?\s+video|audio\s+song|full\s+video)\b',
+        ).hasMatch(lower) &&
+        _distributorSuffixPattern.hasMatch(s) &&
         (lower.contains('music') ||
             lower.contains('records') ||
             lower.contains('pictures') ||
@@ -1315,6 +1318,21 @@ class MediaNormalizer {
     caseSensitive: false,
   );
 
+  /// Formats exact total duration with hours, minutes, and remaining seconds
+  /// (e.g. "3 min 23 sec", "1 hr 12 min 5 sec", "42 sec").
+  static String formatExactDuration(int totalSeconds) {
+    if (totalSeconds <= 0) return '';
+    final hrs = totalSeconds ~/ 3600;
+    final mins = (totalSeconds % 3600) ~/ 60;
+    final remSec = totalSeconds % 60;
+    final parts = <String>[
+      if (hrs > 0) '$hrs ${hrs == 1 ? 'hr' : 'hrs'}',
+      if (mins > 0) '$mins min',
+      if (remSec > 0 || (hrs == 0 && mins == 0)) '$remSec sec',
+    ];
+    return parts.join(' ');
+  }
+
   /// Resolves high-definition InnerTube artwork (retina 720x720 square covers/avatars,
   /// 1920x1080 wide banners, or 1280x720 maxresdefault video thumbnails) optimized
   /// for minimum data consumption with pristine visual fidelity.
@@ -1342,12 +1360,11 @@ class MediaNormalizer {
         url.contains('lh3.googleusercontent.com/s/v4/g')) {
       if (videoId != null && videoId.trim().isNotEmpty) {
         final cleanId = videoId.replaceFirst('yt-', '').trim();
-        final thumb = switch (imgQuality) {
-          'low' => 'mqdefault.jpg',
-          'medium' => 'hqdefault.jpg',
-          'high' => 'maxresdefault.jpg',
-          _ => 'hqdefault.jpg',
-        };
+        final thumb = _selectYoutubeThumbVariant(
+          imgQuality,
+          targetSize: targetSize,
+          isBanner: isBanner,
+        );
         return 'https://i.ytimg.com/vi/$cleanId/$thumb';
       }
       return '';
@@ -1398,18 +1415,17 @@ class MediaNormalizer {
       return '$u$squareSuffix';
     }
 
-    // 2. YouTube Video Thumbnails (i.ytimg.com): upgrade or downgrade to match selected quality
+    // 2. YouTube Video Thumbnails (i.ytimg.com): upgrade or downgrade to match selected quality & display size
     if (u.contains('ytimg.com') || u.contains('img.youtube.com')) {
       final idMatch = _ytimgIdRe.firstMatch(u);
       final resolvedVid =
           idMatch?.group(1) ?? videoId?.replaceFirst('yt-', '').trim();
       if (resolvedVid != null && resolvedVid.isNotEmpty) {
-        final thumb = switch (imgQuality) {
-          'low' => 'mqdefault.jpg',
-          'medium' => 'hqdefault.jpg',
-          'high' => 'maxresdefault.jpg',
-          _ => 'hqdefault.jpg',
-        };
+        final thumb = _selectYoutubeThumbVariant(
+          imgQuality,
+          targetSize: targetSize,
+          isBanner: isBanner,
+        );
         return 'https://i.ytimg.com/vi/$resolvedVid/$thumb';
       }
       return u.split('?').first;
@@ -1417,12 +1433,16 @@ class MediaNormalizer {
 
     // 3. JioSaavn CDN (c.saavncdn.com)
     if (u.contains('saavncdn.com')) {
-      final saavnSize = switch (imgQuality) {
-        'low' => '150x150',
-        'medium' => '250x250',
-        'high' => '500x500',
-        _ => '250x250',
-      };
+      final saavnSize = (targetSize != null && targetSize <= 180)
+          ? '150x150'
+          : (targetSize != null && targetSize <= 320)
+              ? '250x250'
+              : switch (imgQuality) {
+                  'low' => '150x150',
+                  'medium' => '250x250',
+                  'high' => '500x500',
+                  _ => '250x250',
+                };
       return u.replaceAll(
         RegExp(r'\b(50x50|150x150|250x250|350x350|500x500)\b'),
         saavnSize,
@@ -1430,6 +1450,23 @@ class MediaNormalizer {
     }
 
     return u;
+  }
+
+  static String _selectYoutubeThumbVariant(
+    String imgQuality, {
+    int? targetSize,
+    bool isBanner = false,
+  }) {
+    if (targetSize != null) {
+      if (targetSize <= 220) return 'mqdefault.jpg';
+      if (targetSize < 640 && !isBanner) return 'hqdefault.jpg';
+    }
+    return switch (imgQuality) {
+      'low' => 'mqdefault.jpg',
+      'medium' => 'hqdefault.jpg',
+      'high' => 'maxresdefault.jpg',
+      _ => 'hqdefault.jpg',
+    };
   }
 
   /// Resolves wide hero banners (e.g. artist immersive headers) at 1920px+ landscape.

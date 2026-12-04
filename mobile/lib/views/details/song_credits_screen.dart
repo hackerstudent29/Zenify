@@ -324,7 +324,11 @@ class _SongCreditsScreenState extends State<SongCreditsScreen> {
                           if (curNorm == targetNorm) {
                             player.togglePlayPause();
                           } else {
-                            player.playMedia(widget.track);
+                            player.setQueue(
+                              [widget.track],
+                              startIndex: 0,
+                              collectionLocked: true,
+                            );
                           }
                         },
                         child: Container(

@@ -1,5 +1,5 @@
 import 'dart:async';
-import '../../../utils/media_normalizer.dart';
+import '../core/artist_names.dart';
 import 'listen_event.dart';
 
 /// Represents the exact song and timestamp of an unlocked lifetime milestone.
@@ -162,7 +162,7 @@ class AllTimeIndex {
     }
 
     // Check artist first play (splits composite artist string into individual names)
-    final individualArtists = MediaNormalizer.splitArtistNames(e.artistRaw);
+    final individualArtists = ArtistNames.split(e.artistRaw);
     for (final rawName in individualArtists) {
       final clean = rawName.trim().toLowerCase();
       if (clean.isEmpty) continue;

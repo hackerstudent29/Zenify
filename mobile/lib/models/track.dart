@@ -178,20 +178,54 @@ class Track {
     final lower = raw.toLowerCase();
 
     // 1. Explicit keyword check & bracket/parentheses tags (e.g., "(Telugu)", "[Tamil]", "From Movie - Telugu")
-    if (RegExp(r'\b(tamil|tamizh|kollywood)\b|\b\[ta\]|\(ta\)').hasMatch(lower)) return 'tamil';
-    if (RegExp(r'\b(telugu|tollywood)\b|\b\[te\]|\(te\)').hasMatch(lower)) return 'telugu';
-    if (RegExp(r'\b(hindi|bollywood)\b|\b\[hi\]|\(hi\)').hasMatch(lower)) return 'hindi';
-    if (RegExp(r'\b(malayalam|mollywood)\b|\b\[ml\]|\(ml\)').hasMatch(lower)) return 'malayalam';
-    if (RegExp(r'\b(kannada|sandalwood)\b|\b\[kn\]|\(kn\)').hasMatch(lower)) return 'kannada';
-    if (RegExp(r'\b(punjabi|pollywood)\b').hasMatch(lower)) return 'punjabi';
+    if (RegExp(r'\b(tamil|tamizh|kollywood)\b|[\(\[]\s*ta\s*[\)\]]').hasMatch(lower)) return 'tamil';
+    if (RegExp(r'\b(telugu|tollywood)\b|[\(\[]\s*te\s*[\)\]]').hasMatch(lower)) return 'telugu';
+    if (RegExp(r'\b(hindi|bollywood)\b|[\(\[]\s*hi\s*[\)\]]').hasMatch(lower)) return 'hindi';
+    if (RegExp(r'\b(malayalam|mollywood)\b|[\(\[]\s*ml\s*[\)\]]').hasMatch(lower)) return 'malayalam';
+    if (RegExp(r'\b(kannada|sandalwood)\b|[\(\[]\s*kn\s*[\)\]]').hasMatch(lower)) return 'kannada';
+    if (RegExp(r'\b(punjabi|pollywood)\b|[\(\[]\s*pa\s*[\)\]]').hasMatch(lower)) return 'punjabi';
     if (RegExp(r'\b(bengali)\b').hasMatch(lower)) return 'bengali';
+    if (RegExp(r'\b(marathi)\b').hasMatch(lower)) return 'marathi';
     if (RegExp(r'\b(korean|k-pop|kpop)\b').hasMatch(lower)) return 'korean';
     if (RegExp(r'\b(japanese|j-pop|jpop|anime)\b').hasMatch(lower)) return 'japanese';
-    if (RegExp(r'\b(spanish|español|espanol)\b').hasMatch(lower)) return 'spanish';
+    if (RegExp(r'\b(spanish|español|espanol|latin pop|reggaeton)\b').hasMatch(lower)) return 'spanish';
 
     final aLower = artist.toLowerCase();
 
-    // 2. English / Western artist recognition (only for clear global English acts)
+    // 2. Distinctive Romanized phonetic title cues (checked before multi-lingual vocalists)
+    final titleAlbumLower = '$title $album'.toLowerCase();
+    if (RegExp(
+      r'\b(kaadhal|kadhalae|kadhale|kadhal|uyire|uyirae|ennavale|vaseegara|poongatre|thendral|mazhai|minnale|kanmani|anbe|unakkaga|unakkenna|nenje|nenjame|idhayam|ennodu|venmegam|kanave|thalli|maruvaarthai|alaipayuthey|munbe|vaathi|verithanam|kolaveri|thozha|poove|ilamai|kuthu|athiradi|ennai|powerhouse|chikitu|monica|manasilaayo|hunter vantaar|kaavaalaa|naa ready|whistle podu|hukum|katchi sera|aasai kooda|golden sparrow|muththa mazhai)\b',
+    ).hasMatch(titleAlbumLower)) {
+      return 'tamil';
+    }
+    if (RegExp(
+      r'\b(pyaar|pyar|ishq|mohabbat|tere|mere|tera|mera|tum|tumhare|sanam|aashiqui|zaalima|raataan|kesariya|awaara|baarishein|channa|humdard|khamoshiyan|khairiyat|bekhayali|kalank|humsafar|zindagi|khuda|dilbar|ashiq|deewani|mastani|shayad|bulleya)\b',
+    ).hasMatch(titleAlbumLower)) {
+      return 'hindi';
+    }
+    if (RegExp(
+      r'\b(prema|preminche|nuvvu|nenu|manasu|hrudayam|priyatama|cheliya|oohalu|eevela|gaali|chandamama|konte|neeve|adiga|samajavaragamana|buttabomma|srivalli|pillaa|oo antava|naatu naatu|chuttamalle|daavudi|devara|aayudha pooja|kurchi madathapetti)\b',
+    ).hasMatch(titleAlbumLower)) {
+      return 'telugu';
+    }
+    if (RegExp(
+      r'\b(pranayam|pranayame|nilavu|entammede|ponnu|minnal|darshana|malare|poomaram|manikya|kaathirunnu|parayuvaan|ente|ninte|koode)\b',
+    ).hasMatch(titleAlbumLower)) {
+      return 'malayalam';
+    }
+    if (RegExp(
+      r'\b(preeti|preethiya|ninna|nanna|mungaru|belageddu|neene|ninage|ondanondu|jotheyali|santhoshakke)\b',
+    ).hasMatch(titleAlbumLower)) {
+      return 'kannada';
+    }
+    if (RegExp(
+      r'\b(jatt|akhiyan|sohneya|mahiya|gallan|kudi|mundey|pind|patiala|waalian|brown munde|excuses)\b',
+    ).hasMatch(titleAlbumLower)) {
+      return 'punjabi';
+    }
+
+    // 3. English / Western artist recognition (global English acts)
     if (aLower.contains('taylor swift') ||
         aLower.contains('the weeknd') ||
         aLower.contains('drake') ||
@@ -208,11 +242,41 @@ class Track {
         aLower.contains('ariana grande') ||
         aLower.contains('charlie puth') ||
         aLower.contains('maroon 5') ||
+        aLower.contains('shawn mendes') ||
+        aLower.contains('lana del rey') ||
+        aLower.contains('adele') ||
+        aLower.contains('lewis capaldi') ||
+        aLower.contains('john legend') ||
+        aLower.contains('harry styles') ||
+        aLower.contains('olivia rodrigo') ||
+        aLower.contains('sabrina carpenter') ||
+        aLower.contains('imagine dragons') ||
+        aLower.contains('onerepublic') ||
+        aLower.contains('the chainsmokers') ||
+        aLower.contains('sam smith') ||
+        aLower.contains('calum scott') ||
+        aLower.contains('james arthur') ||
+        aLower.contains('stephen sanchez') ||
+        aLower.contains('benson boone') ||
+        aLower.contains('hozier') ||
+        aLower.contains('lauv') ||
+        aLower.contains('khalid') ||
+        aLower.contains('sza') ||
+        aLower.contains('frank ocean') ||
+        aLower.contains('selena gomez') ||
+        aLower.contains('katy perry') ||
+        aLower.contains('lady gaga') ||
+        aLower.contains('sia') ||
+        aLower.contains('halsey') ||
+        aLower.contains('camila cabello') ||
+        aLower.contains('one direction') ||
+        aLower.contains('gracie abrams') ||
+        aLower.contains('chappell roan') ||
         aLower.contains('anitta')) {
       return 'english';
     }
 
-    // 3. Renowned Tamil Music Directors & Artists
+    // 4. Renowned Tamil Music Directors & Artists
     if (aLower.contains('vivek - mervin') ||
         aLower.contains('vivek-mervin') ||
         aLower.contains('vivek mervin') ||
@@ -227,78 +291,133 @@ class Track {
         aLower.contains('sean roldan') ||
         aLower.contains('sam c.s') ||
         aLower.contains('sam cs') ||
-        aLower.contains('deva') ||
+        RegExp(r'\bdeva\b').hasMatch(aLower) ||
         aLower.contains('ilayaraaja') ||
         aLower.contains('ilayaraja') ||
+        aLower.contains('ilaiyaraaja') ||
         aLower.contains('vidyasagar') ||
         aLower.contains('sai abhyankkar') ||
         aLower.contains('dhibu ninan thomas') ||
+        aLower.contains('justin prabhakaran') ||
+        aLower.contains('govind vasantha') ||
+        aLower.contains('ghibran') ||
+        aLower.contains('darbuka siva') ||
+        aLower.contains('leon james') ||
+        aLower.contains('nivas k prasanna') ||
+        aLower.contains('pradeep kumar') ||
+        aLower.contains('harish raghavendra') ||
         aLower.contains('vijay antony') ||
         aLower.contains('bharathwaj') ||
-        aLower.contains('maragathamani')) {
-      if (lower.contains('telugu') || lower.contains('[te]') || lower.contains('(te)')) return 'telugu';
-      if (lower.contains('hindi') || lower.contains('[hi]') || lower.contains('(hi)')) return 'hindi';
-      if (lower.contains('kannada') || lower.contains('[kn]')) return 'kannada';
-      if (lower.contains('malayalam') || lower.contains('[ml]')) return 'malayalam';
+        aLower.contains('maragathamani') ||
+        aLower.contains('arivu') ||
+        aLower.contains('asal kolar') ||
+        aLower.contains('paal dabba')) {
       return 'tamil';
     }
 
-    // 4. Renowned Telugu Music Directors & Artists
+    // 5. Renowned Telugu Music Directors & Artists
     if (aLower.contains('devi sri prasad') ||
-        aLower.contains('dsp') ||
+        RegExp(r'\bdsp\b').hasMatch(aLower) ||
         aLower.contains('thaman') ||
         aLower.contains('keeravaani') ||
+        aLower.contains('mani sharma') ||
         aLower.contains('mickey j meyer') ||
         aLower.contains('vivek sagar') ||
-        aLower.contains('radhan') ||
+        RegExp(r'\bradhan\b').hasMatch(aLower) ||
+        aLower.contains('anup rubens') ||
+        aLower.contains('sricharan pakala') ||
         aLower.contains('chaitan bharadwaj') ||
         aLower.contains('bheems cecirolio') ||
         aLower.contains('mahati swara sagar')) {
-      if (lower.contains('tamil') || lower.contains('[ta]')) return 'tamil';
-      if (lower.contains('hindi') || lower.contains('[hi]')) return 'hindi';
       return 'telugu';
     }
 
-    // 5. Renowned Malayalam Music Directors & Artists
+    // 6. Renowned Malayalam Music Directors & Artists
     if (aLower.contains('sushin shyam') ||
         aLower.contains('shaan rahman') ||
         aLower.contains('gopi sundar') ||
         aLower.contains('deepak dev') ||
         aLower.contains('jakes bejoy') ||
         aLower.contains('hesham abdul wahab') ||
+        aLower.contains('vineeth sreenivasan') ||
+        aLower.contains('sithara krishnakumar') ||
+        aLower.contains('rex vijayan') ||
         aLower.contains('bijibal')) {
-      if (lower.contains('tamil') || lower.contains('[ta]')) return 'tamil';
-      if (lower.contains('telugu') || lower.contains('[te]')) return 'telugu';
       return 'malayalam';
     }
 
-    // 6. Renowned Kannada Music Directors & Artists
+    // 7. Renowned Kannada Music Directors & Artists
     if (aLower.contains('ajaneesh') ||
         aLower.contains('charan raj') ||
         aLower.contains('ravi basrur') ||
-        aLower.contains('arjun janya')) {
-      if (lower.contains('tamil') || lower.contains('[ta]')) return 'tamil';
-      if (lower.contains('telugu') || lower.contains('[te]')) return 'telugu';
+        aLower.contains('arjun janya') ||
+        aLower.contains('v. harikrishna') ||
+        aLower.contains('mano murthy') ||
+        aLower.contains('raghu dixit') ||
+        aLower.contains('sanjith hegde')) {
       return 'kannada';
     }
 
-    // 7. Renowned Hindi Music Directors & Artists
+    // 8. Renowned Punjabi Artists
+    if (aLower.contains('diljit dosanjh') ||
+        aLower.contains('karan aujla') ||
+        aLower.contains('sidhu moose wala') ||
+        aLower.contains('ap dhillon') ||
+        RegExp(r'\bshubh\b').hasMatch(aLower) ||
+        aLower.contains('guru randhawa') ||
+        aLower.contains('harrdy sandhu') ||
+        aLower.contains('b praak') ||
+        aLower.contains('jass manak') ||
+        aLower.contains('ammy virk') ||
+        aLower.contains('gippy grewal') ||
+        aLower.contains('parmish verma') ||
+        aLower.contains('babbu maan') ||
+        aLower.contains('satinder sartaaj')) {
+      return 'punjabi';
+    }
+
+    // 9. Renowned Hindi Music Directors & Artists
     if (aLower.contains('pritam') ||
         aLower.contains('arijit singh') ||
         aLower.contains('vishal-shekhar') ||
+        aLower.contains('vishal shekhar') ||
         aLower.contains('sachin-jigar') ||
         aLower.contains('amit trivedi') ||
         aLower.contains('mithoon') ||
         aLower.contains('tanishk bagchi') ||
         aLower.contains('shankar-ehsaan-loy') ||
-        aLower.contains('amaal mallik')) {
+        aLower.contains('amaal mallik') ||
+        aLower.contains('atif aslam') ||
+        aLower.contains('jubin nautiyal') ||
+        aLower.contains('darshan raval') ||
+        aLower.contains('armaan malik') ||
+        aLower.contains('sonu nigam') ||
+        aLower.contains('anuv jain') ||
+        aLower.contains('prateek kuhad') ||
+        aLower.contains('vishal mishra') ||
+        aLower.contains('sachet-parampara') ||
+        aLower.contains('stebin ben') ||
+        aLower.contains('kumar sanu') ||
+        aLower.contains('udit narayan') ||
+        aLower.contains('alka yagnik') ||
+        aLower.contains('mohit chauhan') ||
+        aLower.contains('kailash kher') ||
+        aLower.contains('sunidhi chauhan') ||
+        aLower.contains('neha kakkar') ||
+        aLower.contains('badshah') ||
+        aLower.contains('honey singh') ||
+        aLower.contains('salim-sulaiman') ||
+        aLower.contains('nadeem-shravan') ||
+        aLower.contains('jatin-lalit') ||
+        aLower.contains('r.d. burman') ||
+        aLower.contains('kishore kumar') ||
+        aLower.contains('lata mangeshkar') ||
+        aLower.contains('mohammed rafi')) {
       return 'hindi';
     }
 
-    // 8. General A.R. Rahman check (with multi-language album awareness)
+    // 10. General A.R. Rahman check (explicit tags already checked in section 1)
     if (aLower.contains('rahman')) {
-      if (lower.contains('telugu')) return 'telugu';
-      if (lower.contains('hindi')) return 'hindi';
       return 'tamil';
     }
 

@@ -1,7 +1,7 @@
 import 'listen_event.dart';
 
 /// The kind of period over which Replay aggregates listening history.
-enum PeriodKind { week, month, year }
+enum PeriodKind { week, month, year, allTime }
 
 /// Represents an immutable time interval in local wall-clock time.
 ///
@@ -50,12 +50,15 @@ class ReplayPeriod {
         return 'M-$y-$m';
       case PeriodKind.year:
         return 'Y-$y';
+      case PeriodKind.allTime:
+        return 'ALL';
     }
   }
 
   bool get isYear => kind == PeriodKind.year;
   bool get isMonth => kind == PeriodKind.month;
   bool get isWeek => kind == PeriodKind.week;
+  bool get isAllTime => kind == PeriodKind.allTime;
 
   static const _monthNames = [
     '', 'January', 'February', 'March', 'April', 'May', 'June',
@@ -75,6 +78,8 @@ class ReplayPeriod {
         return '${_monthNames[startWall.month]} ${startWall.year}';
       case PeriodKind.week:
         return 'Week of ${_monthAbbr[startWall.month]} ${startWall.day}';
+      case PeriodKind.allTime:
+        return 'All Time';
     }
   }
 
@@ -99,6 +104,9 @@ class ReplayPeriod {
         final prevStart = DateTime.utc(startWall.year - 1, 1, 1);
         final prevEnd = DateTime.utc(startWall.year, 1, 1);
         return ReplayPeriod(kind: PeriodKind.year, startWall: prevStart, endWall: prevEnd);
+
+      case PeriodKind.allTime:
+        return this;
     }
   }
 
@@ -134,8 +142,16 @@ class ReplayPeriod {
     return ReplayPeriod(kind: PeriodKind.year, startWall: start, endWall: end);
   }
 
-  /// Reconstructs a period from its key string ('W-2026-11-16', 'M-2026-11', 'Y-2026').
+  /// Factory for an all-time lifetime replay window.
+  factory ReplayPeriod.allTime() => ReplayPeriod(
+        kind: PeriodKind.allTime,
+        startWall: DateTime.utc(1970, 1, 1),
+        endWall: DateTime.utc(2100, 1, 1),
+      );
+
+  /// Reconstructs a period from its key string ('W-2026-11-16', 'M-2026-11', 'Y-2026', 'ALL').
   static ReplayPeriod? parseKey(String key) {
+    if (key.trim().toUpperCase() == 'ALL') return ReplayPeriod.allTime();
     final parts = key.split('-');
     if (parts.length < 2) return null;
     final prefix = parts[0].toUpperCase();

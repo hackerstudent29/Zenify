@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../../../services/api_service.dart';
+import '../../../services/auth_service.dart';
 import '../domain/track_meta.dart';
 import 'track_meta_store.dart';
 
@@ -16,13 +17,16 @@ class TrackMetaEnricher {
   TrackMetaEnricher({
     TrackMetaStore? store,
     http.Client? httpClient,
+    Future<String?> Function()? authHeader,
   })  : _store = store ?? TrackMetaStore.instance,
-        _client = httpClient ?? http.Client();
+        _client = httpClient ?? http.Client(),
+        authHeaderProvider = authHeader;
 
   static final TrackMetaEnricher instance = TrackMetaEnricher();
 
   final TrackMetaStore _store;
   final http.Client _client;
+  final Future<String?> Function()? authHeaderProvider;
   bool _isEnriching = false;
 
   /// True if a background enrichment run is currently executing.
@@ -37,12 +41,29 @@ class TrackMetaEnricher {
     try {
       await _store.init();
 
-      // Filter out any track that already has metadata cached
-      final missing = trackIds.where((id) => _store.get(id) == null).toSet().toList();
+      // Filter out any track that already has metadata cached and skip non-API IDs
+      final idRe = RegExp(r'^[\w\-:.]{1,64}$');
+      final missing = trackIds
+          .where((id) => idRe.hasMatch(id) && _store.get(id) == null)
+          .toSet()
+          .toList();
       if (missing.isEmpty) return 0;
 
       final baseUrl = customBaseUrl ?? ApiService.baseUrl;
       final uri = Uri.parse('$baseUrl/api/replay/enrich-tracks');
+      String? auth;
+      try {
+        auth = authHeaderProvider != null
+            ? await authHeaderProvider!.call()
+            : await AuthService.instance.getAccessToken().then(
+                  (t) => (t != null && t.isNotEmpty) ? 'Bearer $t' : null,
+                );
+      } catch (_) {}
+
+      final headers = <String, String>{
+        'Content-Type': 'application/json',
+        if (auth != null && auth.isNotEmpty) 'Authorization': auth,
+      };
 
       var totalEnriched = 0;
       const batchSize = 20;
@@ -57,7 +78,7 @@ class TrackMetaEnricher {
           final res = await _client
               .post(
                 uri,
-                headers: {'Content-Type': 'application/json'},
+                headers: headers,
                 body: jsonEncode({'trackIds': chunk}),
               )
               .timeout(const Duration(seconds: 8));

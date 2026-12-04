@@ -1313,5 +1313,79 @@ void main() {
       expect(result.songs.any((s) => s.id == 'song-theme-50s'), isTrue);
       expect(result.songs.any((s) => s.id == 'song-clip-15s'), isFalse);
     });
+
+    test('SearchParser.parseNativeItem preserves views, viewCountText, and durationText for videos', () {
+      final parsed = SearchParser.parseNativeItem(
+        <String, dynamic>{
+          'type': 'video',
+          'id': 'vid-kesariya-1',
+          'title': 'Kesariya - Official Video | Brahmastra',
+          'artists': <Map<String, dynamic>>[
+            <String, dynamic>{'id': 'arijit', 'name': 'Arijit Singh'},
+          ],
+          'duration': 268,
+          'views': 540000000,
+          'thumbnail': 'https://example.com/k.jpg',
+        },
+        rawRank: 0,
+      );
+
+      expect(parsed, isA<SearchVideoItem>());
+      final vid = parsed! as SearchVideoItem;
+      expect(vid.views, equals(540000000));
+      expect(vid.viewCountText, equals('540M views'));
+      expect(vid.durationText, equals('4:28'));
+    });
+
+    test('SearchRanker ranks high-view official music videos above low-view uploads', () {
+      final lowViewReupload = SearchVideoItem(
+        id: 'vid-low',
+        title: 'Arabic Kuthu',
+        subtitle: 'Random Channel',
+        thumbnailUrl: 'https://example.com/low.jpg',
+        thumbnailUrlHiRes: 'https://example.com/low.jpg',
+        videoId: 'vid-low',
+        channel: 'Random Channel',
+        views: 1200,
+        viewCountText: '1K views',
+        durationText: '4:39',
+        rawRank: 0,
+        providerRank: 0,
+        sourceStream: 'native',
+      );
+
+      final officialHit = SearchVideoItem(
+        id: 'vid-hit',
+        title: 'Arabic Kuthu - Video Song | Beast',
+        subtitle: 'Anirudh Ravichander',
+        thumbnailUrl: 'https://example.com/hit.jpg',
+        thumbnailUrlHiRes: 'https://example.com/hit.jpg',
+        videoId: 'vid-hit',
+        channel: 'Anirudh Ravichander',
+        views: 680000000,
+        viewCountText: '680M views',
+        durationText: '4:42',
+        rawRank: 3,
+        providerRank: 3,
+        sourceStream: 'native',
+      );
+
+      final intent = SearchIntentDetector.detectIntent(
+        'arabic kuthu',
+        [lowViewReupload, officialHit],
+      );
+      final result = SearchRanker.rank(
+        items: [lowViewReupload, officialHit],
+        intent: intent,
+        countryCode: 'IN',
+      );
+
+      expect(result.videos.length, equals(2));
+      expect(result.videos.first.id, equals('vid-hit'));
+      expect(
+        result.videos.first.finalScore,
+        greaterThan(result.videos.last.finalScore),
+      );
+    });
   });
 }

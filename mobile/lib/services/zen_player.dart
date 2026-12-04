@@ -230,6 +230,13 @@ class AudioPlayer implements FxEngine {
         'isVideo': isVideo,
       });
 
+  Future<void> resetCrossfadeDue() => _call('resetCrossfadeDue');
+
+  Future<void> cancelCrossfade({bool keepOutgoingIfUnstarted = false}) =>
+      _call('cancelCrossfade', {
+        'keepOutgoingIfUnstarted': keepOutgoingIfUnstarted,
+      });
+
   Future<int?> getVideoTextureId() async {
     try {
       return await _method.invokeMethod<int>('getVideoTextureId');
@@ -283,6 +290,7 @@ class AudioPlayer implements FxEngine {
   Future<void> stop() => _call('stop');
   Future<void> seek(Duration p) => _call('seek', {'ms': p.inMilliseconds});
   Future<void> setVolume(double v) => _call('setVolume', {'v': v});
+  Future<void> setFadeVolume(double v) => _call('setFadeVolume', {'v': v});
   Future<double> getSystemVolume() async {
     try {
       final res = await _method.invokeMethod<num>('getSystemVolume');

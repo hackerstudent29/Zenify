@@ -14,8 +14,10 @@ import com.metrolist.innertubex.extraction.InnerTubeExtractor
 import com.metrolist.innertubex.extraction.StreamResolveException
 import com.metrolist.innertubex.extraction.YtConfigParser
 import com.metrolist.innertubex.extraction.YtConfigParserImpl
+import com.metrolist.innertubex.extraction.strategy.ClientFailureKind
 import com.metrolist.innertubex.extraction.strategy.ClientFallbackStrategy
 import com.metrolist.innertubex.extraction.strategy.ClientHealthMonitor
+import com.metrolist.innertubex.extraction.strategy.ClientHealthScope
 import com.metrolist.innertubex.models.YouTubeClient
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -40,8 +42,8 @@ import java.util.concurrent.atomic.AtomicLong
 object YtEngine {
     private const val TAG = "YtEngine"
     private const val EXCLUDE_TTL_MS = 2 * 60_000L // 2 minutes failure cooldown per video
-    private const val AUDIO_BUDGET_MS = 20_000L
-    private const val VIDEO_BUDGET_MS = 20_000L
+    private const val AUDIO_BUDGET_MS = 5_500L
+    private const val VIDEO_BUDGET_MS = 14_000L
 
     @Volatile var videoMaxHeight: Int = 1080 // set from the settings quality
 
@@ -140,8 +142,9 @@ object YtEngine {
         override fun resolveClients(hints: ContentHints): List<YouTubeClient> {
             return if (hints.wantVideo) {
                 listOf(
-                    YouTubeClient.IOS,
                     YouTubeClient.ANDROID_VR_NO_AUTH,
+                    YouTubeClient.ANDROID_VR_1_65_10,
+                    YouTubeClient.IOS,
                     YouTubeClient.VISIONOS,
                     YouTubeClient.ANDROID,
                     YouTubeClient.TVHTML5_SIMPLY,
@@ -150,15 +153,66 @@ object YtEngine {
                 )
             } else {
                 listOf(
-                    YouTubeClient.IOS,
                     YouTubeClient.ANDROID_VR_NO_AUTH,
+                    YouTubeClient.ANDROID_VR_1_65_10,
+                    YouTubeClient.ANDROID_VR_1_61_48,
+                    YouTubeClient.ANDROID_VR_1_43_32,
                     YouTubeClient.VISIONOS,
                     YouTubeClient.ANDROID_MUSIC,
+                    YouTubeClient.IOS,
+                    YouTubeClient.IOS_MUSIC,
+                    YouTubeClient.ANDROID,
                     YouTubeClient.TVHTML5_SIMPLY,
                     YouTubeClient.WEB_REMIX,
+                    YouTubeClient.WEB,
                 )
             }
         }
+    }
+
+    /** Tracks client blocks/failures across tracks so blocked clients are skipped automatically on subsequent plays. */
+    private object ZenifyClientHealthMonitor : ClientHealthMonitor {
+        private const val PENALTY_MS = 180_000L
+        private val blockedUntil = ConcurrentHashMap<String, Long>()
+
+        private fun key(clientId: String, wantVideo: Boolean) = "$clientId#$wantVideo"
+
+        override fun scoreAdjustment(clientId: String, scope: ClientHealthScope?): Int {
+            val wantVideo = scope?.wantVideo ?: false
+            val until = blockedUntil[key(clientId, wantVideo)] ?: return 0
+            return if (System.currentTimeMillis() < until) -1000 else {
+                blockedUntil.remove(key(clientId, wantVideo))
+                0
+            }
+        }
+
+        override fun recordSuccess(clientId: String, scope: ClientHealthScope?) {
+            val wantVideo = scope?.wantVideo ?: false
+            blockedUntil.remove(key(clientId, wantVideo))
+        }
+
+        override fun recordFailure(
+            clientId: String,
+            kind: ClientFailureKind,
+            scope: ClientHealthScope?,
+        ) {
+            val wantVideo = scope?.wantVideo ?: false
+            val ttl = when (kind) {
+                ClientFailureKind.MEDIA_FORBIDDEN,
+                ClientFailureKind.TOKEN,
+                ClientFailureKind.PLAYABILITY -> PENALTY_MS
+                else -> 60_000L
+            }
+            blockedUntil[key(clientId, wantVideo)] = System.currentTimeMillis() + ttl
+            Log.w(TAG, "Client health penalized: client=$clientId kind=$kind wantVideo=$wantVideo")
+        }
+
+        fun markForbidden(clientId: String) {
+            blockedUntil[key(clientId, false)] = System.currentTimeMillis() + PENALTY_MS
+            blockedUntil[key(clientId, true)] = System.currentTimeMillis() + PENALTY_MS
+        }
+
+        fun clear() = blockedUntil.clear()
     }
 
     @Volatile
@@ -200,7 +254,7 @@ object YtEngine {
                         innerTube = innerTube,
                         fallbackStrategy = ZenifyClientStrategy,
                         tokenProvider = poTokenGen,
-                        clientHealthMonitor = ClientHealthMonitor.NONE,
+                        clientHealthMonitor = ZenifyClientHealthMonitor,
                         logger = InnerTubeLogger.NONE,
                     )
                 }
@@ -270,27 +324,33 @@ object YtEngine {
     ): Resolved {
         val gen = urlCache.generation(cacheKey)
         val aq = if (quality == "low" || quality == "ultra_low") AudioQuality.LOW else AudioQuality.HIGH
-        val maxAttempts = if (wantVideo && !allowHls) 5 else 3
 
-        val result = withTimeoutOrNull(if (wantVideo) VIDEO_BUDGET_MS else AUDIO_BUDGET_MS) {
-            var ex = excludedClients(videoId).toMutableSet()
+        suspend fun runPass(passAllowHls: Boolean, maxAttempts: Int, clearPermanentOnFailure: Boolean): Resolved? {
+            val ex = excludedClients(videoId).toMutableSet()
+            var clearedOnce = false
             for (attempt in 0 until maxAttempts) {
                 val s = try {
-                    extract(videoId, ex, aq, wantVideo, maxVideoHeight, allowHls)
+                    extract(videoId, ex, aq, wantVideo, maxVideoHeight, passAllowHls)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: StreamResolveException) {
-                    if (ex.isNotEmpty()) {
+                    Log.w(TAG, "extract failed ($videoId, hls=$passAllowHls, ex=$ex): ${e.message}")
+                    if (!clearedOnce && ex.isNotEmpty() && clearPermanentOnFailure) {
+                        clearedOnce = true
                         ex.clear()
                         excluded.remove(videoId)
                         continue
                     }
-                    return@withTimeoutOrNull null
+                    return null
                 } catch (e: Throwable) {
-                    if (ex.isNotEmpty()) {
+                    Log.w(TAG, "extract error ($videoId, hls=$passAllowHls, ex=$ex): ${e.message}")
+                    if (!clearedOnce && ex.isNotEmpty() && clearPermanentOnFailure) {
+                        clearedOnce = true
                         ex.clear()
                         excluded.remove(videoId)
                         continue
                     }
-                    return@withTimeoutOrNull null
+                    return null
                 }
                 if (s.sabrBootstrap != null) {
                     excludeClient(videoId, s.clientName)
@@ -302,19 +362,41 @@ object YtEngine {
                     ex += s.clientName
                     continue
                 }
-                if (wantVideo && !allowHls) {
-                    val vu = s.videoUrl
-                    val isHlsUrl = vu.isNullOrBlank() || vu.contains("/manifest/hls") || vu.contains(".m3u8")
+                if (!passAllowHls) {
+                    val targetUrl = if (wantVideo) s.videoUrl else s.audioUrl
+                    val isHlsUrl = targetUrl.isNullOrBlank() ||
+                        targetUrl.contains("/manifest/hls") ||
+                        targetUrl.contains(".m3u8")
                     if (isHlsUrl) {
-                        excludeClient(videoId, s.clientName)
+                        if (wantVideo) {
+                            excludeClient(videoId, s.clientName)
+                        }
                         ex += s.clientName
                         continue
                     }
                 }
                 // Return immediately without blocking network probe; ExoPlayer handles native byte ranges
-                return@withTimeoutOrNull s.toResolved()
+                return s.toResolved()
             }
-            null
+            return null
+        }
+
+        val result = withTimeoutOrNull(if (wantVideo) VIDEO_BUDGET_MS else AUDIO_BUDGET_MS) {
+            if (!wantVideo) {
+                // Single pass per capability: InnerTubeExtractor.extract already iterates all ZenifyClientStrategy clients internally.
+                runPass(passAllowHls = false, maxAttempts = 1, clearPermanentOnFailure = true)
+                    ?: if (allowHls) {
+                        runPass(passAllowHls = true, maxAttempts = 1, clearPermanentOnFailure = true)
+                    } else {
+                        null
+                    }
+            } else {
+                runPass(
+                    passAllowHls = allowHls,
+                    maxAttempts = 1,
+                    clearPermanentOnFailure = true,
+                )
+            }
         }
         if (result == null) {
             throw IOException("resolve failed/timeout: $videoId")
@@ -352,11 +434,13 @@ object YtEngine {
     }
 
     private fun ExtractedStream.toResolved(): Resolved {
-        val headers = StreamHeaders.forClient(clientName)
+        val headers = StreamHeaders.forClient(clientName, this.headers)
         val now = System.currentTimeMillis()
         val expiresMs = expiresAt?.toEpochMilliseconds() ?: (now + 6 * 3600 * 1000L)
         val expiresInSec = ((expiresMs - now) / 1000).coerceAtLeast(0).toInt()
-        val isHls = (videoUrl ?: "").let { it.contains("/manifest/hls") || it.contains(".m3u8") }
+        val isHls = audioUrl.contains("/manifest/hls") ||
+            audioUrl.contains(".m3u8") ||
+            (videoUrl ?: "").let { it.contains("/manifest/hls") || it.contains(".m3u8") }
         return Resolved(
             url = audioUrl,
             headers = headers,
@@ -384,6 +468,7 @@ object YtEngine {
 
     fun markClientFailed(videoId: String, client: String) { // used by playback 403 path
         excludeClient(videoId, client)
+        ZenifyClientHealthMonitor.markForbidden(client)
         urlCache.invalidate(videoId)
     }
 
@@ -428,6 +513,7 @@ object YtEngine {
     fun clearAll(context: Context) {
         urlCache.clear()
         excluded.clear()
+        ZenifyClientHealthMonitor.clear()
         scope.launch {
             try {
                 poTokenGenerator?.invalidateAttestation()

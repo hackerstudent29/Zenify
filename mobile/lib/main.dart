@@ -17,6 +17,7 @@ import 'services/country_service.dart';
 import 'services/user_preferences_service.dart';
 import 'services/listening_history_service.dart';
 import 'services/listening_tracker_service.dart';
+import 'services/suggest_less_service.dart';
 import 'services/artist_service.dart';
 import 'services/room_deep_links.dart';
 import 'services/settings_service.dart';
@@ -28,11 +29,19 @@ import 'atlas/atlas.dart';
 import 'services/zenify_atlas_source.dart';
 import 'features/story_sharing/story_service.dart';
 import 'views/auth/welcome_screen.dart';
+import 'views/player/bleed_artwork.dart';
 import 'views/shell_screen.dart';
 import 'views/splash/zenify_splash_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await ArtMeshShader.load();
+  } catch (e) {
+    if (kDebugMode) {
+      debugPrint('ArtMeshShader load skipped: $e');
+    }
+  }
 
   // Cap in-memory image cache to 35MB & 80 images for ultra-lean memory & storage footprint
   PaintingBinding.instance.imageCache.maximumSize = 80;
@@ -47,6 +56,10 @@ void main() async {
   await ArtistService.instance.init();
   final authState = AuthState();
   await authState.ensureLoaded();
+  await SuggestLessService.instance.init(
+    userId: authState.user?.id,
+    syncRemote: true,
+  );
   CatalogDataSource.initialize(); // non-blocking background initialization
 
   final playerState = PlayerState();
@@ -55,12 +68,17 @@ void main() async {
   playerState.attachStudioFx(studioFxState);
 
   final queueState = QueueState();
+  SuggestLessService.instance.registerOnSuppressedHook((track) {
+    queueState.removeSuppressedAutoplayTrack(track);
+  });
   queueState.autoplayProvider = (seed, excludeIds, excludeSignatures) =>
       SmartQueueEngine.fetchAndRank(
         seed: seed,
         existingIds: excludeIds,
         existingSignatures: excludeSignatures,
         count: SmartQueueWeights.targetQueueSize,
+        randomize: true,
+        contextHint: queueState.context?.title,
       );
   playerState.attachQueue(queueState);
   await LibraryStore.instance.ensureLoaded();
@@ -138,7 +156,14 @@ class ZenifyMobileApp extends StatelessWidget {
           existingIds: excludeIds,
           existingSignatures: excludeSignatures,
           count: SmartQueueWeights.targetQueueSize,
+          randomize: true,
+          contextHint: queue.context?.title,
         );
+    if (queueState == null) {
+      SuggestLessService.instance.registerOnSuppressedHook(
+        queue.removeSuppressedAutoplayTrack,
+      );
+    }
     player.attachQueue(queue);
     final together = TogetherService.instance..attachPlayer(player);
     RoomDeepLinks.instance.start();

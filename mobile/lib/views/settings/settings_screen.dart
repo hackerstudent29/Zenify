@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../../design_system/apple/apple_kit.dart' show appleToast, Avatar;
 import '../../design_system/apple/apple_music_kit.dart';
 import '../../design_system/widgets/pressable_scale.dart';
+import '../../design_system/widgets/sleep_timer_sheet.dart';
 import '../../design_system/widgets/zen_dropdown.dart';
 import '../../services/auth_state.dart';
 import '../../services/cache_service.dart';
@@ -16,13 +17,16 @@ import '../../services/country_service.dart';
 import '../../services/dock_visibility.dart';
 import '../../services/download_service.dart';
 import '../../services/glass_engine.dart';
+import '../../services/player_state.dart';
 import '../../services/settings_service.dart';
+import '../../services/suggest_less_service.dart';
 import '../../services/update_service.dart';
 import '../../services/user_preferences_service.dart';
 import '../auth/welcome_screen.dart';
 import '../player/studio_fx_sheet.dart';
 import '../profile/profile_edit_sheets.dart';
 import '../profile/profile_screen.dart';
+import '../support/report_issue_sheet.dart';
 import 'crossfade_style_section.dart';
 import 'glass_customizer_screen.dart';
 
@@ -1115,6 +1119,39 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
               value: s.explicitFilter,
               onChanged: s.setExplicitFilter,
             ),
+            Builder(
+              builder: (ctx) {
+                PlayerState? player;
+                try {
+                  player = ctx.watch<PlayerState>();
+                } catch (_) {
+                  player = null;
+                }
+                final active = player?.sleepTimerActive ?? false;
+                final atEnd = player?.sleepAtEndOfTrack ?? false;
+                final rem = player?.sleepRemaining;
+                final valueText = active
+                    ? (atEnd
+                        ? 'End of song'
+                        : SleepTimerSheet.formatCountdown(
+                            rem ?? Duration.zero,
+                          ))
+                    : 'Off';
+                return AMRow(
+                  title: 'Sleep Timer',
+                  subtitle: 'Stop playback after 10 min – 6 hrs',
+                  value: valueText,
+                  chevron: true,
+                  onTap: () => SleepTimerSheet.show(ctx),
+                );
+              },
+            ),
+            AMSwitchRow(
+              title: 'Sleep Timer Fade Out',
+              subtitle: 'Gentle 4s fade before stopping playback',
+              value: s.sleepFadeOut,
+              onChanged: s.setSleepFadeOut,
+            ),
           ],
         ),
 
@@ -1148,6 +1185,12 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
               subtitle: 'Reactive player backdrop',
               value: s.fluidMeshBg,
               onChanged: s.setFluidMeshBg,
+            ),
+            AMSwitchRow(
+              title: 'Beat-Reactive Backdrop',
+              subtitle: 'Pulse background glow with music bass and beat',
+              value: s.beatReactiveBleed,
+              onChanged: s.setBeatReactiveBleed,
             ),
             AMSwitchRow(
               title: 'Full-Bleed Artwork Player',
@@ -1200,6 +1243,19 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
                           : 'None',
                       chevron: true,
                       onTap: () => showArtistsPickerSheet(context),
+                    ),
+                    AnimatedBuilder(
+                      animation: SuggestLessService.instance,
+                      builder: (context, _) {
+                        final count = SuggestLessService.instance.count;
+                        return AMRow(
+                          title: 'Suggested Less Songs',
+                          subtitle: 'Songs hidden from suggestions',
+                          value: count > 0 ? '$count hidden' : 'None',
+                          chevron: true,
+                          onTap: () => showSuggestLessManagerSheet(context),
+                        );
+                      },
                     ),
                   ],
                 );
@@ -1344,10 +1400,16 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
           ],
         ),
 
-        // 9. About
+        // 9. About & Support
         AMSection(
-          header: 'About',
+          header: 'Support & About',
           children: [
+            AMRow(
+              title: 'My Submitted Reports',
+              subtitle: 'Complaints, suggested fixes & screenshots',
+              chevron: true,
+              onTap: () => showMyReportsSheet(context),
+            ),
             AMRow(title: 'Version', value: _version, onTap: _onVersionTap),
             AMRow(
               title: 'Check for Updates',

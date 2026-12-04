@@ -37,11 +37,12 @@ class CacheService {
       await StoryImageRenderer.cleanupOldTempStoryFiles();
     } catch (_) {}
 
-    // 4. Clear Flutter in-memory decoded image cache & native ExoPlayer audio cache
+    // 4. Clear Flutter in-memory decoded image cache, native ExoPlayer & InnerTube caches
     try {
       PaintingBinding.instance.imageCache.clear();
       PaintingBinding.instance.imageCache.clearLiveImages();
       await const MethodChannel('zenify/audio').invokeMethod('clearAllCaches');
+      await const MethodChannel('zenify/innertube').invokeMethod('clearCache');
     } catch (_) {}
 
     // 5. Clear search recents & listening/recommendation/stream history caches

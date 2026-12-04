@@ -96,9 +96,9 @@ mobile/
 | Attribute | Specification |
 |---|---|
 | **Package ID** | `com.zenify.mobile` |
-| **Version** | `1.1.22+2036` |
-| **ARM64 Split APK** | `16.2 MB` (`17,008,287` bytes) |
-| **Universal APK** | `36.8 MB` (`38,635,649` bytes) |
+| **Version** | `1.1.23+2037` |
+| **ARM64 Split APK** | `16.8 MB` (`17,603,935` bytes) |
+| **Universal APK** | `38.3 MB` (`40,197,689` bytes) |
 | **Min SDK** | `Android 8.0 (API 26)` |
 | **Target SDK** | `Android 15 (API 35)` |
 | **Engine** | `Flutter 3.44.2 / Dart ^3.12.2 / Media3 1.9.2` |

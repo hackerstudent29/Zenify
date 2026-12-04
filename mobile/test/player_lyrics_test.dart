@@ -113,8 +113,16 @@ void main() {
 
       await tester.pump();
       shellKey.currentState!.openSheet();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      await _pumpFor(tester, const Duration(milliseconds: 550));
+
+      final coverVisualFinder = find
+          .descendant(
+            of: find.byKey(const ValueKey('cover')),
+            matching: find.byType(ClipRRect),
+          )
+          .first;
+      final coverRectCenter = tester.getRect(coverVisualFinder);
+      expect(coverRectCenter.width, greaterThan(180));
 
       final track = player.currentTrack!;
       expect(
@@ -125,12 +133,35 @@ void main() {
       expect(find.byIcon(CupertinoIcons.slider_horizontal_3), findsOneWidget);
       expect(find.byIcon(CupertinoIcons.list_bullet), findsOneWidget);
 
-      // Tap Lyrics button -> opens lyrics dim boundary, moves cover, keeps all buttons & artist visible
+      // Tap Lyrics button -> artwork glides smoothly from center to top header
       await tester.tap(
         find.byIcon(CupertinoIcons.quote_bubble),
         warnIfMissed: false,
       );
+      await _pumpFor(tester, const Duration(milliseconds: 140));
+      final coverRectMidFlight = tester.getRect(coverVisualFinder);
+      expect(coverRectMidFlight.top, lessThan(coverRectCenter.top));
+      expect(coverRectMidFlight.width, lessThan(coverRectCenter.width));
+
       await _pumpFor(tester, const Duration(milliseconds: 550));
+      final coverRectDocked = tester.getRect(coverVisualFinder);
+      expect(coverRectDocked.left, closeTo(24.0, 2.0));
+      expect(coverRectDocked.width, closeTo(56.0, 2.0));
+      expect(coverRectDocked.height, closeTo(56.0, 2.0));
+
+      // Tap docked header cover -> artwork glides smoothly back to center
+      await tester.tap(coverVisualFinder, warnIfMissed: false);
+      await _pumpFor(tester, const Duration(milliseconds: 550));
+      final coverRectReturned = tester.getRect(coverVisualFinder);
+      expect(coverRectReturned.width, closeTo(coverRectCenter.width, 4.0));
+      expect(coverRectReturned.top, closeTo(coverRectCenter.top, 4.0));
+
+      // Re-open Lyrics for chrome hide checks
+      await tester.tap(
+        find.byIcon(CupertinoIcons.quote_bubble),
+        warnIfMissed: false,
+      );
+      await _pumpFor(tester, const Duration(milliseconds: 650));
 
       expect(find.byKey(const ValueKey('mock_lyrics_body')), findsOneWidget);
       // Lyrics sits directly on the artwork colour wash with soft top/bottom edge fade
@@ -315,10 +346,10 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
-      // Verify normal short line word font size is exactly 28.0
+      // Verify normal short line word font size is strictly uniform (kNormalLyricFontSize = 30.0)
       final shortWordText = tester.widget<Text>(find.text('Short').first);
       expect(shortWordText.style?.fontSize, equals(kNormalLyricFontSize));
-      expect(kNormalLyricFontSize, equals(28.0));
+      expect(kNormalLyricFontSize, equals(30.0));
 
       // Verify long line word font size stays strictly 28.0 (no shrinking loop)
       final longWordText = tester.widget<Text>(find.text('previously').first);
@@ -1056,7 +1087,7 @@ void main() {
 
       final firstText = tester.widget<Text>(find.text('First').first);
       expect(firstText.style?.fontWeight, equals(FontWeight.w800));
-      expect(firstText.style?.letterSpacing, greaterThan(0.5));
+      expect(firstText.style?.letterSpacing, equals(0.0));
 
       final rtlText = tester.widget<Text>(find.text('دوم').first);
       expect(rtlText.style?.fontWeight, equals(FontWeight.w800));

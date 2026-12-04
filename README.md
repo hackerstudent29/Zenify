@@ -19,11 +19,11 @@
   <br />
 
   <p>
-    <a href="https://github.com/hackerstudent29/Zenify/releases/download/v1.1.22/zenify-v1.1.22.apk">
+    <a href="https://github.com/hackerstudent29/Zenify/releases/download/v1.1.23/zenify-v1.1.23.apk">
       <img src="assets/buttons/btn_download_android.svg" alt="Download APK for Android" height="52" />
     </a>
     &nbsp;&nbsp;&nbsp;
-    <a href="https://github.com/hackerstudent29/Zenify/releases/tag/v1.1.22">
+    <a href="https://github.com/hackerstudent29/Zenify/releases/tag/v1.1.23">
       <img src="assets/buttons/btn_github_releases.svg" alt="GitHub Releases" height="52" />
     </a>
   </p>
@@ -33,14 +33,14 @@
   <p>
     <code>Android 8.0+</code> &nbsp;•&nbsp;
     <code>Tested on Android 8 → 15</code> &nbsp;•&nbsp;
-    <code>Only 16.2 MB</code> &nbsp;•&nbsp;
+    <code>Only 16.8 MB</code> &nbsp;•&nbsp;
     <code>100% Free (MIT)</code>
   </p>
 
   <br />
 
   <p>
-    <img src="assets/badges/badge_release.svg" alt="Release v1.1.22" height="26" />
+    <img src="assets/badges/badge_release.svg" alt="Release v1.1.23" height="26" />
     &nbsp;
     <img src="assets/badges/badge_audio.svg" alt="320kbps Audio" height="26" />
     &nbsp;
@@ -67,8 +67,8 @@
 </div>
 
 > [!IMPORTANT]
-> **🎉 Zenify v1.1.22 (Stable Version 1) is live!**  
-> New Zendrum app icon • More stable audio &amp; video playback • Cleaner full-lyrics view that keeps your mini-player and dock in place • Better soundtrack album info • Still zero ads. Still zero subscriptions. Still free.
+> **🎉 Zenify v1.1.23 is live!**  
+> Instant Song ↔ Music Video switching • Liquid Glass Replay &amp; Insights (v2) with dedicated Video Songs &amp; real artwork • Sleep Timer (10m–6h + fade-out) • Immersive landscape gestures &amp; lyrics syncer • Unified 50+ language lyrics typography.
 
 ---
 
@@ -417,20 +417,20 @@
     <tr>
       <td><b>🤖 Android ARM64 (Recommended)</b></td>
       <td>Pixel, Galaxy, OnePlus, Xiaomi, Nothing, Vivo, OPPO, Motorola</td>
-      <td align="center"><code>16.2 MB</code></td>
-      <td align="right"><a href="https://github.com/hackerstudent29/Zenify/releases/download/v1.1.22/zenify-v1.1.22.apk"><b>⬇️ Download APK</b></a></td>
+      <td align="center"><code>16.8 MB</code></td>
+      <td align="right"><a href="https://github.com/hackerstudent29/Zenify/releases/download/v1.1.23/zenify-v1.1.23.apk"><b>⬇️ Download APK</b></a></td>
     </tr>
     <tr>
       <td><b>🌐 Android Universal</b></td>
       <td>Every architecture (<code>arm64-v8a</code>, <code>armeabi-v7a</code>, <code>x86_64</code>), including emulators</td>
-      <td align="center"><code>36.8 MB</code></td>
-      <td align="right"><a href="https://github.com/hackerstudent29/Zenify/releases/download/v1.1.22/zenify-v1.1.22-universal.apk"><b>⬇️ Download Universal</b></a></td>
+      <td align="center"><code>38.3 MB</code></td>
+      <td align="right"><a href="https://github.com/hackerstudent29/Zenify/releases/download/v1.1.23/zenify-v1.1.23-universal.apk"><b>⬇️ Download Universal</b></a></td>
     </tr>
     <tr>
       <td><b>📦 All GitHub Releases</b></td>
-      <td>Changelogs and SHA-256 checksums <i>(25 releases — click Next on GitHub to see all)</i></td>
-      <td align="center"><code>Build 2036</code></td>
-      <td align="right"><a href="https://github.com/hackerstudent29/Zenify/releases"><b>View all 25 releases →</b></a></td>
+      <td>Changelogs and SHA-256 checksums <i>(26 releases — click Next on GitHub to see all)</i></td>
+      <td align="center"><code>Build 2037</code></td>
+      <td align="right"><a href="https://github.com/hackerstudent29/Zenify/releases"><b>View all 26 releases →</b></a></td>
     </tr>
   </tbody>
 </table>
@@ -441,11 +441,11 @@
   <tr>
     <td width="25%" align="center" valign="top">
       <h3>1️⃣ Download</h3>
-      <p>Tap <a href="https://github.com/hackerstudent29/Zenify/releases/download/v1.1.22/zenify-v1.1.22.apk"><b>Download APK</b></a> on your phone.</p>
+      <p>Tap <a href="https://github.com/hackerstudent29/Zenify/releases/download/v1.1.23/zenify-v1.1.23.apk"><b>Download APK</b></a> on your phone.</p>
     </td>
     <td width="25%" align="center" valign="top">
       <h3>2️⃣ Open</h3>
-      <p>Tap the download notification or find <code>zenify-v1.1.22.apk</code> in <b>Downloads</b>.</p>
+      <p>Tap the download notification or find <code>zenify-v1.1.23.apk</code> in <b>Downloads</b>.</p>
     </td>
     <td width="25%" align="center" valign="top">
       <h3>3️⃣ Allow</h3>
@@ -492,7 +492,6 @@
 | | `Slam Cut` | Instant beat drop on the next downbeat |
 | | `Riser` | Snare-roll riser into the drop |
 | **Production** | `R&B Glide` | Pitch-glide vinyl-style vocal blend |
-| | `Echo Out` | Outgoing audio freezes into a delay tail |
 | | `Reverb Wash` | Song washes into a cathedral reverb tail |
 | | `Tape Stop` | Analog tape machine powering down |
 | | `Vinyl Brake` | Turntable brake and tonearm scratch |
@@ -619,14 +618,14 @@ Test transitions on real song pairs in *Settings → Crossfade* before you liste
       <table width="100%">
         <tr><td><b>App</b></td><td><code>Zenify</code></td></tr>
         <tr><td><b>Package</b></td><td><code>com.zenify.mobile</code></td></tr>
-        <tr><td><b>Version / Build</b></td><td><b>v1.1.22</b> / <code>2036</code></td></tr>
+        <tr><td><b>Version / Build</b></td><td><b>v1.1.23</b> / <code>2037</code></td></tr>
         <tr><td><b>Framework</b></td><td>Flutter 3.44.2 · Dart 3.12.0</td></tr>
         <tr><td><b>Native</b></td><td>Kotlin 2.0.21 · JVM 17</td></tr>
         <tr><td><b>Media engine</b></td><td>AndroidX Media3 ExoPlayer 1.9.2 + custom 16-bit PCM AudioProcessor</td></tr>
         <tr><td><b>Min OS</b></td><td>Android 8.0 (API 26) — covers 96%+ of active devices</td></tr>
         <tr><td><b>Target OS</b></td><td>Android 15 (API 35)</td></tr>
-        <tr><td><b>ARM64 APK</b></td><td>16.2 MB (<code>17,008,287</code> bytes)</td></tr>
-        <tr><td><b>Universal APK</b></td><td>36.8 MB (<code>38,635,649</code> bytes)</td></tr>
+        <tr><td><b>ARM64 APK</b></td><td>16.8 MB (<code>17,603,935</code> bytes)</td></tr>
+        <tr><td><b>Universal APK</b></td><td>38.3 MB (<code>40,197,689</code> bytes)</td></tr>
         <tr><td><b>Video</b></td><td>Hardware <code>SurfaceTexture</code> · 360p–4K 60fps</td></tr>
         <tr><td><b>License</b></td><td>MIT</td></tr>
       </table>
@@ -744,7 +743,7 @@ Output files:
 
   <h2><img src="assets/images/zenify_app_icon.png" alt="Zenify" width="30" align="absmiddle" /> Ready to hear the difference?</h2>
 
-  <a href="https://github.com/hackerstudent29/Zenify/releases/download/v1.1.22/zenify-v1.1.22.apk">
+  <a href="https://github.com/hackerstudent29/Zenify/releases/download/v1.1.23/zenify-v1.1.23.apk">
     <img src="assets/buttons/btn_download_android.svg" alt="Download APK for Android" height="52" />
   </a>
 

@@ -20,6 +20,23 @@ data class SearchResult(
 )
 
 object SearchPage {
+    private val viewCountRegex = Regex("""([\d.,]+)\s*([KMB])?\s*(?:views?|plays?)""", RegexOption.IGNORE_CASE)
+
+    private fun extractViewCount(runs: List<com.metrolist.innertube.models.Run>): Long? {
+        for (r in runs) {
+            val m = viewCountRegex.find(r.text) ?: continue
+            val num = m.groupValues[1].replace(",", "").toDoubleOrNull() ?: continue
+            val mult = when (m.groupValues[2].uppercase()) {
+                "B" -> 1_000_000_000.0
+                "M" -> 1_000_000.0
+                "K" -> 1_000.0
+                else -> 1.0
+            }
+            return (num * mult).toLong()
+        }
+        return null
+    }
+
     fun toYTItem(
         renderer: MusicResponsiveListItemRenderer,
         fallbackArtists: List<Artist> = emptyList(),
@@ -151,6 +168,7 @@ object SearchPage {
                         },
                     duration = PageHelper.extractDuration(metadataRuns),
                     musicVideoType = renderer.musicVideoType,
+                    viewCount = extractViewCount(metadataRuns),
                     thumbnail = renderer.thumbnail?.getThumbnailUrl() ?: return null,
                     explicit =
                         renderer.badges?.find {

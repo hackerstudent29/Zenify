@@ -640,7 +640,7 @@ class AmbientBackground extends StatefulWidget {
 }
 
 class _AmbientBackgroundState extends State<AmbientBackground>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _drift = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 36),
@@ -652,11 +652,25 @@ class _AmbientBackgroundState extends State<AmbientBackground>
   );
   late List<Color> _from = widget.colors;
   late List<Color> _to = widget.colors;
+  bool _appActive = true;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (widget.animate) _drift.repeat();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final active = state == AppLifecycleState.resumed;
+    if (_appActive == active) return;
+    _appActive = active;
+    if (active && widget.animate) {
+      if (!_drift.isAnimating) _drift.repeat();
+    } else {
+      if (_drift.isAnimating) _drift.stop();
+    }
   }
 
   List<Color> _current() {
@@ -672,12 +686,13 @@ class _AmbientBackgroundState extends State<AmbientBackground>
       _to = widget.colors;
       _blend.forward(from: 0);
     }
-    if (widget.animate && !_drift.isAnimating) _drift.repeat();
-    if (!widget.animate && _drift.isAnimating) _drift.stop();
+    if (_appActive && widget.animate && !_drift.isAnimating) _drift.repeat();
+    if ((!_appActive || !widget.animate) && _drift.isAnimating) _drift.stop();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _drift.dispose();
     _blend.dispose();
     super.dispose();

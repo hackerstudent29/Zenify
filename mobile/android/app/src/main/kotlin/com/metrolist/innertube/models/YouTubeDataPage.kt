@@ -148,7 +148,20 @@ data class YouTubeDataPage(
                                     val title: Title? = null,
                                     @SerialName("navigationEndpoint")
                                     val navigationEndpoint: NavigationEndpoint? = null,
+                                    @SerialName("badges")
+                                    val badges: List<OwnerBadge>? = null,
                                 ) {
+                                    @Serializable
+                                    data class OwnerBadge(
+                                        @SerialName("metadataBadgeRenderer")
+                                        val metadataBadgeRenderer: MetadataBadgeRenderer? = null,
+                                    ) {
+                                        @Serializable
+                                        data class MetadataBadgeRenderer(
+                                            val style: String? = null,
+                                            val tooltip: String? = null,
+                                        )
+                                    }
                                     @Serializable
                                     data class Thumbnail(
                                         @SerialName("thumbnails")

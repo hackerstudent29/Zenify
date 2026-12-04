@@ -19,7 +19,6 @@ enum CrossfadeStyle {
   slamCut('slam_cut', 'Slam Cut', 'Hard cut mid-fade, reverb tail rings out.', CupertinoIcons.scissors, XfGroup.dj, 'Cut + reverb tail', 'Slams in'),
   hpRiser('hp_riser', 'Riser', 'Old song thins out, new one builds from the highs.', CupertinoIcons.arrow_up_circle_fill, XfGroup.dj, 'High-pass thins', 'Highs build up'),
   rnbGlide('rnb_glide', 'R&B Glide', 'One slides low and warm as the other rises bright.', CupertinoIcons.music_note_2, XfGroup.production, 'Low-pass closes', 'High-pass opens'),
-  echoOut('echo_out', 'Echo Out', 'Last bar is thrown into a tempo-synced echo.', CupertinoIcons.dot_radiowaves_left_right, XfGroup.production, 'Echo tail', 'Rises'),
   reverbWash('reverb_wash', 'Reverb Wash', 'Old song dissolves into a dark reverb cloud.', CupertinoIcons.cloud_fill, XfGroup.production, 'Reverb + darker', 'High-pass opens'),
   tapeStop('tape_stop', 'Tape Stop', 'Old song winds down like a stopping tape.', CupertinoIcons.stop_fill, XfGroup.production, 'Slows + pitch drops', 'Rises'),
   turntable('turntable', 'Vinyl Brake', 'Old song slows as the next one rises.', CupertinoIcons.speedometer, XfGroup.production, 'Slows to half', 'Rises'),
@@ -52,26 +51,25 @@ class CrossfadeCurves {
         return (math.cos(e * h), math.sin(e * h));
       case CrossfadeStyle.djBlend:
       case CrossfadeStyle.bassSwap:
-      case CrossfadeStyle.stutterGate:
         final i = _ss(f / 0.45), o = 1 - _ss((f - 0.55) / 0.45);
         final n = math.sqrt(i * i + o * o), g = n > 1 ? 1 / n : 1.0;
         return (o * g, i * g);
+      case CrossfadeStyle.stutterGate:
+        return (1 - _ss((f - 0.65) / 0.35), _ss((f - 0.35) / 0.50));
       case CrossfadeStyle.dip:
         return (1 - _ss(f / 0.55), _ss((f - 0.45) / 0.55));
       case CrossfadeStyle.turntable:
         return ((1 - f) * (1 - f), math.sin(_ss((f - 0.1) / 0.9) * h));
       case CrossfadeStyle.filterSweep:
         return (1 - _ss((f - 0.35) / 0.65), _ss(f / 0.65));
-      case CrossfadeStyle.echoOut:
-        return (1 - _ss(f / 0.5), _ss((f - 0.3) / 0.5));
       case CrossfadeStyle.reverbWash:
-        return (1 - _ss(f / 0.6), _ss((f - 0.3) / 0.6));
+        return (1 - _ss(f / 0.65), _ss((f - 0.30) / 0.60));
       case CrossfadeStyle.tapeStop:
-        return (1 - _ss((f - 0.55) / 0.45), _ss((f - 0.4) / 0.4));
+        return (1 - _ss((f - 0.45) / 0.33), _ss((f - 0.40) / 0.40));
       case CrossfadeStyle.spinUp:
         return (1 - _ss(f / 0.7), _ss(f / 0.6));
       case CrossfadeStyle.slamCut:
-        return (1 - _ss((f - 0.46) / 0.06), _ss((f - 0.47) / 0.04));
+        return (1 - _ss((f - 0.48) / 0.05), _ss((f - 0.49) / 0.04));
       case CrossfadeStyle.smooth:
       case CrossfadeStyle.auto:
       case CrossfadeStyle.radioTune:
@@ -83,13 +81,12 @@ class CrossfadeCurves {
 
   static (double out, double inn) visual(CrossfadeStyle s, double f) {
     switch (s) {
-      case CrossfadeStyle.dip:
-      case CrossfadeStyle.djBlend:
-      case CrossfadeStyle.turntable:
-        return gains(s, f);
-      default:
+      case CrossfadeStyle.smooth:
+      case CrossfadeStyle.sCurve:
         final e = _ss(f);
         return (1 - e, e);
+      default:
+        return gains(s, f);
     }
   }
 }
@@ -143,7 +140,7 @@ class CrossfadeController {
     outPosition.value = pos;
     session.value = XfadeSession(from: from, fromDuration: duration, style: style, ms: ms);
     if (!_ticker.isActive) _ticker.start();
-    _guard = Timer(Duration(milliseconds: ms + 7000), end);          // safety net
+    _guard = Timer(Duration(milliseconds: ms + 9000), end);          // safety net
   }
 
   void onNativeStart(int ms) {

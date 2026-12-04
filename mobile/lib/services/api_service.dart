@@ -10,6 +10,7 @@ import '../models/track.dart';
 import 'artist_service.dart';
 import 'innertube_service.dart';
 import 'lyrics_service.dart';
+import 'secure_storage_service.dart';
 
 /// A horizontal "shelf" on the Listen Now / Browse screens (Apple Music style).
 class Shelf {
@@ -52,10 +53,18 @@ class ApiService {
     _authToken = token;
   }
 
-  static Map<String, String> get _headers => {
-        'Accept': 'application/json',
-        if (_authToken != null) 'Authorization': 'Bearer $_authToken',
-      };
+  static Map<String, String> get _headers {
+    final devId = SecureStorageService.instance.deviceId;
+    return {
+      'Accept': 'application/json',
+      if (_authToken != null && _authToken!.isNotEmpty)
+        'Authorization': 'Bearer $_authToken',
+      if (devId.trim().length >= 8) 'X-Device-Key': devId.trim(),
+    };
+  }
+
+  /// Exposes request headers (auth token + persistent device key) for feature services.
+  static Map<String, String> get authHeaders => Map<String, String>.from(_headers);
 
   /// Prioritizes live cloud or configured baseUrl with failover.
   static List<String> get bases {
@@ -356,6 +365,95 @@ class ApiService {
       }
     }
     return false;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Song Reports & Feedback API
+  // ---------------------------------------------------------------------------
+
+  /// Submits a structured track complaint / bug report with up to 5 screenshot files.
+  static Future<({bool ok, String? ticketCode, String? error, Map<String, dynamic>? report})>
+      submitSongReport({
+    required Map<String, dynamic> payload,
+    List<({List<int> bytes, String filename})> screenshots = const [],
+  }) async {
+    if (screenshots.length > 5) {
+      return (
+        ok: false,
+        ticketCode: null,
+        error: 'Maximum 5 screenshots allowed per report.',
+        report: null,
+      );
+    }
+
+    String? lastError;
+    for (final base in _bases) {
+      try {
+        final uri = Uri.parse('$base/api/me/reports');
+        final req = http.MultipartRequest('POST', uri);
+        req.headers.addAll(_headers);
+        req.fields['payload'] = jsonEncode(payload);
+
+        for (var i = 0; i < screenshots.length; i++) {
+          final shot = screenshots[i];
+          req.files.add(
+            http.MultipartFile.fromBytes(
+              'screenshot_$i',
+              shot.bytes,
+              filename: shot.filename,
+            ),
+          );
+        }
+
+        final streamed = await req.send().timeout(const Duration(seconds: 30));
+        final res = await http.Response.fromStream(streamed);
+        final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          final map = decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+          final rep = map?['report'] is Map
+              ? Map<String, dynamic>.from(map!['report'] as Map)
+              : null;
+          return (
+            ok: true,
+            ticketCode: map?['ticketCode']?.toString(),
+            error: null,
+            report: rep,
+          );
+        }
+
+        final errMsg = decoded is Map
+            ? (decoded['error'] ?? decoded['message'] ?? 'Report failed').toString()
+            : 'Report failed (${res.statusCode})';
+        lastError = errMsg;
+        if (res.statusCode >= 400 && res.statusCode < 500) {
+          return (ok: false, ticketCode: null, error: errMsg, report: null);
+        }
+      } catch (e) {
+        lastError = e.toString();
+        if (kDebugMode) debugPrint('[ApiService] submitSongReport error: $e');
+      }
+    }
+
+    return (
+      ok: false,
+      ticketCode: null,
+      error: lastError ?? 'Could not reach Zenify servers. Please try again.',
+      report: null,
+    );
+  }
+
+  /// Fetches reports submitted by this user / persistent device key.
+  static Future<List<Map<String, dynamic>>> fetchMySongReports() async {
+    final res = await _getJson('/api/me/reports', timeout: const Duration(seconds: 10));
+    final data = res?.data;
+    if (data is Map && data['reports'] is List) {
+      return (data['reports'] as List)
+          .whereType<Map>()
+          .map((m) => Map<String, dynamic>.from(m))
+          .toList();
+    }
+    return const [];
   }
 
   // ---------------------------------------------------------------------------

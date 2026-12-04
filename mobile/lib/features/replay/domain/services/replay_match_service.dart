@@ -42,8 +42,20 @@ class ReplayMatchService {
       'night': totalDaypartMs > 0 ? (daypart.nightMs / totalDaypartMs) : 0.25,
     };
 
-    // 4. Discovery percent
+    // 4. Discovery percent & taste distributions
     final discoveryPct = aggregate.discovery.newRatio * 100.0;
+    final langDist = aggregate.languages.isEmpty
+        ? null
+        : {
+            for (final l in aggregate.languages)
+              l.language.toLowerCase(): (l.percentage / 100.0).clamp(0.0, 1.0),
+          };
+    final genreDist = aggregate.genres.isEmpty
+        ? null
+        : {
+            for (final g in aggregate.genres)
+              g.genre.toLowerCase(): (g.percentage / 100.0).clamp(0.0, 1.0),
+          };
 
     return MatchSnapshot(
       userId: userId,
@@ -55,9 +67,15 @@ class ReplayMatchService {
       discoveryPct: discoveryPct,
       topArtists: artistMap,
       topTracks: trackSet,
+      languageDistribution: langDist,
+      genreDistribution: genreDist,
       daypartDistribution: daypartDist,
-      topLanguage: aggregate.geography.isNotEmpty ? aggregate.geography.first.countryName : 'Tamil',
-      topGenre: aggregate.topMovie?.movieName,
+      topLanguage: aggregate.languages.isNotEmpty
+          ? aggregate.languages.first.language
+          : (aggregate.geography.isNotEmpty ? aggregate.geography.first.countryName : null),
+      topGenre: aggregate.genres.isNotEmpty
+          ? aggregate.genres.first.genre
+          : aggregate.topMovie?.movieName,
     );
   }
 

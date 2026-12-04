@@ -455,26 +455,51 @@ class SearchParser {
         sourceStream: 'native',
       );
     } else if (type == 'video') {
-      final rawVideoTitle = (m['title'] as String? ?? title).trim();
-      final rawChan = artistsString.isNotEmpty ? artistsString : (m['channel'] as String?);
-      final validArtist = (rawChan != null &&
+      final rawTitle = (m['title'] as String? ?? title).trim();
+      final rawChan = artistsString.isNotEmpty
+          ? artistsString
+          : (m['channel'] as String?);
+      final validArtist =
+          (rawChan != null &&
               rawChan.trim().isNotEmpty &&
               !MediaNormalizer.isDistributorOrLabel(rawChan) &&
               !MediaNormalizer.isNonArtistCreditSegment(rawChan))
           ? MediaNormalizer.formatArtists(rawChan)
-          : MediaNormalizer.extractArtistsFromVideoTitle(rawVideoTitle);
+          : MediaNormalizer.extractArtistsFromVideoTitle(rawTitle);
       final cleanVidTitle = MediaNormalizer.cleanVideoTitle(
-        rawVideoTitle,
+        rawTitle,
         knownArtists: validArtist,
       );
       final durSec = (m['duration'] as num?)?.toInt() ?? 0;
+      final views = (m['views'] as num?)?.toInt() ?? 0;
       if (!MusicVideoFilter.isLegitMusicVideo(
-        title: rawVideoTitle,
+        title: rawTitle,
         subtitle: validArtist.isNotEmpty ? validArtist : (rawChan ?? 'Video'),
         channel: rawChan,
         durationSeconds: durSec,
       )) {
         return null;
+      }
+      String durText = '';
+      if (durSec > 0) {
+        final h = durSec ~/ 3600;
+        final min = (durSec % 3600) ~/ 60;
+        final sec = durSec % 60;
+        durText = h > 0
+            ? '$h:${min.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')}'
+            : '$min:${sec.toString().padLeft(2, '0')}';
+      }
+      String? viewText;
+      if (views >= 1000000000) {
+        final b = (views / 1000000000).toStringAsFixed(1);
+        viewText = '${b.endsWith('.0') ? b.substring(0, b.length - 2) : b}B views';
+      } else if (views >= 1000000) {
+        final mv = (views / 1000000).toStringAsFixed(1);
+        viewText = '${mv.endsWith('.0') ? mv.substring(0, mv.length - 2) : mv}M views';
+      } else if (views >= 1000) {
+        viewText = '${(views / 1000).round()}K views';
+      } else if (views > 0) {
+        viewText = '$views views';
       }
       return SearchVideoItem(
         id: id,
@@ -484,6 +509,9 @@ class SearchParser {
         thumbnailUrlHiRes: thumb,
         videoId: id,
         channel: validArtist.isNotEmpty ? validArtist : rawChan,
+        viewCountText: viewText,
+        durationText: durText,
+        views: views,
         rawRank: rawRank,
         providerRank: rawRank,
         sourceStream: 'native',
@@ -704,7 +732,8 @@ class SearchParser {
         final rawChan = parsedSub.artists.isNotEmpty
             ? parsedSub.artists.first.name
             : parsedSub.authorOrCurator;
-        final validArtist = (rawChan != null &&
+        final validArtist =
+            (rawChan != null &&
                 rawChan.trim().isNotEmpty &&
                 !MediaNormalizer.isDistributorOrLabel(rawChan) &&
                 !MediaNormalizer.isNonArtistCreditSegment(rawChan))
@@ -1120,7 +1149,8 @@ class SearchParser {
           final rawChan = segments.artists.isNotEmpty
               ? ArtistRef.formatList(segments.artists)
               : segments.authorOrCurator;
-          final validArtist = (rawChan != null &&
+          final validArtist =
+              (rawChan != null &&
                   rawChan.trim().isNotEmpty &&
                   !MediaNormalizer.isDistributorOrLabel(rawChan) &&
                   !MediaNormalizer.isNonArtistCreditSegment(rawChan))

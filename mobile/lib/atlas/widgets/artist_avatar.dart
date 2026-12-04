@@ -1,6 +1,6 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../design_system/widgets/zen_cached_artwork.dart';
 import '../core/atlas_tokens.dart';
 import '../data/atlas_content.dart';
 
@@ -46,12 +46,14 @@ class _ArtistAvatarState extends State<ArtistAvatar> {
 
   Widget _photo(String? url) {
     if (url == null || url.isEmpty) return const SizedBox.shrink();
-    return CachedNetworkImage(
-      imageUrl: url,
-      fit: BoxFit.cover,
-      fadeInDuration: const Duration(milliseconds: 200),
+    return ZenCachedArtwork(
+      url: url,
+      targetSize: (widget.size * 2).round(),
       memCacheWidth: (widget.size * 3).round(),
-      errorWidget: (context, url, error) => const SizedBox.shrink(),
+      isArtistAvatar: true,
+      fit: BoxFit.cover,
+      fadeInDuration: const Duration(milliseconds: 160),
+      errorWidget: const SizedBox.shrink(),
     );
   }
 

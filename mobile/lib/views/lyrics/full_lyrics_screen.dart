@@ -1,11 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show FontVariation;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'lyrics_sheet.dart'
+    show kLyricFontFamilyFallback, kLyricWeightAxis, kNormalLyricFontSize;
 import 'package:provider/provider.dart';
 
 import '../../design_system/zen.dart';
@@ -351,13 +352,14 @@ class _FullLyricsScreenState extends State<FullLyricsScreen> {
               textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
               textAlign: rtl ? TextAlign.right : TextAlign.left,
               style: TextStyle(
-                fontFamily: 'SF Pro Display',
-                fontSize: 22.5,
+                fontFamily: 'SF Pro',
+                fontFamilyFallback: kLyricFontFamilyFallback,
+                fontSize: kNormalLyricFontSize,
                 fontWeight: FontWeight.w800,
-                fontVariations: const [FontVariation('wght', 780)],
+                fontVariations: const [FontVariation('wght', kLyricWeightAxis)],
                 color: Colors.white,
-                height: 1.38,
-                letterSpacing: rtl ? 0.0 : 0.55,
+                height: 1.3,
+                letterSpacing: rtl ? 0.0 : 0.65,
               ),
             ),
           ),

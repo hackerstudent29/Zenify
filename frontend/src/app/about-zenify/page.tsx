@@ -213,11 +213,11 @@ export default function AboutZenifyPage() {
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen w-full bg-[#030303] pt-16 sm:pt-20 md:pt-24 pb-40 font-sans text-[#F2F2F3] selection:bg-white/15">
         <SEO
-          title="About Zenify v1.1.22 – Global Music, Sound Atlas, Synced Lyrics & Studio FX"
-          description="Explore Zenify v1.1.22: Sound Atlas (177 countries), Studio FX 3-band EQ, 8D spatial audio, 20 DJ crossfades, 4K Video Theater & 50+ language synced lyrics."
+          title="About Zenify v1.1.23 – Global Music, Sound Atlas, Synced Lyrics & Studio FX"
+          description="Explore Zenify v1.1.23: Sound Atlas (177 countries), Studio FX 3-band EQ, 8D spatial audio, 20 DJ crossfades, 4K Video Theater & 50+ language synced lyrics."
           keywords={[
             "about zenify",
-            "zenify v1.1.22",
+            "zenify v1.1.23",
             "sound atlas 177 countries",
             "studio fx audio engine",
             "20 dj crossfade styles",
@@ -236,7 +236,7 @@ export default function AboutZenifyPage() {
                 url: "https://listenzenify.vercel.app/about-zenify",
                 name: "About Zenify Music Platform",
                 description:
-                  "Complete overview of Zenify v1.1.22 architecture, Studio FX DSP, Sound Atlas global discovery, 20 DJ crossfades, 4K Video Theater, and MIT open-source mission.",
+                  "Complete overview of Zenify v1.1.23 architecture, Studio FX DSP, Sound Atlas global discovery, 20 DJ crossfades, 4K Video Theater, and MIT open-source mission.",
                 mainEntity: { "@id": "https://listenzenify.vercel.app/#application" },
               },
               {

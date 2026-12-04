@@ -675,7 +675,7 @@ class DownloadService extends ChangeNotifier {
               trackId: track.id,
             );
             await _streamToFile(
-              client: httpClient!,
+              client: httpClient,
               url: audioUrl,
               headers: headers,
               targetFile: audioFile,

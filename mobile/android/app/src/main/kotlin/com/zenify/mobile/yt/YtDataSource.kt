@@ -29,6 +29,7 @@ import kotlin.math.min
 @OptIn(UnstableApi::class)
 private class BoundedChunkHttpDataSource(
     private val upstream: HttpDataSource,
+    private val initialChunkSize: Long = 192L * 1024L,
     private val chunkSize: Long = 512L * 1024L,
 ) : DataSource {
     private var rootSpec: DataSpec? = null
@@ -85,10 +86,11 @@ private class BoundedChunkHttpDataSource(
             return 0L
         }
 
+        val activeChunk = if (initialOpen) initialChunkSize else chunkSize
         val reqLen = if (totalKnownLength != C.LENGTH_UNSET.toLong()) {
-            min(chunkSize, totalKnownLength - currentPos)
+            min(activeChunk, totalKnownLength - currentPos)
         } else {
-            chunkSize
+            activeChunk
         }
         if (reqLen <= 0L) {
             eofReached = true
@@ -129,8 +131,8 @@ private class BoundedChunkHttpDataSource(
                     return parsedTotal - currentPos
                 }
             }
-        } else if (respLen != C.LENGTH_UNSET.toLong() && respLen > reqLen) {
-            // Server ignored Range and returned 200 full entity
+        } else if (respLen == C.LENGTH_UNSET.toLong() || respLen >= reqLen) {
+            // Server returned 200 OK without Content-Range; bypass chunking so subsequent offsets don't re-read byte 0
             bypassChunking = true
             return respLen
         }
@@ -316,7 +318,7 @@ object YtDataSource {
                 } else {
                     resolved.url
                 }
-                val headers = StreamHeaders.forClient(resolved.client)
+                val headers = resolved.headers.ifEmpty { StreamHeaders.forClient(resolved.client) }
                 val cacheKey = if ((resolved.itag ?: 0) > 0) {
                     "${videoId}${if (isVideoUri) "#v" else ""}#${resolved.itag}"
                 } else {

@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../../models/track.dart';
 import '../tokens/app_colors.dart';
@@ -66,13 +65,15 @@ class SongTile extends StatelessWidget {
               child: SizedBox(
                 width: 46,
                 height: 46,
-                child: CachedNetworkImage(
-                  imageUrl: track.coverUrl,
+                child: ZenCachedArtwork(
+                  url: track.coverUrl,
+                  fallbackVideoId: track.id,
+                  targetSize: 160,
                   memCacheWidth: 140,
                   memCacheHeight: 140,
                   fit: BoxFit.cover,
-                  placeholder: (context, _) => Container(color: AppColors.surface2),
-                  errorWidget: (context, error, stackTrace) => Container(
+                  placeholder: Container(color: AppColors.surface2),
+                  errorWidget: Container(
                     color: AppColors.surface2,
                     child: const Icon(Icons.music_note, color: AppColors.textTertiary, size: 20),
                   ),

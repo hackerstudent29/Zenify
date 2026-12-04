@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -339,6 +340,117 @@ class ZenInnerTubePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                             replySuccess(result, videos)
                         } catch (e: Exception) {
                             Log.e("ZenInnerTube", "searchVideos FAILED for $query: ${e.message}", e)
+                            replySuccess(result, emptyList<Map<String, Any?>>())
+                        }
+                    }
+
+                    "getCounterpart" -> {
+                        val videoId = call.argument<String>("videoId")?.trim() ?: ""
+                        if (videoId.isBlank()) {
+                            replySuccess(result, null)
+                            return@launch
+                        }
+                        try {
+                            val counterpart = YouTube.getSongVideoCounterpart(videoId).getOrNull()
+                            if (counterpart != null) {
+                                replySuccess(result, songItemToMap(counterpart))
+                            } else {
+                                replySuccess(result, null)
+                            }
+                        } catch (e: Exception) {
+                            Log.e("ZenInnerTube", "getCounterpart FAILED for $videoId: ${e.message}", e)
+                            replySuccess(result, null)
+                        }
+                    }
+
+                    "getMediaInfoBatch" -> {
+                        val ids = call.argument<List<*>>("videoIds")
+                            ?.mapNotNull { it?.toString()?.trim() }
+                            ?.filter { it.isNotBlank() }
+                            ?.distinct()
+                            ?.take(6)
+                            ?: emptyList()
+                        if (ids.isEmpty()) {
+                            replySuccess(result, emptyMap<String, Any?>())
+                            return@launch
+                        }
+                        try {
+                            val out = kotlinx.coroutines.withTimeoutOrNull(3000L) {
+                                kotlinx.coroutines.coroutineScope {
+                                    ids.map { vid ->
+                                        vid to async {
+                                            YouTube.getMediaInfo(vid).getOrNull()
+                                        }
+                                    }.mapNotNull { (vid, deferred) ->
+                                        val info = deferred.await() ?: return@mapNotNull null
+                                        vid to mapOf(
+                                            "views" to info.viewCount,
+                                            "likes" to info.like,
+                                            "description" to info.description,
+                                            "author" to info.author,
+                                            "authorId" to info.authorId,
+                                            "subscribers" to info.subscribers,
+                                            "verified" to info.isVerified,
+                                        )
+                                    }.toMap()
+                                }
+                            } ?: emptyMap()
+                            replySuccess(result, out)
+                        } catch (e: Exception) {
+                            Log.e("ZenInnerTube", "getMediaInfoBatch FAILED: ${e.message}", e)
+                            replySuccess(result, emptyMap<String, Any?>())
+                        }
+                    }
+
+                    "getArtistVideos" -> {
+                        val artistName = call.argument<String>("artistName")?.trim() ?: ""
+                        val rawArtistId = call.argument<String>("artistId")?.trim() ?: ""
+                        if (artistName.isBlank() && rawArtistId.isBlank()) {
+                            replySuccess(result, emptyList<Map<String, Any?>>())
+                            return@launch
+                        }
+                        try {
+                            val videos = kotlinx.coroutines.withTimeoutOrNull(3500L) {
+                                var targetId = rawArtistId
+                                if (targetId.isBlank() && artistName.isNotBlank()) {
+                                    val artistSearch = YouTube.search(artistName, YouTube.SearchFilter.FILTER_ARTIST)
+                                        .getOrNull()?.items
+                                        ?.filterIsInstance<ArtistItem>()
+                                        ?: emptyList()
+                                    val normQuery = artistName.lowercase().trim()
+                                    val bestArtist = artistSearch.firstOrNull {
+                                        it.title.lowercase().trim() == normQuery
+                                    } ?: artistSearch.firstOrNull {
+                                        it.title.lowercase().contains(normQuery) ||
+                                            normQuery.contains(it.title.lowercase())
+                                    } ?: artistSearch.firstOrNull()
+                                    targetId = bestArtist?.id ?: ""
+                                }
+                                if (targetId.isBlank()) {
+                                    emptyList<Map<String, Any?>>()
+                                } else {
+                                    val artistPage = YouTube.artist(targetId).getOrNull()
+                                    val collected = mutableListOf<Map<String, Any?>>()
+                                    if (artistPage != null) {
+                                        for (sec in artistPage.sections) {
+                                            if (sec.title.contains("video", ignoreCase = true)) {
+                                                for (it in sec.items.filterIsInstance<SongItem>()) {
+                                                    collected.add(
+                                                        songItemToMap(it) +
+                                                            ("type" to "video") +
+                                                            ("isArtistChannel" to true) +
+                                                            ("artistChannelId" to targetId)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    collected
+                                }
+                            } ?: emptyList()
+                            replySuccess(result, videos)
+                        } catch (e: Exception) {
+                            Log.e("ZenInnerTube", "getArtistVideos FAILED: ${e.message}", e)
                             replySuccess(result, emptyList<Map<String, Any?>>())
                         }
                     }
@@ -769,7 +881,8 @@ class ZenInnerTubePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                                 val albumMap = mapOf(
                                     "album" to albumItemToMap(page.album),
                                     "songs" to page.songs.map { songItemToMap(it) },
-                                    "otherVersions" to page.otherVersions.map { albumItemToMap(it) }
+                                    "otherVersions" to page.otherVersions.map { albumItemToMap(it) },
+                                    "description" to page.description
                                 )
                                 Log.i("ZenInnerTube", "getAlbum SUCCESS for $cleanBrowseId (isSingle=$isSingle): ${page.songs.size} songs")
                                 replySuccess(result, albumMap)
@@ -834,7 +947,8 @@ class ZenInnerTubePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                                     val albumMap = mapOf(
                                         "album" to albumItemToMap(secondPage.album),
                                         "songs" to secondPage.songs.map { songItemToMap(it) },
-                                        "otherVersions" to secondPage.otherVersions.map { albumItemToMap(it) }
+                                        "otherVersions" to secondPage.otherVersions.map { albumItemToMap(it) },
+                                        "description" to secondPage.description
                                     )
                                     Log.i("ZenInnerTube", "getAlbum validated via song album id ${foundAlbum.id}: ${secondPage.songs.size} songs")
                                     replySuccess(result, albumMap)
@@ -844,6 +958,27 @@ class ZenInnerTubePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                         }
 
                         replyError(result, "ALBUM_NOT_FOUND", "Could not load validated album for $browseId", null)
+                    }
+
+                    "getAlbumExtras" -> {
+                        val videoId = call.argument<String>("videoId")?.removePrefix("yt-")?.trim() ?: ""
+                        val albumTitle = call.argument<String>("albumTitle")?.trim() ?: ""
+                        val artistName = call.argument<String>("artistName")?.trim() ?: ""
+                        val artistBrowseId = call.argument<String>("artistBrowseId")?.trim() ?: ""
+                        val albumBrowseId = call.argument<String>("albumBrowseId")?.trim() ?: ""
+                        val rawTrackTitles = call.argument<List<*>>("trackTitles")
+                            ?.mapNotNull { it?.toString()?.trim() }
+                            ?.filter { it.isNotEmpty() }
+                            ?: emptyList()
+                        val data = fetchAlbumExtras(
+                            videoId = videoId,
+                            albumTitle = albumTitle,
+                            artistName = artistName,
+                            artistBrowseId = artistBrowseId,
+                            albumBrowseId = albumBrowseId,
+                            trackTitles = rawTrackTitles
+                        )
+                        replySuccess(result, data)
                     }
 
                     "getSong" -> {
@@ -1142,6 +1277,14 @@ class ZenInnerTubePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                         replySuccess(result, true)
                     }
 
+                    "clearCache" -> {
+                        lyricsEp.clear()
+                        lyricsText.clear()
+                        lyricsInflight.clear()
+                        videoDetailsCache.clear()
+                        replySuccess(result, true)
+                    }
+
                     else -> {
                         mainHandler.post { result.notImplemented() }
                     }
@@ -1196,7 +1339,248 @@ class ZenInnerTubePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             "duration" to s.duration,
             "thumbnail" to s.thumbnail,
             "explicit" to s.explicit,
+            "isVideo" to s.isVideoSong,
+            "musicVideoType" to s.musicVideoType,
+            "views" to s.viewCount,
             "shareLink" to s.shareLink
+        )
+    }
+
+    private fun extractPrimaryArtistQuery(artistName: String): String {
+        val first = artistName.split(Regex("""[,&]|(?i)\b(feat\.?|ft\.?)\b"""))
+            .map { it.trim() }
+            .firstOrNull {
+                it.isNotBlank() &&
+                    !it.equals("Artist", ignoreCase = true) &&
+                    !it.equals("Unknown Artist", ignoreCase = true) &&
+                    !it.equals("Various Artists", ignoreCase = true)
+            }
+        return first ?: artistName.trim()
+    }
+
+    private val videoNoiseRegex = Regex(
+        """\b(reaction|review|tutorial|guitar lesson|piano cover|status|whatsapp status|shorts|interview|behind the scenes|teaser|trailer|making of)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private fun isLowQualityVideoUpload(title: String): Boolean = videoNoiseRegex.containsMatchIn(title)
+
+    private suspend fun resolveArtistBrowseIdForExtras(
+        primaryArtist: String,
+        artistBrowseId: String,
+        videoId: String
+    ): String {
+        val direct = artistBrowseId.trim()
+        if (direct.startsWith("UC") || direct.startsWith("FE") || direct.startsWith("MPLA")) return direct
+
+        if (videoId.isNotBlank()) {
+            try {
+                val nextRes = YouTube.next(WatchEndpoint(videoId = videoId)).getOrNull()
+                val match = nextRes?.items?.firstOrNull { it.id == videoId } ?: nextRes?.items?.firstOrNull()
+                val id = match?.artists?.firstOrNull { !it.id.isNullOrBlank() && it.id.startsWith("UC") }?.id
+                if (!id.isNullOrBlank()) return id
+            } catch (_: Exception) {}
+        }
+
+        if (primaryArtist.isNotBlank()) {
+            try {
+                val ar = YouTube.search(primaryArtist, YouTube.SearchFilter.FILTER_ARTIST)
+                    .getOrNull()?.items?.filterIsInstance<ArtistItem>()
+                    ?.firstOrNull { it.id.startsWith("UC") && artistMatches(primaryArtist, listOf(it.title)) }
+                    ?: YouTube.search(primaryArtist, YouTube.SearchFilter.FILTER_ARTIST)
+                        .getOrNull()?.items?.filterIsInstance<ArtistItem>()
+                        ?.firstOrNull { it.id.startsWith("UC") }
+                if (ar != null) return ar.id
+            } catch (_: Exception) {}
+        }
+        return ""
+    }
+
+    private suspend fun fetchAlbumExtras(
+        videoId: String,
+        albumTitle: String,
+        artistName: String,
+        artistBrowseId: String,
+        albumBrowseId: String,
+        trackTitles: List<String>
+    ): Map<String, Any?> = kotlinx.coroutines.coroutineScope {
+        val primaryArtist = extractPrimaryArtistQuery(artistName)
+        val cleanAlbum = normalizeTextForMatch(albumTitle)
+        val albumWordTokens = cleanAlbum.split(" ").filter { it.length >= 4 }
+
+        // 1. Resolve artist channel (albums, singles, videos, similar artists) concurrently with related + video search
+        val artistPageDef = async {
+            val resolvedId = resolveArtistBrowseIdForExtras(primaryArtist, artistBrowseId, videoId)
+            if (resolvedId.isNotBlank()) {
+                Pair(resolvedId, YouTube.artist(resolvedId).getOrNull())
+            } else {
+                Pair("", null)
+            }
+        }
+
+        val relatedPageDef = async {
+            if (videoId.isBlank()) return@async null
+            try {
+                val nextRes = YouTube.next(WatchEndpoint(videoId = videoId)).getOrNull()
+                val relEp = nextRes?.relatedEndpoint ?: return@async null
+                YouTube.related(relEp).getOrNull()
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        val albumObjDef = async {
+            val cleanBid = albumBrowseId.trim()
+            if (cleanBid.startsWith("MPREb_")) {
+                YouTube.album(cleanBid, withSongs = false).getOrNull()
+            } else null
+        }
+
+        val albumVidSearchDef = async {
+            val queries = LinkedHashSet<String>()
+            if (albumTitle.isNotBlank() && !albumTitle.equals("Album", ignoreCase = true) && !albumTitle.equals("Single", ignoreCase = true)) {
+                queries.add("$albumTitle $primaryArtist official video".trim())
+            }
+            for (t in trackTitles.take(4)) {
+                queries.add("$t $primaryArtist".trim())
+            }
+            if (queries.isEmpty()) return@async emptyList<SongItem>()
+            queries.map { q ->
+                async {
+                    try {
+                        YouTube.search(q, YouTube.SearchFilter.FILTER_VIDEO)
+                            .getOrNull()?.items?.filterIsInstance<SongItem>() ?: emptyList()
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                }
+            }.awaitAll().flatten()
+        }
+
+        val (resolvedArtistId, artistPage) = artistPageDef.await()
+        val relatedPage = relatedPageDef.await()
+        val albumPageMeta = albumObjDef.await()
+        val searchedAlbumVideos = albumVidSearchDef.await()
+
+        val artistVideos = mutableListOf<SongItem>()
+        val moreByArtist = mutableListOf<AlbumItem>()
+        val artistPlaylists = mutableListOf<PlaylistItem>()
+        val artistSimilarArtists = mutableListOf<ArtistItem>()
+
+        if (artistPage != null) {
+            for (sec in artistPage.sections) {
+                val tLow = sec.title.lowercase()
+                val secIsSingle = tLow.contains("single") || tLow.contains("ep")
+                when {
+                    tLow.contains("video") -> {
+                        artistVideos.addAll(sec.items.filterIsInstance<SongItem>())
+                    }
+                    tLow.contains("album") || tLow.contains("single") || tLow.contains("ep") || tLow.contains("release") -> {
+                        for (it in sec.items.filterIsInstance<AlbumItem>()) {
+                            moreByArtist.add(
+                                if (secIsSingle && it.albumType == null) it.copy(albumType = "Single") else it
+                            )
+                        }
+                    }
+                    tLow.contains("playlist") || tLow.contains("featured on") -> {
+                        artistPlaylists.addAll(sec.items.filterIsInstance<PlaylistItem>())
+                    }
+                    tLow.contains("fans") || tLow.contains("similar") || tLow.contains("related") -> {
+                        artistSimilarArtists.addAll(sec.items.filterIsInstance<ArtistItem>())
+                    }
+                }
+            }
+        }
+
+        // Fallback artist discography if channel lookup returned none
+        if (moreByArtist.isEmpty() && primaryArtist.isNotBlank()) {
+            try {
+                val albums = YouTube.search(primaryArtist, YouTube.SearchFilter.FILTER_ALBUM)
+                    .getOrNull()?.items?.filterIsInstance<AlbumItem>() ?: emptyList()
+                moreByArtist.addAll(albums.filter { artistMatches(artistName, it.artists?.map { a -> a.name }.orEmpty()) })
+            } catch (_: Exception) {}
+        }
+
+        // Match Music Videos specifically belonging to tracks in this album
+        val rawVideoPool = LinkedHashMap<String, SongItem>()
+        for (v in artistVideos + searchedAlbumVideos) {
+            if (v.id.isNotBlank()) rawVideoPool.putIfAbsent(v.id, v)
+        }
+
+        val matchedAlbumVideos = mutableListOf<SongItem>()
+        val matchedIds = HashSet<String>()
+        val matchedNormTitles = HashSet<String>()
+
+        fun matchesAlbumTrack(v: SongItem, trackTitle: String): Boolean {
+            if (isLowQualityVideoUpload(v.title)) return false
+            if (isVariantConflict("$trackTitle $albumTitle", v.title)) return false
+            if (!normalizedTitleMatch(trackTitle, v.title)) return false
+            val vArtists = v.artists.map { it.name }
+            val hasArtist = artistName.isBlank() ||
+                artistMatches(artistName, vArtists) ||
+                (primaryArtist.length >= 3 && v.title.contains(primaryArtist, ignoreCase = true)) ||
+                (albumWordTokens.any { tok -> v.title.lowercase().contains(tok) })
+            return hasArtist
+        }
+
+        for (tTitle in trackTitles) {
+            val cand = rawVideoPool.values.firstOrNull { v ->
+                v.id !in matchedIds && matchesAlbumTrack(v, tTitle)
+            }
+            if (cand != null) {
+                matchedIds.add(cand.id)
+                val nt = normalizeTextForMatch(cand.title)
+                if (nt.isNotBlank()) matchedNormTitles.add(nt)
+                matchedAlbumVideos.add(cand)
+            }
+        }
+
+        // Ensure "More Music Videos by <Artist>" never duplicates album videos and supplements if artist shelf was small
+        val moreArtistVideos = mutableListOf<SongItem>()
+        val moreVidSeen = HashSet<String>(matchedIds)
+        val candidateOtherVideos = ArrayList<SongItem>(artistVideos)
+        if (candidateOtherVideos.size < 6 && primaryArtist.isNotBlank()) {
+            try {
+                val extraVids = YouTube.search("$primaryArtist music video", YouTube.SearchFilter.FILTER_VIDEO)
+                    .getOrNull()?.items?.filterIsInstance<SongItem>() ?: emptyList()
+                candidateOtherVideos.addAll(extraVids)
+            } catch (_: Exception) {}
+        }
+        for (v in candidateOtherVideos) {
+            if (v.id.isBlank() || !moreVidSeen.add(v.id)) continue
+            if (isLowQualityVideoUpload(v.title)) continue
+            val nt = normalizeTextForMatch(v.title)
+            if (nt.isNotBlank() && nt in matchedNormTitles) continue
+            val vArtists = v.artists.map { it.name }
+            val belongsToArtist = primaryArtist.isBlank() ||
+                artistMatches(artistName, vArtists) ||
+                v.title.contains(primaryArtist, ignoreCase = true) ||
+                artistVideos.any { it.id == v.id }
+            if (!belongsToArtist) continue
+            moreArtistVideos.add(v)
+            if (moreArtistVideos.size >= 14) break
+        }
+
+        val relAlbums = (relatedPage?.albums ?: emptyList()).distinctBy { it.browseId }
+        val relSongs = (relatedPage?.songs ?: emptyList()).distinctBy { it.id }
+        val relPlaylists = ((relatedPage?.playlists ?: emptyList()) + artistPlaylists).distinctBy { it.id }
+        val relArtists = (artistSimilarArtists + (relatedPage?.artists ?: emptyList())).distinctBy { it.id }
+
+        val otherVers = albumPageMeta?.otherVersions ?: emptyList()
+
+        return@coroutineScope mapOf(
+            "albumVideos" to matchedAlbumVideos.map { songItemToMap(it) + ("type" to "video") + ("isVideo" to true) },
+            "moreArtistVideos" to moreArtistVideos.map { songItemToMap(it) + ("type" to "video") + ("isVideo" to true) },
+            "moreByArtist" to moreByArtist.distinctBy { it.browseId }.map { albumItemToMap(it) },
+            "otherVersions" to otherVers.distinctBy { it.browseId }.map { albumItemToMap(it) },
+            "relatedAlbums" to relAlbums.map { albumItemToMap(it) },
+            "relatedSongs" to relSongs.map { songItemToMap(it) },
+            "relatedPlaylists" to relPlaylists.map { playlistItemToMap(it) },
+            "similarArtists" to relArtists.map { artistItemToMap(it) },
+            "resolvedArtistId" to resolvedArtistId,
+            "resolvedArtistName" to (artistPage?.artist?.title ?: primaryArtist),
+            "resolvedArtistThumb" to (artistPage?.artist?.thumbnail ?: ""),
+            "description" to (albumPageMeta?.description ?: "")
         )
     }
 

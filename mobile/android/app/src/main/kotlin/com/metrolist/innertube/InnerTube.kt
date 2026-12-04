@@ -446,29 +446,39 @@ class InnerTube(
                     ?.find { it?.videoPrimaryInfoRenderer != null }
                     ?.videoPrimaryInfoRenderer
 
-            val returnYouTubeDislikeResponse =
+            val returnYouTubeDislikeResponse = runCatching {
                 returnYouTubeDislike(videoId).body<ReturnYouTubeDislikeResponse>()
+            }.getOrNull()
+
+            val ownerRenderer = baseForInfo?.owner?.videoOwnerRenderer
+            val isVerifiedOwner = ownerRenderer?.badges?.any { b ->
+                val style = b.metadataBadgeRenderer?.style.orEmpty()
+                val tooltip = b.metadataBadgeRenderer?.tooltip.orEmpty()
+                style.contains("VERIFIED", ignoreCase = true) ||
+                    style.contains("ARTIST", ignoreCase = true) ||
+                    tooltip.contains("Verified", ignoreCase = true) ||
+                    tooltip.contains("Official Artist", ignoreCase = true)
+            } ?: false
 
             MediaInfo(
                 videoId = videoId,
                 title = baseForTitle?.title?.runs?.firstOrNull()?.text,
-                author = baseForInfo?.owner?.videoOwnerRenderer?.title?.runs?.firstOrNull()?.text,
-                authorId = baseForInfo?.owner?.videoOwnerRenderer?.navigationEndpoint?.browseEndpoint?.browseId,
+                author = ownerRenderer?.title?.runs?.firstOrNull()?.text,
+                authorId = ownerRenderer?.navigationEndpoint?.browseEndpoint?.browseId,
                 authorThumbnail =
-                    baseForInfo
-                        ?.owner
-                        ?.videoOwnerRenderer
+                    ownerRenderer
                         ?.thumbnail
                         ?.thumbnails
                         ?.find { it.height == 48 }
                         ?.url
                         ?.replace("s48", "s960"),
                 description = baseForInfo?.attributedDescription?.content,
-                subscribers = baseForInfo?.owner?.videoOwnerRenderer?.subscriberCountText?.simpleText?.split(" ")?.firstOrNull(),
+                subscribers = ownerRenderer?.subscriberCountText?.simpleText?.split(" ")?.firstOrNull(),
+                isVerified = isVerifiedOwner,
                 uploadDate = baseForTitle?.dateText?.simpleText,
-                viewCount = returnYouTubeDislikeResponse.viewCount,
-                like = returnYouTubeDislikeResponse.likes,
-                dislike = returnYouTubeDislikeResponse.dislikes,
+                viewCount = returnYouTubeDislikeResponse?.viewCount,
+                like = returnYouTubeDislikeResponse?.likes,
+                dislike = returnYouTubeDislikeResponse?.dislikes,
             )
         }
 }

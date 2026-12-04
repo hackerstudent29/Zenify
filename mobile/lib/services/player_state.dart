@@ -12,7 +12,10 @@ import 'package:flutter/widgets.dart' hide RepeatMode;
 
 import '../data/datasources/catalog_datasource.dart';
 import '../design_system/widgets/dynamic_island_header.dart';
+import '../features/replay/data/track_meta_store.dart';
+import '../features/replay/domain/track_meta.dart';
 import '../models/track.dart';
+import '../utils/media_normalizer.dart';
 import 'api_service.dart';
 import 'auto_crossfade.dart';
 import 'crossfade_controller.dart';
@@ -27,6 +30,7 @@ import 'lyrics_service.dart';
 import 'permission_service.dart';
 import 'queue_state.dart';
 import 'settings_service.dart';
+import 'smart_queue_engine.dart';
 import 'stream_resolver_service.dart';
 import 'zenify_audio_handler.dart';
 
@@ -54,6 +58,9 @@ class PlayerState extends ChangeNotifier
   }
 
   final ap.AudioPlayer _audioPlayer = ap.AudioPlayer();
+
+  /// Real-time 36-band audio spectrum stream from native ZenFxProcessor.
+  Stream<List<double>> get spectrumStream => _audioPlayer.spectrum;
   final List<StreamSubscription<dynamic>> _subs = [];
   final math.Random _rng = math.Random();
 
@@ -96,6 +103,18 @@ class PlayerState extends ChangeNotifier
     null,
   );
 
+  /// Resolved Song <-> Video counterpart for the current track (null if unavailable).
+  final ValueNotifier<Track?> counterpartTrackNotifier = ValueNotifier<Track?>(
+    null,
+  );
+
+  /// True while switching the active track between Song and Video modes.
+  final ValueNotifier<bool> isSwitchingMediaModeNotifier = ValueNotifier<bool>(
+    false,
+  );
+
+  final Map<String, Track?> _counterpartCache = {};
+
   /// Plug in a palette extractor (e.g. palette_generator) from the UI layer.
   Future<Color?> Function(Track track)? accentResolver;
 
@@ -104,7 +123,7 @@ class PlayerState extends ChangeNotifier
   bool _isPlaying = false;
   bool _isBuffering = false;
   bool _isShuffle = false;
-  bool _autoplay = true;
+  bool _autoplay = false;
   bool _crossfadingToNext = false;
   String? _armedCrossfadeStyle;
   final ValueNotifier<XfPreview?> previewNotifier = ValueNotifier<XfPreview?>(
@@ -121,25 +140,45 @@ class PlayerState extends ChangeNotifier
   int _currentIndex = 0;
   int _consecutivePlayNextCount = 0;
   int? _autoplayStartIndex;
-  bool _collectionLocked = false;
+  bool _collectionLocked = true;
   bool get isCollectionLocked => _collectionLocked;
   DateTime? _lastTransitionHandled;
   String? _lastError;
   final Set<String> _playedSessionTrackIds = <String>{};
   bool _prepopulatingRadio = false;
+  int _mixToken = 0;
+
+  /// Optional test/override provider for [startMix].
+  Future<List<Track>> Function(
+    Track seed,
+    Set<String> excludeIds,
+    Set<String> excludeSignatures,
+  )?
+  mixProvider;
 
   // Engine coordination
   int _playToken = 0;
   int _rampToken = 0;
   bool _isTransitioning = false;
+  bool _isAdvancing = false;
   bool _pausing = false;
   double _appliedVolume = 1.0;
+  double _fadeVolume = 1.0;
   String? _lastPrefetchedNextKey;
   bool _isRecoveringError = false;
   bool _interruptedByAudioFocus = false;
   bool get isInterruptedByAudioFocus => _interruptedByAudioFocus;
   int _consecutiveErrorCount = 0;
-  String? _lastRecoveryAttemptKey;
+  String? _recoveryAttemptKey;
+  int _recoveryStage =
+      0; // 0 = initial, 1 = resolver tried, 2 = backend proxy tried
+  bool _disposed = false;
+
+  @override
+  void notifyListeners() {
+    if (_disposed) return;
+    super.notifyListeners();
+  }
 
   bool get isCurrentVideo => _currentTrack?.isVideo ?? false;
 
@@ -151,10 +190,19 @@ class PlayerState extends ChangeNotifier
   final Stopwatch _sinceReport = Stopwatch()..start();
 
   // Lyrics
+  String? _lyricsTrackId;
   List<Map<String, dynamic>> _lyricsLines = [];
   List<int> _lyricTimes = [];
   bool _lyricsSynced = false;
   bool _isLoadingLyrics = false;
+  bool _lyricsUsedCounterpart = false;
+  // Deferred lyrics for incoming track while outgoing crossfade song finishes
+  String? _pendingLyricsTrackId;
+  int? _pendingLyricsToken;
+  List<Map<String, dynamic>> _pendingLyricsLines = [];
+  List<int> _pendingLyricTimes = [];
+  bool _pendingLyricsSynced = false;
+  bool _pendingLyricsReady = false;
   static const int _lyricLeadMs = 150;
 
   // Sleep timer
@@ -164,6 +212,7 @@ class PlayerState extends ChangeNotifier
 
   // Early-skip data saver timers
   Timer? _prefetchDebounceTimer;
+  Timer? _startupWatchdogTimer;
   Timer? _lyricsFetchTimer;
   int? _lyricsFetchingToken;
   int? _lyricsCompletedToken;
@@ -173,6 +222,8 @@ class PlayerState extends ChangeNotifier
   void _cancelEarlyTimers() {
     _prefetchDebounceTimer?.cancel();
     _prefetchDebounceTimer = null;
+    _startupWatchdogTimer?.cancel();
+    _startupWatchdogTimer = null;
     _lyricsFetchTimer?.cancel();
     _lyricsFetchTimer = null;
     _radioDebounceTimer?.cancel();
@@ -181,6 +232,9 @@ class PlayerState extends ChangeNotifier
 
   /// Immediately triggers lyrics loading (e.g. when user opens lyrics sheet/tab)
   void requestLyricsNow() {
+    if (_holdingCrossfadeLyrics) {
+      return;
+    }
     _lyricsFetchTimer?.cancel();
     _lyricsFetchTimer = null;
     final track = _currentTrack;
@@ -188,26 +242,31 @@ class PlayerState extends ChangeNotifier
     final isVid =
         track.isVideo ||
         Track.detectIsVideo(track.title, track.album, coverUrl: track.coverUrl);
-    if (isVid) {
-      if (_isLoadingLyrics) {
-        Future.microtask(() {
-          if (_currentTrack?.id == track.id && _isLoadingLyrics) {
-            _isLoadingLyrics = false;
-            notifyListeners();
-          }
-        });
-      }
-      return;
-    }
+    final cp =
+        _counterpartCache['${track.id}:v'] ?? counterpartTrackNotifier.value;
+    final audioCounterpart = (isVid && cp != null && !cp.isVideo) ? cp : null;
     final token = _playToken;
-    if (_lyricsFetchingToken == token || _lyricsCompletedToken == token) return;
+    if (_lyricsFetchingToken == token || _lyricsCompletedToken == token) {
+      if (audioCounterpart != null && !_lyricsUsedCounterpart) {
+        // Retry once with resolved audio counterpart
+      } else {
+        return;
+      }
+    }
     Future.microtask(() {
+      if (_holdingCrossfadeLyrics) return;
       if (_currentTrack?.id == track.id &&
           token == _playToken &&
           _lyricsLines.isEmpty &&
-          _lyricsFetchingToken != token &&
-          _lyricsCompletedToken != token) {
-        unawaited(_loadLyricsForTrack(track, token));
+          _lyricsFetchingToken != token) {
+        unawaited(
+          _loadLyricsForTrack(
+            track,
+            token,
+            audioCounterpart: audioCounterpart,
+            forceRetry: audioCounterpart != null && !_lyricsUsedCounterpart,
+          ),
+        );
       }
     });
   }
@@ -241,8 +300,79 @@ class PlayerState extends ChangeNotifier
   }
 
   void _onQueueStateChanged() {
-    if (_currentTrack == null || _isTransitioning) return;
-    _prefetchNext();
+    final q = _queueState;
+    if (q != null) {
+      _autoplay = q.autoplay;
+      _collectionLocked = q.isCollectionLocked;
+      _syncInternalQueueFromQueueState();
+    }
+    if (_currentTrack == null || _isTransitioning || _isAdvancing) return;
+    _syncNextAfterQueueMutation();
+  }
+
+  /// Keeps [_queue] tail strictly mirrored with [_queueState.upNext] so removed
+  /// or replaced upcoming tracks are never retained in fallback lists or UI getters.
+  void _syncInternalQueueFromQueueState() {
+    final q = _queueState;
+    if (q == null) return;
+    final up = q.upNext.map((e) => e.track).toList();
+    if (_queue.isEmpty) {
+      if (q.current != null) {
+        _queue = [q.current!, ...up];
+        _currentIndex = 0;
+      }
+      return;
+    }
+    final safeIdx = _currentIndex.clamp(0, _queue.length - 1);
+    final curId = _queue[safeIdx].id;
+    if (q.current != null && q.current!.id == curId) {
+      final keepCount = safeIdx + 1;
+      if (_queue.length > keepCount) {
+        _queue.removeRange(keepCount, _queue.length);
+      }
+      _queue.addAll(up);
+      _currentIndex = safeIdx;
+    }
+  }
+
+  /// Synchronously invalidates any prefetched/preloaded/armed crossfade for an
+  /// outdated next song whenever upcoming queue entries change or are replaced.
+  void _invalidateNextTransition({bool forceResetDue = true}) {
+    _lastPrefetchedNextKey = '__none__';
+    _hasPrefetchedNext = false;
+    unawaited(_audioPlayer.setNext(null));
+    if (forceResetDue) {
+      unawaited(_audioPlayer.resetCrossfadeDue());
+    }
+    if (!_previewActive) {
+      final xfSession = CrossfadeController.instance.session.value;
+      // If crossfade armed/previewed away from a track that is still our active track,
+      // disarm it cleanly so it never transitions to an old removed song.
+      if (xfSession != null &&
+          _currentTrack != null &&
+          xfSession.from.id == _currentTrack!.id) {
+        _crossfadingToNext = false;
+        _armedCrossfadeStyle = null;
+        CrossfadeController.instance.end();
+        unawaited(_audioPlayer.cancelCrossfade(keepOutgoingIfUnstarted: true));
+      } else if (_crossfadingToNext && xfSession == null) {
+        _crossfadingToNext = false;
+        _armedCrossfadeStyle = null;
+      }
+    }
+  }
+
+  /// Re-evaluates the upcoming next track after a queue mutation and cancels
+  /// stale ExoPlayer / crossfade preloads when the next track changed.
+  void _syncNextAfterQueueMutation() {
+    final next = _peekNext();
+    final nextKey = next != null ? '${next.id}:${next.isVideo}' : '__none__';
+    if (nextKey != _lastPrefetchedNextKey) {
+      _invalidateNextTransition(forceResetDue: true);
+    }
+    if (_currentTrack != null && _isPlaying && !_interruptedByAudioFocus) {
+      _prefetchNext();
+    }
   }
 
   void _onStudioFxChanged() {
@@ -302,6 +432,7 @@ class PlayerState extends ChangeNotifier
     return _currentIndex > 0;
   }
 
+  String? get lyricsTrackId => _lyricsTrackId ?? _currentTrack?.id;
   List<Map<String, dynamic>> get lyricsLines => _lyricsLines;
   bool get isLoadingLyrics => _isLoadingLyrics;
   bool get hasLyrics => _lyricsLines.isNotEmpty;
@@ -373,23 +504,83 @@ class PlayerState extends ChangeNotifier
           _duration = d;
           final cur = _currentTrack;
           final realSec = d.inSeconds;
-          if (cur != null &&
-              realSec > 0 &&
-              (cur.durationSeconds <= 0 ||
-                  cur.durationSeconds == 210 ||
-                  cur.durationSeconds == 240) &&
-              cur.durationSeconds != realSec) {
+          if (cur != null && realSec > 0 && cur.durationSeconds != realSec) {
             final updated = cur.copyWith(durationSeconds: realSec);
-            _currentTrack = updated;
-            if (_currentIndex >= 0 &&
-                _currentIndex < _queue.length &&
-                _queue[_currentIndex].id == updated.id) {
-              _queue[_currentIndex] = updated;
+            if (_history.isNotEmpty && _history.first.id == updated.id) {
+              _history[0] = updated;
             }
-            if (_lyricsLines.isEmpty &&
-                _lyricsCompletedToken == _playToken &&
-                _lyricsFetchingToken != _playToken) {
-              unawaited(_loadLyricsForTrack(updated, _playToken, forceRetry: true));
+            if (cur.durationSeconds <= 0 ||
+                cur.durationSeconds == 210 ||
+                cur.durationSeconds == 240) {
+              _currentTrack = updated;
+              if (_currentIndex >= 0 &&
+                  _currentIndex < _queue.length &&
+                  _queue[_currentIndex].id == updated.id) {
+                _queue[_currentIndex] = updated;
+              }
+              if (_holdingCrossfadeLyrics) {
+                if (_pendingLyricsLines.isEmpty &&
+                    !_pendingLyricsReady &&
+                    _lyricsCompletedToken != _playToken &&
+                    _lyricsFetchingToken != _playToken) {
+                  unawaited(
+                    _loadLyricsForTrack(
+                      updated,
+                      _playToken,
+                      forceRetry: true,
+                      deferredToPending: true,
+                    ),
+                  );
+                }
+              } else if (_lyricsLines.isEmpty &&
+                  _lyricsCompletedToken == _playToken &&
+                  _lyricsFetchingToken != _playToken) {
+                unawaited(
+                  _loadLyricsForTrack(updated, _playToken, forceRetry: true),
+                );
+              }
+            }
+          }
+          final pv = previewNotifier.value;
+          if (_previewActive &&
+              !_previewXfStarted &&
+              pv != null &&
+              cur != null &&
+              cur.id == pv.from.id &&
+              CrossfadeController.instance.session.value == null &&
+              realSec > 0) {
+            final newStartSec = math.max(
+              0,
+              realSec - (pv.xf + XfPreview.kLead),
+            );
+            if ((pv.startSec - newStartSec).abs() >= 2) {
+              final newLead = (realSec - newStartSec - pv.xf)
+                  .clamp(0, XfPreview.kLead)
+                  .toDouble();
+              previewNotifier.value = XfPreview(
+                from: cur.copyWith(durationSeconds: realSec),
+                to: pv.to,
+                startSec: newStartSec,
+                lead: newLead,
+                xf: pv.xf,
+                style: pv.style,
+                reason: pv.reason,
+              );
+              final targetPos = Duration(seconds: newStartSec);
+              _seekTarget = targetPos;
+              _seekGuardUntil = DateTime.now().add(
+                const Duration(milliseconds: 450),
+              );
+              _setPosition(targetPos);
+              unawaited(_audioPlayer.resetCrossfadeDue());
+              unawaited(_audioPlayer.seek(targetPos));
+              _previewTimer?.cancel();
+              _previewTimer = Timer(
+                Duration(
+                  seconds: pv.xf * 2 + XfPreview.kLead + XfPreview.kTail + 25,
+                ),
+                stopCrossfadePreview,
+              );
             }
           }
           notifyListeners();
@@ -468,9 +659,83 @@ class PlayerState extends ChangeNotifier
       }),
     );
     _subs.add(_audioPlayer.onAudioFocusChanged.listen(_onAudioFocus));
+    CrossfadeController.instance.session.addListener(
+      _onCrossfadeSessionChanged,
+    );
+    CrossfadeController.instance.outPosition.addListener(
+      _onCrossfadeOutPosition,
+    );
+  }
+
+  bool get _holdingCrossfadeLyrics {
+    final xf = CrossfadeController.instance.session.value;
+    if (xf == null) return false;
+    return _pendingLyricsToken != null ||
+        (_lyricsTrackId != null && _lyricsTrackId != _currentTrack?.id) ||
+        _lyricsTrackId == xf.from.id;
+  }
+
+  void _clearPendingLyrics() {
+    _pendingLyricsTrackId = null;
+    _pendingLyricsToken = null;
+    _pendingLyricsLines = [];
+    _pendingLyricTimes = [];
+    _pendingLyricsSynced = false;
+    _pendingLyricsReady = false;
+  }
+
+  void _onCrossfadeOutPosition() {
+    if (!_holdingCrossfadeLyrics) {
+      return;
+    }
+    _updateLyricIndex(CrossfadeController.instance.outPosition.value);
+  }
+
+  void _onCrossfadeSessionChanged() {
+    if (CrossfadeController.instance.session.value == null) {
+      _commitPendingLyrics();
+    }
+  }
+
+  void _commitPendingLyrics() {
+    final token = _pendingLyricsToken;
+    if (token == null) return;
+    if (token != _playToken) {
+      _clearPendingLyrics();
+      return;
+    }
+    final nextId = _pendingLyricsTrackId ?? _currentTrack?.id;
+    final ready = _pendingLyricsReady;
+    final lines = _pendingLyricsLines;
+    final times = _pendingLyricTimes;
+    final synced = _pendingLyricsSynced;
+    _clearPendingLyrics();
+
+    _lyricsTrackId = nextId;
+    if (ready) {
+      _lyricsLines = lines;
+      _lyricTimes = times;
+      _lyricsSynced = synced;
+      _isLoadingLyrics = false;
+      _lyricsCompletedToken = token;
+      _updateLyricIndex(livePosition);
+    } else {
+      _lyricsLines = [];
+      _lyricTimes = [];
+      _lyricsSynced = false;
+      _isLoadingLyrics = _lyricsFetchingToken == token;
+      lyricIndexNotifier.value = -1;
+    }
+    notifyListeners();
   }
 
   void _onAudioFocus(({String state, int positionMs}) event) {
+    if (event.state == 'ducked' || event.state == 'unducked') {
+      // Notification ducking lowers volume transiently in native ExoPlayer without
+      // interrupting playback, seekbar progress, or play/pause controls.
+      _interruptedByAudioFocus = false;
+      return;
+    }
     if (event.state == 'interrupted') {
       _interruptedByAudioFocus = true;
       _isTransitioning = false;
@@ -485,7 +750,9 @@ class PlayerState extends ChangeNotifier
         final frozen = _clampPosition(Duration(milliseconds: event.positionMs));
         positionNotifier.value = frozen;
         _lastReportedPosition = frozen;
-        _updateLyricIndex(frozen);
+        if (!_holdingCrossfadeLyrics) {
+          _updateLyricIndex(frozen);
+        }
       }
       if (_isPlaying) {
         _isPlaying = false;
@@ -502,7 +769,9 @@ class PlayerState extends ChangeNotifier
         final pos = _clampPosition(Duration(milliseconds: event.positionMs));
         positionNotifier.value = pos;
         _lastReportedPosition = pos;
-        _updateLyricIndex(pos);
+        if (!_holdingCrossfadeLyrics) {
+          _updateLyricIndex(pos);
+        }
       }
       if (!_isPlaying) {
         _isPlaying = true;
@@ -511,6 +780,9 @@ class PlayerState extends ChangeNotifier
       }
       if (_appliedVolume < volumeNotifier.value * 0.9) {
         unawaited(_applyVolume(volumeNotifier.value));
+      }
+      if (_fadeVolume < 0.99) {
+        unawaited(_applyFadeVolume(1.0));
       }
       if (_currentTrack?.isVideo == true &&
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
@@ -544,36 +816,68 @@ class PlayerState extends ChangeNotifier
     int token,
     String message,
   ) async {
+    _startupWatchdogTimer?.cancel();
+    _startupWatchdogTimer = null;
     final attemptKey = '${track.id}:$token';
-    if (_lastRecoveryAttemptKey == attemptKey) {
+    if (_recoveryAttemptKey != attemptKey) {
+      _recoveryAttemptKey = attemptKey;
+      _recoveryStage = 0;
+    }
+    if (_recoveryStage >= 2) {
       await _skipAfterErrorOrStop(track, token, message);
       return;
     }
-    _lastRecoveryAttemptKey = attemptKey;
     _isRecoveringError = true;
     _isBuffering = true;
     notifyListeners();
 
     try {
+      if (_fadeVolume < 0.99) {
+        unawaited(_applyFadeVolume(1.0));
+      }
       final resumePosMs = livePosition.inMilliseconds;
       final canResumeAtOffset =
           _lastReportedPosition > const Duration(seconds: 2) &&
           resumePosMs > 2000 &&
           (_duration.inMilliseconds <= 10000 ||
               resumePosMs < (_duration.inMilliseconds - 5000));
-      final recovered = await _playViaResolver(
-        track,
-        token,
-        startMs: canResumeAtOffset ? resumePosMs : null,
-      );
-      if (token != _playToken) return;
-      if (recovered) {
-        _isPlaying = true;
-        _isBuffering = false;
-        _lastError = null;
-        notifyListeners();
-        return;
+
+      if (_recoveryStage == 0) {
+        _recoveryStage = 1;
+        final recovered = await _playViaResolver(
+          track,
+          token,
+          startMs: canResumeAtOffset ? resumePosMs : null,
+          forceRefresh: true,
+        ).timeout(const Duration(seconds: 5), onTimeout: () => false);
+        if (token != _playToken) return;
+        if (recovered) {
+          _isPlaying = true;
+          _isBuffering = true;
+          _lastError = null;
+          notifyListeners();
+          return;
+        }
       }
+
+      if (_recoveryStage == 1) {
+        _recoveryStage = 2;
+        final videoId = track.id.replaceFirst('yt-', '').trim();
+        if (await _playViaServerProxy(
+          track,
+          videoId,
+          token,
+          startMs: canResumeAtOffset ? resumePosMs : null,
+        )) {
+          if (token != _playToken) return;
+          _isPlaying = true;
+          _isBuffering = true;
+          _lastError = null;
+          notifyListeners();
+          return;
+        }
+      }
+
       await _skipAfterErrorOrStop(track, token, message);
     } finally {
       _isRecoveringError = false;
@@ -614,6 +918,8 @@ class PlayerState extends ChangeNotifier
       _isTransitioning = false;
       _pausing = false;
       _isBuffering = false;
+      _startupWatchdogTimer?.cancel();
+      _startupWatchdogTimer = null;
       _prefetchDebounceTimer?.cancel();
       _prefetchDebounceTimer = null;
       _radioDebounceTimer?.cancel();
@@ -652,7 +958,12 @@ class PlayerState extends ChangeNotifier
     _setPosition(pos);
     if (pos > const Duration(seconds: 2) && _isPlaying) {
       _consecutiveErrorCount = 0;
-      _lastRecoveryAttemptKey = null;
+      _recoveryAttemptKey = null;
+      _recoveryStage = 0;
+    }
+    if (pos > Duration.zero) {
+      _startupWatchdogTimer?.cancel();
+      _startupWatchdogTimer = null;
     }
     if (_isBuffering && pos > Duration.zero) {
       _isBuffering = false;
@@ -698,7 +1009,9 @@ class PlayerState extends ChangeNotifier
     _sinceReport
       ..reset()
       ..start();
-    _updateLyricIndex(pos);
+    if (!_holdingCrossfadeLyrics) {
+      _updateLyricIndex(pos);
+    }
 
     // If track has been playing for >= 12s, ensure next track is prefetched for gapless transition
     if (!_hasPrefetchedNext &&
@@ -721,14 +1034,23 @@ class PlayerState extends ChangeNotifier
     final track = _currentTrack;
     final next = _peekNext();
     if (track == null || next == null || !_canCrossfade()) return;
+    final resolvedFrom = (track.durationSeconds <= 0 && _duration.inSeconds > 0)
+        ? track.copyWith(durationSeconds: _duration.inSeconds)
+        : track;
     final s = SettingsState.instance;
     final pick = AutoCrossfade.resolve(
-      from: track,
+      from: resolvedFrom,
       to: next,
       setting: s.crossfadeStyle,
       seconds: s.crossfadeSeconds,
       allowFx: s.crossfadeAutoFx,
+      disabledStyles: s.disabledAutoCrossfadeStyles,
     );
+    if (kDebugMode) {
+      debugPrint(
+        '[Crossfade] ${resolvedFrom.title} -> ${next.title}: setting=${s.crossfadeStyle} pick=${pick.nativeId} (${pick.reason})',
+      );
+    }
     _crossfadingToNext = true;
     _armedCrossfadeStyle = pick.nativeId;
     // must reach native BEFORE the play() that prepareCrossfade() serves
@@ -736,7 +1058,7 @@ class PlayerState extends ChangeNotifier
       _audioPlayer.setCrossfade(s.crossfadeSeconds * 1000, pick.nativeId),
     );
     CrossfadeController.instance.arm(
-      from: track,
+      from: resolvedFrom,
       pos: livePosition,
       duration: _duration,
       style: pick.style,
@@ -776,6 +1098,7 @@ class PlayerState extends ChangeNotifier
     _previewTimer?.cancel();
     _previewXfStarted = false;
     _previewActive = true;
+    CrossfadeController.instance.end();
 
     final dur = from.durationSeconds;
     final startSec = math.max(0, dur - (sec + XfPreview.kLead));
@@ -786,6 +1109,7 @@ class PlayerState extends ChangeNotifier
       setting: s.crossfadeStyle,
       seconds: sec,
       allowFx: s.crossfadeAutoFx,
+      disabledStyles: s.disabledAutoCrossfadeStyles,
     );
     previewNotifier.value = XfPreview(
       from: from,
@@ -804,6 +1128,7 @@ class PlayerState extends ChangeNotifier
       collectionLocked: true,
       startMs: startSec * 1000,
     );
+    unawaited(_audioPlayer.setCrossfade(sec * 1000, pick.nativeId));
     // safety net: preview can never run forever
     _previewTimer = Timer(
       Duration(seconds: sec * 2 + XfPreview.kLead + XfPreview.kTail + 25),
@@ -838,20 +1163,33 @@ class PlayerState extends ChangeNotifier
 
   /// Replace the queue and start playing. If [shuffle] is null the current
   /// shuffle setting is kept (like Apple Music).
-  /// When [collectionLocked] is true, playback strictly stays inside [tracks].
+  /// When [collectionLocked] is true (default), playback strictly stays inside
+  /// [tracks] and never injects external Radio Mix / autoplay tracks.
   Future<void> setQueue(
     List<Track> tracks, {
     int startIndex = 0,
     bool? shuffle,
-    bool collectionLocked = false,
+    bool collectionLocked = true,
     PlaybackContext? context,
     int? startMs,
   }) async {
     if (tracks.isEmpty) return;
+    _mixToken++;
+    _lastTransitionHandled = null;
+    _cancelEarlyTimers();
+    _crossfadingToNext = false;
+    _armedCrossfadeStyle = null;
+    _clearPendingLyrics();
+    if (!_previewActive) {
+      CrossfadeController.instance.end();
+    }
     _collectionLocked = collectionLocked;
-    _queueState?.setCollectionLocked(collectionLocked);
+    _autoplay = !collectionLocked;
+    _autoplayStartIndex = null;
     _lastPrefetchedNextKey = '__none__';
+    _hasPrefetchedNext = false;
     unawaited(_audioPlayer.setNext(null));
+    unawaited(_audioPlayer.resetCrossfadeDue());
 
     final ctx =
         context ??
@@ -873,7 +1211,17 @@ class PlayerState extends ChangeNotifier
     _currentIndex = startIndex.clamp(0, _queue.length - 1);
 
     if (_queueState != null) {
-      _queueState!.setContext(ctx, startIndex: startIndex, shuffle: doShuffle);
+      _queueState!.setAutoplay(
+        !collectionLocked,
+        unlockIfEnabling: !collectionLocked,
+      );
+      _queueState!.setCollectionLocked(collectionLocked);
+      _queueState!.setContext(
+        ctx,
+        startIndex: startIndex,
+        shuffle: doShuffle,
+        collectionLocked: collectionLocked,
+      );
       final cur = _queueState!.current;
       if (cur != null) {
         await _startCurrentTrack(cur, startMs: startMs);
@@ -891,6 +1239,7 @@ class PlayerState extends ChangeNotifier
       tracks,
       startIndex: _rng.nextInt(tracks.length),
       shuffle: true,
+      collectionLocked: true,
     );
   }
 
@@ -902,7 +1251,9 @@ class PlayerState extends ChangeNotifier
         DownloadService.instance.getLocalAudioPath(track.id) != null;
     if (syncQueue) {
       _queueState?.syncCurrent(track);
-      if (!isOffline) {
+      if (!isOffline &&
+          !_collectionLocked &&
+          (_queueState?.autoplay ?? false)) {
         unawaited(_queueState?.ensureAutoplay());
       }
     }
@@ -929,6 +1280,7 @@ class PlayerState extends ChangeNotifier
     final cur = _queue[_currentIndex];
     final oi = _originalQueue.indexWhere((t) => t.id == cur.id);
     _originalQueue.insert(oi >= 0 ? oi + 1 : _originalQueue.length, track);
+    _syncNextAfterQueueMutation();
     HapticFeedback.lightImpact();
     IslandNotifier.instance.show(
       IslandNotification(
@@ -970,6 +1322,7 @@ class PlayerState extends ChangeNotifier
     _originalQueue.insert(origInsertIndex, track);
 
     _queueState?.addToQueue(track);
+    _syncNextAfterQueueMutation();
 
     HapticFeedback.lightImpact();
     final queueTitle = _consecutivePlayNextCount == 1
@@ -999,6 +1352,7 @@ class PlayerState extends ChangeNotifier
     }
     _queue.add(track);
     _originalQueue.add(track);
+    _syncNextAfterQueueMutation();
     HapticFeedback.lightImpact();
     IslandNotifier.instance.show(
       IslandNotification(
@@ -1033,6 +1387,7 @@ class PlayerState extends ChangeNotifier
         } else {
           _queue.add(tracks.first);
           _originalQueue.add(tracks.first);
+          _syncNextAfterQueueMutation();
           notifyListeners();
         }
       }
@@ -1045,6 +1400,7 @@ class PlayerState extends ChangeNotifier
       _queueState?.addAll(tracks);
       _queue.addAll(tracks);
       _originalQueue.addAll(tracks);
+      _syncNextAfterQueueMutation();
       notifyListeners();
     }
 
@@ -1061,57 +1417,201 @@ class PlayerState extends ChangeNotifier
     return tracks.length;
   }
 
-  /// Starts a mix from [seed] without restarting playback from 0:00 if [seed]
-  /// is already the active track, and queues related tracks as one bulk batch.
-  Future<void> startMix(Track seed) async {
+  /// Starts a Radio Mix from [seed] without restarting playback from 0:00 if
+  /// [seed] is already the active track.
+  /// Synchronously replaces any stale upcoming songs and disarms pending
+  /// crossfades so crossfade follows ONLY the new Radio Mix tracks, matching the
+  /// seed song's language, vibe, genre, and audio/video format with fresh variety.
+  Future<void> startMix(Track seed, {String? contextHint}) async {
+    final mixToken = ++_mixToken;
+    _cancelEarlyTimers();
+
     final seedNorm = seed.id.replaceFirst('yt-', '').trim();
     final curNorm = _currentTrack?.id.replaceFirst('yt-', '').trim() ?? '';
     final isAlreadyCurrent =
-        _currentTrack != null && seedNorm.isNotEmpty && seedNorm == curNorm;
+        _currentTrack != null &&
+        ((seedNorm.isNotEmpty && seedNorm == curNorm) ||
+            _currentTrack!.id == seed.id);
+
+    final activeSeed = isAlreadyCurrent ? _currentTrack! : seed;
+    final contextLabel = contextHint ?? _queueState?.context?.title;
+
+    // Collect old upcoming IDs/signatures before clearing so refresh gives fresh songs
+    final oldUpcoming = _queueState != null
+        ? _queueState!.upNext.map((e) => e.track).toList()
+        : (_currentIndex + 1 < _queue.length
+              ? _queue.sublist(_currentIndex + 1)
+              : const <Track>[]);
+
+    _collectionLocked = false;
+    _autoplay = true;
+    _autoplayStartIndex = isAlreadyCurrent ? (_currentIndex + 1) : 1;
 
     if (isAlreadyCurrent) {
+      // Synchronously replace upcoming queue & cancel stale crossfade/next item
+      // BEFORE awaiting network recommendations.
+      if (_currentIndex + 1 < _queue.length) {
+        _queue.removeRange(_currentIndex + 1, _queue.length);
+      }
+      final keepIds = _queue.map((t) => t.id).toSet();
+      _originalQueue.removeWhere((t) => !keepIds.contains(t.id));
+      _queueState?.clearUpcomingForMix(activeSeed);
+      _invalidateNextTransition(forceResetDue: true);
+      notifyListeners();
+
       if (!_isPlaying) {
         await resume();
       }
     } else {
-      await playMedia(seed);
+      // Switching to a new seed track: wipe old queue & disarm crossfade immediately.
+      _crossfadingToNext = false;
+      _armedCrossfadeStyle = null;
+      if (!_previewActive) {
+        CrossfadeController.instance.end();
+      }
+      _lastPrefetchedNextKey = '__none__';
+      _hasPrefetchedNext = false;
+      unawaited(_audioPlayer.setNext(null));
+      unawaited(_audioPlayer.resetCrossfadeDue());
+      _queue = [activeSeed];
+      _originalQueue = [activeSeed];
+      _currentIndex = 0;
+      _queueState?.clearUpcomingForMix(activeSeed);
+      await _startCurrent(source: 'mix');
     }
 
+    if (mixToken != _mixToken) return;
     if (seedNorm.isEmpty || seedNorm.startsWith('trk_')) return;
 
     try {
-      final nextTracks = await InnerTubeService.instance.getNextQueue(seed.id);
-      if (nextTracks.isEmpty) return;
+      final activeNorm = activeSeed.id.replaceFirst('yt-', '').trim();
+      final removedIds = <String>{
+        for (final t in oldUpcoming) ...[
+          t.id,
+          t.id.replaceFirst('yt-', '').trim(),
+        ],
+      }..removeWhere((s) => s.isEmpty);
+      final removedSigs = <String>{
+        for (final t in oldUpcoming)
+          SmartQueueEngine.normalizeSignature(t.title, t.artist),
+      }..remove('');
 
-      final seenIds = <String>{
-        seedNorm,
-        if (curNorm.isNotEmpty) curNorm,
-        ..._queue
-            .skip(math.max(0, _currentIndex))
-            .map((t) => t.id.replaceFirst('yt-', '').trim()),
-      };
+      final baseExcludeIds = <String>{
+        activeSeed.id,
+        if (activeNorm.isNotEmpty) activeNorm,
+        ..._playedSessionTrackIds,
+        if (_queueState != null)
+          ..._queueState!.history.reversed
+              .take(SmartQueueWeights.duplicateHistoryWindow)
+              .expand(
+                (e) => [e.track.id, e.track.id.replaceFirst('yt-', '').trim()],
+              ),
+      }..removeWhere((s) => s.isEmpty);
 
-      final fresh = <Track>[];
-      for (final next in nextTracks) {
-        final nextNorm = next.id.replaceFirst('yt-', '').trim();
-        if (nextNorm.isEmpty || !seenIds.add(nextNorm)) continue;
-        fresh.add(next);
+      final baseExcludeSigs = <String>{
+        SmartQueueEngine.normalizeSignature(
+          activeSeed.title,
+          activeSeed.artist,
+        ),
+        if (_queueState != null)
+          ..._queueState!.history.reversed
+              .take(SmartQueueWeights.duplicateHistoryWindow)
+              .map(
+                (e) => SmartQueueEngine.normalizeSignature(e.title, e.artist),
+              ),
+      }..remove('');
+
+      Future<List<Track>> fetchMix(
+        Set<String> exIds,
+        Set<String> exSigs,
+      ) async {
+        final provider = mixProvider ?? _queueState?.autoplayProvider;
+        if (mixProvider != null) {
+          return SmartQueueEngine.filterAndRank(
+            candidates: await mixProvider!(activeSeed, exIds, exSigs),
+            seed: activeSeed,
+            existingIds: exIds,
+            existingSignatures: exSigs,
+            count: 20,
+            randomize: true,
+            contextHint: contextLabel,
+          );
+        }
+        final fetched = await SmartQueueEngine.fetchAndRank(
+          seed: activeSeed,
+          existingIds: exIds,
+          existingSignatures: exSigs,
+          count: 20,
+          randomize: true,
+          contextHint: contextLabel,
+        );
+        if (fetched.isNotEmpty) return fetched;
+        if (provider != null) {
+          return SmartQueueEngine.filterAndRank(
+            candidates: await provider(activeSeed, exIds, exSigs),
+            seed: activeSeed,
+            existingIds: exIds,
+            existingSignatures: exSigs,
+            count: 20,
+            randomize: true,
+            contextHint: contextLabel,
+          );
+        }
+        return const [];
       }
 
-      if (fresh.isNotEmpty) {
-        playLastBatch(fresh, forceBulkNotification: true);
+      var fresh = await fetchMix(
+        {...baseExcludeIds, ...removedIds},
+        {...baseExcludeSigs, ...removedSigs},
+      );
+
+      // If strict removal exclusion left too few tracks on a tiny catalog, retry
+      // while keeping base session/seed exclusions.
+      if (fresh.isEmpty && removedIds.isNotEmpty) {
+        fresh = await fetchMix(baseExcludeIds, baseExcludeSigs);
       }
+
+      if (mixToken != _mixToken) return;
+      final stillSameSeed =
+          _currentTrack != null &&
+          (_currentTrack!.id == activeSeed.id ||
+              (activeNorm.isNotEmpty &&
+                  _currentTrack!.id.replaceFirst('yt-', '').trim() ==
+                      activeNorm));
+      if (!stillSameSeed || fresh.isEmpty) return;
+
+      // Replace upcoming queue strictly with the fresh Radio Mix tracks
+      if (_currentIndex + 1 < _queue.length) {
+        _queue.removeRange(_currentIndex + 1, _queue.length);
+      }
+      _queue.addAll(fresh);
+      _originalQueue = List.of(_queue);
+      _queueState?.setRadioMixQueue(activeSeed, fresh);
+
+      _syncNextAfterQueueMutation();
+      notifyListeners();
+
+      final count = fresh.length;
+      IslandNotifier.instance.show(
+        IslandNotification(
+          id: 'start_mix_${DateTime.now().millisecondsSinceEpoch}',
+          title: 'Radio Mix Started',
+          body: '$count matching ${count == 1 ? "song" : "songs"} queued',
+        ),
+      );
     } catch (_) {}
   }
 
   /// Tap a row in "Playing Next": advance directly to this queue entry.
   Future<void> jumpTo(QueueEntry e) async {
+    _invalidateNextTransition(forceResetDue: true);
     _queueState?.jumpTo(e);
     await _startCurrentTrack(e.track);
   }
 
   /// Tap a row in "History": rewind and play from history.
   Future<void> playFromHistory(QueueEntry e) async {
+    _invalidateNextTransition(forceResetDue: true);
     _queueState?.playFromHistory(e);
     await _startCurrentTrack(e.track);
   }
@@ -1143,6 +1643,7 @@ class PlayerState extends ChangeNotifier
     if (_autoplayStartIndex != null && index < _autoplayStartIndex!) {
       _autoplayStartIndex = _autoplayStartIndex! - 1;
     }
+    _syncNextAfterQueueMutation();
     notifyListeners();
   }
 
@@ -1163,6 +1664,7 @@ class PlayerState extends ChangeNotifier
     } else if (oldIndex > _currentIndex && newIndex <= _currentIndex) {
       _currentIndex++;
     }
+    _syncNextAfterQueueMutation();
     notifyListeners();
   }
 
@@ -1172,6 +1674,7 @@ class PlayerState extends ChangeNotifier
     final keep = _queue.map((t) => t.id).toSet();
     _originalQueue.removeWhere((t) => !keep.contains(t.id));
     _autoplayStartIndex = null;
+    _invalidateNextTransition(forceResetDue: true);
     IslandNotifier.instance.show(
       IslandNotification(
         id: 'queue_clear_${DateTime.now().millisecondsSinceEpoch}',
@@ -1194,6 +1697,10 @@ class PlayerState extends ChangeNotifier
     int? startMs,
     String source = 'manual',
   }) async {
+    if (source != 'room' && source != 'mix' && _queue.isEmpty) {
+      _collectionLocked = true;
+      _autoplay = false;
+    }
     _currentTrack = track;
     final idx = _queue.indexWhere((t) => t.id == track.id);
     if (idx >= 0) {
@@ -1205,6 +1712,35 @@ class PlayerState extends ChangeNotifier
       _currentIndex = at;
     }
     await _startCurrent(startMs: startMs, source: source);
+  }
+
+  Future<void> _enrichUnknownTrackMetadata(Track track, int token) async {
+    final rawArtist = track.artist.trim().toLowerCase();
+    if (rawArtist.isNotEmpty &&
+        rawArtist != 'unknown artist' &&
+        !MediaNormalizer.isDistributorOrLabel(track.artist)) {
+      return;
+    }
+    try {
+      final enriched = await InnerTubeService.instance
+          .enrichTrackArtistIfUnknown(track);
+      if (token != _playToken) return;
+      if (enriched.artist == track.artist && enriched.title == track.title) {
+        return;
+      }
+      _currentTrack = enriched;
+      if (_currentIndex >= 0 &&
+          _currentIndex < _queue.length &&
+          _queue[_currentIndex].id == enriched.id) {
+        _queue[_currentIndex] = enriched;
+      }
+      LibraryStore.instance.registerTrack(enriched);
+      notifyListeners();
+      if (_lyricsLines.isEmpty) {
+        _lyricsCompletedToken = null;
+        unawaited(_loadLyricsForTrack(enriched, token));
+      }
+    } catch (_) {}
   }
 
   Future<void> _startCurrent({int? startMs, String source = 'manual'}) async {
@@ -1219,10 +1755,13 @@ class PlayerState extends ChangeNotifier
 
     _currentTrack = track;
     LibraryStore.instance.registerTrack(track);
+    unawaited(_enrichUnknownTrackMetadata(track, token));
     // Request media notification permission on Android 13+ when playback begins
     unawaited(PermissionService.instance.ensureNotificationPermission());
     _isTransitioning = true;
     _pausing = false;
+    _recoveryAttemptKey = null;
+    _recoveryStage = 0;
     _isBuffering = !_crossfadingToNext;
     _isPlaying = true;
     _lastError = null;
@@ -1283,53 +1822,33 @@ class PlayerState extends ChangeNotifier
             },
         ],
       );
+      _cacheTrackArtworkForReplay(track);
     }
 
-    // Synchronously reset lyrics so old song lyrics never linger
-    _lyricsLines = [];
-    _lyricTimes = [];
-    _lyricsSynced = false;
-    _lyricsFetchingToken = null;
-    _lyricsCompletedToken = null;
-    lyricIndexNotifier.value = -1;
-
-    _cancelEarlyTimers();
-    _hasPrefetchedNext = false;
-
-    final isVid =
-        track.isVideo ||
-        Track.detectIsVideo(track.title, track.album, coverUrl: track.coverUrl);
+    final isVid = source == 'mode_switch'
+        ? track.isVideo
+        : (track.isVideo ||
+              Track.detectIsVideo(
+                track.title,
+                track.album,
+                coverUrl: track.coverUrl,
+              ));
     if (isVid && !track.isVideo) {
       track = track.copyWith(isVideo: true);
       _queue[_currentIndex] = track;
       _currentTrack = track;
     }
-
-    // Check offline downloaded lyrics first (never for video songs)
-    final offlineLyrics =
-        isVid ? null : DownloadService.instance.getLocalLyrics(track.id);
-    if (offlineLyrics != null && offlineLyrics.isNotEmpty) {
-      _lyricsLines = offlineLyrics.lines;
-      _lyricTimes = offlineLyrics.lines
-          .map((l) => ((l['timeMs'] ?? l['startMs']) as num?)?.toInt() ?? 0)
-          .toList();
-      _lyricsSynced = offlineLyrics.synced;
-      _isLoadingLyrics = false;
+    if (source == 'mode_switch') {
       notifyListeners();
-    } else if (isOffline || isVid) {
-      // Offline track without local lyrics, or video song: never fetch lyrics over network
-      _lyricsLines = [];
-      _lyricTimes = [];
-      _lyricsSynced = false;
-      _isLoadingLyrics = false;
-      notifyListeners();
-    } else {
-      _isLoadingLyrics = true;
-      notifyListeners();
-      unawaited(_loadLyricsForTrack(track, token));
     }
 
+    _prepareLyricsForTrack(track, token, isOffline: isOffline, isVid: isVid);
+
+    _cancelEarlyTimers();
+    _hasPrefetchedNext = false;
+
     unawaited(_resolveAccent(track, token));
+    unawaited(_resolveCounterpartForTrack(track, token));
 
     try {
       if (isVid) {
@@ -1337,15 +1856,16 @@ class PlayerState extends ChangeNotifier
         if (token != _playToken) return;
       } else if (videoTextureIdNotifier.value != null) {
         videoTextureIdNotifier.value = null;
-        unawaited(_audioPlayer.releaseVideoSurface());
+        await _audioPlayer.releaseVideoSurface();
+        if (token != _playToken) return;
       }
       final xfadeSec = SettingsState.instance.crossfadeSeconds;
       final isCrossfading = _crossfadingToNext && xfadeSec > 0;
       final crossfadeMs = isCrossfading ? (xfadeSec * 1000) : 0;
       final crossfadeStyle = isCrossfading ? _armedCrossfadeStyle : null;
 
-      if (!isCrossfading) {
-        unawaited(_applyVolume(0));
+      if (!isCrossfading && source != 'mode_switch') {
+        unawaited(_applyFadeVolume(0));
       }
       await _playWithFallback(
         track,
@@ -1361,10 +1881,33 @@ class PlayerState extends ChangeNotifier
       if (isCrossfading) _isBuffering = false;
       notifyListeners();
 
+      if (!isOffline && !isCrossfading) {
+        _startupWatchdogTimer?.cancel();
+        _startupWatchdogTimer = Timer(const Duration(milliseconds: 3200), () {
+          if (token == _playToken &&
+              _isPlaying &&
+              _isBuffering &&
+              (_lastReportedPosition == Duration.zero ||
+                  (startMs != null &&
+                      (_lastReportedPosition.inMilliseconds - startMs).abs() <
+                          400)) &&
+              !_isRecoveringError &&
+              !_pausing &&
+              _recoveryStage == 0) {
+            if (kDebugMode) {
+              debugPrint(
+                '[PlayerState] Startup stalled >4.5s for "${track.title}" — triggering fast fallback',
+              );
+            }
+            unawaited(_recoverFromEngineError(track, token, 'startup_timeout'));
+          }
+        });
+      }
+
       if (!isCrossfading) {
         // Apple Music always eases audio in instead of cutting it.
         const rampDuration = Duration(milliseconds: 220);
-        unawaited(_rampVolume(volumeNotifier.value, rampDuration));
+        unawaited(_rampFadeVolume(1.0, rampDuration));
       }
       _crossfadingToNext = false;
       _armedCrossfadeStyle = null;
@@ -1390,7 +1933,7 @@ class PlayerState extends ChangeNotifier
         _hasPrefetchedNext = true;
         _prefetchNext();
       } else {
-        _prefetchDebounceTimer = Timer(const Duration(seconds: 4), () {
+        _prefetchDebounceTimer = Timer(const Duration(seconds: 1), () {
           if (token == _playToken && _isPlaying && !_hasPrefetchedNext) {
             _hasPrefetchedNext = true;
             _prefetchNext();
@@ -1417,6 +1960,7 @@ class PlayerState extends ChangeNotifier
         });
       }
     } catch (e) {
+      unawaited(_applyFadeVolume(1.0));
       if (token != _playToken) return;
       if (kDebugMode) debugPrint('Audio playback error: $e');
       _crossfadingToNext = false;
@@ -1531,12 +2075,14 @@ class PlayerState extends ChangeNotifier
         track.streamUrl!.isNotEmpty &&
         !track.streamUrl!.contains('audio-ssl') &&
         !track.streamUrl!.contains('mzstatic') &&
+        !track.streamUrl!.contains('googlevideo.com') &&
         !track.streamUrl!.contains('localhost') &&
         !track.streamUrl!.contains('stream-youtube')) {
       try {
         if (token != _playToken) return;
         await _audioPlayer.playUrl(
           url: track.streamUrl!,
+          mediaId: track.id,
           title: track.title,
           artist: track.artist,
           artworkUrl: track.coverUrl,
@@ -1621,12 +2167,14 @@ class PlayerState extends ChangeNotifier
         track.streamUrl!.isNotEmpty &&
         !track.streamUrl!.contains('audio-ssl') &&
         !track.streamUrl!.contains('mzstatic') &&
+        !track.streamUrl!.contains('googlevideo.com') &&
         !track.streamUrl!.contains('localhost') &&
         !track.streamUrl!.contains('stream-youtube')) {
       try {
         if (token != _playToken) return;
         await _audioPlayer.playUrl(
           url: track.streamUrl!,
+          mediaId: track.id,
           title: track.title,
           artist: track.artist,
           artworkUrl: track.coverUrl,
@@ -1642,34 +2190,68 @@ class PlayerState extends ChangeNotifier
     }
 
     // 5. Emergency server proxy (/stream-youtube) as absolute last resort
-    if (hasValidVideoId) {
-      try {
-        final ytWatchUrl = 'https://www.youtube.com/watch?v=$videoId';
-        final proxyUrl =
-            '${ApiService.baseUrl}/api/utils/stream-youtube'
-            '?url=${Uri.encodeQueryComponent(ytWatchUrl)}'
-            '&title=${Uri.encodeQueryComponent(track.title)}'
-            '&artist=${Uri.encodeQueryComponent(track.artist)}'
-            '&trackId=${Uri.encodeQueryComponent(track.id)}';
-        if (token != _playToken) return;
-        await _audioPlayer.playUrl(
-          url: proxyUrl,
-          title: track.title,
-          artist: track.artist,
-          artworkUrl: track.coverUrl,
+    if (hasValidVideoId &&
+        await _playViaServerProxy(
+          track,
+          videoId,
+          token,
           startMs: startMs,
           loudnessDb: loudnessDb,
           crossfadeMs: crossfadeMs,
           crossfadeStyle: crossfadeStyle,
-        );
-        return;
-      } catch (e) {
-        error = e;
-      }
+          onError: (e) => error = e,
+        )) {
+      return;
     }
 
     throw error ??
         StateError('Unable to resolve audio stream for "${track.title}"');
+  }
+
+  Future<bool> _playViaServerProxy(
+    Track track,
+    String videoId,
+    int token, {
+    int? startMs,
+    double? loudnessDb,
+    int crossfadeMs = 0,
+    String? crossfadeStyle,
+    void Function(Object e)? onError,
+  }) async {
+    try {
+      final hasYtId =
+          videoId.length == 11 &&
+          !videoId.contains(' ') &&
+          !videoId.startsWith('http') &&
+          !videoId.startsWith('gen-');
+      final urlParam = hasYtId
+          ? 'https://www.youtube.com/watch?v=$videoId'
+          : (track.artist.isNotEmpty
+                ? '${track.artist} - ${track.title}'
+                : track.title);
+      final proxyUrl =
+          '${ApiService.baseUrl}/api/utils/stream-youtube'
+          '?url=${Uri.encodeQueryComponent(urlParam)}'
+          '&title=${Uri.encodeQueryComponent(track.title)}'
+          '&artist=${Uri.encodeQueryComponent(track.artist)}'
+          '&trackId=${Uri.encodeQueryComponent(track.id)}';
+      if (token != _playToken) return false;
+      await _audioPlayer.playUrl(
+        url: proxyUrl,
+        mediaId: hasYtId ? videoId : track.id,
+        title: track.title,
+        artist: track.artist,
+        artworkUrl: track.coverUrl,
+        startMs: startMs,
+        loudnessDb: loudnessDb,
+        crossfadeMs: crossfadeMs,
+        crossfadeStyle: crossfadeStyle,
+      );
+      return true;
+    } catch (e) {
+      onError?.call(e);
+      return false;
+    }
   }
 
   Future<bool> _playViaResolver(
@@ -1679,6 +2261,7 @@ class PlayerState extends ChangeNotifier
     double? loudnessDb,
     int crossfadeMs = 0,
     String? crossfadeStyle,
+    bool forceRefresh = false,
   }) async {
     final videoId = track.id.replaceFirst('yt-', '').trim();
 
@@ -1692,7 +2275,10 @@ class PlayerState extends ChangeNotifier
               quality: SettingsState.instance.videoQuality,
             );
         if (token != _playToken) return false;
-        if (streams != null && streams.audioUrl.isNotEmpty) {
+        if (streams != null &&
+            streams.audioUrl.isNotEmpty &&
+            !streams.audioUrl.contains('mzstatic') &&
+            !streams.audioUrl.contains('audio-ssl')) {
           await _audioPlayer.playUrl(
             url: streams.audioUrl,
             mediaId: videoId,
@@ -1720,9 +2306,13 @@ class PlayerState extends ChangeNotifier
       final resolved = await StreamResolverService.instance.resolveTrack(
         track,
         quality: SettingsState.instance.audioQuality,
+        forceRefresh: forceRefresh,
       );
       if (token != _playToken) return false;
-      if (resolved != null && resolved.url.isNotEmpty) {
+      if (resolved != null &&
+          resolved.url.isNotEmpty &&
+          !resolved.url.contains('mzstatic') &&
+          !resolved.url.contains('audio-ssl')) {
         await _audioPlayer.playUrl(
           url: resolved.url,
           mediaId: videoId,
@@ -1791,6 +2381,23 @@ class PlayerState extends ChangeNotifier
     _lastPrefetchedNextKey = nextKey;
 
     if (nextTrack != null) {
+      if (isCurrentVideo &&
+          !nextTrack.isVideo &&
+          !_counterpartCache.containsKey('${nextTrack.id}:a')) {
+        final target = nextTrack;
+        unawaited(
+          InnerTubeService.instance
+              .getCounterpartTrack(target)
+              .then((cp) {
+                if (_disposed) return;
+                _counterpartCache['${target.id}:a'] = cp;
+                if (cp != null) {
+                  _counterpartCache['${cp.id}:v'] ??= target;
+                }
+              })
+              .catchError((_) {}),
+        );
+      }
       _hasPrefetchedNext = true;
       final isAndroid =
           !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -1909,12 +2516,14 @@ class PlayerState extends ChangeNotifier
     _pausing = true;
     notifyListeners();
 
-    final completed = await _rampVolume(0, fade, curve: Curves.easeInCubic);
+    final completed = await _rampFadeVolume(0, fade, curve: Curves.easeInCubic);
     if (!completed) return; // a newer command owns the state now
     try {
       await _audioPlayer.pause();
-    } catch (_) {}
-    _pausing = false;
+    } catch (_) {
+    } finally {
+      _pausing = false;
+    }
   }
 
   Future<void> resume() async {
@@ -1935,16 +2544,18 @@ class PlayerState extends ChangeNotifier
     ListeningTrackerService.instance.onPlaybackStateChanged(true);
     notifyListeners();
     try {
+      if (_appliedVolume != volumeNotifier.value) {
+        unawaited(_applyVolume(volumeNotifier.value));
+      }
       if (st != ap.PlayerState.playing) {
         _rampToken++;
-        await _applyVolume(0);
+        await _applyFadeVolume(0);
         await _audioPlayer.resume();
       }
-      await _rampVolume(
-        volumeNotifier.value,
-        const Duration(milliseconds: 240),
-      );
-    } catch (_) {}
+      await _rampFadeVolume(1.0, const Duration(milliseconds: 240));
+    } catch (_) {
+      unawaited(_applyFadeVolume(1.0));
+    }
   }
 
   @override
@@ -2019,182 +2630,228 @@ class PlayerState extends ChangeNotifier
       return;
     }
 
-    final q = _queueState;
-    if (q != null) {
-      // 1. Repeat One + Track Completed -> replay current track (seek to 0)
-      if (q.repeatMode == RepeatMode.one &&
-          reason == AdvanceReason.trackCompleted) {
-        await seek(Duration.zero);
-        try {
-          await _audioPlayer.resume();
-        } catch (_) {}
+    if (reason == AdvanceReason.userNext) {
+      _crossfadingToNext = false;
+      _armedCrossfadeStyle = null;
+      _clearPendingLyrics();
+      if (!_previewActive) {
+        CrossfadeController.instance.end();
+      }
+    }
+
+    final wasVideoMode = isCurrentVideo;
+    _isAdvancing = true;
+    try {
+      final q = _queueState;
+      if (q != null) {
+        // 1. Repeat One + Track Completed -> replay current track (seek to 0)
+        if (q.repeatMode == RepeatMode.one &&
+            reason == AdvanceReason.trackCompleted) {
+          _crossfadingToNext = false;
+          _armedCrossfadeStyle = null;
+          if (!_previewActive) {
+            CrossfadeController.instance.end();
+          }
+          await seek(Duration.zero);
+          try {
+            await _audioPlayer.resume();
+          } catch (_) {}
+          return;
+        }
+
+        // 2. Delegate advance to QueueState single advance path
+        final nextSource = reason == AdvanceReason.trackCompleted
+            ? 'auto'
+            : 'manual';
+        final nextEntry = q.advance(reason: reason);
+        Track? track = nextEntry?.track;
+
+        // If QueueState was exhausted or did not have the next item, check our internal queue
+        if (track == null && _currentIndex < _queue.length - 1) {
+          _currentIndex++;
+          track = _queue[_currentIndex];
+        }
+
+        final cleanMediaId =
+            autoTransitionMediaId?.replaceFirst('yt-', '').trim() ?? '';
+        if (track == null &&
+            cleanMediaId.isNotEmpty &&
+            _currentIndex + 1 < _queue.length) {
+          final upcomingSlice = _queue.sublist(_currentIndex + 1);
+          final relIdx = upcomingSlice.indexWhere(
+            (t) => t.id.replaceFirst('yt-', '').trim() == cleanMediaId,
+          );
+          if (relIdx >= 0) {
+            _currentIndex = _currentIndex + 1 + relIdx;
+            track = _queue[_currentIndex];
+          }
+        }
+
+        if (track != null) {
+          final cleanTrackId = track.id.replaceFirst('yt-', '').trim();
+
+          if (cleanMediaId.isNotEmpty &&
+              cleanMediaId == cleanTrackId &&
+              !track.isVideo) {
+            // Native engine already transitioned smoothly to this track (audio only)
+            _currentTrack = track;
+            final token = ++_playToken;
+            LibraryStore.instance.registerTrack(track);
+            final idx = _queue.indexWhere((t) => t.id == track!.id);
+            if (idx >= 0) _currentIndex = idx;
+            q.syncCurrent(track);
+            _isTransitioning = false;
+            _pausing = false;
+            _isBuffering = false;
+            _isPlaying = true;
+            _lastError = null;
+            _lastPrefetchedNextKey = null;
+            _consecutiveErrorCount = 0;
+            _recoveryAttemptKey = null;
+            _recoveryStage = 0;
+            videoSizeNotifier.value = Size.zero;
+            videoAspectNotifier.value = null;
+            if (track.isVideo) {
+              unawaited(_ensureVideoTexturePrepared(token));
+            } else if (videoTextureIdNotifier.value != null) {
+              videoTextureIdNotifier.value = null;
+              unawaited(_audioPlayer.releaseVideoSurface());
+            }
+            _duration = Duration(seconds: track.durationSeconds);
+            _setPosition(Duration.zero);
+            _pushHistory(track);
+
+            final isOffline =
+                DownloadService.instance.isDownloaded(track.id) ||
+                DownloadService.instance.getLocalAudioPath(track.id) != null;
+            final isVid =
+                track.isVideo ||
+                Track.detectIsVideo(
+                  track.title,
+                  track.album,
+                  coverUrl: track.coverUrl,
+                );
+            final isLoopOne = q.repeatMode == RepeatMode.one;
+            final ctx = q.context;
+            final contextTypeStr = ctx?.type.name;
+            final contextIdStr = ctx?.id;
+
+            if (!_previewActive) {
+              ListeningTrackerService.instance.startTrack(
+                trackId: track.id,
+                trackTitle: track.title,
+                trackAlbum: track.album,
+                trackDurationMs: track.durationSeconds * 1000,
+                offline: isOffline,
+                loopOne: isLoopOne,
+                contextType: contextTypeStr,
+                contextId: contextIdStr,
+                artists: [
+                  for (final name in track.artistNames)
+                    {
+                      'artistKey': name,
+                      'artistName': name,
+                      'isPrimary': name == track.artistNames.firstOrNull,
+                    },
+                ],
+              );
+            }
+            _prepareLyricsForTrack(
+              track,
+              token,
+              isOffline: isOffline,
+              isVid: isVid,
+              deferredNotify: true,
+            );
+            notifyListeners();
+            unawaited(_resolveAccent(track, token));
+            unawaited(_resolveCounterpartForTrack(track, token));
+            _prefetchNext();
+            if (!isOffline && q.autoplay && q.upNext.length <= 2) {
+              unawaited(q.ensureAutoplay());
+            }
+            return;
+          }
+
+          track = await _resolveVideoModeForNext(track, wasVideoMode);
+          await _startCurrentTrack(track, source: nextSource);
+          return;
+        }
+
+        // 3. Queue is empty. Only refill when Radio Mix / autoplay is explicitly active and collection is not locked
+        if (q.autoplay && !_collectionLocked) {
+          await q.ensureAutoplay(force: true);
+          final autoEntry = q.advance(reason: reason);
+          if (autoEntry != null) {
+            final nextAutoTrack = await _resolveVideoModeForNext(
+              autoEntry.track,
+              wasVideoMode,
+            );
+            await _startCurrentTrack(nextAutoTrack, source: nextSource);
+            return;
+          }
+        }
+
+        // 4. End of queue reached
+        await _endOfQueue();
         return;
       }
 
-      // 2. Delegate advance to QueueState single advance path
-      final nextSource = reason == AdvanceReason.trackCompleted
+      // Fallback if _queueState is not attached
+      if (_queue.isEmpty) return;
+      final fallbackSource = reason == AdvanceReason.trackCompleted
           ? 'auto'
           : 'manual';
-      final nextEntry = q.advance(reason: reason);
-      Track? track = nextEntry?.track;
-
-      // If QueueState was exhausted or did not have the next item, check our internal queue
-      if (track == null && _currentIndex < _queue.length - 1) {
+      if (_currentIndex < _queue.length - 1) {
         _currentIndex++;
-        track = _queue[_currentIndex];
-      }
-
-      final cleanMediaId =
-          autoTransitionMediaId?.replaceFirst('yt-', '').trim() ?? '';
-      if (track == null && cleanMediaId.isNotEmpty) {
-        final matchedIdx = _queue.indexWhere(
-          (t) => t.id.replaceFirst('yt-', '').trim() == cleanMediaId,
+        _queue[_currentIndex] = await _resolveVideoModeForNext(
+          _queue[_currentIndex],
+          wasVideoMode,
         );
-        if (matchedIdx >= 0) {
-          _currentIndex = matchedIdx;
-          track = _queue[matchedIdx];
-        }
+        await _startCurrent(source: fallbackSource);
+      } else if (_repeatMode == RepeatMode.all) {
+        _currentIndex = 0;
+        _queue[_currentIndex] = await _resolveVideoModeForNext(
+          _queue[_currentIndex],
+          wasVideoMode,
+        );
+        await _startCurrent(source: fallbackSource);
+      } else {
+        await _endOfQueue();
       }
-
-      if (track != null) {
-        final cleanTrackId = track.id.replaceFirst('yt-', '').trim();
-
-        if (cleanMediaId.isNotEmpty &&
-            cleanMediaId == cleanTrackId &&
-            !track.isVideo) {
-          // Native engine already transitioned smoothly to this track (audio only)
-          _currentTrack = track;
-          final token = ++_playToken;
-          LibraryStore.instance.registerTrack(track);
-          final idx = _queue.indexWhere((t) => t.id == track!.id);
-          if (idx >= 0) _currentIndex = idx;
-          q.syncCurrent(track);
-          _isTransitioning = false;
-          _pausing = false;
-          _isBuffering = false;
-          _isPlaying = true;
-          _lastError = null;
-          _lastPrefetchedNextKey = null;
-          _consecutiveErrorCount = 0;
-          _lastRecoveryAttemptKey = null;
-          videoSizeNotifier.value = Size.zero;
-          videoAspectNotifier.value = null;
-          if (track.isVideo) {
-            unawaited(_ensureVideoTexturePrepared(token));
-          } else if (videoTextureIdNotifier.value != null) {
-            videoTextureIdNotifier.value = null;
-            unawaited(_audioPlayer.releaseVideoSurface());
-          }
-          _duration = Duration(seconds: track.durationSeconds);
-          _setPosition(Duration.zero);
-          _pushHistory(track);
-
-          // Synchronously reset lyrics so old song lyrics never linger on the new track
-          _lyricsLines = [];
-          _lyricTimes = [];
-          _lyricsSynced = false;
-          _lyricsFetchingToken = null;
-          _lyricsCompletedToken = null;
-          lyricIndexNotifier.value = -1;
-
-          final isOffline =
-              DownloadService.instance.isDownloaded(track.id) ||
-              DownloadService.instance.getLocalAudioPath(track.id) != null;
-          final isVid =
-              track.isVideo ||
-              Track.detectIsVideo(
-                track.title,
-                track.album,
-                coverUrl: track.coverUrl,
-              );
-          _isLoadingLyrics = !isOffline && !isVid;
-          final isLoopOne = q.repeatMode == RepeatMode.one;
-          final ctx = q.context;
-          final contextTypeStr = ctx?.type.name;
-          final contextIdStr = ctx?.id;
-
-          if (!_previewActive) {
-            ListeningTrackerService.instance.startTrack(
-              trackId: track.id,
-              trackTitle: track.title,
-              trackAlbum: track.album,
-              trackDurationMs: track.durationSeconds * 1000,
-              offline: isOffline,
-              loopOne: isLoopOne,
-              contextType: contextTypeStr,
-              contextId: contextIdStr,
-              artists: [
-                for (final name in track.artistNames)
-                  {
-                    'artistKey': name,
-                    'artistName': name,
-                    'isPrimary': name == track.artistNames.firstOrNull,
-                  },
-              ],
-            );
-          }
-          notifyListeners();
-          if (isOffline || isVid) {
-            final offlineLyrics = DownloadService.instance.getLocalLyrics(
-              track.id,
-            );
-            if (!isVid && offlineLyrics != null && offlineLyrics.isNotEmpty) {
-              _lyricsLines = offlineLyrics.lines;
-              _lyricTimes = offlineLyrics.lines
-                  .map(
-                    (l) =>
-                        ((l['timeMs'] ?? l['startMs']) as num?)?.toInt() ?? 0,
-                  )
-                  .toList();
-              _lyricsSynced = offlineLyrics.synced;
-            }
-            _isLoadingLyrics = false;
-            notifyListeners();
-          } else {
-            unawaited(_loadLyricsForTrack(track, token));
-          }
-          unawaited(_resolveAccent(track, token));
-          _prefetchNext();
-          if (!isOffline && q.autoplay && q.upNext.length <= 2) {
-            unawaited(q.ensureAutoplay());
-          }
-          return;
-        }
-
-        await _startCurrentTrack(track, source: nextSource);
-        return;
-      }
-
-      // 3. Queue is empty. If autoplay enabled, top up and take next
-      if (q.autoplay) {
-        _collectionLocked = false;
-        await q.ensureAutoplay(force: true);
-        final autoEntry = q.advance(reason: reason);
-        if (autoEntry != null) {
-          await _startCurrentTrack(autoEntry.track, source: nextSource);
-          return;
-        }
-      }
-
-      // 4. End of queue reached
-      await _endOfQueue();
-      return;
+    } finally {
+      _isAdvancing = false;
     }
+  }
 
-    // Fallback if _queueState is not attached
-    if (_queue.isEmpty) return;
-    final fallbackSource = reason == AdvanceReason.trackCompleted
-        ? 'auto'
-        : 'manual';
-    if (_currentIndex < _queue.length - 1) {
-      _currentIndex++;
-      await _startCurrent(source: fallbackSource);
-    } else if (_repeatMode == RepeatMode.all) {
-      _currentIndex = 0;
-      await _startCurrent(source: fallbackSource);
+  Future<Track> _resolveVideoModeForNext(Track track, bool wasVideoMode) async {
+    if (!wasVideoMode || track.isVideo) return track;
+    final cacheKey = '${track.id}:a';
+    Track? vid;
+    if (_counterpartCache.containsKey(cacheKey)) {
+      vid = _counterpartCache[cacheKey];
     } else {
-      await _endOfQueue();
+      try {
+        vid = await InnerTubeService.instance
+            .getCounterpartTrack(track)
+            .timeout(const Duration(seconds: 3), onTimeout: () => null);
+      } catch (_) {
+        vid = null;
+      }
+      _counterpartCache[cacheKey] = vid;
+      if (vid != null) {
+        _counterpartCache['${vid.id}:v'] ??= track;
+      }
     }
+    if (vid != null) {
+      _queueState?.replaceCurrentInPlace(vid);
+      if (_currentIndex >= 0 && _currentIndex < _queue.length) {
+        _queue[_currentIndex] = vid;
+      }
+      counterpartTrackNotifier.value = track;
+      return vid;
+    }
+    return track;
   }
 
   @override
@@ -2229,6 +2886,8 @@ class PlayerState extends ChangeNotifier
 
   Future<void> _endOfQueue() async {
     _crossfadingToNext = false;
+    _armedCrossfadeStyle = null;
+    _clearPendingLyrics();
     CrossfadeController.instance.end();
     _isPlaying = false;
     _setPosition(Duration.zero);
@@ -2238,49 +2897,41 @@ class PlayerState extends ChangeNotifier
     } catch (_) {}
   }
 
-  /// Immediately populates the radio queue when user starts playing a song,
-  /// matching the seed song's language and user affinity without repeats.
+  /// Populates radio tracks matching the seed track's language, vibe, genre,
+  /// and audio/video format without repeats.
   Future<void> _prepopulateRadio(Track seed) async {
-    if (_prepopulatingRadio ||
-        _collectionLocked ||
-        !_autoplay ||
-        !SettingsState.instance.autoplaySimilar)
-      return;
+    if (_prepopulatingRadio || _collectionLocked || !_autoplay) return;
     _prepopulatingRadio = true;
     try {
-      final userLang = ListeningHistoryService.instance.primaryLanguage;
-      final targetLang = seed.language.isNotEmpty
-          ? seed.language
-          : (Track.detectLanguage(seed.title, seed.artist, seed.album) ??
-                userLang);
-
-      final related = await InnerTubeService.instance.fetchRelated(
-        seed,
-        targetLanguage: targetLang,
-      );
-      if (related.isEmpty) return;
-
       final existingIds = {
+        seed.id,
+        seed.id.replaceFirst('yt-', '').trim(),
         ..._queue.map((t) => t.id),
         ..._queue.map((t) => t.id.replaceFirst('yt-', '')),
         ..._playedSessionTrackIds,
-      };
+      }..removeWhere((s) => s.isEmpty);
+      final existingSignatures = {
+        SmartQueueEngine.normalizeSignature(seed.title, seed.artist),
+        ..._queue.map(
+          (t) => SmartQueueEngine.normalizeSignature(t.title, t.artist),
+        ),
+      }..remove('');
 
-      final fresh = related
-          .where((t) {
-            final cleanId = t.id.replaceFirst('yt-', '');
-            return !existingIds.contains(t.id) &&
-                !existingIds.contains(cleanId);
-          })
-          .take(20)
-          .toList();
+      final fresh = await SmartQueueEngine.fetchAndRank(
+        seed: seed,
+        existingIds: existingIds,
+        existingSignatures: existingSignatures,
+        count: 20,
+        randomize: true,
+        contextHint: _queueState?.context?.title,
+      );
 
-      if (fresh.isNotEmpty) {
+      if (fresh.isNotEmpty && !_collectionLocked && _autoplay) {
         _autoplayStartIndex ??= _queue.length;
         _queue.addAll(fresh);
         _originalQueue.addAll(fresh);
         notifyListeners();
-        _prefetchNext();
+        _syncNextAfterQueueMutation();
       }
     } catch (_) {
     } finally {
@@ -2297,7 +2948,7 @@ class PlayerState extends ChangeNotifier
     } else {
       _isShuffle = !_isShuffle;
     }
-    _prefetchNext();
+    _syncNextAfterQueueMutation();
     HapticFeedback.selectionClick();
     notifyListeners();
   }
@@ -2320,10 +2971,34 @@ class PlayerState extends ChangeNotifier
     notifyListeners();
   }
 
-  void toggleAutoplay() {
-    _autoplay = !_autoplay;
-    _collectionLocked = false;
-    _queueState?.toggleAutoplay();
+  void toggleAutoplay({bool refreshIfOn = false}) {
+    if (_queueState != null) {
+      _queueState!.toggleAutoplay(refreshIfOn: refreshIfOn);
+      _autoplay = _queueState!.autoplay;
+      _collectionLocked = _queueState!.isCollectionLocked;
+      _syncInternalQueueFromQueueState();
+    } else {
+      if (_autoplay && refreshIfOn) {
+        _collectionLocked = false;
+        if (_currentIndex + 1 < _queue.length) {
+          _queue.removeRange(_currentIndex + 1, _queue.length);
+        }
+        if (_currentTrack != null) {
+          unawaited(_prepopulateRadio(_currentTrack!));
+        }
+      } else {
+        _autoplay = !_autoplay;
+        _collectionLocked = !_autoplay;
+        if (!_autoplay &&
+            _autoplayStartIndex != null &&
+            _autoplayStartIndex! < _queue.length) {
+          final start = math.max(_currentIndex + 1, _autoplayStartIndex!);
+          if (start < _queue.length) _queue.removeRange(start, _queue.length);
+          _autoplayStartIndex = null;
+        }
+      }
+    }
+    _syncNextAfterQueueMutation();
     HapticFeedback.selectionClick();
     notifyListeners();
   }
@@ -2362,10 +3037,6 @@ class PlayerState extends ChangeNotifier
   Future<void> setVolume(double v) async {
     final value = v.clamp(0.0, 1.0);
     volumeNotifier.value = value;
-    if (_pausing || _isTransitioning) {
-      return; // applied by the fade that follows
-    }
-    _rampToken++;
     await _applyVolume(value);
   }
 
@@ -2376,40 +3047,237 @@ class PlayerState extends ChangeNotifier
     } catch (_) {}
   }
 
-  /// Eased volume ramp. Returns false if a newer ramp / command cancelled it.
-  Future<bool> _rampVolume(
+  Future<void> _applyFadeVolume(double v) async {
+    _fadeVolume = v.clamp(0.0, 1.0);
+    try {
+      await _audioPlayer.setFadeVolume(_fadeVolume);
+    } catch (_) {}
+  }
+
+  /// Eased fade multiplier ramp (0..1). Returns false if a newer ramp / command cancelled it.
+  Future<bool> _rampFadeVolume(
     double to,
     Duration duration, {
     Curve curve = Curves.easeOutCubic,
   }) async {
     final token = ++_rampToken;
-    final from = _appliedVolume;
+    final from = _fadeVolume;
     final ms = duration.inMilliseconds;
     if (ms <= 0) {
-      await _applyVolume(to);
+      await _applyFadeVolume(to);
       return token == _rampToken;
     }
     final sw = Stopwatch()..start();
     while (true) {
-      if (token != _rampToken) return false;
+      if (_disposed || token != _rampToken) return false;
       final t = (sw.elapsedMilliseconds / ms).clamp(0.0, 1.0);
-      await _applyVolume(from + (to - from) * curve.transform(t));
+      await _applyFadeVolume(from + (to - from) * curve.transform(t));
       if (t >= 1.0) return true;
       await Future<void>.delayed(const Duration(milliseconds: 16));
+      if (_disposed || token != _rampToken) return false;
+    }
+  }
+
+  // ---- Song <-> Video Counterpart Switching ------------------------------------------
+
+  void _cacheTrackArtworkForReplay(Track track) {
+    final rawCover = track.coverUrl.trim();
+    final isVid =
+        track.isVideo ||
+        Track.detectIsVideo(track.title, track.album, coverUrl: rawCover);
+    final rawYt = track.id.startsWith('yt-') ? track.id.substring(3) : null;
+    final upgraded = rawCover.startsWith('https://')
+        ? MediaNormalizer.upgradeArtworkUrl(rawCover, videoId: rawYt)
+        : '';
+    if (!upgraded.startsWith('https://') && !isVid) return;
+    final existing = TrackMetaStore.instance.get(track.id);
+    if (existing != null &&
+        existing.coverUrl == (upgraded.isNotEmpty ? upgraded : existing.coverUrl) &&
+        existing.isVideo == isVid) {
+      return;
+    }
+    final meta = existing != null
+        ? existing.copyWith(
+            coverUrl: upgraded.isNotEmpty ? upgraded : null,
+            isVideo: isVid,
+          )
+        : TrackMeta(
+            trackId: track.id,
+            language: track.language.isNotEmpty ? track.language : 'Unknown',
+            composers: const [],
+            singers: track.artistNames,
+            coverUrl: upgraded.isNotEmpty ? upgraded : null,
+            isVideo: isVid,
+            durationMs: track.durationSeconds > 0
+                ? track.durationSeconds * 1000
+                : null,
+            fetchedAt: DateTime.now().toUtc(),
+          );
+    unawaited(TrackMetaStore.instance.putBatch([meta]));
+  }
+
+  Future<void> _resolveCounterpartForTrack(Track track, int token) async {
+    final currentlyVideo =
+        track.isVideo ||
+        Track.detectIsVideo(track.title, track.album, coverUrl: track.coverUrl);
+    final cacheKey = '${track.id}:${currentlyVideo ? 'v' : 'a'}';
+
+    if (_counterpartCache.containsKey(cacheKey)) {
+      if (token == _playToken && !_disposed) {
+        final cachedCp = _counterpartCache[cacheKey];
+        counterpartTrackNotifier.value = cachedCp;
+        if (currentlyVideo &&
+            cachedCp != null &&
+            !cachedCp.isVideo &&
+            !_lyricsUsedCounterpart &&
+            (_lyricsLines.isEmpty || !_lyricsSynced) &&
+            _lyricsFetchingToken != token) {
+          unawaited(
+            _loadLyricsForTrack(
+              track,
+              token,
+              audioCounterpart: cachedCp,
+              forceRetry: true,
+            ),
+          );
+        }
+      }
+      return;
+    }
+
+    if (token == _playToken && !_disposed) {
+      counterpartTrackNotifier.value = null;
+    }
+
+    try {
+      final matched = await InnerTubeService.instance.getCounterpartTrack(
+        track,
+      );
+      if (token != _playToken || _disposed) return;
+
+      _counterpartCache[cacheKey] = matched;
+      if (matched != null) {
+        final reverseKey = '${matched.id}:${currentlyVideo ? 'a' : 'v'}';
+        _counterpartCache[reverseKey] ??= track;
+      }
+      counterpartTrackNotifier.value = matched;
+      if (currentlyVideo &&
+          matched != null &&
+          !matched.isVideo &&
+          !_lyricsUsedCounterpart &&
+          (_lyricsLines.isEmpty || !_lyricsSynced) &&
+          _lyricsFetchingToken != token) {
+        unawaited(
+          _loadLyricsForTrack(
+            track,
+            token,
+            audioCounterpart: matched,
+            forceRetry: true,
+          ),
+        );
+      }
+    } catch (_) {
+      if (token == _playToken && !_disposed) {
+        counterpartTrackNotifier.value = null;
+      }
+    }
+  }
+
+  /// Switches the currently playing track between Normal Song and Video Song
+  /// at the current playback position, restoring the counterpart's artwork and
+  /// stream when available.
+  Future<void> toggleSongVideoMode() async {
+    final current = _currentTrack;
+    final target = counterpartTrackNotifier.value;
+    if (current == null ||
+        target == null ||
+        isSwitchingMediaModeNotifier.value) {
+      return;
+    }
+
+    isSwitchingMediaModeNotifier.value = true;
+    try {
+      var resumeMs = _lastReportedPosition.inMilliseconds;
+      if (resumeMs < 0) resumeMs = 0;
+      if (target.durationSeconds > 0 &&
+          resumeMs >= (target.durationSeconds * 1000 - 1500)) {
+        resumeMs = 0;
+      }
+
+      final currentlyVideo =
+          current.isVideo ||
+          Track.detectIsVideo(
+            current.title,
+            current.album,
+            coverUrl: current.coverUrl,
+          );
+      _counterpartCache['${current.id}:${currentlyVideo ? 'v' : 'a'}'] = target;
+      _counterpartCache['${target.id}:${target.isVideo ? 'v' : 'a'}'] = current;
+
+      if (_currentIndex >= 0 && _currentIndex < _queue.length) {
+        _queue[_currentIndex] = target;
+      } else {
+        _queue.add(target);
+        _currentIndex = _queue.length - 1;
+      }
+      _queueState?.replaceCurrentInPlace(target);
+      counterpartTrackNotifier.value = current;
+
+      try {
+        await _startCurrent(startMs: resumeMs, source: 'mode_switch');
+      } catch (_) {
+        if (!_disposed) {
+          await _startCurrent(startMs: 0, source: 'mode_switch');
+        }
+      }
+      if (!_disposed) {
+        unawaited(_applyFadeVolume(1.0));
+      }
+    } finally {
+      if (!_disposed) {
+        isSwitchingMediaModeNotifier.value = false;
+      }
     }
   }
 
   // ---- Sleep timer ------------------------------------------------------------------
+  static const Duration minSleepDuration = Duration(minutes: 10);
+  static const Duration maxSleepDuration = Duration(hours: 6);
+
+  Duration? get sleepRemaining {
+    final ends = _sleepEndsAt;
+    if (ends == null) return null;
+    final diff = ends.difference(DateTime.now());
+    return diff.isNegative ? Duration.zero : diff;
+  }
+
+  String _formatSleepDuration(Duration d) {
+    final totalMins = d.inMinutes.clamp(1, 360);
+    final hrs = totalMins ~/ 60;
+    final mins = totalMins % 60;
+    if (hrs > 0 && mins > 0) return '${hrs}h ${mins}m';
+    if (hrs > 0) return '${hrs}h';
+    return '${mins}m';
+  }
+
   void setSleepTimer(Duration after) {
+    final clamped = after < minSleepDuration
+        ? minSleepDuration
+        : (after > maxSleepDuration ? maxSleepDuration : after);
     _clearSleep();
-    _sleepEndsAt = DateTime.now().add(after);
-    _sleepTimer = Timer(after, () async {
+    _sleepEndsAt = DateTime.now().add(clamped);
+    SettingsState.instance.setSleepTimer(clamped.inMinutes);
+    _sleepTimer = Timer(clamped, () async {
       _clearSleep();
-      await pause(fade: const Duration(seconds: 4));
+      final fade = SettingsState.instance.sleepFadeOut
+          ? const Duration(seconds: 4)
+          : Duration.zero;
+      await pause(fade: fade);
       IslandNotifier.instance.show(
         IslandNotification(
           id: 'sleep_timer_ended_${DateTime.now().millisecondsSinceEpoch}',
-          title: 'Timer Ended',
+          title: 'Sleep Timer Ended',
+          body: 'Playback paused',
           leading: const Icon(
             CupertinoIcons.moon_zzz_fill,
             color: Color(0xFFE11D48),
@@ -2423,7 +3291,7 @@ class PlayerState extends ChangeNotifier
       IslandNotification(
         id: 'sleep_timer_set_${DateTime.now().millisecondsSinceEpoch}',
         title: 'Sleep Timer',
-        body: '${after.inMinutes}m',
+        body: 'Stops in ${_formatSleepDuration(clamped)}',
         leading: const Icon(
           CupertinoIcons.moon_zzz_fill,
           color: Color(0xFFE11D48),
@@ -2434,14 +3302,24 @@ class PlayerState extends ChangeNotifier
     notifyListeners();
   }
 
+  void extendSleepTimer(Duration extra) {
+    final rem = sleepRemaining;
+    if (rem == null) {
+      setSleepTimer(extra);
+      return;
+    }
+    setSleepTimer(rem + extra);
+  }
+
   void sleepAtEndOfCurrentTrack() {
     _clearSleep();
     _sleepAtEndOfTrack = true;
+    SettingsState.instance.setSleepTimer(-1);
     IslandNotifier.instance.show(
       IslandNotification(
         id: 'sleep_timer_track_${DateTime.now().millisecondsSinceEpoch}',
         title: 'Sleep Timer',
-        body: 'End of song',
+        body: isCurrentVideo ? 'End of video' : 'End of song',
         leading: const Icon(
           CupertinoIcons.moon_zzz_fill,
           color: Color(0xFFE11D48),
@@ -2457,7 +3335,7 @@ class PlayerState extends ChangeNotifier
     IslandNotifier.instance.show(
       IslandNotification(
         id: 'sleep_timer_cancel_${DateTime.now().millisecondsSinceEpoch}',
-        title: 'Timer Off',
+        title: 'Sleep Timer Off',
         leading: const Icon(
           CupertinoIcons.moon_zzz,
           color: Colors.white70,
@@ -2473,64 +3351,181 @@ class PlayerState extends ChangeNotifier
     _sleepTimer = null;
     _sleepEndsAt = null;
     _sleepAtEndOfTrack = false;
+    SettingsState.instance.setSleepTimer(0);
   }
 
   // ---- Lyrics ---------------------------------------------------------------------
+  void _prepareLyricsForTrack(
+    Track track,
+    int token, {
+    required bool isOffline,
+    required bool isVid,
+    bool deferredNotify = false,
+  }) {
+    final holdForCrossfade = CrossfadeController.instance.session.value != null;
+    final cachedCp = isVid ? _counterpartCache['${track.id}:v'] : null;
+    final audioCounterpart = (cachedCp != null && !cachedCp.isVideo)
+        ? cachedCp
+        : null;
+    final offlineLyrics =
+        DownloadService.instance.getLocalLyrics(track.id) ??
+        (audioCounterpart != null
+            ? DownloadService.instance.getLocalLyrics(audioCounterpart.id)
+            : null);
+    final memCached =
+        (audioCounterpart != null
+            ? LyricsService.instance.getCachedSync(audioCounterpart.id)
+            : null) ??
+        LyricsService.instance.getCachedSync(track.id);
+    final initialLyrics = offlineLyrics ?? memCached;
+
+    if (holdForCrossfade) {
+      // Outgoing track is still playing during crossfade: preserve its active
+      // lyrics and load the upcoming song silently until crossfade ends.
+      _pendingLyricsTrackId = track.id;
+      _pendingLyricsToken = token;
+      _pendingLyricsLines = [];
+      _pendingLyricTimes = [];
+      _pendingLyricsSynced = false;
+      _pendingLyricsReady = false;
+
+      if (initialLyrics != null && initialLyrics.isNotEmpty) {
+        _pendingLyricsLines = initialLyrics.lines;
+        _pendingLyricTimes = initialLyrics.lines
+            .map((l) => ((l['timeMs'] ?? l['startMs']) as num?)?.toInt() ?? 0)
+            .toList();
+        _pendingLyricsSynced = initialLyrics.synced;
+        _pendingLyricsReady = true;
+      } else if (isOffline && audioCounterpart == null) {
+        _pendingLyricsReady = true;
+      } else {
+        unawaited(
+          _loadLyricsForTrack(
+            track,
+            token,
+            deferredToPending: true,
+            audioCounterpart: audioCounterpart,
+          ),
+        );
+      }
+      return;
+    }
+
+    _clearPendingLyrics();
+    _lyricsTrackId = track.id;
+    _lyricsLines = [];
+    _lyricTimes = [];
+    _lyricsSynced = false;
+    _lyricsUsedCounterpart = false;
+    _lyricsFetchingToken = null;
+    _lyricsCompletedToken = null;
+    lyricIndexNotifier.value = -1;
+
+    if (initialLyrics != null && initialLyrics.isNotEmpty) {
+      _lyricsLines = initialLyrics.lines;
+      _lyricTimes = initialLyrics.lines
+          .map((l) => ((l['timeMs'] ?? l['startMs']) as num?)?.toInt() ?? 0)
+          .toList();
+      _lyricsSynced = initialLyrics.synced;
+      _lyricsUsedCounterpart = audioCounterpart != null;
+      _isLoadingLyrics = false;
+      if (!deferredNotify) notifyListeners();
+    } else if (isOffline && audioCounterpart == null) {
+      _isLoadingLyrics = false;
+      if (!deferredNotify) notifyListeners();
+    } else {
+      _isLoadingLyrics = true;
+      if (!deferredNotify) notifyListeners();
+      unawaited(
+        _loadLyricsForTrack(track, token, audioCounterpart: audioCounterpart),
+      );
+    }
+  }
+
   Future<void> _loadLyricsForTrack(
     Track track,
     int token, {
     bool forceRetry = false,
+    bool deferredToPending = false,
+    Track? audioCounterpart,
   }) async {
     if (token != _playToken) return;
-    if (track.isVideo ||
-        Track.detectIsVideo(
-          track.title,
-          track.album,
-          coverUrl: track.coverUrl,
-        )) {
-      _lyricsLines = [];
-      _lyricTimes = [];
-      _lyricsSynced = false;
-      _isLoadingLyrics = false;
-      notifyListeners();
-      return;
-    }
+    final hold =
+        deferredToPending &&
+        CrossfadeController.instance.session.value != null &&
+        _pendingLyricsToken == token;
+    final isVid =
+        track.isVideo ||
+        Track.detectIsVideo(track.title, track.album, coverUrl: track.coverUrl);
+    final rawCp =
+        audioCounterpart ?? (isVid ? _counterpartCache['${track.id}:v'] : null);
+    final counterpart = (rawCp != null && !rawCp.isVideo) ? rawCp : null;
 
     if (_lyricsFetchingToken == token && !forceRetry) return;
     _lyricsFetchingToken = token;
 
-    _isLoadingLyrics = true;
-    _lyricsLines = [];
-    _lyricTimes = [];
-    _lyricsSynced = false;
-    lyricIndexNotifier.value = -1;
-    notifyListeners();
+    if (!hold && _lyricsLines.isEmpty) {
+      _lyricsTrackId = track.id;
+      _isLoadingLyrics = true;
+      _lyricsLines = [];
+      _lyricTimes = [];
+      _lyricsSynced = false;
+      lyricIndexNotifier.value = -1;
+      notifyListeners();
+    }
 
     try {
       // Check offline downloaded lyrics first (instant, 100% offline)
       final isOffline =
-          DownloadService.instance.isDownloaded(track.id) ||
-          DownloadService.instance.getLocalAudioPath(track.id) != null;
-      final offlineLyrics = DownloadService.instance.getLocalLyrics(track.id);
+          (DownloadService.instance.isDownloaded(track.id) ||
+              DownloadService.instance.getLocalAudioPath(track.id) != null) &&
+          counterpart == null;
+      final offlineLyrics =
+          DownloadService.instance.getLocalLyrics(track.id) ??
+          (counterpart != null
+              ? DownloadService.instance.getLocalLyrics(counterpart.id)
+              : null);
       if (offlineLyrics != null && offlineLyrics.isNotEmpty) {
         if (token != _playToken) return;
-        _lyricsLines = offlineLyrics.lines;
-        _lyricTimes = offlineLyrics.lines
+        final offTimes = offlineLyrics.lines
             .map((l) => ((l['timeMs'] ?? l['startMs']) as num?)?.toInt() ?? 0)
             .toList();
-        _lyricsSynced = offlineLyrics.synced;
-        _isLoadingLyrics = false;
-        notifyListeners();
+        if (CrossfadeController.instance.session.value != null &&
+            _pendingLyricsToken == token) {
+          _pendingLyricsLines = offlineLyrics.lines;
+          _pendingLyricTimes = offTimes;
+          _pendingLyricsSynced = offlineLyrics.synced;
+          _pendingLyricsReady = true;
+        } else {
+          _clearPendingLyrics();
+          _lyricsTrackId = track.id;
+          _lyricsLines = offlineLyrics.lines;
+          _lyricTimes = offTimes;
+          _lyricsSynced = offlineLyrics.synced;
+          _lyricsUsedCounterpart = counterpart != null;
+          _isLoadingLyrics = false;
+          notifyListeners();
+        }
         return;
       }
 
       if (isOffline) {
         if (token != _playToken) return;
-        _lyricsLines = [];
-        _lyricTimes = [];
-        _lyricsSynced = false;
-        _isLoadingLyrics = false;
-        notifyListeners();
+        if (CrossfadeController.instance.session.value != null &&
+            _pendingLyricsToken == token) {
+          _pendingLyricsLines = [];
+          _pendingLyricTimes = [];
+          _pendingLyricsSynced = false;
+          _pendingLyricsReady = true;
+        } else {
+          _clearPendingLyrics();
+          _lyricsTrackId = track.id;
+          _lyricsLines = [];
+          _lyricTimes = [];
+          _lyricsSynced = false;
+          _isLoadingLyrics = false;
+          notifyListeners();
+        }
         return;
       }
 
@@ -2538,7 +3533,11 @@ class PlayerState extends ChangeNotifier
       LyricsResult? lyricsRes;
       try {
         lyricsRes = await LyricsService.instance
-            .fetchLyrics(track, force: forceRetry)
+            .fetchLyrics(
+              track,
+              force: forceRetry,
+              audioCounterpart: counterpart,
+            )
             .timeout(const Duration(seconds: 10), onTimeout: () => null);
         if (token != _playToken) return;
         if (lyricsRes != null && lyricsRes.lines.isNotEmpty) {
@@ -2546,6 +3545,11 @@ class PlayerState extends ChangeNotifier
         }
       } catch (_) {
         if (token != _playToken) return;
+      }
+
+      if (lines.isEmpty && _lyricsLines.isNotEmpty && !hold) {
+        // Keep existing lyrics if a counterpart upgrade returned empty
+        return;
       }
 
       final synced =
@@ -2560,28 +3564,45 @@ class PlayerState extends ChangeNotifier
         );
       }
 
-      _lyricsLines = lines;
-      _lyricsSynced = synced;
-      _lyricTimes = synced
+      final times = synced
           ? lines
                 .map(
                   (l) => (((l['timeMs'] ?? l['startMs']) ?? 0) as num).toInt(),
                 )
                 .toList()
           : <int>[];
-      _isLoadingLyrics = false;
-      _lyricsCompletedToken = token;
-      _updateLyricIndex(positionNotifier.value);
-      notifyListeners();
+      if (CrossfadeController.instance.session.value != null &&
+          _pendingLyricsToken == token) {
+        _pendingLyricsLines = lines;
+        _pendingLyricTimes = times;
+        _pendingLyricsSynced = synced;
+        _pendingLyricsReady = true;
+      } else {
+        _clearPendingLyrics();
+        _lyricsTrackId = track.id;
+        _lyricsLines = lines;
+        _lyricsSynced = synced;
+        _lyricsUsedCounterpart = counterpart != null;
+        _lyricTimes = times;
+        _isLoadingLyrics = false;
+        _lyricsCompletedToken = token;
+        _updateLyricIndex(livePosition);
+        notifyListeners();
+      }
     } finally {
       if (_lyricsFetchingToken == token) {
         _lyricsFetchingToken = null;
       }
       if (token == _playToken) {
-        _lyricsCompletedToken = token;
-        if (_isLoadingLyrics) {
-          _isLoadingLyrics = false;
-          notifyListeners();
+        final holding =
+            CrossfadeController.instance.session.value != null &&
+            _pendingLyricsToken == token;
+        if (!holding) {
+          _lyricsCompletedToken = token;
+          if (_isLoadingLyrics) {
+            _isLoadingLyrics = false;
+            notifyListeners();
+          }
         }
       }
     }
@@ -2680,6 +3701,15 @@ class PlayerState extends ChangeNotifier
 
   @override
   void dispose() {
+    _disposed = true;
+    _rampToken++;
+    _playToken++;
+    CrossfadeController.instance.session.removeListener(
+      _onCrossfadeSessionChanged,
+    );
+    CrossfadeController.instance.outPosition.removeListener(
+      _onCrossfadeOutPosition,
+    );
     WidgetsBinding.instance.removeObserver(this);
     _queueState?.removeListener(_onQueueStateChanged);
     for (final s in _subs) {
@@ -2701,6 +3731,8 @@ class PlayerState extends ChangeNotifier
     videoTextureIdNotifier.dispose();
     videoSizeNotifier.dispose();
     videoAspectNotifier.dispose();
+    counterpartTrackNotifier.dispose();
+    isSwitchingMediaModeNotifier.dispose();
     super.dispose();
   }
 }

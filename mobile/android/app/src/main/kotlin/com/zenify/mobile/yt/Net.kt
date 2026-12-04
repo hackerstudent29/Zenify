@@ -37,7 +37,9 @@ object Net {
 
     val api: OkHttpClient by lazy {
         ok.newBuilder()
-            .callTimeout(8, TimeUnit.SECONDS)
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(4, TimeUnit.SECONDS)
+            .callTimeout(5, TimeUnit.SECONDS)
             .build()
     }
 }

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
@@ -9,15 +8,16 @@ import 'package:provider/provider.dart';
 
 import '../../design_system/tokens/app_colors.dart';
 import '../../design_system/widgets/equalizer_bars.dart';
-import '../../design_system/widgets/artwork_mesh_background.dart';
 import '../../design_system/widgets/zen_dropdown.dart';
 import '../../design_system/zen.dart';
 import '../../models/playback_context.dart';
 import '../../models/track.dart';
+import '../../services/artist_service.dart';
 import '../../services/innertube_service.dart';
 import '../../services/media_router.dart';
 import '../../services/player_state.dart';
 import '../../utils/media_normalizer.dart';
+import 'album_screen.dart';
 import 'artist_popup.dart';
 import 'artist_screen.dart';
 
@@ -131,20 +131,16 @@ class _Img extends StatelessWidget {
         color: AppColors.textTertiary,
       ),
     );
-    final img = url.isEmpty
-        ? placeholder
-        : CachedNetworkImage(
-            imageUrl: MediaNormalizer.upgradeArtworkUrl(
-              url,
-              isArtistAvatar: circular,
-            ),
-            fit: BoxFit.cover,
-            memCacheWidth: cacheWidth,
-            fadeInDuration: const Duration(milliseconds: 220),
-            fadeOutDuration: const Duration(milliseconds: 120),
-            placeholder: (context, u) => Container(color: AppColors.surface2),
-            errorWidget: (context, u, e) => placeholder,
-          );
+    final img = ZenCachedArtwork(
+      url: url,
+      targetSize: cacheWidth,
+      memCacheWidth: cacheWidth,
+      isArtistAvatar: circular,
+      fit: BoxFit.cover,
+      fadeInDuration: const Duration(milliseconds: 160),
+      placeholder: Container(color: AppColors.surface2),
+      errorWidget: placeholder,
+    );
     if (circular) return ClipOval(child: img);
     return ClipRRect(borderRadius: BorderRadius.circular(radius), child: img);
   }
@@ -184,10 +180,13 @@ class _CategoryScreenState extends State<CategoryScreen>
     with TickerProviderStateMixin {
   final _scroll = ScrollController();
   final _offset = ValueNotifier<double>(0);
-  final _heroVisible = ValueNotifier<bool>(true);
-  double _heroBgHeight = 420.0;
 
   List<Track> _tracks = const [];
+  List<Track> _videos = const [];
+  List<Track> _relatedSongs = const [];
+  List<({String title, String artist, String coverUrl, String? browseId})>
+  _albums = const [];
+  final Map<String, String> _artistAvatars = {};
   bool _loading = true;
   bool _expanded = false;
   int _loadToken = 0;
@@ -214,19 +213,122 @@ class _CategoryScreenState extends State<CategoryScreen>
     if (init != null && init.isNotEmpty) {
       _tracks = init;
       _loading = false;
+      _resolveArtistAvatars(init);
+      _loadExtras();
       _revealList(delay: const Duration(milliseconds: 320));
     } else {
       _load();
     }
   }
 
+  void _resolveArtistAvatars(List<Track> tracks) {
+    final seen = <String>{};
+    for (final t in tracks) {
+      for (final a in t.resolvedArtists) {
+        final name = a.name.trim();
+        final lower = name.toLowerCase();
+        if (name.isEmpty || !seen.add(lower)) continue;
+        final cached = ArtistService.getCachedAvatar(name);
+        if (cached != null && cached.isNotEmpty) {
+          _artistAvatars[lower] = cached;
+        } else {
+          ArtistService.resolveArtistAvatar(name).then((url) {
+            if (!mounted || url.isEmpty) return;
+            if (_artistAvatars[lower] != url) {
+              setState(() => _artistAvatars[lower] = url);
+            }
+          });
+        }
+        if (seen.length >= 12) return;
+      }
+    }
+  }
+
+  Future<void> _loadExtras() async {
+    final token = _loadToken;
+    final effectiveQuery = (widget.query?.trim().isNotEmpty == true)
+        ? widget.query!.trim()
+        : widget.title.trim();
+    if (effectiveQuery.isEmpty) return;
+
+    try {
+      final results = await Future.wait([
+        InnerTubeService.instance
+            .searchVideos('$effectiveQuery music video')
+            .timeout(const Duration(seconds: 5), onTimeout: () => <Track>[])
+            .catchError((_) => <Track>[]),
+        InnerTubeService.instance
+            .search('$effectiveQuery mix songs')
+            .timeout(const Duration(seconds: 5), onTimeout: () => <Track>[])
+            .catchError((_) => <Track>[]),
+        InnerTubeService.instance
+            .searchAlbumsNative('$effectiveQuery album')
+            .timeout(
+              const Duration(seconds: 5),
+              onTimeout: () => <Map<String, dynamic>>[],
+            )
+            .catchError((_) => <Map<String, dynamic>>[]),
+      ]);
+      if (!mounted || token != _loadToken) return;
+
+      final vids = (results[0] as List<Track>)
+          .map((v) => v.copyWith(isVideo: true))
+          .take(10)
+          .toList();
+
+      final existingIds = _tracks.map((t) => t.id).toSet();
+      final existingTitles = _tracks
+          .map((t) => t.title.toLowerCase().trim())
+          .toSet();
+      final rel = (results[1] as List<Track>)
+          .where(
+            (t) =>
+                !t.isVideo &&
+                !existingIds.contains(t.id) &&
+                !existingTitles.contains(t.title.toLowerCase().trim()),
+          )
+          .take(12)
+          .toList();
+
+      final rawAlbums = results[2] as List<Map<String, dynamic>>;
+      final seenAlb = <String>{};
+      final albs =
+          <({String title, String artist, String coverUrl, String? browseId})>[];
+      for (final it in rawAlbums) {
+        final title = MediaNormalizer.cleanAlbumTitle(
+          (it['title'] ?? '').toString(),
+        );
+        if (title.isEmpty) continue;
+        final rawArtists = it['artists'] as List?;
+        final artist = MediaNormalizer.formatArtists(
+          rawArtists?.map((a) => a is Map ? a['name'] : a).toList(),
+        );
+        final cover = MediaNormalizer.upgradeArtworkUrl(
+          (it['thumbnail'] ?? '').toString(),
+        );
+        final browseId = (it['browseId'] ?? it['id'])?.toString();
+        final key = '${title.toLowerCase()}|${artist.toLowerCase()}';
+        if (!seenAlb.add(key)) continue;
+        albs.add((
+          title: title,
+          artist: artist.isNotEmpty ? artist : 'Album',
+          coverUrl: cover,
+          browseId: browseId,
+        ));
+        if (albs.length >= 10) break;
+      }
+
+      setState(() {
+        _videos = vids;
+        _relatedSongs = rel;
+        _albums = albs;
+      });
+    } catch (_) {}
+  }
+
   void _onScroll() {
     if (!_scroll.hasClients) return;
-    final off = _scroll.offset;
-    _offset.value = off;
-    // Mesh scrolls away with the content, so pause it once fully offscreen.
-    final visible = off < _heroBgHeight;
-    if (_heroVisible.value != visible) _heroVisible.value = visible;
+    _offset.value = _scroll.offset;
   }
 
   void _revealList({Duration delay = Duration.zero}) {
@@ -253,6 +355,8 @@ class _CategoryScreenState extends State<CategoryScreen>
         _tracks = r;
         _loading = false;
       });
+      _resolveArtistAvatars(r);
+      _loadExtras();
       _revealList();
     } catch (_) {
       if (mounted && token == _loadToken) setState(() => _loading = false);
@@ -266,7 +370,6 @@ class _CategoryScreenState extends State<CategoryScreen>
     _entrance.dispose();
     _listIn.dispose();
     _offset.dispose();
-    _heroVisible.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -414,54 +517,17 @@ class _CategoryScreenState extends State<CategoryScreen>
     final w = mq.size.width;
     final top = mq.padding.top;
     final art = (w * 0.60).clamp(190.0, 260.0);
-    _heroBgHeight = top + 56 + art + 300;
 
     final activeId = context.select<PlayerState, String?>(
       (p) => p.currentTrack?.id,
     );
     final playing = context.select<PlayerState, bool>((p) => p.isPlaying);
 
-    final seed = _seedColor;
-    final light = Color.lerp(seed, Colors.white, 0.35)!;
-    final deep = Color.lerp(seed, Colors.black, 0.60)!;
-    final palette = widget.colors ?? [light, seed, deep, Zen.bg];
-
-    final firstCover = _tracks.isNotEmpty ? _tracks.first.coverUrl : null;
-    final covers = _tracks
-        .take(6)
-        .map((t) => t.coverUrl)
-        .where((u) => u.isNotEmpty)
-        .toList();
-
     return Scaffold(
       backgroundColor: Zen.bg,
       body: Stack(
         children: [
-          // 1. Living mesh background. Scrolls WITH the content (no ghosting
-          //    behind rows) and stretches on overscroll like Apple Music.
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: _heroBgHeight,
-            child: ValueListenableBuilder<double>(
-              valueListenable: _offset,
-              child: _buildMesh(firstCover, covers, palette, seed),
-              builder: (context, off, child) {
-                final h = _heroBgHeight;
-                final stretch = off < 0 ? 1 + (-off / h) : 1.0;
-                final dy = off > 0 ? -off : 0.0;
-                return Transform(
-                  alignment: Alignment.topCenter,
-                  transform: Matrix4.diagonal3Values(stretch, stretch, 1.0)
-                    ..setTranslationRaw(0.0, dy, 0.0),
-                  child: child,
-                );
-              },
-            ),
-          ),
-
-          // 2. Scroll content
+          // 1. Scroll content
           CustomScrollView(
             controller: _scroll,
             physics: const BouncingScrollPhysics(
@@ -500,6 +566,9 @@ class _CategoryScreenState extends State<CategoryScreen>
                   ),
                 ),
                 ..._buildFeatured(w),
+                ..._buildVideoSection(w),
+                ..._buildRelatedSongsSection(),
+                ..._buildAlbumsSection(),
               ],
               SliverToBoxAdapter(
                 child: SizedBox(height: 180 + mq.padding.bottom),
@@ -528,71 +597,19 @@ class _CategoryScreenState extends State<CategoryScreen>
     );
   }
 
-  Widget _buildMesh(
-    String? firstCover,
-    List<String> covers,
-    List<Color> palette,
-    Color seed,
-  ) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: _heroVisible,
-      builder: (context, isVisible, _) {
-        return RepaintBoundary(
-          child: TickerMode(
-            enabled: isVisible,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                // Solid seed base so there's never a black flash while the
-                // mesh/artwork loads.
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color.lerp(seed, Colors.black, 0.35)!, Zen.bg],
-                    ),
-                  ),
-                ),
-                ArtworkMeshBackground(
-                  coverUrl: firstCover,
-                  covers: covers.isNotEmpty ? covers : null,
-                  palette: palette,
-                  backgroundColor: Zen.bg,
-                  speed: 0.8,
-                  interactive: false,
-                  paused: !isVisible,
-                  scrimOpacity: 0.22,
-                ),
-                // Seamless dissolve into the page background.
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: const [0.0, 0.40, 0.75, 1.0],
-                      colors: [
-                        Colors.black.withValues(alpha: 0.18),
-                        Colors.transparent,
-                        Zen.bg.withValues(alpha: 0.80),
-                        Zen.bg,
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   /// Apple Music style hero: artwork, title, curator, Play / Shuffle, blurb.
   Widget _buildHead(double w, double top, double art) {
     final desc = widget.description;
     final label = widget.heroLabel ?? widget.title;
-    final coverUrl = _tracks.isNotEmpty ? _tracks.first.coverUrl : '';
+    final mosaicCovers = <String>[];
+    for (final t in _tracks) {
+      final u = t.coverUrl.trim();
+      if (u.isNotEmpty && !mosaicCovers.contains(u)) {
+        mosaicCovers.add(u);
+        if (mosaicCovers.length == 4) break;
+      }
+    }
+    final coverUrl = mosaicCovers.isNotEmpty ? mosaicCovers.first : '';
 
     final content = Padding(
       padding: EdgeInsets.fromLTRB(24, top + 56, 24, 28),
@@ -632,27 +649,104 @@ class _CategoryScreenState extends State<CategoryScreen>
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(16),
-                  child: coverUrl.isEmpty
-                      ? DecoratedBox(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (mosaicCovers.length >= 4)
+                        Column(
+                          children: [
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: _Img(
+                                      mosaicCovers[0],
+                                      radius: 0,
+                                      cacheWidth: 420,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 1.5),
+                                  Expanded(
+                                    child: _Img(
+                                      mosaicCovers[1],
+                                      radius: 0,
+                                      cacheWidth: 420,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 1.5),
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: _Img(
+                                      mosaicCovers[2],
+                                      radius: 0,
+                                      cacheWidth: 420,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 1.5),
+                                  Expanded(
+                                    child: _Img(
+                                      mosaicCovers[3],
+                                      radius: 0,
+                                      cacheWidth: 420,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        )
+                      else if (coverUrl.isNotEmpty)
+                        _Img(coverUrl, radius: 16, cacheWidth: 800)
+                      else
+                        DecoratedBox(
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
                               colors: [
-                                Color.lerp(_seedColor, Colors.white, 0.3)!,
-                                Color.lerp(_seedColor, Colors.black, 0.45)!,
+                                Color.lerp(_seedColor, Colors.white, 0.25)!,
+                                _seedColor,
+                                Color.lerp(_seedColor, Colors.black, 0.52)!,
                               ],
                             ),
                           ),
-                          child: const Center(
-                            child: Icon(
-                              CupertinoIcons.music_note_2,
-                              color: Colors.white70,
-                              size: 56,
+                          child: Center(
+                            child: Container(
+                              width: 84,
+                              height: 84,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: Colors.white.withValues(alpha: 0.14),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.22),
+                                ),
+                              ),
+                              child: const Icon(
+                                CupertinoIcons.music_note_2,
+                                color: Colors.white,
+                                size: 40,
+                              ),
                             ),
                           ),
-                        )
-                      : _Img(coverUrl, radius: 16, cacheWidth: 800),
+                        ),
+                      IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.14),
+                              width: 0.8,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -793,11 +887,15 @@ class _CategoryScreenState extends State<CategoryScreen>
 
   List<Widget> _buildFeatured(double w) {
     final seen = <String>{};
-    final artists = <({String name, String? id, String cover})>[];
+    final artists = <({String name, String? id, String avatar})>[];
     for (final t in _tracks) {
       for (final a in t.resolvedArtists) {
-        if (a.name.trim().isEmpty || !seen.add(a.name.toLowerCase())) continue;
-        artists.add((name: a.name, id: a.id, cover: t.coverUrl));
+        final name = a.name.trim();
+        final lower = name.toLowerCase();
+        if (name.isEmpty || !seen.add(lower)) continue;
+        final resolved =
+            _artistAvatars[lower] ?? ArtistService.getCachedAvatar(name) ?? '';
+        artists.add((name: name, id: a.id, avatar: resolved));
         if (artists.length >= 12) break;
       }
       if (artists.length >= 12) break;
@@ -838,7 +936,7 @@ class _CategoryScreenState extends State<CategoryScreen>
                       ZenPageRoute(
                         builder: (_) => ArtistScreen(
                           artistName: a.name,
-                          imageUrl: a.cover,
+                          imageUrl: a.avatar,
                           browseId: a.id,
                         ),
                       ),
@@ -868,7 +966,29 @@ class _CategoryScreenState extends State<CategoryScreen>
                               width: 0.8,
                             ),
                           ),
-                          child: _Img(a.cover, circular: true, cacheWidth: 480),
+                          child: a.avatar.isNotEmpty
+                              ? _Img(a.avatar, circular: true, cacheWidth: 480)
+                              : ClipOval(
+                                  child: DecoratedBox(
+                                    decoration: const BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                        colors: [
+                                          Color(0xFF2B2B32),
+                                          Color(0xFF18181D),
+                                        ],
+                                      ),
+                                    ),
+                                    child: const Center(
+                                      child: Icon(
+                                        CupertinoIcons.person_fill,
+                                        color: Colors.white38,
+                                        size: 52,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -889,6 +1009,276 @@ class _CategoryScreenState extends State<CategoryScreen>
                         style: _body(size: 13, color: AppColors.textTertiary),
                       ),
                     ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    ];
+  }
+
+  Widget _sectionHeader(String title) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+    child: Text(
+      title,
+      style: _display(size: 21, weight: FontWeight.w700, spacing: -0.3),
+    ),
+  );
+
+  List<Widget> _buildVideoSection(double w) {
+    if (_videos.isEmpty) return const [];
+    final cardW = (w * 0.62).clamp(200.0, 260.0);
+    final cardH = cardW * 9 / 16;
+
+    return [
+      const SliverToBoxAdapter(child: SizedBox(height: 28)),
+      SliverToBoxAdapter(child: _sectionHeader('Music Videos')),
+      SliverToBoxAdapter(
+        child: SizedBox(
+          height: cardH + 54,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            itemCount: _videos.length,
+            itemBuilder: (context, i) {
+              final v = _videos[i];
+              return Padding(
+                padding: const EdgeInsets.only(right: 14),
+                child: SizedBox(
+                  width: cardW,
+                  child: _Press(
+                    scale: 0.96,
+                    onTap: () {
+                      HapticFeedback.mediumImpact();
+                      final ctx = PlaybackContext(
+                        type: PlaybackContextType.homeSection,
+                        id: 'category_videos_${widget.title}',
+                        tracks: _videos,
+                        startTrack: v,
+                        title: '${widget.title} Videos',
+                      );
+                      context.read<PlayerState>().setQueue(
+                        _videos,
+                        startIndex: i,
+                        context: ctx,
+                      );
+                    },
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: cardW,
+                          height: cardH,
+                          child: DecoratedBox(
+                            position: DecorationPosition.foreground,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.12),
+                                width: 0.75,
+                              ),
+                            ),
+                            child: _Img(v.coverUrl, radius: 12, cacheWidth: 520),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          v.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _display(
+                            size: 14.5,
+                            weight: FontWeight.w600,
+                            spacing: -0.2,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          v.artist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _body(size: 12.5, color: AppColors.textTertiary),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _buildRelatedSongsSection() {
+    if (_relatedSongs.isEmpty) return const [];
+    const size = 148.0;
+
+    return [
+      const SliverToBoxAdapter(child: SizedBox(height: 28)),
+      SliverToBoxAdapter(child: _sectionHeader('More in ${widget.title}')),
+      SliverToBoxAdapter(
+        child: SizedBox(
+          height: size + 54,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            itemCount: _relatedSongs.length,
+            itemBuilder: (context, i) {
+              final t = _relatedSongs[i];
+              return Padding(
+                padding: const EdgeInsets.only(right: 14),
+                child: SizedBox(
+                  width: size,
+                  child: _Press(
+                    scale: 0.96,
+                    onTap: () {
+                      HapticFeedback.mediumImpact();
+                      final ctx = PlaybackContext(
+                        type: PlaybackContextType.homeSection,
+                        id: 'category_related_${widget.title}',
+                        tracks: _relatedSongs,
+                        startTrack: t,
+                        title: 'More in ${widget.title}',
+                      );
+                      context.read<PlayerState>().setQueue(
+                        _relatedSongs,
+                        startIndex: i,
+                        context: ctx,
+                      );
+                    },
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: size,
+                          height: size,
+                          child: DecoratedBox(
+                            position: DecorationPosition.foreground,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.10),
+                                width: 0.75,
+                              ),
+                            ),
+                            child: _Img(t.coverUrl, radius: 10, cacheWidth: 420),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          t.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _display(
+                            size: 14.5,
+                            weight: FontWeight.w600,
+                            spacing: -0.2,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          t.artist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _body(size: 12.5, color: AppColors.textTertiary),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _buildAlbumsSection() {
+    if (_albums.isEmpty) return const [];
+    const size = 152.0;
+
+    return [
+      const SliverToBoxAdapter(child: SizedBox(height: 28)),
+      SliverToBoxAdapter(child: _sectionHeader('Related Albums')),
+      SliverToBoxAdapter(
+        child: SizedBox(
+          height: size + 54,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            itemCount: _albums.length,
+            itemBuilder: (context, i) {
+              final alb = _albums[i];
+              return Padding(
+                padding: const EdgeInsets.only(right: 14),
+                child: SizedBox(
+                  width: size,
+                  child: _Press(
+                    scale: 0.96,
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      Navigator.push(
+                        context,
+                        ZenPageRoute(
+                          builder: (_) => AlbumScreen(
+                            albumTitle: alb.title,
+                            artistName: alb.artist,
+                            coverUrl: alb.coverUrl,
+                            browseId: alb.browseId,
+                          ),
+                        ),
+                      );
+                    },
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: size,
+                          height: size,
+                          child: DecoratedBox(
+                            position: DecorationPosition.foreground,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.10),
+                                width: 0.75,
+                              ),
+                            ),
+                            child: _Img(
+                              alb.coverUrl,
+                              radius: 10,
+                              cacheWidth: 420,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          alb.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _display(
+                            size: 14.5,
+                            weight: FontWeight.w600,
+                            spacing: -0.2,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          alb.artist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _body(size: 12.5, color: AppColors.textTertiary),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -1035,8 +1425,12 @@ class _PillBtn extends StatelessWidget {
       child: Container(
         height: 48,
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.14),
+          color: Colors.white.withValues(alpha: 0.16),
           borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.14),
+            width: 0.75,
+          ),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,

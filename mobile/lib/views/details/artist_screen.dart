@@ -207,54 +207,38 @@ class _SnapPhysics extends ScrollPhysics {
 /*  Small widgets                                                       */
 /* ------------------------------------------------------------------ */
 class _Img extends StatelessWidget {
-  const _Img(this.url, {this.radius = 6.0, this.circular = false});
+  const _Img(
+    this.url, {
+    this.radius = 6.0,
+    this.circular = false,
+    this.fallbackVideoId,
+    this.targetSize = 400,
+  });
   final String url;
   final double radius;
   final bool circular;
+  final String? fallbackVideoId;
+  final int targetSize;
 
   @override
   Widget build(BuildContext context) {
-    final resolved = MediaNormalizer.upgradeArtworkUrl(
-      url,
+    final img = ZenCachedArtwork(
+      url: url,
+      fallbackVideoId: fallbackVideoId,
+      targetSize: targetSize,
       isArtistAvatar: circular,
-    );
-    final img = CachedNetworkImage(
-      imageUrl: resolved,
       fit: BoxFit.cover,
       width: double.infinity,
       height: double.infinity,
-      fadeInDuration: const Duration(milliseconds: 220),
-      placeholder: (context, url) => Container(color: AppColors.surface2),
-      errorWidget: (context, errUrl, error) {
-        if (errUrl.contains('maxresdefault.jpg')) {
-          return CachedNetworkImage(
-            imageUrl: errUrl.replaceAll('maxresdefault.jpg', 'sddefault.jpg'),
-            fit: BoxFit.cover,
-            fadeInDuration: const Duration(milliseconds: 220),
-            placeholder: (_, _) => Container(color: AppColors.surface2),
-            errorWidget: (_, sdUrl, _) => CachedNetworkImage(
-              imageUrl: sdUrl.replaceAll('sddefault.jpg', 'hqdefault.jpg'),
-              fit: BoxFit.cover,
-              errorWidget: (_, _, _) => Container(
-                color: AppColors.surface2,
-                child: Icon(
-                  circular
-                      ? CupertinoIcons.person_fill
-                      : CupertinoIcons.music_note,
-                  color: AppColors.textTertiary,
-                ),
-              ),
-            ),
-          );
-        }
-        return Container(
-          color: AppColors.surface2,
-          child: Icon(
-            circular ? CupertinoIcons.person_fill : CupertinoIcons.music_note,
-            color: AppColors.textTertiary,
-          ),
-        );
-      },
+      fadeInDuration: const Duration(milliseconds: 160),
+      placeholder: Container(color: AppColors.surface2),
+      errorWidget: Container(
+        color: AppColors.surface2,
+        child: Icon(
+          circular ? CupertinoIcons.person_fill : CupertinoIcons.music_note,
+          color: AppColors.textTertiary,
+        ),
+      ),
     );
     if (circular) return ClipOval(child: img);
     return ClipPath(
@@ -693,7 +677,12 @@ class _VideoCard extends StatelessWidget {
                 shape: _sq(14.0),
                 shadows: shadow,
               ),
-              child: _Img(track.coverUrl, radius: 14.0),
+              child: _Img(
+                track.coverUrl,
+                radius: 14.0,
+                fallbackVideoId: track.id,
+                targetSize: 400,
+              ),
             ),
           ),
           const SizedBox(height: 7),
@@ -2358,11 +2347,7 @@ class _ArtistScreenState extends State<ArtistScreen>
     final player = context.watch<PlayerState>();
     final width = MediaQuery.sizeOf(context).width;
     final screenH = MediaQuery.sizeOf(context).height;
-    // Calculate natural height for hero image so 100% of the image is shown without cutting top, bottom or sides
-    final naturalH = width / _imageAspectRatio;
-    final heroImgH = naturalH.clamp(280.0, screenH * 0.78);
-    final heroH = heroImgH;
-    _heroH = heroH;
+    final textScaler = MediaQuery.textScalerOf(context);
 
     final reduce = MediaQuery.disableAnimationsOf(context);
     final active = TickerMode.valuesOf(context).enabled;
@@ -2380,6 +2365,35 @@ class _ArtistScreenState extends State<ArtistScreen>
         : (_artistProfile?.name.isNotEmpty == true
               ? _artistProfile!.name
               : (_tracks.isNotEmpty ? _tracks.first.artist : 'Artist'));
+    final audience = _audienceLine;
+    final namePainter = TextPainter(
+      text: TextSpan(
+        text: name,
+        style: TextStyle(
+          fontSize: _nameSize(name),
+          height: 1.06,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -1.0,
+        ),
+      ),
+      maxLines: 2,
+      textDirection: TextDirection.ltr,
+      textScaler: textScaler,
+    )..layout(maxWidth: math.max(120.0, width - 40));
+    final audienceH = audience.isNotEmpty ? 25.0 : 0.0;
+    const playAreaH = 16.0 + 50.0 + 14.0;
+    final footerH = namePainter.height + audienceH + playAreaH;
+
+    // Extend the hero image past artist name & monthly listeners, fading smoothly
+    // through the Play button area into pure black.
+    final naturalH = width / _imageAspectRatio;
+    final basePhotoH = naturalH.clamp(280.0, screenH * 0.66);
+    final heroSpace = (basePhotoH - (namePainter.height + audienceH + 14.0))
+        .clamp(220.0, screenH * 0.56)
+        .toDouble();
+    final heroH = heroSpace + footerH;
+    final heroImgH = heroH;
+    _heroH = heroH;
     final following = LibraryStore.instance.isFollowing(name);
     final curTrack = player.currentTrack;
     final curIsArtist =
@@ -2575,9 +2589,6 @@ class _ArtistScreenState extends State<ArtistScreen>
     }
 
     final bio = _parseBio((_resolvedBio ?? widget.bio ?? '').trim(), name);
-    final audience = _audienceLine;
-    // Keep seamless zero-gap spacing: content begins directly at the bottom edge of the image
-    final heroSpace = heroImgH;
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -2591,7 +2602,7 @@ class _ArtistScreenState extends State<ArtistScreen>
           return Stack(
             children: [
               _backdrop(base, heroH),
-              _heroArt(base, heroH, heroImgH, bannerImg, img),
+              _heroArt(base, heroH, heroImgH, bannerImg, img, footerH),
               NotificationListener<ScrollNotification>(
                 onNotification: _onScrollNote,
                 child: CustomScrollView(
@@ -2625,6 +2636,14 @@ class _ArtistScreenState extends State<ArtistScreen>
                                       height: 1.06,
                                       fontWeight: FontWeight.w800,
                                       letterSpacing: -1.0,
+                                      shadows: [
+                                        Shadow(
+                                          color: Colors.black.withValues(
+                                            alpha: 0.48,
+                                          ),
+                                          blurRadius: 12,
+                                        ),
+                                      ],
                                     ),
                                   ),
                                   if (audience.isNotEmpty) ...[
@@ -2638,10 +2657,18 @@ class _ArtistScreenState extends State<ArtistScreen>
                                         key: ValueKey(audience),
                                         style: TextStyle(
                                           color: Colors.white.withValues(
-                                            alpha: 0.7,
+                                            alpha: 0.80,
                                           ),
                                           fontSize: 14,
                                           fontWeight: FontWeight.w500,
+                                          shadows: [
+                                            Shadow(
+                                              color: Colors.black.withValues(
+                                                alpha: 0.50,
+                                              ),
+                                              blurRadius: 10,
+                                            ),
+                                          ],
                                         ),
                                       ),
                                     ),
@@ -2703,6 +2730,7 @@ class _ArtistScreenState extends State<ArtistScreen>
                               ),
                             ),
                           ),
+                          const SizedBox(height: 14),
                         ],
                       ),
                     ),
@@ -3089,6 +3117,7 @@ class _ArtistScreenState extends State<ArtistScreen>
     double heroImgH,
     String banner,
     String avatar,
+    double footerH,
   ) {
     final quickPreviewUrl = (widget.imageUrl != null &&
             widget.imageUrl!.isNotEmpty &&
@@ -3169,10 +3198,10 @@ class _ArtistScreenState extends State<ArtistScreen>
         fit: StackFit.expand,
         children: [
           Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: heroImgH,
+            top: -5,
+            left: -5,
+            right: -5,
+            height: heroImgH + 10,
             child: AnimatedBuilder(
               animation: Listenable.merge([_live, _tilt]),
               child: media,
@@ -3209,12 +3238,13 @@ class _ArtistScreenState extends State<ArtistScreen>
               ),
             ),
           ),
-          // Subtle soft feather at the bottom of the image into page background
+          // Smooth fade across artist name + monthly listeners, finishing in pure
+          // black across the Play button area.
           Positioned(
             bottom: 0,
             left: 0,
             right: 0,
-            height: 16.0,
+            height: footerH + 44.0,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -3222,10 +3252,12 @@ class _ArtistScreenState extends State<ArtistScreen>
                   end: Alignment.bottomCenter,
                   colors: [
                     Colors.transparent,
-                    Colors.black.withValues(alpha: 0.45),
+                    Colors.black.withValues(alpha: 0.30),
+                    Colors.black.withValues(alpha: 0.62),
+                    Colors.black.withValues(alpha: 0.90),
                     Colors.black,
                   ],
-                  stops: const [0.0, 0.5, 1.0],
+                  stops: const [0.0, 0.26, 0.54, 0.80, 1.0],
                 ),
               ),
             ),
@@ -3243,6 +3275,7 @@ class _ArtistScreenState extends State<ArtistScreen>
     double heroImgH,
     String banner,
     String avatar,
+    double footerH,
   ) {
     return Positioned(
       top: 0,
@@ -3255,7 +3288,7 @@ class _ArtistScreenState extends State<ArtistScreen>
           child: AnimatedBuilder(
             animation: _sc,
             child: RepaintBoundary(
-              child: _fullArt(base, heroH, heroImgH, banner, avatar),
+              child: _fullArt(base, heroH, heroImgH, banner, avatar, footerH),
             ),
             builder: (_, child) {
               final o = _offset;

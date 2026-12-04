@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -36,7 +37,8 @@ class SecureStorageService {
 
     // Resilience recovery across app updates / Keystore resets:
     // If legacy unencrypted tokens exist, migrate them to encrypted _storage and wipe them from disk
-    if (prefs.containsKey(_kFallbackAccessTokenKey) || prefs.containsKey(_kFallbackRefreshTokenKey)) {
+    if (prefs.containsKey(_kFallbackAccessTokenKey) ||
+        prefs.containsKey(_kFallbackRefreshTokenKey)) {
       final fallbackAccess = prefs.getString(_kFallbackAccessTokenKey);
       final fallbackRefresh = prefs.getString(_kFallbackRefreshTokenKey);
       if ((_cachedAccessToken == null || _cachedAccessToken!.isEmpty) &&
@@ -47,7 +49,10 @@ class SecureStorageService {
         try {
           await _storage.write(key: _kAccessTokenKey, value: fallbackAccess);
           if (fallbackRefresh != null && fallbackRefresh.isNotEmpty) {
-            await _storage.write(key: _kRefreshTokenKey, value: fallbackRefresh);
+            await _storage.write(
+              key: _kRefreshTokenKey,
+              value: fallbackRefresh,
+            );
           }
         } catch (_) {}
       }
@@ -56,11 +61,25 @@ class SecureStorageService {
       await prefs.remove(_kFallbackRefreshTokenKey);
     }
 
-    if (_cachedDeviceId == null || _cachedDeviceId!.isEmpty) {
+    String? stableKey;
+    try {
+      stableKey = await const MethodChannel('com.zenify.mobile/app')
+          .invokeMethod<String>('getStableDeviceKey')
+          .timeout(const Duration(seconds: 2));
+    } catch (_) {}
+
+    if (stableKey != null && stableKey.trim().length >= 8) {
+      _cachedDeviceId = stableKey.trim();
+      try {
+        await prefs.setString(_kDeviceIdKey, _cachedDeviceId!);
+        await _storage.write(key: _kDeviceIdKey, value: _cachedDeviceId!);
+      } catch (_) {}
+    } else if (_cachedDeviceId == null || _cachedDeviceId!.isEmpty) {
       // Fallback to shared_preferences or generate new
       var id = prefs.getString(_kDeviceIdKey);
       if (id == null || id.isEmpty) {
-        id = 'dev_${DateTime.now().millisecondsSinceEpoch}_${(1000 + (DateTime.now().microsecond % 9000))}';
+        id =
+            'dev_${DateTime.now().millisecondsSinceEpoch}_${(1000 + (DateTime.now().microsecond % 9000))}';
         await prefs.setString(_kDeviceIdKey, id);
       }
       _cachedDeviceId = id;
@@ -74,7 +93,10 @@ class SecureStorageService {
   String? get refreshToken => _cachedRefreshToken;
   String get deviceId => _cachedDeviceId ?? 'android_client_id';
 
-  Future<void> saveTokens({required String accessToken, required String refreshToken}) async {
+  Future<void> saveTokens({
+    required String accessToken,
+    required String refreshToken,
+  }) async {
     _cachedAccessToken = accessToken;
     _cachedRefreshToken = refreshToken;
     try {
@@ -122,4 +144,3 @@ class SecureStorageService {
     } catch (_) {}
   }
 }
-

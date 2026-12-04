@@ -59,14 +59,16 @@ class WeeklyDigestService {
     await sp.setInt(lastScheduledKey, target.millisecondsSinceEpoch);
 
     if (weekAggregate != null) {
-      final hours = weekAggregate.totalMinutes / 60.0;
-      final topArtist = weekAggregate.topArtists.isNotEmpty
-          ? weekAggregate.topArtists.first.artistName
-          : null;
-      await SystemNotificationService.instance.notifySundayDigest(
-        hours: hours,
-        topArtist: topArtist,
-      );
+      try {
+        final hours = weekAggregate.totalMinutes / 60.0;
+        final topArtist = weekAggregate.topArtists.isNotEmpty
+            ? weekAggregate.topArtists.first.artistName
+            : null;
+        await SystemNotificationService.instance.notifySundayDigest(
+          hours: hours,
+          topArtist: topArtist,
+        );
+      } catch (_) {}
     }
 
     return true;

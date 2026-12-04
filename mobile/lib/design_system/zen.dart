@@ -20,6 +20,7 @@ export 'motion/zen_page_route.dart';
 export 'widgets/action_buttons.dart';
 export 'widgets/dynamic_island_header.dart';
 export 'widgets/marquee_text.dart';
+export 'widgets/zen_cached_artwork.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Spring curve

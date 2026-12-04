@@ -9,7 +9,6 @@ import 'package:mobile/features/replay/domain/replay_engine.dart';
 import 'package:mobile/features/replay/domain/track_meta.dart';
 import 'package:mobile/features/replay/domain/all_time_index.dart';
 import 'package:mobile/features/replay/data/track_meta_store.dart';
-import 'package:mobile/features/replay/data/replay_cache_manager.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -22,13 +21,10 @@ void main() {
     metaStore = TrackMetaStore.instance;
     await metaStore.clearForTest();
     await metaStore.init(storagePath: '${tempDir.path}/meta.json', autoPreload: false);
-    await ReplayCacheManager.instance.clearAll();
-    await ReplayCacheManager.instance.init(cacheDir: Directory('${tempDir.path}/cache'));
   });
 
   tearDown(() async {
     await metaStore.clearForTest();
-    await ReplayCacheManager.instance.clearAll();
     if (await tempDir.exists()) {
       await tempDir.delete(recursive: true);
     }
@@ -343,6 +339,46 @@ void main() {
       expect(currentAggregate.minutesDeltaPercent, closeTo(50.0, 0.1));
       expect(currentAggregate.topArtistChanged, isTrue);
     });
+
+    test('aggregates genres and all-time period cleanly', () async {
+      await metaStore.putBatch([
+        TrackMeta(
+          trackId: 'g-1',
+          language: 'Tamil',
+          composers: const [],
+          singers: const [],
+          country: 'IN',
+          year: 2024,
+          genres: const ['Kuthu', 'Soundtrack'],
+          fetchedAt: DateTime.utc(2026, 11, 20),
+        ),
+      ]);
+      const engine = ReplayEngine();
+      final period = ReplayPeriod.allTime();
+      final agg = await engine.compute(
+        period: period,
+        events: Stream.fromIterable([
+          ListenEvent(
+            id: 'all-1',
+            trackId: 'g-1',
+            title: 'Song G',
+            artistRaw: 'Artist G',
+            startedAtUtc: DateTime.utc(2020, 5, 1, 10, 0),
+            tzOffsetMin: 0,
+            listenedMs: 120000,
+            durationMs: 180000,
+            userAdvanced: false,
+            endedNaturally: true,
+          ),
+        ]),
+        metaStore: metaStore,
+      );
+      expect(period.isAllTime, isTrue);
+      expect(period.key, equals('ALL'));
+      expect(ReplayPeriod.parseKey('ALL')?.isAllTime, isTrue);
+      expect(agg.totalQualifiedPlays, equals(1));
+      expect(agg.genres.map((g) => g.genre), containsAll(['Kuthu', 'Soundtrack']));
+    });
   });
 
   group('Phase 3: High-Volume Benchmark (< 200ms on 10,000 events)', () {
@@ -386,43 +422,5 @@ void main() {
     });
   });
 
-  group('Phase 3: ReplayCacheManager Rules & Invalidation', () {
-    test('closed periods are saved to disk, open periods cached in memory', () async {
-      final cache = ReplayCacheManager.instance;
-      const engine = ReplayEngine();
 
-      // 1. Closed historical period (e.g. October 2025)
-      final closedPeriod = ReplayPeriod.month(DateTime.utc(2025, 10, 15));
-      final closedAggregate = await engine.compute(
-        events: const Stream.empty(),
-        metaStore: metaStore,
-        period: closedPeriod,
-      );
-
-      await cache.put(closedPeriod, closedAggregate);
-      final diskFile = File('${tempDir.path}/cache/replay_cache_${closedPeriod.key}.json');
-      expect(await diskFile.exists(), isTrue, reason: 'Closed period must be saved to disk');
-
-      // 2. Open active period (far in the future, open)
-      final futurePeriod = ReplayPeriod.month(DateTime.utc(2035, 1, 1));
-      final futureAggregate = await engine.compute(
-        events: const Stream.empty(),
-        metaStore: metaStore,
-        period: futurePeriod,
-      );
-
-      await cache.put(futurePeriod, futureAggregate);
-      final futureDiskFile = File('${tempDir.path}/cache/replay_cache_${futurePeriod.key}.json');
-      expect(await futureDiskFile.exists(), isFalse,
-          reason: 'Active open period should NOT write immutable disk snapshot');
-
-      // Verify memory cache hit
-      final cachedFuture = await cache.get(futurePeriod, exclusionVersion: 0);
-      expect(cachedFuture, isNotNull);
-
-      // Invalidate active cache via exclusion bump
-      final invalidated = await cache.get(futurePeriod, exclusionVersion: 1);
-      expect(invalidated, isNull, reason: 'Exclusion version change must invalidate active cache');
-    });
-  });
 }

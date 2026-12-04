@@ -116,6 +116,19 @@ void main() {
       // Telugu audio with Telugu script lyrics -> PASS
       expect(LyricsService.isLanguageCompatible(teluguScriptLrc, 'telugu'), isTrue);
     });
+
+    test('Powerhouse Tamil rejects romanized Telugu dubbed lyrics and scores Tamil higher', () {
+      const tamilPowerhouse = '[00:12.00]Arangam athiratume vantaan paaru thalaiva';
+      const teluguPowerhouse = '[00:12.00]Urrothaloopu singame munduku dooku veera';
+
+      expect(Track.detectLanguage('Powerhouse', 'Anirudh Ravichander, Arivu', 'Coolie'), 'tamil');
+      expect(LyricsService.isLanguageCompatible(tamilPowerhouse, 'tamil'), isTrue);
+      expect(LyricsService.isLanguageCompatible(teluguPowerhouse, 'tamil'), isFalse);
+      expect(
+        LyricsService.scoreLyricsLanguageMatch(tamilPowerhouse, 'tamil'),
+        greaterThan(LyricsService.scoreLyricsLanguageMatch(teluguPowerhouse, 'tamil')),
+      );
+    });
   });
 }
 

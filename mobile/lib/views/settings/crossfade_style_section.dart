@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -28,11 +29,37 @@ class CrossfadeStyleSection extends StatefulWidget {
 class _CrossfadeStyleSectionState extends State<CrossfadeStyleSection>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c =
-      AnimationController(vsync: this, duration: const Duration(seconds: 1))..repeat();
+      AnimationController(vsync: this, duration: const Duration(seconds: 1));
   int _sel = 0;
+  ValueNotifier<XfPreview?>? _previewNotifier;
 
   @override
-  void dispose() { _c.dispose(); super.dispose(); }
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = context.read<PlayerState>().previewNotifier;
+    if (_previewNotifier != next) {
+      _previewNotifier?.removeListener(_syncPreviewTicker);
+      _previewNotifier = next;
+      next.addListener(_syncPreviewTicker);
+      _syncPreviewTicker();
+    }
+  }
+
+  void _syncPreviewTicker() {
+    final active = _previewNotifier?.value != null;
+    if (active) {
+      if (!_c.isAnimating) _c.repeat();
+    } else {
+      if (_c.isAnimating) _c.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _previewNotifier?.removeListener(_syncPreviewTicker);
+    _c.dispose();
+    super.dispose();
+  }
 
   /// Last 15 distinct songs -> consecutive pairs (older -> newer).
   List<CrossfadePreviewPair> _pairs(PlayerState p) {
@@ -81,8 +108,14 @@ class _CrossfadeStyleSectionState extends State<CrossfadeStyleSection>
     final pair = pairs.isEmpty ? null : pairs[idx];
     final pick = pair == null
         ? null
-        : AutoCrossfade.resolve(from: pair.from, to: pair.to, setting: st.crossfadeStyle,
-            seconds: sec, allowFx: st.crossfadeAutoFx);
+        : AutoCrossfade.resolve(
+            from: pair.from,
+            to: pair.to,
+            setting: st.crossfadeStyle,
+            seconds: sec,
+            allowFx: st.crossfadeAutoFx,
+            disabledStyles: st.disabledAutoCrossfadeStyles,
+          );
     final shown = pick?.style ?? (setting == CrossfadeStyle.auto ? CrossfadeStyle.smooth : setting);
 
     return AnimatedOpacity(
@@ -164,7 +197,14 @@ class _CrossfadeStyleSectionState extends State<CrossfadeStyleSection>
                 final sel = s == setting;
                 return PressableScale(
                   scale: 0.95,
-                  onTap: () { HapticFeedback.selectionClick(); st.setCrossfadeStyle(s.id); },
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    st.setCrossfadeStyle(s.id);
+                    final pv = player.previewNotifier.value;
+                    if (pv != null) {
+                      unawaited(player.startCrossfadePreview(pv.from, pv.to));
+                    }
+                  },
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 240),
                     curve: Curves.easeOutCubic,
@@ -197,15 +237,142 @@ class _CrossfadeStyleSectionState extends State<CrossfadeStyleSection>
             child: Text('${setting.group.name.toUpperCase()}  ·  ${setting.blurb}',
                 style: TextStyle(fontFamily: 'SF Pro', fontSize: 12.5, color: Colors.white.withValues(alpha: 0.6))),
           ),
-          if (setting == CrossfadeStyle.auto)
+          if (setting == CrossfadeStyle.auto) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 12, 0),
               child: Row(children: [
                 Expanded(child: Text('Allow DJ & production effects',
                     style: TextStyle(fontFamily: 'SF Pro', fontSize: 13, color: Colors.white.withValues(alpha: 0.85)))),
-                CupertinoSwitch(value: st.crossfadeAutoFx, onChanged: st.setCrossfadeAutoFx),
+                CupertinoSwitch(
+                  value: st.crossfadeAutoFx,
+                  onChanged: (val) {
+                    st.setCrossfadeAutoFx(val);
+                    final pv = player.previewNotifier.value;
+                    if (pv != null) {
+                      unawaited(player.startCrossfadePreview(pv.from, pv.to));
+                    }
+                  },
+                ),
               ]),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
+              child: Row(children: [
+                Text(
+                  'ALLOWED AUTO-FADE EFFECTS',
+                  style: TextStyle(
+                    fontFamily: 'SF Pro',
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.8,
+                    color: Colors.white.withValues(alpha: 0.55),
+                  ),
+                ),
+                const Spacer(),
+                if (st.disabledAutoCrossfadeStyles.isNotEmpty)
+                  GestureDetector(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      st.resetAutoCrossfadeStyles();
+                      final pv = player.previewNotifier.value;
+                      if (pv != null) {
+                        unawaited(player.startCrossfadePreview(pv.from, pv.to));
+                      }
+                    },
+                    child: Text(
+                      'Enable All',
+                      style: TextStyle(
+                        fontFamily: 'SF Pro',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: accent,
+                      ),
+                    ),
+                  ),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final s in CrossfadeStyle.values)
+                    if (s != CrossfadeStyle.auto)
+                      Builder(
+                        builder: (_) {
+                          final lockedByFx =
+                              !st.crossfadeAutoFx && s.group != XfGroup.classic;
+                          final enabled =
+                              !lockedByFx &&
+                              !st.disabledAutoCrossfadeStyles.contains(s.id);
+                          return PressableScale(
+                            scale: 0.95,
+                            onTap: lockedByFx
+                                ? null
+                                : () {
+                                    HapticFeedback.selectionClick();
+                                    st.toggleAutoCrossfadeStyle(s.id);
+                                    final pv = player.previewNotifier.value;
+                                    if (pv != null) {
+                                      unawaited(
+                                        player.startCrossfadePreview(
+                                          pv.from,
+                                          pv.to,
+                                        ),
+                                      );
+                                    }
+                                  },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: enabled
+                                    ? accent.withValues(alpha: 0.16)
+                                    : Colors.white.withValues(alpha: 0.04),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: enabled
+                                      ? accent.withValues(alpha: 0.7)
+                                      : Colors.white.withValues(alpha: 0.08),
+                                  width: 1,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    s.icon,
+                                    size: 13,
+                                    color: enabled
+                                        ? accent
+                                        : Colors.white.withValues(alpha: 0.3),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    s.label,
+                                    style: TextStyle(
+                                      fontFamily: 'SF Pro',
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: Colors.white.withValues(
+                                        alpha: enabled ? 0.95 : 0.35,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                ],
+              ),
+            ),
+          ],
 
           // ── last 15 songs -> consecutive pairs ──
           Padding(
@@ -241,7 +408,13 @@ class _CrossfadeStyleSectionState extends State<CrossfadeStyleSection>
                   final sel = i == idx;
                   return PressableScale(
                     scale: 0.95,
-                    onTap: () { HapticFeedback.selectionClick(); setState(() => _sel = i); },
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _sel = i);
+                      if (player.previewNotifier.value != null) {
+                        unawaited(player.startCrossfadePreview(p.from, p.to));
+                      }
+                    },
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 240),
                       width: 215,

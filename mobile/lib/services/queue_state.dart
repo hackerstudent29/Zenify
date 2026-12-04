@@ -11,6 +11,7 @@ import '../models/playback_context.dart';
 import '../models/track.dart';
 import 'download_service.dart';
 import 'smart_queue_engine.dart';
+import 'suggest_less_service.dart';
 
 typedef AutoplayProvider = Future<List<Track>> Function(
     Track seed, Set<String> excludeIds, Set<String> excludeSignatures);
@@ -112,13 +113,96 @@ class QueueState extends ChangeNotifier {
   int get manualCount => _upNext.where((e) => !e.isAutoplay).length;
 
   void setCollectionLocked(bool locked) {
-    if (_collectionLocked == locked) return;
+    if (_collectionLocked == locked && (!locked || !_autoplay)) return;
     _collectionLocked = locked;
     if (locked) {
+      _autoplay = false;
       _upNext.removeWhere((e) => e.isAutoplay);
       notifyListeners();
-    } else {
+    } else if (_autoplay) {
       ensureAutoplay();
+    } else {
+      notifyListeners();
+    }
+  }
+
+  /// Explicit Radio Mix / Autoplay state setter used by PlayerState.
+  void setAutoplay(bool enabled, {bool unlockIfEnabling = true}) {
+    final nextLocked = enabled && unlockIfEnabling ? false : _collectionLocked;
+    if (_autoplay == enabled && _collectionLocked == nextLocked) return;
+    _autoplay = enabled;
+    _collectionLocked = nextLocked;
+    if (!enabled) {
+      _upNext.removeWhere((e) => e.isAutoplay);
+    }
+    notifyListeners();
+  }
+
+  /// Synchronously clears all upcoming items before fetching a fresh Radio Mix
+  /// so removed songs cannot auto-play or crossfade during network loading.
+  /// Returns the cleared tracks so callers can avoid immediately repeating them.
+  List<Track> clearUpcomingForMix(Track seed) {
+    final removed = _upNext.map((e) => e.track).toList();
+    _current = seed;
+    _collectionLocked = false;
+    _autoplay = true;
+    _context = PlaybackContext(
+      type: PlaybackContextType.queueOnly,
+      id: 'mix_${seed.id}',
+      tracks: [seed],
+      startTrack: seed,
+      title: '${seed.title} Mix',
+    );
+    _upNext.clear();
+    _originalUpNext = [];
+    _selecting = false;
+    _selected.clear();
+    _repeatOneCounter = 0;
+    notifyListeners();
+    return removed;
+  }
+
+  /// Populates a fresh Radio Mix queue directly behind [seed], replacing any
+  /// stale upcoming tracks.
+  void setRadioMixQueue(Track seed, List<Track> tracks) {
+    _current = seed;
+    _collectionLocked = false;
+    _autoplay = true;
+    _context = PlaybackContext(
+      type: PlaybackContextType.queueOnly,
+      id: 'mix_${seed.id}',
+      tracks: [seed, ...tracks],
+      startTrack: seed,
+      title: '${seed.title} Mix',
+    );
+    _upNext
+      ..clear()
+      ..addAll(tracks.map((t) => _wrap(t, auto: true)));
+    _originalUpNext = [];
+    for (final t in tracks) {
+      _sessionAutoplayIds.add(t.id);
+      _sessionAutoplayIds.add(t.id.replaceFirst('yt-', '').trim());
+      final sig = SmartQueueEngine.normalizeSignature(t.title, t.artist);
+      if (sig.isNotEmpty) _sessionAutoplaySignatures.add(sig);
+    }
+    _pruneSelection();
+    notifyListeners();
+  }
+
+  /// Removes auto-suggested queue items matching [track] when the user chooses Suggest Less.
+  void removeSuppressedAutoplayTrack(Track track) {
+    final targetKey = SuggestLessService.canonicalTrackKey(track.id);
+    final targetSig = SmartQueueEngine.normalizeSignature(track.title, track.artist);
+    final before = _upNext.length;
+    _upNext.removeWhere((e) {
+      if (!e.isAutoplay) return false;
+      final eKey = SuggestLessService.canonicalTrackKey(e.track.id);
+      if (targetKey.isNotEmpty && eKey == targetKey) return true;
+      final eSig = SmartQueueEngine.normalizeSignature(e.track.title, e.track.artist);
+      return targetSig.isNotEmpty && eSig == targetSig;
+    });
+    if (_upNext.length != before) {
+      notifyListeners();
     }
   }
 
@@ -150,9 +234,16 @@ class QueueState extends ChangeNotifier {
     PlaybackContext context, {
     int startIndex = 0,
     bool? shuffle,
+    bool? collectionLocked,
   }) {
     if (context.tracks.isEmpty) return;
     _context = context;
+    if (collectionLocked != null) {
+      _collectionLocked = collectionLocked;
+      if (collectionLocked) {
+        _autoplay = false;
+      }
+    }
 
     final start = startIndex.clamp(0, context.tracks.length - 1);
     _current = context.tracks[start];
@@ -194,7 +285,9 @@ class QueueState extends ChangeNotifier {
     _repeatOneCounter = 0;
 
     notifyListeners();
-    ensureAutoplay();
+    if (_autoplay && !_collectionLocked) {
+      ensureAutoplay();
+    }
   }
 
   /// Legacy helper backwards compatible with raw track lists.
@@ -238,6 +331,17 @@ class QueueState extends ChangeNotifier {
     _pruneSelection();
     notifyListeners();
     ensureAutoplay();
+  }
+
+  /// Replaces the current track in place (e.g., switching between Song and
+  /// Video versions of the same track) without pushing to history.
+  void replaceCurrentInPlace(Track track) {
+    if (_current == null) {
+      _current = track;
+    } else {
+      _current = track;
+    }
+    notifyListeners();
   }
 
   void _trim() {
@@ -743,22 +847,33 @@ class QueueState extends ChangeNotifier {
 
   void toggleAutoplay({bool refreshIfOn = false}) {
     if (_autoplay && refreshIfOn) {
-      // User tapped infinite pill again while enabled: fetch a fresh, DIFFERENT set with same vibe & language
+      // User tapped infinite pill again while enabled: clear stale mix tracks
+      // synchronously before fetching a fresh, varied set matching vibe & language.
+      for (final e in _upNext) {
+        if (e.isAutoplay) {
+          _sessionAutoplayIds.add(e.track.id);
+          _sessionAutoplayIds.add(e.track.id.replaceFirst('yt-', '').trim());
+          final sig = SmartQueueEngine.normalizeSignature(e.title, e.artist);
+          if (sig.isNotEmpty) _sessionAutoplaySignatures.add(sig);
+        }
+      }
       _upNext.removeWhere((e) => e.isAutoplay);
       _collectionLocked = false;
-      ensureAutoplay(force: true);
       notifyListeners();
+      ensureAutoplay(force: true);
       return;
     }
     _autoplay = !_autoplay;
     if (_autoplay) {
       _collectionLocked = false;
       _upNext.removeWhere((e) => e.isAutoplay);
+      notifyListeners();
       ensureAutoplay(force: true);
     } else {
+      _collectionLocked = true;
       _upNext.removeWhere((e) => e.isAutoplay);
+      notifyListeners();
     }
-    notifyListeners();
   }
 
   Future<void> ensureAutoplay({bool force = false}) async {
@@ -772,9 +887,12 @@ class QueueState extends ChangeNotifier {
         _context?.type == PlaybackContextType.library;
     if (isOffline) return;
 
-    if (!force && _collectionLocked && _upNext.where((e) => !e.isAutoplay).length > 2) return;
+    if (!force && _collectionLocked) return;
     final autoCount = _upNext.where((e) => e.isAutoplay).length;
     if (!force && (_upNext.length >= _autoplayBatch || autoCount >= 6)) return;
+
+    final seedIsVideo = SmartQueueEngine.isVideoTrack(seed);
+    final seedLanguage = SmartQueueEngine.detectLanguage(seed).toLowerCase().trim();
 
     _autoplayLoading = true;
     notifyListeners();
@@ -803,18 +921,26 @@ class QueueState extends ChangeNotifier {
       }..remove('');
 
       final results = await provider(seed, excludeIds, excludeSignatures);
-      if (!_autoplay) return;
+      if (!_autoplay || _collectionLocked) return;
 
       final fresh = <Track>[];
       for (final t in results) {
+        if (SuggestLessService.instance.isSuppressed(t)) continue;
+        // Strict Audio vs Video separation even on custom providers
+        if (SmartQueueEngine.isVideoTrack(t) != seedIsVideo) continue;
+        // Never allow explicit different language
+        if (seedLanguage.isNotEmpty) {
+          final tLang = SmartQueueEngine.detectLanguage(t).toLowerCase().trim();
+          if (tLang.isNotEmpty && tLang != seedLanguage) continue;
+        }
         final sig = SmartQueueEngine.normalizeSignature(t.title, t.artist);
         final cleanId = t.id.replaceFirst('yt-', '').trim();
 
-        if (excludeIds.contains(t.id) || excludeIds.contains(cleanId)) continue;
+        if (excludeIds.contains(t.id) || (cleanId.isNotEmpty && excludeIds.contains(cleanId))) continue;
         if (sig.isNotEmpty && excludeSignatures.contains(sig)) continue;
 
         excludeIds.add(t.id);
-        excludeIds.add(cleanId);
+        if (cleanId.isNotEmpty) excludeIds.add(cleanId);
         if (sig.isNotEmpty) excludeSignatures.add(sig);
         fresh.add(t);
 
@@ -939,6 +1065,7 @@ class QueueState extends ChangeNotifier {
 
   Map<String, dynamic> toJson() => {
         'autoplay': _autoplay,
+        'collectionLocked': _collectionLocked,
         'shuffle': _shuffle,
         'repeatMode': _repeatMode.name,
         'current': _current?.toJson(),
@@ -964,7 +1091,8 @@ class QueueState extends ChangeNotifier {
         ? raw.map(parse).whereType<Track>().toList()
         : <Track>[];
 
-    _autoplay = json['autoplay'] != false;
+    _collectionLocked = json['collectionLocked'] != false;
+    _autoplay = json['autoplay'] == true && !_collectionLocked;
     _shuffle = json['shuffle'] == true;
 
     final repStr = json['repeatMode'] as String? ?? 'off';
@@ -994,6 +1122,8 @@ class QueueState extends ChangeNotifier {
     _selecting = false;
     _selected.clear();
     notifyListeners();
-    ensureAutoplay();
+    if (_autoplay && !_collectionLocked) {
+      ensureAutoplay();
+    }
   }
 }

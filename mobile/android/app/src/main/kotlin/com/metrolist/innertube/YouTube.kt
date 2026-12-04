@@ -623,20 +623,53 @@ object YouTube {
                     } else {
                         albumItem
                     }
+                val albumDescription =
+                    response.contents
+                        ?.twoColumnBrowseResultsRenderer
+                        ?.tabs
+                        ?.firstOrNull()
+                        ?.tabRenderer
+                        ?.content
+                        ?.sectionListRenderer
+                        ?.contents
+                        ?.firstOrNull()
+                        ?.musicResponsiveHeaderRenderer
+                        ?.description
+                        ?.musicDescriptionShelfRenderer
+                        ?.description
+                        ?.runs
+                        ?.joinToString(separator = "") { it.text }
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                        ?: response.header
+                            ?.musicDetailHeaderRenderer
+                            ?.description
+                            ?.runs
+                            ?.joinToString(separator = "") { it.text }
+                            ?.trim()
+                            ?.takeIf { it.isNotEmpty() }
+                val secondaryCarousels =
+                    response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents
+                        ?.sectionListRenderer
+                        ?.contents
+                        ?.drop(1)
+                        ?.mapNotNull { it.musicCarouselShelfRenderer }
+                        .orEmpty()
+                val versionCarousel =
+                    secondaryCarousels.firstOrNull {
+                        it.header?.musicCarouselShelfBasicHeaderRenderer?.title?.runs?.firstOrNull()?.text
+                            ?.contains("version", ignoreCase = true) == true
+                    } ?: secondaryCarousels.firstOrNull()
                 return@runCatching AlbumPage(
                     album = resolvedAlbum,
                     songs = albumSongsList,
                     otherVersions =
-                        response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents
-                            ?.sectionListRenderer
-                            ?.contents
-                            ?.getOrNull(
-                                1,
-                            )?.musicCarouselShelfRenderer
+                        versionCarousel
                             ?.contents
                             ?.mapNotNull { it.musicTwoRowItemRenderer }
                             ?.mapNotNull(NewReleaseAlbumPage::fromMusicTwoRowItemRenderer)
                             .orEmpty(),
+                    description = albumDescription,
                 )
             }
         }
@@ -3050,9 +3083,12 @@ object YouTube {
                     ?.text
             val items =
                 playlistPanelRenderer.contents.mapNotNull { content ->
-                    content.playlistPanelVideoRenderer
+                    val renderer =
+                        content.playlistPanelVideoRenderer
+                            ?: content.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer
+                    renderer
                         ?.let(NextPage::fromPlaylistPanelVideoRenderer)
-                        ?.let { it to content.playlistPanelVideoRenderer.selected }
+                        ?.let { it to renderer.selected }
                 }
             val songs = items.map { it.first }
             val currentIndex = items.indexOfFirst { it.second }.takeIf { it != -1 }
@@ -3123,6 +3159,59 @@ object YouTube {
                 continuation = playlistPanelRenderer.continuations?.getContinuation(),
                 endpoint = endpoint,
             )
+        }
+
+    /**
+     * Resolves YouTube Music's official Song <-> Video counterpart from the
+     * `next` endpoint's `playlistPanelVideoWrapperRenderer.counterpart`.
+     * Tries both direct watch and RDAMVM radio context because WEB_REMIX
+     * often omits the wrapper when playlistId is null.
+     */
+    suspend fun getSongVideoCounterpart(videoId: String): Result<SongItem?> =
+        runCatching {
+            val playlistAttempts = listOf(null, "RDAMVM$videoId")
+            for (plId in playlistAttempts) {
+                val response =
+                    innerTube
+                        .next(
+                            WEB_REMIX,
+                            videoId,
+                            plId,
+                            null,
+                            null,
+                            null,
+                            null,
+                        ).body<NextResponse>()
+                val contents =
+                    response.contents.singleColumnMusicWatchNextResultsRenderer
+                        ?.tabbedRenderer
+                        ?.watchNextTabbedResultsRenderer
+                        ?.tabs
+                        ?.getOrNull(0)
+                        ?.tabRenderer
+                        ?.content
+                        ?.musicQueueRenderer
+                        ?.content
+                        ?.playlistPanelRenderer
+                        ?.contents
+                        ?: continue
+
+                for (content in contents) {
+                    val wrapper = content.playlistPanelVideoWrapperRenderer ?: continue
+                    val primary = wrapper.primaryRenderer?.playlistPanelVideoRenderer
+                    if (primary?.selected == true || primary?.videoId == videoId || contents.size == 1) {
+                        val cpRenderer =
+                            wrapper.counterpart
+                                ?.firstOrNull()
+                                ?.counterpartRenderer
+                                ?.playlistPanelVideoRenderer
+                        if (cpRenderer != null) {
+                            return@runCatching NextPage.fromPlaylistPanelVideoRenderer(cpRenderer)
+                        }
+                    }
+                }
+            }
+            null
         }
 
     suspend fun lyrics(endpoint: BrowseEndpoint): Result<String?> =

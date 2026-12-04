@@ -6,7 +6,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.WindowManager
+import java.security.MessageDigest
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.ryanheise.audioservice.AudioServiceActivity
@@ -147,6 +149,21 @@ class MainActivity : AudioServiceActivity() {
                         result.success(ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
                     } else {
                         result.success(true)
+                    }
+                }
+                "getStableDeviceKey" -> {
+                    try {
+                        val androidId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
+                        if (!androidId.isNullOrBlank() && androidId != "9774d56d682e549c") {
+                            val digest = MessageDigest.getInstance("SHA-256")
+                                .digest("zenify-device-key-v1:$androidId".toByteArray(Charsets.UTF_8))
+                            val hex = digest.joinToString("") { "%02x".format(it) }
+                            result.success("zdk_$hex")
+                        } else {
+                            result.success(null)
+                        }
+                    } catch (_: Exception) {
+                        result.success(null)
                     }
                 }
                 else -> result.notImplemented()

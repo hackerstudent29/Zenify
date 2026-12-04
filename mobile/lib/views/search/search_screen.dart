@@ -26,6 +26,7 @@ import '../../models/artist_ref.dart';
 import '../../models/playback_context.dart';
 import '../../models/track.dart';
 import '../../services/album_resolver.dart';
+import '../../services/artist_service.dart';
 import '../../services/auth_state.dart';
 import '../../services/library_store.dart';
 import '../../services/media_router.dart';
@@ -418,7 +419,8 @@ class _SearchCategorySpec {
     required this.query,
     required this.colors,
     required this.icon,
-    this.kind = _TileKind.mesh,
+    this.kind = _TileKind.poster,
+    this.artist,
   });
 
   final String title;
@@ -426,6 +428,7 @@ class _SearchCategorySpec {
   final List<Color> colors;
   final IconData icon;
   final _TileKind kind;
+  final String? artist;
 }
 
 const List<_SearchCategorySpec> _kSearchCategories = [
@@ -436,6 +439,7 @@ const List<_SearchCategorySpec> _kSearchCategories = [
     colors: [Color(0xFFFF0A3C), Color(0xFF9B0A24)],
     icon: CupertinoIcons.dot_radiowaves_left_right,
     kind: _TileKind.poster,
+    artist: 'The Weeknd',
   ),
   _SearchCategorySpec(
     title: 'Bollywood',
@@ -443,6 +447,7 @@ const List<_SearchCategorySpec> _kSearchCategories = [
     colors: [Color(0xFFA77CF0), Color(0xFF5B3A9E)],
     icon: CupertinoIcons.music_note_2,
     kind: _TileKind.poster,
+    artist: 'Arijit Singh',
   ),
   _SearchCategorySpec(
     title: 'Tamil',
@@ -450,6 +455,7 @@ const List<_SearchCategorySpec> _kSearchCategories = [
     colors: [Color(0xFF8E5BB5), Color(0xFF4A2A6B)],
     icon: CupertinoIcons.music_mic,
     kind: _TileKind.poster,
+    artist: 'Anirudh Ravichander',
   ),
   _SearchCategorySpec(
     title: 'Punjabi',
@@ -457,13 +463,15 @@ const List<_SearchCategorySpec> _kSearchCategories = [
     colors: [Color(0xFF8E5BB5), Color(0xFF4A2A6B)],
     icon: CupertinoIcons.music_note,
     kind: _TileKind.poster,
+    artist: 'Diljit Dosanjh',
   ),
-  // Original "Pop" card keeps its place in the grid
   _SearchCategorySpec(
     title: 'Pop',
     query: 'Pop hits',
     colors: [Color(0xFFFA233B), Color(0xFFA61224)],
     icon: CupertinoIcons.music_note_2,
+    kind: _TileKind.poster,
+    artist: 'Taylor Swift',
   ),
   _SearchCategorySpec(
     title: 'Telugu',
@@ -471,6 +479,7 @@ const List<_SearchCategorySpec> _kSearchCategories = [
     colors: [Color(0xFFA77CF0), Color(0xFF5B3A9E)],
     icon: CupertinoIcons.music_note_list,
     kind: _TileKind.poster,
+    artist: 'Sid Sriram',
   ),
   _SearchCategorySpec(
     title: 'Charts',
@@ -492,6 +501,7 @@ const List<_SearchCategorySpec> _kSearchCategories = [
     colors: [Color(0xFFFF0A3C), Color(0xFF9B0A24)],
     icon: CupertinoIcons.waveform,
     kind: _TileKind.poster,
+    artist: 'Billie Eilish',
   ),
   _SearchCategorySpec(
     title: 'Indian Independent',
@@ -499,6 +509,7 @@ const List<_SearchCategorySpec> _kSearchCategories = [
     colors: [Color(0xFF14C8A0), Color(0xFF0A6B58)],
     icon: CupertinoIcons.guitars,
     kind: _TileKind.poster,
+    artist: 'Prateek Kuhad',
   ),
   _SearchCategorySpec(
     title: 'DJ Mixes',
@@ -506,6 +517,7 @@ const List<_SearchCategorySpec> _kSearchCategories = [
     colors: [Color(0xFF1FD36B), Color(0xFF0B7A3C)],
     icon: CupertinoIcons.headphones,
     kind: _TileKind.poster,
+    artist: 'Calvin Harris',
   ),
   _SearchCategorySpec(
     title: 'Malayalam',
@@ -513,6 +525,7 @@ const List<_SearchCategorySpec> _kSearchCategories = [
     colors: [Color(0xFF8E5BB5), Color(0xFF4A2A6B)],
     icon: CupertinoIcons.music_note_2,
     kind: _TileKind.poster,
+    artist: 'Vineeth Sreenivasan',
   ),
   // ── Original cards ──
   _SearchCategorySpec(
@@ -520,54 +533,72 @@ const List<_SearchCategorySpec> _kSearchCategories = [
     query: 'Hip-Hop rap hits',
     colors: [Color(0xFFD97706), Color(0xFF78350F)],
     icon: CupertinoIcons.headphones,
+    kind: _TileKind.poster,
+    artist: 'Kendrick Lamar',
   ),
   _SearchCategorySpec(
     title: 'Tamil Hits',
     query: 'Anirudh Tamil hits',
     colors: [Color(0xFF0D9488), Color(0xFF115E59)],
     icon: CupertinoIcons.sparkles,
+    kind: _TileKind.poster,
+    artist: 'A.R. Rahman',
   ),
   _SearchCategorySpec(
     title: 'Romantic',
     query: 'Romantic love songs',
     colors: [Color(0xFFDB2777), Color(0xFF831843)],
     icon: CupertinoIcons.heart_fill,
+    kind: _TileKind.poster,
+    artist: 'Shreya Ghoshal',
   ),
   _SearchCategorySpec(
     title: 'Chill',
     query: 'Chill acoustic mix',
     colors: [Color(0xFF2563EB), Color(0xFF1E3A8A)],
     icon: CupertinoIcons.moon_stars_fill,
+    kind: _TileKind.poster,
+    artist: 'Lana Del Rey',
   ),
   _SearchCategorySpec(
     title: 'Workout',
     query: 'High energy workout music',
     colors: [Color(0xFFE11D48), Color(0xFF881337)],
     icon: CupertinoIcons.flame_fill,
+    kind: _TileKind.poster,
+    artist: 'Eminem',
   ),
   _SearchCategorySpec(
     title: 'Indie',
     query: 'Indie alternative',
     colors: [Color(0xFF7C3AED), Color(0xFF4C1D95)],
     icon: CupertinoIcons.guitars,
+    kind: _TileKind.poster,
+    artist: 'Arctic Monkeys',
   ),
   _SearchCategorySpec(
     title: 'Lo-Fi Beats',
     query: 'Lo-fi chillhop beats',
     colors: [Color(0xFF4F46E5), Color(0xFF312E81)],
     icon: CupertinoIcons.waveform_path,
+    kind: _TileKind.poster,
+    artist: 'Joji',
   ),
   _SearchCategorySpec(
     title: 'Electronic',
     query: 'Electronic dance hits',
     colors: [Color(0xFF0284C7), Color(0xFF0C4A6E)],
     icon: CupertinoIcons.bolt_fill,
+    kind: _TileKind.poster,
+    artist: 'Daft Punk',
   ),
   _SearchCategorySpec(
     title: '90s Retro',
     query: '90s classic hits',
     colors: [Color(0xFFB45309), Color(0xFF713F12)],
     icon: CupertinoIcons.music_albums_fill,
+    kind: _TileKind.poster,
+    artist: 'Ilaiyaraaja',
   ),
 ];
 
@@ -655,7 +686,13 @@ class _SearchScreenState extends State<SearchScreen>
     } catch (_) {}
   }
 
+  void _dismissKeyboard() {
+    _focusNode.unfocus();
+    FocusManager.instance.primaryFocus?.unfocus();
+  }
+
   void _openMeta(_RecentMeta m, String q) {
+    _dismissKeyboard();
     HapticFeedback.lightImpact();
     switch (m.kind) {
       case 'artist':
@@ -776,6 +813,7 @@ class _SearchScreenState extends State<SearchScreen>
     super.initState();
     _dataService.initRecents();
     _loadMeta();
+    _resolveCategoryArtists();
     if (CatalogDataSource.allTracks.isEmpty) {
       CatalogDataSource.initialize();
     }
@@ -783,6 +821,26 @@ class _SearchScreenState extends State<SearchScreen>
     _focusNode.addListener(_onFocusChanged);
     _scrollCtrl.addListener(_onScroll);
     SearchNav.phase.addListener(_onPhase);
+  }
+
+  final Map<String, String> _categoryArtistImages = {};
+
+  void _resolveCategoryArtists() {
+    for (final cat in _kSearchCategories) {
+      final artist = cat.artist;
+      if (artist == null || artist.isEmpty) continue;
+      final cached = ArtistService.getCachedAvatar(artist);
+      if (cached != null && cached.isNotEmpty) {
+        _categoryArtistImages[cat.title] = cached;
+      } else {
+        ArtistService.resolveArtistAvatar(artist).then((url) {
+          if (!mounted || url.isEmpty) return;
+          if (_categoryArtistImages[cat.title] != url) {
+            setState(() => _categoryArtistImages[cat.title] = url);
+          }
+        });
+      }
+    }
   }
 
   @override
@@ -1023,7 +1081,7 @@ class _SearchScreenState extends State<SearchScreen>
     _suggestTimer?.cancel();
     _debounceTimer?.cancel();
     _suggestId++;
-    _focusNode.unfocus();
+    _dismissKeyboard();
     if (SearchNav.phase.value == SearchPhase.typing) {
       SearchNav.phase.value = SearchPhase.off;
     }
@@ -1121,7 +1179,7 @@ class _SearchScreenState extends State<SearchScreen>
 
   void _cancelSearch() {
     _suggestTimer?.cancel();
-    _focusNode.unfocus();
+    _dismissKeyboard();
     SearchNav.phase.value = SearchPhase.off;
     _clearSearch();
   }
@@ -1181,7 +1239,7 @@ class _SearchScreenState extends State<SearchScreen>
 
   void _openCategory(_SearchCategorySpec spec) {
     HapticFeedback.lightImpact();
-    _focusNode.unfocus();
+    _dismissKeyboard();
     Navigator.push(
       context,
       ZenPageRoute(
@@ -1204,6 +1262,7 @@ class _SearchScreenState extends State<SearchScreen>
   // ── Playback / navigation ──────────────────────────────────────────────────
 
   void _playSong(List<Track> list, int index, {String? title}) {
+    _dismissKeyboard();
     if (list.isEmpty) return;
     final startIdx = index.clamp(0, list.length - 1);
     final label =
@@ -1233,6 +1292,7 @@ class _SearchScreenState extends State<SearchScreen>
       .toList();
 
   void _playCollection(SearchItem item, {bool shuffle = false}) {
+    _dismissKeyboard();
     final activeQ = _textCtrl.text.trim().isNotEmpty
         ? _textCtrl.text.trim()
         : _submittedQuery;
@@ -1256,7 +1316,7 @@ class _SearchScreenState extends State<SearchScreen>
 
   void _handleItemTap(SearchItem item) {
     HapticFeedback.lightImpact();
-    _focusNode.unfocus();
+    _dismissKeyboard();
     _rememberItem(item);
     final activeQ = _textCtrl.text.trim().isNotEmpty
         ? _textCtrl.text.trim()
@@ -2054,21 +2114,18 @@ class _SearchScreenState extends State<SearchScreen>
               ),
             ),
             clipBehavior: Clip.antiAlias,
-            child: avatar != null && avatar.startsWith('http')
-                ? CachedNetworkImage(
-                    imageUrl: avatar,
-                    fit: BoxFit.cover,
-                    errorWidget: (context, url, error) => const Icon(
-                      CupertinoIcons.person_crop_circle_fill,
-                      size: 32,
-                      color: Colors.white60,
-                    ),
-                  )
-                : const Icon(
-                    CupertinoIcons.person_crop_circle_fill,
-                    size: 32,
-                    color: Colors.white60,
-                  ),
+            child: ZenCachedArtwork(
+              url: avatar,
+              targetSize: 120,
+              memCacheWidth: 120,
+              isArtistAvatar: true,
+              fit: BoxFit.cover,
+              errorWidget: const Icon(
+                CupertinoIcons.person_crop_circle_fill,
+                size: 32,
+                color: Colors.white60,
+              ),
+            ),
           ),
         );
       },
@@ -2108,10 +2165,10 @@ class _SearchScreenState extends State<SearchScreen>
           padding: const EdgeInsets.symmetric(horizontal: _kEdge),
           child: Text(
             'Browse Categories',
-            style: _displayStyle(fontSize: 20, letterSpacing: 0),
+            style: _displayStyle(fontSize: 21, letterSpacing: -0.2),
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 12),
         Padding(
           padding: const EdgeInsets.fromLTRB(_kEdge, 0, _kEdge, 26),
           child: GridView.builder(
@@ -2121,9 +2178,9 @@ class _SearchScreenState extends State<SearchScreen>
             itemCount: _kSearchCategories.length,
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
-              crossAxisSpacing: 10,
-              mainAxisSpacing: 10,
-              childAspectRatio: 1.78,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
+              childAspectRatio: 1.72,
             ),
             itemBuilder: (context, i) {
               final cat = _kSearchCategories[i];
@@ -2135,6 +2192,7 @@ class _SearchScreenState extends State<SearchScreen>
                   builder: (context, catalog, _) => _BrowseCategoryTile(
                     spec: cat,
                     index: i,
+                    coverOverride: _categoryArtistImages[cat.title],
                     covers: _catalogCovers(
                       catalog.isNotEmpty
                           ? catalog
@@ -3009,11 +3067,25 @@ class _SearchScreenState extends State<SearchScreen>
           (1.0 / (1.0 + (item.rawRank < 0 ? 10 : item.rawRank))) * 0.05;
       popBonus += rankBonus;
     } else if (item is SearchVideoItem) {
-      if (item.views > 0) {
-        popBonus += (math.log(1.0 + item.views) / math.ln10 / 8.5).clamp(
-          0.0,
-          0.08,
-        );
+      final views = item.views > 0
+          ? item.views
+          : QueryPreprocessor.parseCountString(item.viewCountText);
+      if (views > 0) {
+        if (views < 5000) {
+          popBonus -= 0.12;
+        } else {
+          if (views >= 100000000) {
+            popBonus += 0.14;
+          } else if (views >= 10000000) {
+            popBonus += 0.10;
+          } else if (views >= 1000000) {
+            popBonus += 0.06;
+          }
+          popBonus += (math.log(1.0 + views) / math.ln10 / 8.5).clamp(
+            0.0,
+            0.08,
+          );
+        }
       }
     }
 
@@ -3845,13 +3917,14 @@ class _Artwork extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            url.isNotEmpty
-                ? CachedNetworkImage(
-                    imageUrl: url,
-                    fit: BoxFit.cover,
-                    errorWidget: (_, _, _) => fallback,
-                  )
-                : fallback,
+            ZenCachedArtwork(
+              url: url,
+              targetSize: (size * 2).round().clamp(140, 480),
+              memCacheWidth: (size * 2).round().clamp(140, 480),
+              isArtistAvatar: circle,
+              fit: BoxFit.cover,
+              errorWidget: fallback,
+            ),
             if (active)
               ColoredBox(
                 color: Colors.black.withValues(alpha: 0.46),
@@ -4108,14 +4181,14 @@ class _VideoThumb extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                imageUrl.isNotEmpty
-                    ? CachedNetworkImage(
-                        imageUrl: imageUrl,
-                        fit: BoxFit.cover,
-                        errorWidget: (_, _, _) =>
-                            const ColoredBox(color: AppColors.surface),
-                      )
-                    : const ColoredBox(color: AppColors.surface),
+                ZenCachedArtwork(
+                  url: imageUrl,
+                  fallbackVideoId: clean,
+                  targetSize: small ? 240 : 400,
+                  memCacheWidth: small ? 240 : 480,
+                  fit: BoxFit.cover,
+                  errorWidget: const ColoredBox(color: AppColors.surface),
+                ),
                 const DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
@@ -4603,35 +4676,51 @@ class _BrowseCategoryTile extends StatelessWidget {
     required this.index,
     required this.covers,
     required this.onTap,
+    this.coverOverride,
   });
 
   final _SearchCategorySpec spec;
   final int index;
   final List<String> covers;
   final VoidCallback onTap;
+  final String? coverOverride;
 
   Widget _title() => Positioned(
-    left: 14,
-    right: 14,
-    bottom: 12,
-    child: Text(
-      spec.title,
-      style:
-          _displayStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
-            color: Colors.white,
-            height: 1.1,
-          ).copyWith(
-            shadows: [
-              Shadow(
-                color: Colors.black.withValues(alpha: 0.35),
-                blurRadius: 8,
-              ),
-            ],
-          ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    child: Container(
+      padding: const EdgeInsets.fromLTRB(14, 20, 14, 12),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.transparent,
+            Colors.black.withValues(alpha: 0.38),
+          ],
+        ),
+      ),
+      child: Text(
+        spec.title,
+        style:
+            _displayStyle(
+              fontSize: 16.5,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+              letterSpacing: -0.3,
+              height: 1.12,
+            ).copyWith(
+              shadows: [
+                Shadow(
+                  color: Colors.black.withValues(alpha: 0.40),
+                  blurRadius: 8,
+                ),
+              ],
+            ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
     ),
   );
 
@@ -4641,7 +4730,7 @@ class _BrowseCategoryTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(r),
         border: Border.all(
           color: Colors.white.withValues(alpha: 0.14),
-          width: 0.7,
+          width: 0.75,
         ),
       ),
     ),
@@ -4649,17 +4738,18 @@ class _BrowseCategoryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const radius = 12.0;
     if (spec.kind == _TileKind.mesh) {
       return PressableScale(
         scale: 0.96,
         onTap: onTap,
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(6.0),
+          borderRadius: BorderRadius.circular(radius),
           child: Stack(
             fit: StackFit.expand,
             children: [
               _CategoryArt(spec: spec, index: index, covers: covers),
-              _border(6.0),
+              _border(radius),
               _title(),
             ],
           ),
@@ -4667,9 +4757,10 @@ class _BrowseCategoryTile extends StatelessWidget {
       );
     }
 
-    const radius = 6.0;
     final base = spec.colors[0];
-    final cover = covers.isEmpty ? '' : covers[(index * 5 + 2) % covers.length];
+    final cover = (coverOverride != null && coverOverride!.isNotEmpty)
+        ? coverOverride!
+        : (covers.isEmpty ? '' : covers[(index * 5 + 2) % covers.length]);
 
     Widget art;
     switch (spec.kind) {

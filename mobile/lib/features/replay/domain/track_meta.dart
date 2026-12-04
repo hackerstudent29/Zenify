@@ -18,6 +18,9 @@ class TrackMeta {
     this.genres = const [],
     this.albumId,
     this.durationMs,
+    this.coverUrl,
+    this.artistImageUrl,
+    this.isVideo = false,
     required this.fetchedAt,
   });
 
@@ -51,8 +54,49 @@ class TrackMeta {
   /// Total duration in milliseconds.
   final int? durationMs;
 
+  /// Original track/album cover artwork URL.
+  final String? coverUrl;
+
+  /// Original primary artist profile image URL.
+  final String? artistImageUrl;
+
+  /// Whether this track is a music video rather than a studio audio track.
+  final bool isVideo;
+
   /// Timestamp when this metadata record was cached or fetched.
   final DateTime fetchedAt;
+
+  TrackMeta copyWith({
+    String? language,
+    List<String>? composers,
+    List<String>? singers,
+    String? movie,
+    String? country,
+    int? year,
+    List<String>? genres,
+    String? albumId,
+    int? durationMs,
+    String? coverUrl,
+    String? artistImageUrl,
+    bool? isVideo,
+    DateTime? fetchedAt,
+  }) =>
+      TrackMeta(
+        trackId: trackId,
+        language: language ?? this.language,
+        composers: composers ?? this.composers,
+        singers: singers ?? this.singers,
+        movie: movie ?? this.movie,
+        country: country ?? this.country,
+        year: year ?? this.year,
+        genres: genres ?? this.genres,
+        albumId: albumId ?? this.albumId,
+        durationMs: durationMs ?? this.durationMs,
+        coverUrl: coverUrl ?? this.coverUrl,
+        artistImageUrl: artistImageUrl ?? this.artistImageUrl,
+        isVideo: isVideo ?? this.isVideo,
+        fetchedAt: fetchedAt ?? this.fetchedAt,
+      );
 
   Map<String, dynamic> toJson() => {
         'trackId': trackId,
@@ -65,6 +109,10 @@ class TrackMeta {
         'genres': genres,
         'albumId': albumId,
         'durationMs': durationMs,
+        if (coverUrl != null && coverUrl!.isNotEmpty) 'coverUrl': coverUrl,
+        if (artistImageUrl != null && artistImageUrl!.isNotEmpty)
+          'artistImageUrl': artistImageUrl,
+        if (isVideo) 'isVideo': true,
         'fetchedAt': fetchedAt.toIso8601String(),
       };
 
@@ -80,6 +128,9 @@ class TrackMeta {
       genres: _toStringList(json['genres']),
       albumId: json['albumId']?.toString(),
       durationMs: (json['durationMs'] as num?)?.toInt(),
+      coverUrl: json['coverUrl']?.toString(),
+      artistImageUrl: json['artistImageUrl']?.toString(),
+      isVideo: json['isVideo'] == true,
       fetchedAt: DateTime.tryParse(json['fetchedAt']?.toString() ?? '')?.toUtc() ??
           DateTime.now().toUtc(),
     );

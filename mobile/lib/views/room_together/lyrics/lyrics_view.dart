@@ -1,5 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../../../views/lyrics/lyrics_sheet.dart'
+    show kLyricFontFamilyFallback, kLyricWeightAxis, kNormalLyricFontSize;
 import 'package:flutter/scheduler.dart';
 
 import '../../../design_system/apple/apple_kit.dart';
@@ -257,8 +259,16 @@ class _Line extends StatelessWidget {
         final dist = (index - active).abs();
         final isActive = index == active;
         final opacity = isActive ? 1.0 : (index < active ? 0.32 : (dist <= 2 ? 0.55 : 0.38));
-        final size = isActive ? 30.0 : 26.0;
-        final base = TextStyle(fontSize: size, fontWeight: FontWeight.w800, letterSpacing: 0.5, height: 1.2, color: AT.label.withValues(alpha: opacity));
+        final base = TextStyle(
+          fontFamily: 'SF Pro',
+          fontFamilyFallback: kLyricFontFamilyFallback,
+          fontSize: kNormalLyricFontSize,
+          fontWeight: FontWeight.w800,
+          fontVariations: const [FontVariation('wght', kLyricWeightAxis)],
+          letterSpacing: 0.5,
+          height: 1.25,
+          color: AT.label.withValues(alpha: opacity),
+        );
 
         Widget text;
         if (isActive && karaoke && line.words.isNotEmpty) {

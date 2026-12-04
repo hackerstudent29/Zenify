@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../core/track_meta_lookup.dart';
 import '../domain/track_meta.dart';
 
 /// Persistent store and in-memory cache for track metadata.
@@ -13,7 +14,7 @@ import '../domain/track_meta.dart';
 /// - Atomic file persistence (`track_meta_store.json`).
 /// - Preloads curated seed metadata asset on first run without blocking.
 /// - Extensible with background batch enrichment from backend.
-class TrackMetaStore extends ChangeNotifier {
+class TrackMetaStore extends ChangeNotifier implements TrackMetaLookup {
   TrackMetaStore._();
   static final TrackMetaStore instance = TrackMetaStore._();
 
@@ -134,7 +135,11 @@ class TrackMetaStore extends ChangeNotifier {
   }
 
   /// Retrieves metadata for a single track ID.
+  @override
   TrackMeta? get(String trackId) => _cache[trackId];
+
+  /// Immutable copy for sending to a background isolate.
+  Map<String, TrackMeta> snapshot() => Map<String, TrackMeta>.unmodifiable(Map.of(_cache));
 
   /// Retrieves metadata for multiple track IDs.
   Map<String, TrackMeta> getBatch(List<String> trackIds) {
