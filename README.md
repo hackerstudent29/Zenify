@@ -624,8 +624,8 @@ Test transitions on real song pairs in *Settings → Crossfade* before you liste
         <tr><td><b>Media engine</b></td><td>AndroidX Media3 ExoPlayer 1.9.2 + custom 16-bit PCM AudioProcessor</td></tr>
         <tr><td><b>Min OS</b></td><td>Android 8.0 (API 26) — covers 96%+ of active devices</td></tr>
         <tr><td><b>Target OS</b></td><td>Android 15 (API 35)</td></tr>
-        <tr><td><b>ARM64 APK</b></td><td>16.8 MB (<code>17,603,935</code> bytes)</td></tr>
-        <tr><td><b>Universal APK</b></td><td>38.3 MB (<code>40,197,689</code> bytes)</td></tr>
+        <tr><td><b>ARM64 APK</b></td><td>16.8 MB (<code>17,604,819</code> bytes)</td></tr>
+        <tr><td><b>Universal APK</b></td><td>38.3 MB (<code>40,200,504</code> bytes)</td></tr>
         <tr><td><b>Video</b></td><td>Hardware <code>SurfaceTexture</code> · 360p–4K 60fps</td></tr>
         <tr><td><b>License</b></td><td>MIT</td></tr>
       </table>
