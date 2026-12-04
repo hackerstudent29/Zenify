@@ -31,9 +31,9 @@ export default function DownloadPage() {
 
   // Fallback download URLs
   const apkDownloadUrl = "/downloads/zenify.apk";
-  const githubReleaseUrl = "https://github.com/hackerstudent29/Zenify/releases/tag/v1.1.22";
-  const directApkDownloadUrl = "https://github.com/hackerstudent29/Zenify/releases/download/v1.1.22/zenify-v1.1.22.apk";
-  const universalApkDownloadUrl = "https://github.com/hackerstudent29/Zenify/releases/download/v1.1.22/zenify-v1.1.22-universal.apk";
+  const githubReleaseUrl = "https://github.com/hackerstudent29/Zenify/releases/tag/v1.1.23";
+  const directApkDownloadUrl = "https://github.com/hackerstudent29/Zenify/releases/download/v1.1.23/zenify-v1.1.23.apk";
+  const universalApkDownloadUrl = "https://github.com/hackerstudent29/Zenify/releases/download/v1.1.23/zenify-v1.1.23-universal.apk";
   const absoluteDownloadUrl = typeof window !== "undefined"
     ? `${window.location.origin}/downloads/zenify.apk`
     : "https://listenzenify.vercel.app/downloads/zenify.apk";
@@ -54,11 +54,11 @@ export default function DownloadPage() {
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen w-full bg-[#030303] pt-24 sm:pt-28 md:pt-32 pb-40 font-sans text-[#F2F2F3] selection:bg-white/15">
         <SEO
-          title="Download Zenify APK (v1.1.22) & PWA – Global Music & 4K Video App"
-          description="Download Zenify v1.1.22 Android APK (16.2 MB ARM64 / 36.8 MB Universal) or install the global PWA. 320kbps audio, Sound Atlas, 4K Video & synced lyrics."
+          title="Download Zenify APK (v1.1.23) & PWA – Global Music & 4K Video App"
+          description="Download Zenify v1.1.23 Android APK (16.8 MB ARM64 / 38.3 MB Universal) or install the global PWA. 320kbps audio, Sound Atlas, 4K Video & synced lyrics."
           keywords={[
             "download zenify apk",
-            "zenify v1.1.22 apk",
+            "zenify v1.1.23 apk",
             "zenify android app",
             "free ad-free music app apk",
             "sound atlas music discovery app",
@@ -76,9 +76,9 @@ export default function DownloadPage() {
                 "@id": "https://listenzenify.vercel.app/download#mobile-app",
                 name: "Zenify Music Player",
                 operatingSystem: "Android 8.0+ (API 26+)",
-                softwareVersion: "1.1.22",
-                datePublished: "2026-11-25",
-                fileSize: "16.2 MB",
+                softwareVersion: "1.1.23",
+                datePublished: "2026-12-04",
+                fileSize: "16.8 MB",
                 applicationCategory: "MultimediaApplication",
                 applicationSubCategory: "Music & Audio",
                 inLanguage: ["en", "ta", "hi", "ml", "te", "ko", "ja", "es", "fr", "de", "pt", "ar"],
@@ -88,7 +88,7 @@ export default function DownloadPage() {
                 offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
                 publisher: { "@id": "https://listenzenify.vercel.app/#organization" },
                 releaseNotes:
-                  "v1.1.22 Build 2036: Media3 ExoPlayer 1.9.2 audio focus & LoadControl upgrade, 20 DJ crossfade styles, Sound Atlas (177 countries & 76 cities), offline .mp4 video downloads, stationary plain lyrics, Song Credits, Replay & Insights (27 metrics), and 16 Story Share cards.",
+                  "v1.1.23 Build 2037: Instant Song ↔ Music Video switching, Liquid Glass Replay & Insights v2 with dedicated Video Songs & real artwork, Sleep Timer (10m–6h + fade-out), immersive full-screen landscape gestures & lyrics syncer, unified 50+ language lyrics typography, and artmesh shader.",
                 featureList: [
                   "Pristine 320kbps Clean CDN Audio",
                   "Sound Atlas Interactive Map (177 Countries, 76 Cities, 11 Live Country Charts)",
@@ -100,15 +100,15 @@ export default function DownloadPage() {
                   "Replay & Insights (27 Metrics), 16 Story Templates, Song Credits & Pure OLED Mode",
                 ],
                 description:
-                  "Free ad-free Android music and 4K video player (v1.1.22, Build 2036) with 320kbps streaming, Sound Atlas (177 countries), 20 DJ crossfades, Room Together, native Studio FX DSP, and synced lyrics.",
+                  "Free ad-free Android music and 4K video player (v1.1.23, Build 2037) with 320kbps streaming, Sound Atlas (177 countries), 20 DJ crossfades, Room Together, native Studio FX DSP, and synced lyrics.",
               },
               {
                 "@type": "HowTo",
                 "@id": "https://listenzenify.vercel.app/download#install-android",
-                name: "How to Install Zenify v1.1.22 on Android",
+                name: "How to Install Zenify v1.1.23 on Android",
                 totalTime: "PT2M",
                 step: [
-                  { "@type": "HowToStep", position: 1, name: "Download the Zenify APK", text: "Download zenify-v1.1.22.apk (16.2 MB ARM64) or the 36.8 MB Universal APK from listenzenify.vercel.app/download." },
+                  { "@type": "HowToStep", position: 1, name: "Download the Zenify APK", text: "Download zenify-v1.1.23.apk (16.8 MB ARM64) or the 38.3 MB Universal APK from listenzenify.vercel.app/download." },
                   { "@type": "HowToStep", position: 2, name: "Open APK in Chrome or Files", text: "Tap the completed APK file in your Android notification shade or Downloads folder." },
                   { "@type": "HowToStep", position: 3, name: "Allow Unknown Apps for Installer", text: "Grant Allow from this source if Android prompts during your first sideload installation." },
                   { "@type": "HowToStep", position: 4, name: "Install and Launch Zenify", text: "Tap Install and open Zenify (com.zenify.mobile) to stream ad-free music globally." },
@@ -510,7 +510,7 @@ export default function DownloadPage() {
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
                 <span className="text-zinc-500 font-medium">Release Version</span>
-                <span className="text-white">v1.1.22 (Build 2036) — November 25, 2026</span>
+                <span className="text-white">v1.1.23 (Build 2037) — December 4, 2026</span>
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
                 <span className="text-zinc-500 font-medium">Package Format</span>
@@ -518,15 +518,15 @@ export default function DownloadPage() {
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
                 <span className="text-zinc-500 font-medium">File Size</span>
-                <span className="text-white">16.2 MB (ARM64) • 36.8 MB (Universal)</span>
+                <span className="text-white">16.8 MB (ARM64) • 38.3 MB (Universal)</span>
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
                 <span className="text-zinc-500 font-medium">ARM64 Package</span>
-                <span className="text-white font-mono text-[11px] break-all">zenify-v1.1.22.apk (17,008,287 bytes)</span>
+                <span className="text-white font-mono text-[11px] break-all">zenify-v1.1.23.apk (17,603,935 bytes)</span>
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
                 <span className="text-zinc-500 font-medium">Universal Package</span>
-                <span className="text-white font-mono text-[11px] break-all">zenify-v1.1.22-universal.apk (38,635,649 bytes)</span>
+                <span className="text-white font-mono text-[11px] break-all">zenify-v1.1.23-universal.apk (40,197,689 bytes)</span>
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
                 <span className="text-zinc-500 font-medium">Minimum Operating System</span>
@@ -537,9 +537,9 @@ export default function DownloadPage() {
                 <span className="text-white">Flutter 3.44.2 • Dart 3.12.2 • Kotlin • AndroidX Media3 ExoPlayer 1.9.2</span>
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
-                <span className="text-zinc-500 font-medium">What&apos;s Included in v1.1.22</span>
+                <span className="text-zinc-500 font-medium">What&apos;s Included in v1.1.23</span>
                 <span className="text-zinc-300 leading-relaxed">
-                  New white + rose Zendrum app icon &amp; transparent rose favicons, Media3 1.9.2 LoadControl &amp; native Audio Focus playback fix, persistent Dock &amp; MiniPlayer across View Credits, View Lyrics, Artist, and Album pages with 180px bottom scroll clearance, stationary plain-text FullLyricsScreen, dedicated SongCreditsScreen, smart Single/Album/Video routing &amp; soundtrack resolution, offline video downloads, rigid 90° portrait/landscape PlayerShell morph with ±10s landscape skip &amp; fit/fill toggle, and transparent liquid-glass Top Picks UI.
+                  Instant Song ↔ Music Video switching in portrait &amp; landscape, Liquid Glass Replay &amp; Insights (v2) with dedicated Video Songs &amp; real artist/album artwork, Sleep Timer (10m–6h + fade-out), Suggest Less &amp; Report Issue controls, immersive full-screen landscape player with swipe gestures &amp; frosted-glass lyrics syncer, unified 50+ language lyrics typography, and dynamic artmesh.frag bleed artwork shader.
                 </span>
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
@@ -567,7 +567,7 @@ export default function DownloadPage() {
                 className="h-11 px-6 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-brand text-xs font-bold uppercase tracking-widest transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer shadow-md"
               >
                 <Download size={16} className="text-brand" />
-                <span>Download Zenify APK (v1.1.22 • 16.2 MB)</span>
+                <span>Download Zenify APK (v1.1.23 • 16.8 MB)</span>
               </a>
             </div>
           </motion.div>
