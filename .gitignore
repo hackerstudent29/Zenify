@@ -127,6 +127,7 @@ mobile/android/*.log
 backend/public/downloads/*
 !backend/public/downloads/zenify-universal.apk
 frontend/dist/
+frontend/src/
 frontend/public/downloads/*
 !frontend/public/downloads/zenify.apk
 !frontend/public/downloads/zenify-v1.1.22.apk
