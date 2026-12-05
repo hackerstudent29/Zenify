@@ -6,9 +6,9 @@
   <img src="assets/brand-kit/lockup/svg/zenify-lockup-color.svg" alt="Zenify" width="220">
 </picture>
 
-### Free, Ad-Free Music & 4K Music Videos — Built for Listeners Everywhere
+### Apple Music–Inspired Design. Zero Ads. Built for Every Listener.
 
-Stream 320kbps full-length tracks, sing along with 50+ language synced lyrics, play your phone's offline music & videos, and listen live with friends — **zero ads, zero subscriptions, and no account required to start**.
+Stream 320kbps full-length music and 4K music videos in a **Liquid Glass, Apple Music–inspired interface** with **Apple-style word-by-word synced lyrics**, **low internet consumption**, **adaptive DJ crossfades**, **isolated offline device playback**, and **Room Together** — with **no ads, no subscriptions, and instant guest access**.
 
 <p>
   <a href="https://github.com/hackerstudent29/Zenify/releases/latest">
@@ -37,52 +37,59 @@ Stream 320kbps full-length tracks, sing along with 50+ language synced lyrics, p
 
 <br>
 
-<img src="assets/screenshots/hero_showcase.png" alt="Zenify for Android — Now Playing, Album View, 4K Music Video, and Synced Lyrics" width="760">
+<img src="assets/screenshots/hero_showcase.png" alt="Zenify for Android — Apple Music–style Now Playing, Album View, 4K Music Video, and Synced Lyrics" width="760">
 
 </div>
 
 ---
 
-> **Help Zenify Reach a Global Audience:** If you enjoy ad-free music on Zenify, please **star this repository** and **share the app with your friends, family, and music communities** around the world.
+> **Help Zenify Reach a Global Audience:** If you love Zenify, please **star this repository** and **share the app with your friends, family, and music communities** around the world.
 
 ---
 
-## Designed for Every Listener
+## Apple-Style Design, Lyrics & Experience
 
-| Experience | What You Get |
+- **Apple Music–Grade UI/UX & Liquid Glass** — Frosted translucent sheets, Dynamic Island header & alerts, an animated **ArtMesh** color-bleed backdrop that breathes with every album cover, and fluid spring-physics transitions in portrait and landscape.
+- **Apple-Style Synced Lyrics (50+ Languages)** — Word-by-word karaoke highlighting, smooth active-line focus, tap any lyric line to play/seek (even while paused), romanization for regional & global scripts, persistent per-track timing sync (`- 0.0s +`), and full-screen landscape lyric captions.
+- **Low Internet Consumption & Smart Bandwidth Control** — Choose **Low** or **Ultra-Low** audio quality to save mobile data, with bounded chunked streaming that pauses network buffering when you pause playback, local disk caching, and zero-internet offline playback.
+
+---
+
+## Playback Options & Unique Zenify Features
+
+| Feature | What Makes It Special |
 | --- | --- |
-| **Pristine Audio & 4K Video** | Full-length **320kbps** audio with instant **Song ↔ Music Video** switching in portrait and 16:9 full-screen landscape, plus offline downloads. |
-| **50+ Language Synced Lyrics** | Karaoke word-by-word highlighting, full plain lyrics, romanization for regional & global scripts, and persistent per-track timing sync (`- 0.0s +`). |
-| **Offline Local Media** | Dedicated **Offline** tab to scan and play songs & videos stored on your phone via Android `MediaStore` — completely isolated with **zero internet usage**. |
-| **Adaptive Auto-Crossfade & Studio FX** | **22+ DJ & production transitions** (Bass Swap, R&B Glide, Vinyl Brake, Tape Stop, Echo Out, Frequency Bloom) with live curve previews, 3-band EQ, 8D audio & Sleep Timer. |
-| **Sound Atlas** | Interactive global music map across **177 countries and 76 cities**, tucked cleanly under **Profile → Your Music**. |
-| **Room Together & Replay** | Host or join live synchronized listening rooms with shared queues, voice chat & reactions, and revisit your stats with **Replay & Insights** story cards. |
+| **Flexible Playback Modes** | Instant **Song ↔ 4K Music Video** switching, **Gapless Playback**, **Sleep Timer** (`10m–6h`, end-of-track, +10m extend, 4s fade-out), **Volume Normalization**, and **Mono Audio**. |
+| **Adaptive Auto-Crossfade (`v1.11.24`)** | **22+ DJ & production transitions** (Bass Swap, R&B Glide, Vinyl Brake, Tape Stop, Echo Out, Frequency Bloom, Soft Landing) that pick the best blend per song pair, with live animated curve previews in Settings. |
+| **Offline Tab (Local Phone Media)** | Play songs and videos stored on your Android device via `MediaStore` — **100% isolated** from online lyrics, metadata, autoplay, and history sync, using **zero internet**. |
+| **Studio FX DSP** | Built-in **3-band parametric EQ**, **8D spatial audio** rotation, room reverb, and pitch/speed controls powered natively by AndroidX Media3. |
+| **Room Together** | Host or join live **synchronized listening rooms** with a shareable code, collaborative queues, live **voice chat**, and real-time reactions. |
+| **Sound Atlas** | Interactive **177-country, 76-city** global music discovery globe and regional charts, available in **Profile → Your Music**. |
+| **Replay & Story Sharing** | Liquid Glass **Replay & Insights** with top artists, songs, Video Songs, Match & Quiz, and **16 Story Share templates** for songs and lyrics. |
 
 ---
 
 ## What's New in `v1.11.24`
 
-- **Offline Tab (`DeviceScreen`)**: Play local phone audio and video files directly in Zenify with zero online lookups, zero telemetry, and zero background data usage.
-- **Adaptive Auto-Crossfade & Visual Preview**: Pair-aware transition selection based on tempo, energy, and genre, paired with animated dual-curve previews in Settings.
+- **Offline Tab (`DeviceScreen`)**: Scan and play local phone songs & videos with zero online lookups, zero telemetry, and zero data usage.
+- **Adaptive Auto-Crossfade & Visual Preview**: Pair-aware transition selection based on tempo, energy, and genre, with animated dual-curve previews in Settings.
 - **Upgraded Lyrics Engine & Player Backdrop**: Smoother tap-to-seek highlight timing, playback from pause on lyric tap, `ArtMeshBackground`, and Bluetooth pause control support.
 
-Read the full breakdown in [CHANGELOG.md](CHANGELOG.md) and [RELEASE_NOTES_v1.11.24.md](docs/releases/RELEASE_NOTES_v1.11.24.md).
+Read the full notes in [CHANGELOG.md](CHANGELOG.md) and [RELEASE_NOTES_v1.11.24.md](docs/releases/RELEASE_NOTES_v1.11.24.md).
 
 ---
 
 ## Install on Android
 
-1. **Choose your APK** from the [Download Page](https://listenzenify.vercel.app/download) or [GitHub Releases](https://github.com/hackerstudent29/Zenify/releases/latest):
+1. **Download the APK** from the [Download Page](https://listenzenify.vercel.app/download) or [GitHub Releases](https://github.com/hackerstudent29/Zenify/releases/latest):
    - **ARM64 APK (`zenify.apk`)** — recommended for most modern Android phones (smaller download).
    - **Universal APK (`zenify-universal.apk`)** — works on all Android CPU architectures.
-2. **Open the APK** from your browser downloads or file manager and allow **Install unknown apps** if prompted.
-3. **Start listening** immediately as a guest, or sign in to sync your library, playlists, and Replay across devices.
+2. **Open the APK** from your downloads or file manager and allow **Install unknown apps** if prompted.
+3. **Start listening** right away as a guest, or sign in to sync your library, playlists, and Replay across devices.
 
 ---
 
 ## Architecture & Developer Docs
-
-Zenify is open source and organized into three focused workspaces:
 
 | Workspace | Stack | Guide |
 | --- | --- | --- |
@@ -90,7 +97,7 @@ Zenify is open source and organized into three focused workspaces:
 | **`backend/`** | Fastify 5, TypeScript, Prisma, Redis, WebSockets | [backend/package.json](backend/package.json) |
 | **`frontend/`** | Next.js / React, TypeScript, Tailwind CSS | [frontend/package.json](frontend/package.json) |
 
-For common questions, troubleshooting, and setup tips, see [docs/FAQ.md](docs/FAQ.md).
+See [docs/FAQ.md](docs/FAQ.md) for installation help and troubleshooting.
 
 ---
 
