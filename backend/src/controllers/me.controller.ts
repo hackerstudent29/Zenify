@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { UserSettingsService } from '../services/user-settings.service';
 import { ListeningService } from '../services/listening.service';
 import { AuthService } from '../services/auth.service';
+import { prisma } from '../utils/prisma';
 
 const updateSettingsSchema = z.object({
   settings: z.record(z.string(), z.any()).optional().default({}),
@@ -42,6 +43,10 @@ const listeningBatchSchema = z.object({
         .nullish(),
     })
   ).min(1).max(200),
+});
+
+const updateLyricsSyncSchema = z.object({
+  offsetMs: z.number().int().min(-15000).max(15000),
 });
 
 export class MeController {
@@ -215,6 +220,90 @@ export class MeController {
 
     const res = await this.authService.deleteAccount(userId);
     return reply.send(res);
+  }
+
+  /**
+   * GET /api/me/lyrics-sync
+   */
+  async getLyricsSyncAll(req: FastifyRequest, reply: FastifyReply) {
+    const userId = (req.user as any)?.id;
+    if (!userId) throw reply.server.httpErrors.unauthorized();
+
+    const rows = await prisma.userLyricsSync.findMany({
+      where: { userId },
+      select: { trackKey: true, offsetMs: true },
+      orderBy: { updatedAt: 'desc' },
+      take: 1000,
+    });
+
+    const offsets: Record<string, number> = {};
+    for (const row of rows) {
+      offsets[row.trackKey] = row.offsetMs;
+    }
+    return reply.send({ offsets });
+  }
+
+  /**
+   * GET /api/me/lyrics-sync/:trackKey
+   */
+  async getLyricsSyncTrack(
+    req: FastifyRequest<{ Params: { trackKey: string } }>,
+    reply: FastifyReply
+  ) {
+    const userId = (req.user as any)?.id;
+    if (!userId) throw reply.server.httpErrors.unauthorized();
+
+    const trackKey = (req.params.trackKey || '').trim().slice(0, 128);
+    if (!trackKey) {
+      return reply.code(400).send({ error: 'Invalid trackKey' });
+    }
+
+    const row = await prisma.userLyricsSync.findUnique({
+      where: { userId_trackKey: { userId, trackKey } },
+      select: { offsetMs: true },
+    });
+
+    return reply.send({ trackKey, offsetMs: row?.offsetMs ?? 0 });
+  }
+
+  /**
+   * PUT /api/me/lyrics-sync/:trackKey
+   */
+  async updateLyricsSyncTrack(
+    req: FastifyRequest<{ Params: { trackKey: string } }>,
+    reply: FastifyReply
+  ) {
+    const userId = (req.user as any)?.id;
+    if (!userId) throw reply.server.httpErrors.unauthorized();
+
+    const trackKey = (req.params.trackKey || '').trim().slice(0, 128);
+    if (!trackKey) {
+      return reply.code(400).send({ error: 'Invalid trackKey' });
+    }
+
+    const parsed = updateLyricsSyncSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: 'Validation failed',
+        details: parsed.error.flatten(),
+      });
+    }
+
+    const { offsetMs } = parsed.data;
+    if (offsetMs === 0) {
+      await prisma.userLyricsSync.deleteMany({
+        where: { userId, trackKey },
+      });
+      return reply.send({ ok: true, trackKey, offsetMs: 0 });
+    }
+
+    await prisma.userLyricsSync.upsert({
+      where: { userId_trackKey: { userId, trackKey } },
+      create: { userId, trackKey, offsetMs },
+      update: { offsetMs },
+    });
+
+    return reply.send({ ok: true, trackKey, offsetMs });
   }
 }
 

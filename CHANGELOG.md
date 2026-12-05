@@ -2,6 +2,27 @@
 
 All notable user updates and improvements to Zenify are documented here.
 
+## [1.11.24] - 2026-12-05
+
+> 🎉 **Zenify v1.11.24:** Offline local media tab, Adaptive Auto-Crossfade with visual curve previews, upgraded lyrics engine & per-track timing sync, and ArtMesh player backdrop.
+
+### What's New
+- **Offline Tab (Local Songs & Videos)**:
+  - Moved Sound Atlas to **Profile → Your Music** and added a dedicated **Offline** dock tab (`DeviceScreen` + `ZenLocalMediaPlugin.kt`) that scans local phone audio & video via Android `MediaStore` with cached artwork, sorting, and search.
+  - Local device tracks are completely isolated from online lyrics, metadata enrichment, prefetching, autoplay mixing, and listening history sync — consuming zero internet.
+- **Adaptive Auto-Crossfade & Visual Preview**:
+  - Added 22+ transition curves (`AutoCrossfade`, `CrossfadeStyle`, `XfFxProcessor.kt`) that analyze tempo/BPM, energy, and genre per song pair, plus a live animated dual-curve preview and frosted glass style sheets in Settings.
+- **Upgraded Lyrics Engine & Per-Track Sync**:
+  - Added `lyrics_engine/` and `LyricsSyncService` with backend offset sync, tap-to-play from paused state, and smoother tap-highlight timing before scrolling.
+
+### Fixes & Improvements
+- **ArtMesh Backdrop & Player Controls**:
+  - Replaced `artmesh.frag` with `ArtMeshBackground` (`artmesh_background.dart`), refined `BleedArtwork` and `XfadeLayer`, and ensured Bluetooth pause controls remain visible.
+- **Settings Crossfade UI**:
+  - Fixed row/sheet overflows, switched all crossfade toggles to rose (`AM.rose`), and unified modal sheets with the app's frosted glass bottom sheet style.
+
+> 🌍 **Share Zenify:** Enjoying Zenify? Share the app with your friends and family to help us reach a global audience!
+
 ## [1.11.23] - 2026-12-04
 
 > 🎉 **Zenify v1.11.23:** Seamless Song ↔ Music Video switching, Liquid Glass Replay & Insights (v2), Sleep Timer, immersive landscape gestures, and language-accurate lyrics.

@@ -1,6 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 
+const discoveryMetadata = JSON.parse(fs.readFileSync(new URL('../src/lib/discoveryMetadata.json', import.meta.url), 'utf8'));
+
 const DIST_DIR = path.resolve('dist');
 const BASE_URL = 'https://listenzenify.vercel.app';
 
@@ -28,14 +30,18 @@ const ORGANIZATION_SCHEMA = {
 
 const FAQ_ENTITIES = [
   {
+    question: 'How do I install Zenify on Android?',
+    answer: 'Open the official download page and choose the ARM64 APK for most modern Android phones or the Universal APK if you are unsure. Open the APK and follow Android’s install prompts.',
+  },
+  {
     question: 'What is Zenify?',
     answer:
-      'Zenify (v1.1.22) is a free, ad-free global music and music video streaming platform built for Web, PWA, and Android. Created by Ram Prasath (hackerstudent29 / Zendrum), it delivers 320kbps full-length audio, sub-second synced lyrics in 50+ languages, an interactive 177-country Sound Atlas, Studio FX DSP, 20 DJ crossfade styles, 16:9 4K Video Theater, and real-time Room Together sessions.',
+      'Zenify (v1.11.24) is a free, ad-free global music and music video streaming platform built for Web, PWA, and Android. Created by Ram Prasath (hackerstudent29 / Zendrum), it delivers 320kbps full-length audio, sub-second synced lyrics in 50+ languages, an interactive 177-country Sound Atlas, Studio FX DSP, 20 DJ crossfade styles, 16:9 4K Video Theater, and real-time Room Together sessions.',
   },
   {
     question: 'How can I listen to music on Zenify for free?',
     answer:
-      'Stream full-length 320kbps music directly in any browser at https://listenzenify.vercel.app or install the native Android APK (v1.1.22, Build 2036) with zero ads, zero paywalls, and zero subscription fees.',
+      'Stream full-length 320kbps music directly in any browser at https://listenzenify.vercel.app or install the native Android APK (v1.11.24, Build 2038) with zero ads, zero paywalls, and zero subscription fees.',
   },
   {
     question: "How does Zenify's Sound Atlas global music discovery work?",
@@ -73,9 +79,9 @@ const FAQ_ENTITIES = [
       'Yes. Zenify includes an in-browser Local Audio Scanner that parses ID3 tags for MP3, FLAC, WAV, and AAC files completely on your device with 100% privacy and full EQ/8D Studio FX support.',
   },
   {
-    question: 'Which platforms and devices support Zenify v1.1.22?',
+    question: 'Which platforms and devices support Zenify v1.11.24?',
     answer:
-      'Zenify runs globally on Web and installable PWA (Windows, macOS, Linux, ChromeOS, and iOS/iPadOS Safari) and offers a native Android 8.0+ APK (16.2 MB ARM64 or 36.8 MB Universal, Build 2036).',
+      'Zenify has a native Android app distributed as ARM64 and Universal APKs. The project also provides a separate web player.',
   },
 ];
 
@@ -112,16 +118,14 @@ const ROUTE_DATA = {
             '@type': 'SoftwareApplication',
             '@id': `${BASE_URL}/#application`,
             name: 'Zenify Music & Video Streaming Platform',
-            softwareVersion: '1.1.22',
-            dateModified: '2026-11-25',
-            operatingSystem: 'Web Browser, Android 8.0+, iOS, Windows, macOS, Linux',
+            softwareVersion: '1.11.24',
+            dateModified: '2026-12-04',
+            operatingSystem: 'Web Browser, Android, iOS, Windows, macOS, Linux',
             applicationCategory: 'MultimediaApplication',
             applicationSubCategory: 'Music & Audio Streaming',
-            inLanguage: ['en', 'ta', 'hi', 'ml', 'te', 'ko', 'ja', 'es', 'fr', 'de', 'pt', 'ar'],
-            countriesSupported: 'Worldwide (177 countries in Sound Atlas)',
             offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
             description:
-              'Zenify v1.1.22 is a free open-source global music and 4K video streaming platform with Sound Atlas (177 countries, 76 cities), Web Audio & Media3 Studio FX DSP, 20 DJ crossfades, 50+ language synced lyrics, Room Together, Replay & Insights, and private local file playback.',
+              'Zenify v1.11.24 is a free open-source global music and 4K video streaming platform with Sound Atlas (177 countries, 76 cities), Web Audio & Media3 Studio FX DSP, 20 DJ crossfades, 50+ language synced lyrics, Room Together, Replay & Insights, and private local file playback.',
           },
           {
             '@type': 'FAQPage',
@@ -136,16 +140,17 @@ const ROUTE_DATA = {
       })}
       <section class="mt-16 mb-20 px-6 sm:px-10 max-w-6xl mx-auto border-t border-white/10 pt-12 text-zinc-300">
         <header class="mb-12">
+          <p><a href="/download">Download Zenify for Android</a> · <a href="/updates">Android release notes</a> · <a href="/faq">Zenify FAQ</a></p>
           <h1 class="text-2xl sm:text-4xl font-black font-sans text-white tracking-tight leading-tight">
             Global Ad-Free Music Player with Sound Atlas, Synced Lyrics & 4K Video
           </h1>
           <p class="mt-3 text-sm sm:text-base text-zinc-400 max-w-3xl leading-relaxed">
-            Zenify (v1.1.22) is an open-source, zero-ad global music and music video platform built for audiophiles, explorers, and lyric lovers. Stream full-length 320kbps tracks, explore 177 countries via Sound Atlas, tune Studio FX DSP, watch 16:9 4K videos, and listen together in real time across Web, PWA, and Android.
+            Zenify (v1.11.24) is an open-source, zero-ad global music and music video platform built for audiophiles, explorers, and lyric lovers. Stream full-length 320kbps tracks, explore 177 countries via Sound Atlas, tune Studio FX DSP, watch 16:9 4K videos, and listen together in real time across Web, PWA, and Android.
           </p>
         </header>
 
         <div class="mb-14">
-          <h2 class="text-xl sm:text-2xl font-bold text-white tracking-tight mb-6">Core Global Features (v1.1.22)</h2>
+          <h2 class="text-xl sm:text-2xl font-bold text-white tracking-tight mb-6">Core Global Features (v1.11.24)</h2>
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
             <div class="p-5 rounded-2xl bg-white/[0.03] border border-white/5">
               <h3 class="text-base font-bold text-white mb-2">Sound Atlas (177 Countries, 76 Cities)</h3>
@@ -178,7 +183,7 @@ const ROUTE_DATA = {
           <h2 class="text-xl sm:text-2xl font-bold text-white tracking-tight mb-6">Zenify Platform Comparison</h2>
           <table>
             <thead>
-              <tr><th>Capability</th><th>Zenify v1.1.22 (Free)</th><th>Traditional Paid Plans</th></tr>
+              <tr><th>Capability</th><th>Zenify v1.11.24 (Free)</th><th>Traditional Paid Plans</th></tr>
             </thead>
             <tbody>
               <tr><td>Monthly Cost & Audio Ads</td><td>$0 Forever, Zero Ads</td><td>Paid Tier or Ad Interruptions</td></tr>
@@ -235,9 +240,9 @@ const ROUTE_DATA = {
     `,
   },
   '/about-zenify': {
-    title: 'About Zenify v1.1.22 – Global Music, Sound Atlas, Synced Lyrics & Studio FX',
+    title: 'About Zenify v1.11.24 – Global Music, Sound Atlas, Synced Lyrics & Studio FX',
     description:
-      'Explore Zenify v1.1.22: Sound Atlas (177 countries), Studio FX 3-band EQ, 8D spatial audio, 20 DJ crossfades, 4K Video Theater & 50+ language synced lyrics.',
+      'Explore Zenify v1.11.24: Sound Atlas (177 countries), Studio FX 3-band EQ, 8D spatial audio, 20 DJ crossfades, 4K Video Theater & 50+ language synced lyrics.',
     canonical: `${BASE_URL}/about-zenify`,
     content: `
       ${jsonLdScript({
@@ -261,7 +266,7 @@ const ROUTE_DATA = {
         ],
       })}
       <main class="px-6 py-16 max-w-4xl mx-auto text-zinc-200">
-        <h1 class="text-3xl font-black text-white mb-4">The Architecture of Pure Sound (v1.1.22)</h1>
+        <h1 class="text-3xl font-black text-white mb-4">The Architecture of Pure Sound (v1.11.24)</h1>
         <p class="text-zinc-400 mb-8 leading-relaxed">Built for music lovers worldwide who demand 320kbps audio fidelity, 177-country Sound Atlas exploration, 20 DJ crossfades, 16:9 4K Video Theater, Replay & Insights, and sub-second lyrics timing in 50+ languages with zero ads.</p>
       </main>
     `,
@@ -323,7 +328,7 @@ const ROUTE_DATA = {
   '/about': {
     title: 'Ram Prasath (hackerstudent29) – Creator & Producer of Zenify',
     description:
-      'Meet Ram Prasath (@ramzendrum), music producer and open-source software engineer from Chennai building Zenify v1.1.22 for ad-free global audio.',
+      'Meet Ram Prasath (@ramzendrum), music producer and open-source software engineer from Chennai building Zenify v1.11.24 for ad-free global audio.',
     canonical: `${BASE_URL}/about`,
     content: `
       ${jsonLdScript({
@@ -359,7 +364,7 @@ const ROUTE_DATA = {
       })}
       <main class="px-6 py-16 max-w-4xl mx-auto text-zinc-200">
         <h1 class="text-3xl font-black text-white mb-4">Ram Prasath – Creator of Zenify</h1>
-        <p class="text-zinc-400 mb-8 leading-relaxed">Music producer and full-stack software developer from Chennai, India (@ramzendrum / hackerstudent29), engineering Zenify v1.1.22 for ad-free global sound and synced lyrics.</p>
+        <p class="text-zinc-400 mb-8 leading-relaxed">Music producer and full-stack software developer from Chennai, India (@ramzendrum / hackerstudent29), engineering Zenify v1.11.24 for ad-free global sound and synced lyrics.</p>
       </main>
     `,
   },
@@ -427,9 +432,9 @@ const ROUTE_DATA = {
     `,
   },
   '/download': {
-    title: 'Download Zenify APK (v1.1.22) & PWA – Global Music & 4K Video App',
+    title: 'Download Zenify APK (v1.11.24) & PWA – Global Music & 4K Video App',
     description:
-      'Download Zenify v1.1.22 Android APK (16.2 MB ARM64 / 36.8 MB Universal) or install the global PWA. 320kbps audio, Sound Atlas, 4K Video & synced lyrics.',
+      'Download Zenify v1.11.24 Android APK (16.8 MiB ARM64 / 38.3 MiB Universal) or install the global PWA. 320kbps audio, Sound Atlas, 4K Video & synced lyrics.',
     canonical: `${BASE_URL}/download`,
     content: `
       ${jsonLdScript({
@@ -439,28 +444,27 @@ const ROUTE_DATA = {
             '@type': 'MobileApplication',
             '@id': `${BASE_URL}/download#mobile-app`,
             name: 'Zenify Music Player',
-            operatingSystem: 'Android 8.0+ (API 26+)',
-            softwareVersion: '1.1.22',
-            datePublished: '2026-11-25',
-            fileSize: '16.2 MB',
+            operatingSystem: 'Android',
+            softwareVersion: '1.11.24',
+            datePublished: '2026-12-04',
+            fileSize: '16.8 MiB',
             applicationCategory: 'MultimediaApplication',
             applicationSubCategory: 'Music & Audio',
-            inLanguage: ['en', 'ta', 'hi', 'ml', 'te', 'ko', 'ja', 'es', 'fr', 'de', 'pt', 'ar'],
             downloadUrl: `${BASE_URL}/downloads/zenify.apk`,
             installUrl: `${BASE_URL}/download`,
             screenshot: `${BASE_URL}/og-image.png`,
             offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
             publisher: { '@id': `${BASE_URL}/#organization` },
             description:
-              'Free ad-free Android music and 4K video player (v1.1.22, Build 2036) with 320kbps streaming, Sound Atlas (177 countries), 20 DJ crossfades, Room Together, native Studio FX DSP, and synced lyrics.',
+              'Free ad-free Android music and 4K video player (v1.11.24, Build 2038) with 320kbps streaming, Sound Atlas (177 countries), 20 DJ crossfades, Room Together, native Studio FX DSP, and synced lyrics.',
           },
           {
             '@type': 'HowTo',
             '@id': `${BASE_URL}/download#install-android`,
-            name: 'How to Install Zenify v1.1.22 on Android',
+            name: 'How to Install Zenify v1.11.24 on Android',
             totalTime: 'PT2M',
             step: [
-              { '@type': 'HowToStep', position: 1, name: 'Download the Zenify APK', text: 'Download zenify-v1.1.22.apk (16.2 MB ARM64) or the 36.8 MB Universal APK from listenzenify.vercel.app/download.' },
+              { '@type': 'HowToStep', position: 1, name: 'Download the Zenify APK', text: 'Download zenify-v1.11.24.apk (16.8 MiB ARM64) or the 38.3 MiB Universal APK from listenzenify.vercel.app/download.' },
               { '@type': 'HowToStep', position: 2, name: 'Open APK in Chrome or Files', text: 'Tap the completed APK file in your Android notification shade or Downloads folder.' },
               { '@type': 'HowToStep', position: 3, name: 'Allow Unknown Apps for Installer', text: 'Grant Allow from this source if Android prompts during your first sideload installation.' },
               { '@type': 'HowToStep', position: 4, name: 'Install and Launch Zenify', text: 'Tap Install and open Zenify (com.zenify.mobile) to stream ad-free music globally.' },
@@ -476,8 +480,9 @@ const ROUTE_DATA = {
         ],
       })}
       <main class="px-6 py-16 max-w-4xl mx-auto text-zinc-200">
-        <h1 class="text-3xl font-black text-white mb-4">Get Zenify v1.1.22 on Android, iOS & Desktop</h1>
-        <p class="text-zinc-400 mb-8 leading-relaxed">Download Zenify v1.1.22 (Build 2036, com.zenify.mobile) in 16.2 MB ARM64 or 36.8 MB Universal APK editions, or install as a standalone global PWA on iPhone, iPad, Windows, macOS, and Linux.</p>
+        <h1 class="text-3xl font-black text-white mb-4">Download Zenify APK for Android</h1>
+        <p><a href="/downloads/zenify.apk">Download ARM64 APK</a> · <a href="/downloads/zenify-universal.apk">Download Universal APK</a> · <a href="/updates">Android updates</a></p>
+        <p class="text-zinc-400 mb-8 leading-relaxed">Download Zenify v1.11.24 (Build 2038, com.zenify.mobile) in 16.8 MiB ARM64 or 38.3 MiB Universal APK editions, or install as a standalone global PWA on iPhone, iPad, Windows, macOS, and Linux.</p>
       </main>
     `,
   },
@@ -514,7 +519,7 @@ const ROUTE_DATA = {
   '/faq': {
     title: 'Zenify Features & Frequently Asked Questions (FAQ)',
     description:
-      'Answers about Zenify v1.1.22 free streaming, Sound Atlas (177 countries), 20 DJ crossfades, Studio FX 8D audio, 4K videos & 50+ language lyrics.',
+      'Answers about Zenify v1.11.24 free streaming, Sound Atlas (177 countries), 20 DJ crossfades, Studio FX 8D audio, 4K videos & 50+ language lyrics.',
     canonical: `${BASE_URL}/faq`,
     content: `
       ${jsonLdScript({
@@ -540,7 +545,7 @@ const ROUTE_DATA = {
       })}
       <main class="px-6 py-16 max-w-4xl mx-auto text-zinc-200">
         <h1 class="text-3xl font-black text-white mb-4">Zenify Features & FAQ</h1>
-        <p class="text-zinc-400 mb-8 leading-relaxed">Everything you need to know about Zenify v1.1.22 global ad-free music and video streaming, Sound Atlas (177 countries), 20 DJ crossfades, Studio FX DSP, synced lyrics in 50+ languages, and private local playback.</p>
+        <p class="text-zinc-400 mb-8 leading-relaxed">Everything you need to know about Zenify v1.11.24 global ad-free music and video streaming, Sound Atlas (177 countries), 20 DJ crossfades, Studio FX DSP, synced lyrics in 50+ languages, and private local playback.</p>
         <div class="space-y-6">
           ${FAQ_ENTITIES.map(
             (faq) => `<article class="border-b border-white/5 pb-5 last:border-b-0">
@@ -554,7 +559,12 @@ const ROUTE_DATA = {
   },
 };
 
-function renderRouteHtml(baseTemplate, _route, data) {
+ROUTE_DATA['/updates'] = {
+  canonical: BASE_URL + '/updates',
+  content: '<main class="mx-auto max-w-3xl px-6 py-16"><h1>Zenify Android Updates</h1><p>Find release notes and screenshots for Zenify for Android, including synced lyrics, music video playback, Sound Atlas, and Room Together.</p><p><a href="/download">Download Zenify for Android</a> · <a href="https://github.com/hackerstudent29/Zenify/releases/latest">Latest release on GitHub</a></p></main>',
+};
+
+function renderRouteHtml(baseTemplate, data) {
   let html = baseTemplate;
 
   // Replace Title
@@ -564,22 +574,10 @@ function renderRouteHtml(baseTemplate, _route, data) {
   // Replace Description
   html = html.replace(/<meta name="description" content=".*?" \/>/is, `<meta name="description" content="${data.description}" />`);
 
-  // Replace Canonical & Hreflang Links per route
-  const canonicalTag = `<link rel="canonical" href="${data.canonical}" />`;
-  const hreflangTags = [
-    `<link rel="alternate" hreflang="en" href="${data.canonical}" />`,
-    `<link rel="alternate" hreflang="en-US" href="${data.canonical}" />`,
-    `<link rel="alternate" hreflang="en-IN" href="${data.canonical}" />`,
-    `<link rel="alternate" hreflang="en-GB" href="${data.canonical}" />`,
-    `<link rel="alternate" hreflang="x-default" href="${data.canonical}" />`,
-  ].join('\n    ');
-
-  html = html.replace(/<link\s+rel="alternate"\s+hreflang="[^"]*"\s+href="[^"]*"\s*\/>/gis, '');
-  if (html.includes('rel="canonical"')) {
-    html = html.replace(/<link\s+rel="canonical"\s+href=".*?"\s*\/>/is, `${canonicalTag}\n    ${hreflangTags}`);
-  } else {
-    html = html.replace('</head>', `  ${canonicalTag}\n    ${hreflangTags}\n  </head>`);
-  }
+  // Each public page has one canonical URL and its own structured data.
+  html = html.replace(/<link rel="canonical"[^>]*>/gi, '');
+  html = html.replace('</head>', '  <link rel="canonical" href="' + data.canonical + '" />\n  </head>');
+  html = html.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/gi, '');
 
   // OpenGraph & Twitter Meta Tags
   const ogTags = `
@@ -630,7 +628,7 @@ function prerender() {
   let rootHtml = null;
 
   for (const [route, data] of Object.entries(ROUTE_DATA)) {
-    const html = renderRouteHtml(baseTemplate, route, data);
+    const html = renderRouteHtml(baseTemplate, { ...data, ...discoveryMetadata[route] });
 
     if (route === '/') {
       rootHtml = html;

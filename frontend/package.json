@@ -1,7 +1,7 @@
 {
   "name": "frontend",
-  "version": "1.11.23",
-  "description": "Zenify Web PWA — Global ad-free music & 4K video platform (v1.11.23) with Sound Atlas, synced lyrics in 50+ languages, Studio FX 3-band EQ, 8D audio, local playback, and Room Together.",
+  "version": "1.11.24",
+  "description": "Zenify Web PWA — Global ad-free music & 4K video platform (v1.11.24) with Sound Atlas, synced lyrics in 50+ languages, Studio FX 3-band EQ, 8D audio, local playback, and Room Together.",
   "homepage": "https://listenzenify.vercel.app",
   "repository": {
     "type": "git",

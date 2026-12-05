@@ -297,13 +297,36 @@ export class MatchingGuard {
     const normCArtist = MatchingGuard.normalizeArtist(candidate.artist);
 
     const titleSim = MatchingGuard.stringSimilarity(normQTitle, normCTitle);
-    const artistSim = MatchingGuard.stringSimilarity(normQArtist, normCArtist);
+
+    // Compare primary artists AND all individual comma/&/feat-separated artists
+    // so soundtrack tracks ("Gana Bala, Sushin Shyam") match ("Sushin Shyam, Gana Bala").
+    let artistSim = MatchingGuard.stringSimilarity(normQArtist, normCArtist);
+    if (artistSim < MatchingGuard.MIN_ARTIST_SCORE && query.artist && candidate.artist) {
+      const splitArtists = (s: string) =>
+        s
+          .split(/[,&]|\b(?:feat\.?|featuring|ft\.?|and)\b/i)
+          .map((a) => a.replace(/['"“”‘’]/g, '').replace(/[\s\-_]+/g, ' ').trim().toLowerCase())
+          .filter((a) => a.length >= 2);
+      const qList = splitArtists(query.artist);
+      const cList = splitArtists(candidate.artist);
+      for (const qa of qList) {
+        for (const ca of cList) {
+          const sim = MatchingGuard.stringSimilarity(qa, ca);
+          if (sim > artistSim) artistSim = sim;
+        }
+      }
+    }
 
     if (titleSim < MatchingGuard.MIN_TITLE_SCORE || artistSim < MatchingGuard.MIN_ARTIST_SCORE) {
       return -9999;
     }
 
     let score = Math.round(titleSim * 1000 + artistSim * 800);
+
+    // Slight preference for synced lyrics over plain-only entries on equal metadata
+    if (candidate.raw?.syncedLyrics) {
+      score += 50;
+    }
 
     // Duration bonus
     if (query.duration && candidate.duration) {

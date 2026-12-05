@@ -91,5 +91,24 @@ export async function meRoutes(server: FastifyInstance) {
     { preHandler: [server.authenticate] },
     controller.deleteAccount.bind(controller)
   );
+
+  // Per-User Per-Song Lyrics Sync Offset
+  server.get(
+    '/lyrics-sync',
+    { preHandler: [server.authenticate] },
+    controller.getLyricsSyncAll.bind(controller)
+  );
+
+  server.get(
+    '/lyrics-sync/:trackKey',
+    { preHandler: [server.authenticate] },
+    controller.getLyricsSyncTrack.bind(controller)
+  );
+
+  server.put(
+    '/lyrics-sync/:trackKey',
+    { preHandler: [server.authenticate] },
+    controller.updateLyricsSyncTrack.bind(controller)
+  );
 }
 

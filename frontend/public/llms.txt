@@ -1,49 +1,10 @@
-# Zenify
+# Zenify for Android
 
-> Zenify (v1.11.23, Build 2037) is a free, ad-free global music and music video streaming platform built for Web, PWA, and Android by Ram Prasath (hackerstudent29 / Zendrum). It combines 320kbps full-length audio, an interactive 177-country Sound Atlas, sub-second synced lyrics in 50+ languages, Studio FX DSP, 20 DJ crossfade styles, 16:9 4K Video Theater, offline song and video downloads, Replay & Insights, and Room Together collaborative sessions.
+> Zenify is a free, ad-free Android music app with synced lyrics, offline songs and music videos, Studio FX, regional music discovery, and synchronized listening rooms.
 
-For the complete entity reference, feature tables, FAQs, and technical specifications for AI answer engines, see [llms-full.txt](https://listenzenify.vercel.app/llms-full.txt).
-
-## Key Facts (Updated November 2026)
-- **Current Version**: v1.11.23 (Android Build 2037, released December 4, 2026)
-- **Cost & Ads**: 100% free, zero audio/video ads, MIT open-source (`github.com/hackerstudent29/Zenify`)
-- **Global Coverage**: 177 countries and 76 curated cities in Sound Atlas; 11 regional country chart feeds (`IN`, `US`, `GB`, `DE`, `CA`, `AU`, `JP`, `FR`, `BR`, `KR`, `AE`); 50+ lyrics languages
-- **Android Downloads**: 16.2 MB ARM64 APK and 36.8 MB Universal APK (`https://listenzenify.vercel.app/download`)
-- **Audio Quality**: Full-length 320kbps clean CDN audio and YouTube InnerTube streams (strictly zero 30-second preview clips)
-
-## Core Features
-- **Sound Atlas (Global Music Discovery)**: Interactive vector world map across 177 countries, 76 curated city scenes, and 11 live country chart feeds.
-- **Synced & Plain Lyrics (50+ Languages)**: Syllable-level karaoke timing, stationary plain full lyrics, script romanization, and instrumental solo gap protection (`[BGM]`, `[Guitar Solo]`).
-- **Studio FX DSP**: Web Audio 3-band biquad EQ, binaural 8D spatial audio, hall/cathedral convolution reverb, and live Nightcore/Daycore pitch & tempo control.
-- **20 DJ Crossfade Styles & Gapless Playback**: 20 DJ transition styles (`1s-12s`) and dual-buffer gapless engine powered by Media3 ExoPlayer 1.9.2 on Android and Web Audio API on Web.
-- **16:9 4K Video Theater & Offline Downloads**: In-player HD/4K music video theater with background audio playback and offline song + `.mp4` video downloads on Android.
-- **Room Together (Listen Together)**: Up to 100 synchronized listeners per room with shared queues, live voice/text chat, reactions, timestamped Story Moments, and session recaps.
-- **Replay & Insights + Story Sharing**: 27 personal listening telemetry metrics, monthly/all-time recaps, and 16 shareable Story Card templates.
-- **Song Credits & Pure OLED Theme**: Full songwriter/producer/label credits and pure `#000000` OLED dark UI.
-- **Local Audio Scanner**: Private on-device ID3 tag playback for MP3, FLAC, WAV, and AAC files with zero uploads.
-
-## Frequently Asked Questions (FAQ)
-- **What is Zenify?** A free, open-source Web, PWA, and Android music & 4K video player featuring 177-country Sound Atlas discovery, synced lyrics in 50+ languages, Studio FX DSP, 20 DJ crossfades, offline downloads, and Room Together sessions.
-- **Is Zenify available globally?** Yes. Zenify works worldwide on Web/PWA and Android, supporting 50+ languages and 177 countries inside Sound Atlas.
-- **Does Zenify play full songs or 30-second previews?** Full-length 320kbps songs only. Zenify strictly bans 30-second preview clips.
-- **Can I watch music videos and save media offline?** Yes. Android v1.11.23 supports 16:9 4K Video Theater with background playback plus offline song and `.mp4` video downloads.
-- **Can I play local files privately?** Yes. The Web Local Library parses MP3, FLAC, WAV, and AAC files directly in the browser without uploading audio.
-
-## Canonical Pages & Resources
-- [Home](https://listenzenify.vercel.app/): Main streaming platform and global player overview.
-- [Download Android & PWA App](https://listenzenify.vercel.app/download): Direct v1.11.23 Android APK downloads (ARM64 16.8 MB & Universal 38.3 MB) plus iOS/Desktop PWA install guide.
-- [Room Together](https://listenzenify.vercel.app/together): Synchronized listening rooms for up to 100 listeners.
-- [Features & FAQ](https://listenzenify.vercel.app/faq): Comprehensive feature summary and answers.
-- [Discover](https://listenzenify.vercel.app/discover): Global trending tracks, charts, and curated playlists.
-- [Search](https://listenzenify.vercel.app/search): Search global artists, songs, albums, and lyrics.
-- [Radio](https://listenzenify.vercel.app/radio): Continuous mood, focus, chill, and energy radio stations.
-- [Local Library](https://listenzenify.vercel.app/local-library): Private in-browser local MP3/FLAC/WAV/AAC audio player.
-- [About Zenify](https://listenzenify.vercel.app/about-zenify): Engineering architecture, Studio FX, lyrics engines, and v1.11.23 specs.
-- [Creator Profile](https://listenzenify.vercel.app/about): Ram Prasath (`hackerstudent29` / `@ramzendrum`), creator & producer in Chennai, India.
-- [Privacy Policy](https://listenzenify.vercel.app/privacy) & [Terms of Service](https://listenzenify.vercel.app/terms)
-- [Full AI Knowledge Base (llms-full.txt)](https://listenzenify.vercel.app/llms-full.txt)
-
-## Technical Stack & Repository
-- Canonical URL: `https://listenzenify.vercel.app`
-- GitHub Repository: `https://github.com/hackerstudent29/Zenify`
-- Stack: React 19, TypeScript, Vite 6, Tailwind CSS, Web Audio API, Flutter 3 / Dart 3.12, Android Media3 ExoPlayer 1.9.2, Fastify 5, Prisma, PostgreSQL, Socket.IO
+- [Official Android download](https://listenzenify.vercel.app/download): ARM64 and Universal APKs and installation instructions.
+- [Android updates](https://listenzenify.vercel.app/updates): Release notes and app screenshots.
+- [Zenify FAQ](https://listenzenify.vercel.app/faq): Answers about installation, offline listening, lyrics, and Room Together.
+- [GitHub source code](https://github.com/hackerstudent29/Zenify): MIT-licensed project and Android developer guide.
+- [GitHub releases](https://github.com/hackerstudent29/Zenify/releases/latest): Current APKs and release notes.
+- [Product reference](https://listenzenify.vercel.app/llms-full.txt): Features and platform details.

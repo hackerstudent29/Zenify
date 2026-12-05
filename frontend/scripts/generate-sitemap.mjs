@@ -10,9 +10,9 @@ const API_BASE = process.env.VITE_API_URL || process.env.NEXT_PUBLIC_API_URL || 
 const STATIC_ROUTES = [
   '/',
   '/download',
+  '/updates',
   '/together',
   '/discover',
-  '/search',
   '/radio',
   '/faq',
   '/about-zenify',
@@ -23,13 +23,9 @@ const STATIC_ROUTES = [
 ];
 
 function formatDate(date) {
-  try {
-    const d = date ? new Date(date) : new Date();
-    if (isNaN(d.getTime())) return new Date().toISOString().split('T')[0];
-    return d.toISOString().split('T')[0];
-  } catch {
-    return new Date().toISOString().split('T')[0];
-  }
+  if (!date) return undefined;
+  const parsed = new Date(date);
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed.toISOString().slice(0, 10);
 }
 
 async function fetchWithTimeout(url, timeoutMs = 2500) {
@@ -59,17 +55,16 @@ function escapeXml(unsafe) {
 }
 
 function generateUrlXml(loc, lastmod) {
-  return `  <url>\n    <loc>${escapeXml(loc)}</loc>\n    <lastmod>${escapeXml(lastmod)}</lastmod>\n  </url>`;
+  return `  <url>\n    <loc>${escapeXml(loc)}</loc>\n${lastmod ? `    <lastmod>${escapeXml(lastmod)}</lastmod>\n` : ''}  </url>`;
 }
 
 async function generateSitemap() {
-  const today = formatDate();
   const entries = [];
 
   // Add static routes
   for (const route of STATIC_ROUTES) {
     const loc = route === '/' ? `${BASE_URL}/` : `${BASE_URL}${route}`;
-    entries.push({ loc, lastmod: today });
+    entries.push({ loc });
   }
 
   // Fetch dynamic items gracefully
@@ -151,7 +146,7 @@ async function generateSitemap() {
       partIndex++;
     }
 
-    const indexXml = `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapFiles.map(fn => `  <sitemap>\n    <loc>${BASE_URL}/${fn}</loc>\n    <lastmod>${today}</lastmod>\n  </sitemap>`).join('\n')}\n</sitemapindex>\n`;
+    const indexXml = `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapFiles.map(fn => `  <sitemap>\n    <loc>${BASE_URL}/${fn}</loc>\n  </sitemap>`).join('\n')}\n</sitemapindex>\n`;
     fs.writeFileSync(path.join(PUBLIC_DIR, 'sitemap.xml'), indexXml, 'utf8');
     console.log(`[Sitemap] Successfully generated sitemap index with ${sitemapFiles.length} sub-sitemaps (${entries.length} total URLs).`);
   }

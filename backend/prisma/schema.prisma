@@ -63,6 +63,7 @@ model User {
   savedAlbums     SavedAlbum[]
   songReports     SongReport[]
   suppressedTracks UserTrackSuppression[]
+  lyricsSyncOffsets UserLyricsSync[]
 }
 
 model Subscription {
@@ -1342,5 +1343,20 @@ model UserTrackSuppression {
   @@index([deviceKey])
   @@index([signature])
   @@map("user_track_suppressions")
+}
+
+model UserLyricsSync {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  trackKey  String   @map("track_key") @db.VarChar(128)
+  offsetMs  Int      @default(0) @map("offset_ms")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, trackKey])
+  @@index([userId])
+  @@index([trackKey])
+  @@map("user_lyrics_sync")
 }
 
