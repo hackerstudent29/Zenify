@@ -2,22 +2,25 @@
 
 - **Version / Build:** `v1.11.24` (Build `2038`)
 - **Release Date:** December 5, 2026
-- **GitHub Release:** [v1.11.24](https://github.com/hackerstudent29/Zenify/releases/tag/v1.11.24) *(APK packaging & GitHub push pending)*
+- **ARM64 Split APK (`zenify-v1.11.24.apk`):** `17,713,152` bytes (`16.9 MiB`)
+- **Universal APK (`zenify-v1.11.24-universal.apk`):** `40,540,270` bytes (`38.7 MiB`)
+- **GitHub Release:** [v1.11.24](https://github.com/hackerstudent29/Zenify/releases/tag/v1.11.24)
 
 ## Highlights
 
-### 1. Offline Tab (Local Phone Songs & Videos)
-- Replaced the Sound Atlas dock slot with **Offline** (`DeviceScreen` + `ZenLocalMediaPlugin.kt`) and moved **Sound Atlas** into **Profile → Your Music**.
-- Scans local device audio and video files via Android `MediaStore` (`READ_MEDIA_AUDIO` / `READ_MEDIA_VIDEO`) with thumbnail caching, sorting, and scoped search.
-- Completely isolated from online services: zero internet usage, no lyrics/metadata/counterpart lookups, no prefetching, and no listening history or autoplay mixing.
+### 1. Live InnerTube Home & Smart Queue Personalization
+- Home songs, albums, singles, and artists now fetch directly from InnerTube using your selected languages, region, genres, favorite artists, and listening history — replacing static curated lists and generic feeds.
+- Reordered Home history/rediscover shelves smoothly scroll back to the first-card slot when tapped.
+- Added YouTube Music WatchNext `Related` tab (`MPTRt...`) queue matching alongside strict language, vibe inference, and BGM/hero-entry exclusion in `SmartQueueEngine`.
 
-### 2. Adaptive Auto-Crossfade & Visual Preview
-- Pair-aware `AutoCrossfade` engine selecting from 22+ transition curves (Bass Swap, R&B Glide, Vinyl Brake, Tape Stop, Echo Out, Frequency Bloom, Soft Landing, and more) with native DSP processing in `XfFxProcessor.kt`.
-- Redesigned Settings Crossfade UI (`CrossfadeStyleSection`) with a live animated dual-curve preview, mini curve thumbnails, rose (`AM.rose`) switches, and frosted glass bottom sheets.
+### 2. Smooth Lyrics Engine, Tap-to-Seek & Crossfade Continuation
+- Memoized unchanged `_LineTile` rows, clamped offscreen `dist` updates, restricted `ImageFilter.blur` to the 2 visible past lines, and stabilized climb durations — fixing FPS drops, skipped climb animations, and tap-to-seek on passed lines.
+- Added live-timed crossfade next-song lyrics continuation, overlapping-line hold, and LRCLIB multi-artist / cross-language accuracy guards.
 
-### 3. Lyrics Engine, Per-Track Sync & Player Polish
-- Upgraded lyrics rendering (`lyrics_engine/`), added `LyricsSyncService` per-track offset sync, enabled playback from pause on lyric tap, and refined tap-highlight timing.
-- Replaced `artmesh.frag` with `ArtMeshBackground`, refined `BleedArtwork`, `PlayerShell`, and Bluetooth pause control visibility.
+### 3. Offline Tab, Adaptive Crossfade, Profile Links & Efficiency
+- Added isolated Offline Favorites, Offline Three-Dot Menu, and `file://` artwork support in **Offline** (`DeviceScreen` + `ZenLocalMediaPlugin.kt`), with zero online lookups or telemetry.
+- Added fluid last-6-seconds backwards-erase / forward-write title & artist crossfade animations across MiniPlayer, Header, PlayerShell, and QueuePanel, plus 22+ adaptive crossfade curves.
+- Added **GitHub** (`Star the repo`) and **Zenify Updates** (`listenzenify.vercel.app/updates`) links on Profile, plus storage and battery optimizations.
 
 ---
 

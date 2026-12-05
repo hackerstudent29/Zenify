@@ -7,19 +7,26 @@ All notable user updates and improvements to Zenify are documented here.
 > 🎉 **Zenify v1.11.24:** Offline local media tab, Adaptive Auto-Crossfade with visual curve previews, upgraded lyrics engine & per-track timing sync, and ArtMesh player backdrop.
 
 ### What's New
-- **Offline Tab (Local Songs & Videos)**:
-  - Moved Sound Atlas to **Profile → Your Music** and added a dedicated **Offline** dock tab (`DeviceScreen` + `ZenLocalMediaPlugin.kt`) that scans local phone audio & video via Android `MediaStore` with cached artwork, sorting, and search.
-  - Local device tracks are completely isolated from online lyrics, metadata enrichment, prefetching, autoplay mixing, and listening history sync — consuming zero internet.
+- **Live InnerTube Home & Smart Queue Personalization**:
+  - Home songs, albums, singles, and artists now fetch directly from InnerTube using your selected languages, region, genres, favorite artists, and listening history (removing hardcoded artist lists and generic feed overrides).
+  - Reordered Home history/rediscover shelves smoothly scroll back to the first-card slot when tapped, and Moods & Genres tiles now use Browse Categories poster styling.
+  - Added YouTube Music WatchNext `Related` tab (`MPTRt...`) queue discovery in `InnerTubeService` and hardened `SmartQueueEngine` against wrong-language tracks and BGM/hero-entry songs.
+- **Offline Tab, Favorites & Menu (Local Songs & Videos)**:
+  - Moved Sound Atlas to **Profile → Your Music** and added a dedicated **Offline** dock tab (`DeviceScreen` + `ZenLocalMediaPlugin.kt`) with isolated Offline Favorites, Three-Dot Menu, and local `file://` artwork.
+  - Local device tracks remain completely isolated from online lyrics, metadata enrichment, prefetching, autoplay mixing, and listening history sync.
 - **Adaptive Auto-Crossfade & Visual Preview**:
   - Added 22+ transition curves (`AutoCrossfade`, `CrossfadeStyle`, `XfFxProcessor.kt`) that analyze tempo/BPM, energy, and genre per song pair, plus a live animated dual-curve preview and frosted glass style sheets in Settings.
-- **Upgraded Lyrics Engine & Per-Track Sync**:
-  - Added `lyrics_engine/` and `LyricsSyncService` with backend offset sync, tap-to-play from paused state, and smoother tap-highlight timing before scrolling.
+- **Upgraded Lyrics Engine, Tap-to-Seek & Crossfade Continuation**:
+  - Added `lyrics_engine/`, `LyricsSyncService`, live-timed next-song lyrics continuation during crossfade, and overlapping-line hold.
+  - Profile page now includes a **Zenify** section with direct links to GitHub (`Star the repo`) and `listenzenify.vercel.app/updates`.
 
 ### Fixes & Improvements
-- **ArtMesh Backdrop & Player Controls**:
-  - Replaced `artmesh.frag` with `ArtMeshBackground` (`artmesh_background.dart`), refined `BleedArtwork` and `XfadeLayer`, and ensured Bluetooth pause controls remain visible.
-- **Settings Crossfade UI**:
-  - Fixed row/sheet overflows, switched all crossfade toggles to rose (`AM.rose`), and unified modal sheets with the app's frosted glass bottom sheet style.
+- **Lyrics Smoothness & Tap-to-Seek**:
+  - Memoized unchanged `_LineTile` rows, clamped offscreen `dist` updates, restricted `ImageFilter.blur` to the 2 visible lines above the active line, and stabilized climb durations — fixing FPS lag, skipped going-up transitions, and tap-to-seek on passed lines.
+  - Fixed LRCLIB multi-artist matching and cross-language composer rejection.
+- **Storage, Battery & UI Polish**:
+  - Bounded disk caches and reduced background polling for better battery/storage efficiency.
+  - Replaced `artmesh.frag` with `ArtMeshBackground`, fixed modal sheet layering (`useRootNavigator: true`), Crossfade settings overflows, and Bluetooth pause controls.
 
 > 🌍 **Share Zenify:** Enjoying Zenify? Share the app with your friends and family to help us reach a global audience!
 

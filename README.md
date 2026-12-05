@@ -71,9 +71,10 @@ Stream 320kbps full-length music and 4K music videos in a **Liquid Glass, Apple 
 
 ## What's New in `v1.11.24`
 
-- **Offline Tab (`DeviceScreen`)**: Scan and play local phone songs & videos with zero online lookups, zero telemetry, and zero data usage.
-- **Adaptive Auto-Crossfade & Visual Preview**: Pair-aware transition selection based on tempo, energy, and genre, with animated dual-curve previews in Settings.
-- **Upgraded Lyrics Engine & Player Backdrop**: Smoother tap-to-seek highlight timing, playback from pause on lyric tap, `ArtMeshBackground`, and Bluetooth pause control support.
+- **Personalized Home & Smart Queue**: Home songs, albums, singles, and artists load live from InnerTube using your selected languages, region, genres, favorite artists, and listening history; reordered Home cards auto-scroll into view, and the Queue uses YT Music's `Related` tab with strict language, vibe, and BGM/theme guards.
+- **Offline Tab, Favorites & Menu (`DeviceScreen`)**: Scan and play local phone songs & videos with isolated Offline Favorites, local `file://` artwork, zero online lookups, and zero data usage.
+- **Silky-Smooth Lyrics Engine & Crossfade Continuation**: Eliminated word-by-word FPS drops and skipped climb animations, fixed tap-to-seek on passed lines, added live-timed crossfade next-song lyrics, and improved multi-artist/language lyrics accuracy.
+- **Adaptive Auto-Crossfade, Profile Links & Efficiency**: Pair-aware transition curves with live visual previews in Settings, `ArtMeshBackground`, Profile links for **GitHub** (Star the repo) and **Zenify Updates** (`listenzenify.vercel.app/updates`), plus storage and battery optimizations.
 
 Read the full notes in [CHANGELOG.md](CHANGELOG.md) and [RELEASE_NOTES_v1.11.24.md](docs/releases/RELEASE_NOTES_v1.11.24.md).
 
