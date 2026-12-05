@@ -1,25 +1,30 @@
-# Zenify for Android
+# Zenify — Complete Platform & Android Reference (v1.11.24)
 
-Zenify is a free, ad-free music app for Android. Users can continue as a guest or sign in. The Android app uses Flutter and native AndroidX Media3 playback.
+Zenify is a free, open-source (MIT License), ad-free global music and 4K music video streaming platform built by Ram Prasath (`@ramzendrum` / `hackerstudent29`). Users can start listening immediately as a guest without creating an account. The native Android app is built with Flutter, Dart, Kotlin, and AndroidX Media3 ExoPlayer 1.9.2.
 
-## Download and install
+## Latest Release: v1.11.24 (Build 2038 — December 5, 2026)
 
-1. Visit the [official download page](https://listenzenify.vercel.app/download) or open the [latest GitHub release](https://github.com/hackerstudent29/Zenify/releases/latest).
-2. Choose the ARM64 APK for most modern Android phones or the Universal APK if you are unsure which architecture your phone uses.
-3. Open the APK and follow Android’s install prompts.
+- **Offline Local Media Tab**: Dedicated `Offline` dock tab (`DeviceScreen` + `ZenLocalMediaPlugin`) that scans songs and videos stored on the user's Android device via `MediaStore`. Local tracks are 100% isolated from online APIs, lyrics lookups, metadata enrichment, prefetching, autoplay, and listening history sync — consuming zero internet.
+- **Adaptive Auto-Crossfade & Visual Preview**: 22+ transition curves (Smooth, Classic, Cinematic, Fade Through, DJ Blend, Bass Swap, Filter Sweep, Stutter Gate, Slam Cut, Riser, R&B Glide, Reverb Wash, Tape Stop, Vinyl Brake, Spin-Up, Lo-Fi Dive, Jet Sweep, Radio Tune, Echo Out, Frequency Bloom, Soft Landing) with pair-aware `AutoCrossfade` selection and animated dual-curve visual previews in Settings.
+- **Upgraded Lyrics Engine & Per-Track Timing Sync**: Karaoke-style word-by-word highlighting and plain lyrics across 50+ languages, romanization for supported scripts, tap-to-play from paused state, and persistent per-track timing offset controls (`- 0.0s +`).
+- **Instant Song ↔ Music Video & 4K Theater**: Switch between studio audio and official music videos in portrait and 16:9 full-screen landscape with gesture controls and offline `.mp4` downloads.
+- **Studio FX & Sleep Timer**: Native 3-band parametric EQ, 8D spatial rotation, reverb, pitch/speed controls, volume normalization, and a 10m–6h Sleep Timer with 4-second fade-out.
+- **Sound Atlas**: Interactive global music discovery map covering 177 countries and 76 cities, accessible from **Profile → Your Music**.
+- **Room Together & Replay**: Synchronized live listening rooms with shared queues, voice chat, and reactions, plus Replay & Insights with story share cards.
 
-## Android features
+## Download & Install on Android
 
-- Synced lyrics follow the song when timing is available. Romanization is available for supported scripts.
-- Download songs and music videos to play offline. Switch between audio and video when both are available.
-- Room Together lets listeners host or join a synchronized room, share a queue, and use voice chat and reactions.
-- Studio FX includes an equalizer, spatial audio, and DJ crossfade transitions.
-- Sound Atlas explores regional charts and music scenes. Geographic coverage in Sound Atlas describes its discovery content.
-- Replay shows listening trends and top artists. Story Sharing exports cards for tracks and lyrics.
+1. Visit [https://listenzenify.vercel.app/download](https://listenzenify.vercel.app/download) or [GitHub Releases](https://github.com/hackerstudent29/Zenify/releases/latest).
+2. Download the **ARM64 APK (`zenify.apk`)** for most modern Android devices, or the **Universal APK (`zenify-universal.apk`)** if unsure of your CPU architecture.
+3. Open the downloaded `.apk` and allow installs from your browser or file manager if prompted.
 
-## References
+## Official Public Links
 
-- [Android release notes and screenshots](https://listenzenify.vercel.app/updates)
-- [Installation and features FAQ](https://listenzenify.vercel.app/faq)
-- [Source code and license](https://github.com/hackerstudent29/Zenify)
-- [Privacy policy](https://listenzenify.vercel.app/privacy)
+- [Home](https://listenzenify.vercel.app/)
+- [Download Android APK](https://listenzenify.vercel.app/download)
+- [Updates & Screenshots](https://listenzenify.vercel.app/updates)
+- [FAQ](https://listenzenify.vercel.app/faq)
+- [About Zenify](https://listenzenify.vercel.app/about-zenify)
+- [Privacy Policy](https://listenzenify.vercel.app/privacy)
+- [Terms of Service](https://listenzenify.vercel.app/terms)
+- [GitHub Repository](https://github.com/hackerstudent29/Zenify)

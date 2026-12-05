@@ -80,6 +80,19 @@
       ]
     },
     {
+      "source": "/(admin|admin/.*|login|register|onboarding|settings|settings/.*|profile|library|liked|following|history|notifications|day-mix|payment|payment/.*|j/.*|blend/.*|remote_config\\.json)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive, nosnippet"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, no-store, must-revalidate"
+        }
+      ]
+    },
+    {
       "source": "/sitemap\\.xml",
       "headers": [
         {
