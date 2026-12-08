@@ -135,10 +135,10 @@ class _MusicDockTabState extends State<_MusicDockTab> {
   Widget build(BuildContext context) {
     final target = widget.selected ? widget.accent : widget.foreground;
     final radius = BorderRadius.circular(22);
-    final iconSize = (widget.dockHeight * .418).clamp(20.0, 26.0).toDouble();
-    final primaryIconSize = (widget.dockHeight * .46).clamp(22.0, 28.0).toDouble();
+    final iconSize = (widget.dockHeight * .46).clamp(23.0, 28.0).toDouble();
+    final primaryIconSize = (widget.dockHeight * .58).clamp(28.0, 34.0).toDouble();
     final labelSize = (widget.dockHeight * .175).clamp(9.0, 10.5).toDouble();
-    final labelGap = (widget.dockHeight * .075).clamp(3.5, 5.0).toDouble();
+    final labelGap = (widget.dockHeight * .045).clamp(2.0, 3.0).toDouble();
     final glowDuration = widget.duration == Duration.zero
         ? Duration.zero
         : Duration(milliseconds: _pressed ? 60 : 190);
@@ -242,8 +242,8 @@ class _DockSymbol extends StatelessWidget {
     dimension: extent,
     child: switch (destination) {
       _DockDestination.offline => Icon(
-        CupertinoIcons.arrow_down_circle_fill,
-        size: extent * .92,
+        CupertinoIcons.waveform,
+        size: extent * .88,
         color: color,
       ),
       _DockDestination.library => _LibraryIcon(size: extent, color: color),
