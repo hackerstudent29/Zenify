@@ -1,4 +1,4 @@
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/cupertino.dart' show CupertinoIcons, CupertinoSwitch;
 import 'package:flutter/material.dart';
 import '../../design_system/widgets/apple_glass.dart';
 import '../../design_system/widgets/liquid_lens_backdrop.dart';
@@ -476,7 +476,10 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                       _heading('Performance'),
                       _Group(
                         children: [
-                          SwitchListTile.adaptive(
+                          ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                            ),
                             title: const Text(
                               'Live glass',
                               style: TextStyle(
@@ -491,11 +494,16 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                                 fontSize: 12,
                               ),
                             ),
-                            value: _settings.glassEffects,
-                            activeTrackColor: kAppleRed,
-                            onChanged: _settings.setGlassEffects,
+                            trailing: CupertinoSwitch(
+                              value: _settings.glassEffects,
+                              activeTrackColor: kAppleRed,
+                              onChanged: _settings.setGlassEffects,
+                            ),
                           ),
-                          SwitchListTile.adaptive(
+                          ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                            ),
                             title: const Text(
                               'Reduce motion',
                               style: TextStyle(
@@ -503,9 +511,11 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                                 fontSize: 15,
                               ),
                             ),
-                            value: _settings.reduceMotion,
-                            activeTrackColor: kAppleRed,
-                            onChanged: _settings.setReduceMotion,
+                            trailing: CupertinoSwitch(
+                              value: _settings.reduceMotion,
+                              activeTrackColor: kAppleRed,
+                              onChanged: _settings.setReduceMotion,
+                            ),
                           ),
                         ],
                       ),

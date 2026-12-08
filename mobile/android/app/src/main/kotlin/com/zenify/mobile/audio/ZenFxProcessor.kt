@@ -709,9 +709,7 @@ private class Engine(val fs: Float, onBands: (FloatArray) -> Unit) {
 
     fun setLoudnessDb(db: Double?) {
         targetLoudnessGain = if (db != null) {
-            // Normalize audio loudness consistently across all songs (-12 dB to +10 dB),
-            // matching standard -14 LUFS target so quiet and loud tracks play at the exact same level.
-            val clampedDb = (-db).coerceIn(-12.0, 10.0).toFloat()
+            val clampedDb = (-db).coerceIn(-2.0, 10.0).toFloat()
             10f.pow(clampedDb / 20f)
         } else {
             1f
@@ -787,6 +785,12 @@ private class Engine(val fs: Float, onBands: (FloatArray) -> Unit) {
 
         io[0] = soft(io[0])
         io[1] = soft(io[1])
+
+        if (bypassMix > 0.01f) {
+            val makeup = 1f + 0.20f * bypassMix
+            io[0] = (io[0] * makeup).coerceIn(-1f, 1f)
+            io[1] = (io[1] * makeup).coerceIn(-1f, 1f)
+        }
     }
 
     private fun soft(x: Float): Float {

@@ -158,37 +158,37 @@ class StudioFxState extends ChangeNotifier {
   static const List<FxPreset> builtIn = [
     FxPreset('Original', 'No processing', {}),
     FxPreset('After Hours', 'Warm and soft', {
-      'eq': [3.0, -1.0, -1.5], 'reverb': 'warehouse', 'reverbAmount': 0.20, 'chorus': 0.15, 'filter': -0.10, 'drive': 0.10,
+      'eq': [3.5, -1.0, -2.0], 'reverb': 'warehouse', 'reverbAmount': 0.28, 'chorus': 0.20, 'filter': -0.15, 'drive': 0.12,
     }),
     FxPreset('Immersive', '8D orbit, wide', {
-      'eq': [2.0, 0.0, 2.0], 'reverb': 'warehouse', 'reverbAmount': 0.22, 'chorus': 0.18, 'width': 1.25, 'is8D': true, 'speed8D': 0.1,
+      'eq': [2.5, -0.5, 2.5], 'reverb': 'warehouse', 'reverbAmount': 0.30, 'chorus': 0.22, 'width': 1.45, 'is8D': true, 'speed8D': 0.12,
     }),
-    FxPreset('Studio Clarity', 'Balanced, crisp', {'eq': [-1.0, 2.0, 2.5]}),
-    FxPreset('Headphones', 'Wide, intimate', {'eq': [2.0, 0.5, 1.0], 'chorus': 0.2, 'width': 1.25}),
-    FxPreset('Bass Boost', 'Deep low end', {'eq': [5.5, 0.5, 1.0], 'drive': 0.10}),
-    FxPreset('Vocal Boost', 'Voices up front', {'eq': [-2.0, 4.0, 1.5]}),
-    FxPreset('Concert Hall', 'Live room feel', {'eq': [1.0, 0.0, 1.0], 'reverb': 'cathedral', 'reverbAmount': 0.30}),
+    FxPreset('Studio Clarity', 'Balanced, crisp', {'eq': [-1.5, 3.0, 3.5], 'width': 1.15}),
+    FxPreset('Headphones', 'Wide, intimate', {'eq': [3.0, 1.0, 2.0], 'chorus': 0.22, 'width': 1.38}),
+    FxPreset('Bass Boost', 'Deep low end', {'eq': [5.5, -1.0, 1.5], 'drive': 0.10}),
+    FxPreset('Vocal Boost', 'Voices up front', {'eq': [-3.0, 5.0, 2.0], 'vocalFocus': 0.78}),
+    FxPreset('Concert Hall', 'Live room feel', {'eq': [1.5, 0.0, 1.5], 'reverb': 'cathedral', 'reverbAmount': 0.42, 'width': 1.30}),
     FxPreset('Lo-Fi', 'Dusty, mellow', {
-      'eq': [2.5, 0.0, -2.5], 'filter': -0.22, 'chorus': 0.12, 'drive': 0.20, 'reverb': 'warehouse', 'reverbAmount': 0.18,
+      'eq': [3.0, -1.0, -3.5], 'filter': -0.30, 'chorus': 0.18, 'drive': 0.22, 'reverb': 'warehouse', 'reverbAmount': 0.24,
     }),
     FxPreset('Dream Echo', 'Floaty repeats', {
-      'echo': 0.28, 'echoTime': 0.38, 'reverb': 'cathedral', 'reverbAmount': 0.20, 'chorus': 0.15,
+      'echo': 0.36, 'echoTime': 0.40, 'reverb': 'cathedral', 'reverbAmount': 0.28, 'chorus': 0.20, 'width': 1.25,
     }),
     // ── AutoEq Parametric Acoustic Calibrations (Jaakko Pasanen AutoEq) ──
     FxPreset('Harman In-Ear (AutoEq)', 'Harman IEM Target curve', {
-      'eq': [4.0, -0.5, 2.5], 'width': 1.1,
+      'eq': [4.5, -1.0, 3.0], 'width': 1.15,
     }),
     FxPreset('Harman Over-Ear (AutoEq)', 'Open-back reference acoustic', {
-      'eq': [3.0, 0.0, 1.5], 'width': 1.15,
+      'eq': [3.5, 0.5, 2.0], 'width': 1.20,
     }),
     FxPreset('AirPods Pro (AutoEq)', 'Compensates sub-bass & mids', {
-      'eq': [3.5, 1.0, 2.0], 'width': 1.25,
+      'eq': [4.0, 1.5, 2.5], 'width': 1.30,
     }),
     FxPreset('Sony WH-1000XM (AutoEq)', 'Tames mid-bass, crisp treble', {
-      'eq': [-2.5, 2.0, 4.0], 'width': 1.2,
+      'eq': [-3.0, 2.5, 4.5], 'width': 1.25,
     }),
     FxPreset('Audiophile Flat (AutoEq)', 'Mastering neutral monitor', {
-      'eq': [-1.0, 1.0, 2.0],
+      'eq': [-1.5, 1.5, 2.5],
     }),
   ];
 
