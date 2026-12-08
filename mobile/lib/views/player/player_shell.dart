@@ -2574,14 +2574,10 @@ class PlayerShellState extends State<PlayerShell>
       onPanCancel: () => _miniEnd(DragEndDetails()),
       child: AppleGlass(
         borderRadius: BorderRadius.circular(g.h / 2),
-        musicChrome: true,
         child: ListenableBuilder(
-          listenable: Listenable.merge([
-            LiquidGlassController.instance,
-            LiquidGlassController.instance.musicDock,
-          ]),
+          listenable: LiquidGlassController.instance,
           builder: (context, _) {
-            final fg = LiquidGlassController.instance.chromeForeground;
+            final fg = LiquidGlassController.instance.miniPlayerForeground;
             return Padding(
               // Balanced left inset for the capsule curve, perfectly aligned with artRect
               padding: EdgeInsets.only(left: g.insetLeft, right: 6),

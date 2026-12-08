@@ -49,6 +49,32 @@ class GlassTints {
   };
 }
 
+abstract final class ChromeForegrounds {
+  static const ids = <String, (String, Color?)>{
+    'auto': ('Auto', null),
+    'white': ('White', Color(0xFFFFFFFF)),
+    'offwhite': ('Off-White', Color(0xFFF2F2F7)),
+    'silver': ('Silver', Color(0xFFC7C7CC)),
+    'grey': ('Grey', Color(0xFF8E8E93)),
+    'charcoal': ('Charcoal', Color(0xFF3A3A3C)),
+    'black': ('Black', Color(0xFF000000)),
+    'rose': ('Rose', Color(0xFFFA2D48)),
+    'crimson': ('Crimson', Color(0xFFFF375F)),
+    'coral': ('Coral', Color(0xFFFF6961)),
+    'orange': ('Orange', Color(0xFFFF9F0A)),
+    'amber': ('Amber', Color(0xFFFFB340)),
+    'gold': ('Gold', Color(0xFFFFD60A)),
+    'mint': ('Mint', Color(0xFF63E6E2)),
+    'emerald': ('Emerald', Color(0xFF30D158)),
+    'teal': ('Teal', Color(0xFF40C8E0)),
+    'cyan': ('Cyan', Color(0xFF64D2FF)),
+    'sky': ('Sky', Color(0xFF0D9BFA)),
+    'blue': ('Blue', Color(0xFF0A84FF)),
+    'indigo': ('Indigo', Color(0xFF5E5CE6)),
+    'purple': ('Purple', Color(0xFFBF5AF2)),
+  };
+}
+
 class LiquidGlassConfig {
   GlassMode mode = GlassMode.glass;
   String solidId = 'black';
@@ -211,10 +237,22 @@ class LiquidGlassController extends ChangeNotifier {
   static const _key = 'liquid_glass_config_v3';
   static const _dockKey = 'zenify_reference_music_dock';
   static const _dockAccentKey = 'zenify_music_dock_accent';
+  static const _fgDockKey = 'zenify_fg_dock';
+  static const _fgMiniKey = 'zenify_fg_mini';
+  static const _fgHeaderKey = 'zenify_fg_header';
   final ValueNotifier<bool> musicDock = ValueNotifier(false);
-  Color get chromeForeground => musicDock.value ? Colors.white : c.foreground;
   final ValueNotifier<MusicDockAccent> musicDockAccent =
       ValueNotifier(MusicDockAccent.rose);
+  String dockForegroundId = 'auto';
+  String miniPlayerForegroundId = 'auto';
+  String headerForegroundId = 'auto';
+
+  Color get dockForeground =>
+      ChromeForegrounds.ids[dockForegroundId]?.$2 ?? c.foreground;
+  Color get miniPlayerForeground =>
+      ChromeForegrounds.ids[miniPlayerForegroundId]?.$2 ?? c.foreground;
+  Color get headerForeground =>
+      ChromeForegrounds.ids[headerForegroundId]?.$2 ?? c.foreground;
   LiquidGlassConfig c = LiquidGlassConfig();
   Timer? _debounce;
   bool _edited = false;
@@ -229,6 +267,18 @@ class LiquidGlassController extends ChangeNotifier {
         musicDockAccent.value = p.getString(_dockAccentKey) == 'blue'
             ? MusicDockAccent.blue
             : MusicDockAccent.rose;
+      }
+      final df = p.getString(_fgDockKey);
+      if (df != null && ChromeForegrounds.ids.containsKey(df)) {
+        dockForegroundId = df;
+      }
+      final mf = p.getString(_fgMiniKey);
+      if (mf != null && ChromeForegrounds.ids.containsKey(mf)) {
+        miniPlayerForegroundId = mf;
+      }
+      final hf = p.getString(_fgHeaderKey);
+      if (hf != null && ChromeForegrounds.ids.containsKey(hf)) {
+        headerForegroundId = hf;
       }
       final raw = p.getString(_key);
       if (!_edited && raw != null) {
@@ -254,6 +304,43 @@ class LiquidGlassController extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_dockAccentKey, musicDockAccent.value.name);
+    } catch (_) {}
+  }
+
+  Future<void> setDockForeground(String id) async {
+    if (!ChromeForegrounds.ids.containsKey(id) || dockForegroundId == id) {
+      return;
+    }
+    dockForegroundId = id;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_fgDockKey, id);
+    } catch (_) {}
+  }
+
+  Future<void> setMiniPlayerForeground(String id) async {
+    if (!ChromeForegrounds.ids.containsKey(id) ||
+        miniPlayerForegroundId == id) {
+      return;
+    }
+    miniPlayerForegroundId = id;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_fgMiniKey, id);
+    } catch (_) {}
+  }
+
+  Future<void> setHeaderForeground(String id) async {
+    if (!ChromeForegrounds.ids.containsKey(id) || headerForegroundId == id) {
+      return;
+    }
+    headerForegroundId = id;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_fgHeaderKey, id);
     } catch (_) {}
   }
 
@@ -1321,22 +1408,31 @@ class _AppleDockState extends State<AppleDock> with TickerProviderStateMixin {
 
   Widget _item(int i, double pos, double vis, Color fg) {
     final proximity = (1 - (pos - i).abs()).clamp(0.0, 1.0).toDouble() * vis;
-    final color = Color.lerp(fg.withValues(alpha: .91), kAppleRed, proximity)!;
+    final baseFg = LiquidGlassController.instance.dockForeground;
+    final color = Color.lerp(baseFg.withValues(alpha: .91), kAppleRed, proximity)!;
+    final iconSize = i == 3
+        ? (widget.height * .46).clamp(23.0, 28.0).toDouble()
+        : (widget.height * .58).clamp(28.0, 34.0).toDouble();
+    final labelSize = (widget.height * .175).clamp(9.0, 10.5).toDouble();
+    final labelGap = (widget.height * .045).clamp(2.0, 3.0).toDouble();
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        _DockGlyph(i, size: 24, color: color),
-        const SizedBox(height: 2),
-        Text(
-          _labels[i],
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontFamily: 'SF Pro',
-            fontSize: 10.5,
-            height: 1.15,
-            fontWeight: FontWeight.w600,
-            color: color,
+        _DockGlyph(i, size: iconSize, color: color),
+        SizedBox(height: labelGap),
+        Flexible(
+          child: Text(
+            _labels[i],
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: 'SF Pro',
+              fontSize: labelSize,
+              height: 1.1,
+              letterSpacing: -0.1,
+              fontWeight: proximity > .5 ? FontWeight.w500 : FontWeight.w400,
+              color: color,
+            ),
           ),
         ),
       ],

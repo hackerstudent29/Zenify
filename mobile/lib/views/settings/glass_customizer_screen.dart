@@ -147,7 +147,7 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
   bool get hideMiniPlayerWhileActive => true;
   final _ctl = LiquidGlassController.instance;
   final _settings = SettingsState.instance;
-  int _scene = 0, _tab = 0;
+  int _scene = 0, _tab = 0, _section = 0;
   bool _advanced = false, _playing = true, _previewExpanded = true;
   bool _compactPreview = false;
   @override
@@ -201,220 +201,278 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                         'Light, colour and depth. Make Zenify yours.',
                         style: TextStyle(color: Colors.white54, fontSize: 14),
                       ),
-                      _heading('Material'),
-                      const _GlassMaterialChoices(),
-                      if (c.isSolid) ...[
-                        _heading('Colour'),
+                      const SizedBox(height: 16),
+                      _Group(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: Row(
+                              children: [
+                                for (final (idx, label) in const [
+                                  (0, 'Glass'),
+                                  (1, 'Colours'),
+                                  (2, 'Dock'),
+                                ])
+                                  Expanded(
+                                    child: _Segment(
+                                      label: label,
+                                      active: _section == idx,
+                                      onTap: () =>
+                                          setState(() => _section = idx),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (_section == 0) ...[
+                        _heading('Preset'),
+                        const _GlassMaterialChoices(),
+                        if (c.isSolid) ...[
+                          _heading('Colour'),
+                          _Group(
+                            children: [
+                              for (final e in GlassSolids.ids.entries)
+                                _ChoiceRow(
+                                  title: e.value.$1,
+                                  selected: c.solidId == e.key,
+                                  leading: _dot(e.value.$2),
+                                  onTap: () =>
+                                      _ctl.edit((v) => v.solidId = e.key),
+                                ),
+                            ],
+                          ),
+                        ] else ...[
+                          _heading('Finish'),
+                          _Group(
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Row(
+                                  children: [
+                                    for (final tone in GlassTone.values)
+                                      Expanded(
+                                        child: _Segment(
+                                          label: switch (tone) {
+                                            GlassTone.clear => 'Clear',
+                                            GlassTone.dark => 'Tinted',
+                                            GlassTone.light => 'Light',
+                                          },
+                                          active: c.tone == tone,
+                                          onTap: () =>
+                                              _ctl.edit((v) => v.tone = tone),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              _slider('Clarity', c.style, 0, 1, _ctl.setStyle),
+                            ],
+                          ),
+                          _heading('Fine-tune'),
+                          _Group(
+                            children: [
+                              ListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                ),
+                                title: const Text(
+                                  'Optical adjustments',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                                trailing: Icon(
+                                  _advanced
+                                      ? Icons.expand_less
+                                      : Icons.expand_more,
+                                  color: Colors.white54,
+                                ),
+                                onTap: () =>
+                                    setState(() => _advanced = !_advanced),
+                              ),
+                              AnimatedSize(
+                                duration: instant
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 200),
+                                curve: Curves.easeOutCubic,
+                                alignment: Alignment.topCenter,
+                                child: !_advanced
+                                    ? const SizedBox(width: double.infinity)
+                                    : Column(
+                                        children: [
+                                          _slider(
+                                            'Diffusion',
+                                            c.blur,
+                                            0,
+                                            28,
+                                            (x) => _ctl.edit((v) => v.blur = x),
+                                            unit: ' px',
+                                          ),
+                                          _slider(
+                                            'Opacity',
+                                            c.opacity,
+                                            .04,
+                                            .55,
+                                            (x) =>
+                                                _ctl.edit((v) => v.opacity = x),
+                                          ),
+                                          _slider(
+                                            'Lens distortion',
+                                            c.refraction,
+                                            0,
+                                            1,
+                                            (x) => _ctl.edit(
+                                              (v) => v.refraction = x,
+                                            ),
+                                          ),
+                                          _slider(
+                                            'Edge light',
+                                            c.rim,
+                                            0,
+                                            1,
+                                            (x) => _ctl.edit((v) => v.rim = x),
+                                          ),
+                                          _slider(
+                                            'Colour richness',
+                                            c.saturation,
+                                            1,
+                                            1.65,
+                                            (x) => _ctl.edit(
+                                              (v) => v.saturation = x,
+                                            ),
+                                            unit: '×',
+                                          ),
+                                          _slider(
+                                            'Shadow',
+                                            c.depth,
+                                            0,
+                                            1,
+                                            (x) =>
+                                                _ctl.edit((v) => v.depth = x),
+                                          ),
+                                        ],
+                                      ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ] else if (_section == 1) ...[
+                        if (!c.isSolid) ...[
+                          _heading('Glass tint'),
+                          _Group(
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Wrap(
+                                  spacing: 12,
+                                  runSpacing: 12,
+                                  children: [
+                                    for (final e in GlassTints.ids.entries)
+                                      Semantics(
+                                        button: true,
+                                        selected: c.tintId == e.key,
+                                        label: e.value.$1,
+                                        child: GestureDetector(
+                                          onTap: () {
+                                            lgHaptic(tick: true);
+                                            _ctl.edit((v) => v.tintId = e.key);
+                                          },
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              AnimatedContainer(
+                                                duration: instant
+                                                    ? Duration.zero
+                                                    : const Duration(
+                                                        milliseconds: 160,
+                                                      ),
+                                                width: 36,
+                                                height: 36,
+                                                decoration: BoxDecoration(
+                                                  shape: BoxShape.circle,
+                                                  color:
+                                                      e.value.$2 ??
+                                                      const Color(0xFF363638),
+                                                  border: Border.all(
+                                                    color: c.tintId == e.key
+                                                        ? Colors.white
+                                                        : Colors.white12,
+                                                    width: c.tintId == e.key
+                                                        ? 2
+                                                        : 1,
+                                                  ),
+                                                ),
+                                                child: c.tintId == e.key
+                                                    ? const Icon(
+                                                        Icons.check,
+                                                        size: 18,
+                                                        color: Colors.white,
+                                                      )
+                                                    : null,
+                                              ),
+                                              const SizedBox(height: 5),
+                                              Text(
+                                                e.value.$1,
+                                                style: const TextStyle(
+                                                  color: Colors.white60,
+                                                  fontSize: 10,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              if (c.tintId != 'none')
+                                _slider(
+                                  'Tint strength',
+                                  c.tintStrength,
+                                  0,
+                                  1,
+                                  (x) => _ctl.edit((v) => v.tintStrength = x),
+                                ),
+                            ],
+                          ),
+                        ],
+                        _heading('Icon & text colour'),
                         _Group(
                           children: [
-                            for (final e in GlassSolids.ids.entries)
-                              _ChoiceRow(
-                                title: e.value.$1,
-                                selected: c.solidId == e.key,
-                                leading: _dot(e.value.$2),
-                                onTap: () =>
-                                    _ctl.edit((v) => v.solidId = e.key),
-                              ),
+                            _ForegroundPickerRow(
+                              title: 'Dock',
+                              selectedId: _ctl.dockForegroundId,
+                              onSelect: _ctl.setDockForeground,
+                              instant: instant,
+                            ),
+                            _ForegroundPickerRow(
+                              title: 'Mini-player',
+                              selectedId: _ctl.miniPlayerForegroundId,
+                              onSelect: _ctl.setMiniPlayerForeground,
+                              instant: instant,
+                            ),
+                            _ForegroundPickerRow(
+                              title: 'Top header',
+                              selectedId: _ctl.headerForegroundId,
+                              onSelect: _ctl.setHeaderForeground,
+                              instant: instant,
+                            ),
                           ],
                         ),
                       ] else ...[
-                        _heading('Glass finish'),
-                        _Group(
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.all(12),
-                              child: Row(
-                                children: [
-                                  for (final tone in GlassTone.values)
-                                    Expanded(
-                                      child: _Segment(
-                                        label: switch (tone) {
-                                          GlassTone.clear => 'Clear',
-                                          GlassTone.dark => 'Tinted',
-                                          GlassTone.light => 'Light',
-                                        },
-                                        active: c.tone == tone,
-                                        onTap: () =>
-                                            _ctl.edit((v) => v.tone = tone),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            _slider('Clarity', c.style, 0, 1, _ctl.setStyle),
-                            _slider(
-                              'Diffusion',
-                              c.blur,
-                              0,
-                              28,
-                              (x) => _ctl.edit((v) => v.blur = x),
-                              unit: ' px',
-                            ),
-                            _slider(
-                              'Opacity',
-                              c.opacity,
-                              .04,
-                              .55,
-                              (x) => _ctl.edit((v) => v.opacity = x),
-                            ),
-                            _slider(
-                              'Lens distortion',
-                              c.refraction,
-                              0,
-                              1,
-                              (x) => _ctl.edit((v) => v.refraction = x),
-                            ),
-                            _slider(
-                              'Edge light',
-                              c.rim,
-                              0,
-                              1,
-                              (x) => _ctl.edit((v) => v.rim = x),
-                            ),
-                          ],
-                        ),
-                        _heading('Colour accent'),
-                        _Group(
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: Wrap(
-                                spacing: 12,
-                                runSpacing: 12,
-                                children: [
-                                  for (final e in GlassTints.ids.entries)
-                                    Semantics(
-                                      button: true,
-                                      selected: c.tintId == e.key,
-                                      label: e.value.$1,
-                                      child: GestureDetector(
-                                        onTap: () {
-                                          lgHaptic(tick: true);
-                                          _ctl.edit((v) => v.tintId = e.key);
-                                        },
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            AnimatedContainer(
-                                              duration: instant
-                                                  ? Duration.zero
-                                                  : const Duration(
-                                                      milliseconds: 160,
-                                                    ),
-                                              width: 36,
-                                              height: 36,
-                                              decoration: BoxDecoration(
-                                                shape: BoxShape.circle,
-                                                color:
-                                                    e.value.$2 ??
-                                                    const Color(0xFF363638),
-                                                border: Border.all(
-                                                  color: c.tintId == e.key
-                                                      ? Colors.white
-                                                      : Colors.white12,
-                                                  width: c.tintId == e.key
-                                                      ? 2
-                                                      : 1,
-                                                ),
-                                              ),
-                                              child: c.tintId == e.key
-                                                  ? const Icon(
-                                                      Icons.check,
-                                                      size: 18,
-                                                      color: Colors.white,
-                                                    )
-                                                  : null,
-                                            ),
-                                            const SizedBox(height: 5),
-                                            Text(
-                                              e.value.$1,
-                                              style: const TextStyle(
-                                                color: Colors.white60,
-                                                fontSize: 10,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            if (c.tintId != 'none')
-                              _slider(
-                                'Tint strength',
-                                c.tintStrength,
-                                0,
-                                1,
-                                (x) => _ctl.edit((v) => v.tintStrength = x),
-                              ),
-                          ],
-                        ),
-                        _heading('Advanced'),
-                        _Group(
-                          children: [
-                            ListTile(
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                              ),
-                              title: const Text(
-                                'Optical adjustments',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 15,
-                                ),
-                              ),
-                              trailing: Icon(
-                                _advanced
-                                    ? Icons.expand_less
-                                    : Icons.expand_more,
-                                color: Colors.white54,
-                              ),
-                              onTap: () =>
-                                  setState(() => _advanced = !_advanced),
-                            ),
-                            AnimatedSize(
-                              duration: instant
-                                  ? Duration.zero
-                                  : const Duration(milliseconds: 200),
-                              curve: Curves.easeOutCubic,
-                              alignment: Alignment.topCenter,
-                              child: !_advanced
-                                  ? const SizedBox(width: double.infinity)
-                                  : Column(
-                                      children: [
-                                        _slider(
-                                          'Colour richness',
-                                          c.saturation,
-                                          1,
-                                          1.65,
-                                          (x) => _ctl.edit(
-                                            (v) => v.saturation = x,
-                                          ),
-                                          unit: '×',
-                                        ),
-                                        _slider(
-                                          'Shadow',
-                                          c.depth,
-                                          0,
-                                          1,
-                                          (x) => _ctl.edit((v) => v.depth = x),
-                                        ),
-                                      ],
-                                    ),
-                            ),
-                          ],
+                        _heading('Navigation dock'),
+                        const DockAppearanceChoices(),
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(4, 8, 4, 0),
+                          child: Text(
+                            'Your playback buttons and navigation destinations stay the same.',
+                            style: TextStyle(color: Color(0x73FFFFFF), fontSize: 12),
+                          ),
                         ),
                       ],
-                      _heading('Navigation dock'),
-                      const DockAppearanceChoices(),
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(4, 8, 4, 0),
-                        child: Text(
-                          'Your playback buttons and navigation destinations stay the same.',
-                          style: TextStyle(color: Color(0x73FFFFFF), fontSize: 12),
-                        ),
-                      ),
                       _heading('Performance'),
                       _Group(
                         children: [
@@ -631,7 +689,6 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                 right: 14,
                 top: 8,
                 child: AppleGlass(
-                  musicChrome: true,
                   borderRadius: BorderRadius.circular(24),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
@@ -643,19 +700,19 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                         Icon(
                           CupertinoIcons.waveform,
                           size: 20,
-                          color: _ctl.chromeForeground,
+                          color: _ctl.c.foreground,
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             'Preview',
                             style: TextStyle(
-                              color: _ctl.chromeForeground,
+                              color: _ctl.c.foreground,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
-                        Icon(CupertinoIcons.ellipsis, color: _ctl.chromeForeground),
+                        Icon(CupertinoIcons.ellipsis, color: _ctl.c.foreground),
                       ],
                     ),
                   ),
@@ -666,7 +723,6 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
               right: 72 - 60 * progress,
               bottom: _ctl.musicDock.value ? 73 : 10 + 62 * progress,
               child: AppleGlass(
-                musicChrome: true,
                 borderRadius: BorderRadius.circular(28),
                 child: SizedBox(
                   height: _ctl.musicDock.value ? 44 : 48,
@@ -700,7 +756,7 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  color: _ctl.chromeForeground,
+                                  color: _ctl.c.foreground,
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -710,7 +766,7 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  color: _ctl.chromeForeground.withValues(alpha: .65),
+                                  color: _ctl.c.foreground.withValues(alpha: .65),
                                   fontSize: 11,
                                 ),
                               ),
@@ -725,7 +781,7 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                             _playing
                                 ? CupertinoIcons.pause_fill
                                 : CupertinoIcons.play_fill,
-                            color: _ctl.chromeForeground,
+                            color: _ctl.c.foreground,
                             size: 22,
                           ),
                         ),
@@ -733,7 +789,7 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                           Icon(
                             CupertinoIcons.forward_fill,
                             size: 24,
-                            color: _ctl.chromeForeground,
+                            color: _ctl.c.foreground,
                           ),
                           const SizedBox(width: 4),
                         ],
@@ -837,6 +893,112 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
               activeColor: Colors.white,
               inactiveColor: Colors.white12,
               onChanged: change,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ForegroundPickerRow extends StatelessWidget {
+  const _ForegroundPickerRow({
+    required this.title,
+    required this.selectedId,
+    required this.onSelect,
+    required this.instant,
+  });
+
+  final String title;
+  final String selectedId;
+  final ValueChanged<String> onSelect;
+  final bool instant;
+
+  @override
+  Widget build(BuildContext context) {
+    final currentLabel = ChromeForegrounds.ids[selectedId]?.$1 ?? 'Auto';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                currentLabel,
+                style: const TextStyle(color: Colors.white54, fontSize: 13),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 36,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: ChromeForegrounds.ids.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 10),
+              itemBuilder: (context, index) {
+                final entry = ChromeForegrounds.ids.entries.elementAt(index);
+                final id = entry.key;
+                final label = entry.value.$1;
+                final color = entry.value.$2;
+                final selected = id == selectedId;
+                final isLight =
+                    color != null && color.computeLuminance() > 0.65;
+                return Semantics(
+                  button: true,
+                  selected: selected,
+                  label: '$title $label',
+                  child: GestureDetector(
+                    onTap: () {
+                      lgHaptic(tick: true);
+                      onSelect(id);
+                    },
+                    child: AnimatedContainer(
+                      duration: instant
+                          ? Duration.zero
+                          : const Duration(milliseconds: 150),
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: color ?? const Color(0xFF363638),
+                        border: Border.all(
+                          color: selected ? Colors.white : Colors.white24,
+                          width: selected ? 2 : 1,
+                        ),
+                      ),
+                      child: selected
+                          ? Icon(
+                              Icons.check,
+                              size: 16,
+                              color: isLight ? Colors.black : Colors.white,
+                            )
+                          : color == null
+                          ? const Center(
+                              child: Text(
+                                'A',
+                                style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            )
+                          : null,
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         ],

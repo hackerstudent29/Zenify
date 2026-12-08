@@ -728,7 +728,6 @@ class _DynamicIslandHeaderState extends State<DynamicIslandHeader> {
                 ? SizedBox.square(
                     dimension: h,
                     child: AppleGlass(
-                      musicChrome: true,
                       borderRadius: BorderRadius.circular(h / 2),
                       shadow: false,
                       child: _buildRight(context),
@@ -769,7 +768,6 @@ class _DynamicIslandHeaderState extends State<DynamicIslandHeader> {
             height: h,
             child: IgnorePointer(
               child: AppleGlass(
-                musicChrome: true,
                 borderRadius: BorderRadius.circular(h / 2),
                 child: const SizedBox.expand(),
               ),
@@ -783,7 +781,6 @@ class _DynamicIslandHeaderState extends State<DynamicIslandHeader> {
             height: h,
             child: IgnorePointer(
               child: AppleGlass(
-                musicChrome: true,
                 borderRadius: BorderRadius.circular(h / 2),
                 child: const SizedBox.expand(),
               ),
@@ -889,7 +886,7 @@ class _DynamicIslandHeaderState extends State<DynamicIslandHeader> {
         child: Center(
           child: Icon(
             widget.backIcon,
-            color: LiquidGlassController.instance.chromeForeground,
+            color: LiquidGlassController.instance.headerForeground,
             size: widget.backIconSize,
           ),
         ),
@@ -914,7 +911,7 @@ class _DynamicIslandHeaderState extends State<DynamicIslandHeader> {
           child: Center(
             child: Icon(
               CupertinoIcons.ellipsis_vertical,
-              color: LiquidGlassController.instance.chromeForeground,
+              color: LiquidGlassController.instance.headerForeground,
               size: 20,
             ),
           ),
@@ -1000,17 +997,16 @@ class DynamicIslandActionButton extends StatelessWidget {
         onTap();
       },
       child: AppleGlass(
-        musicChrome: true,
         borderRadius: BorderRadius.circular(size / 2),
         child: SizedBox(
           width: size,
           height: size,
           child: Center(
-            child: ValueListenableBuilder<bool>(
-              valueListenable: LiquidGlassController.instance.musicDock,
-              builder: (_, _, _) => Icon(
+            child: ListenableBuilder(
+              listenable: LiquidGlassController.instance,
+              builder: (_, _) => Icon(
                 icon,
-                color: LiquidGlassController.instance.chromeForeground,
+                color: LiquidGlassController.instance.headerForeground,
                 size: iconSize,
               ),
             ),

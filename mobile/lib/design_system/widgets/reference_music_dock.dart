@@ -52,7 +52,7 @@ class ReferenceMusicDock extends StatelessWidget {
                       destination: destination,
                       dockHeight: height,
                       accent: selectedColour,
-                      foreground: glass.c.foreground,
+                      foreground: glass.dockForeground,
                       selected: destination.index == index,
                       duration: reduce
                           ? Duration.zero

@@ -41,20 +41,16 @@ class MediaHeaderActions extends StatelessWidget {
   final bool verticalMenu;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([
-      LiquidGlassController.instance,
-      LiquidGlassController.instance.musicDock,
-    ]),
+    listenable: LiquidGlassController.instance,
     builder: (context, _) {
       Widget button(IconData icon, String label, VoidCallback tap) {
-        final fg = LiquidGlassController.instance.chromeForeground;
+        final fg = LiquidGlassController.instance.headerForeground;
         final body = SizedBox(width: diameter, height: diameter,
           child: Center(child: Icon(icon, size: glyphSize, color: fg)));
         return Semantics(button: true, label: label,
           child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: tap,
             child: AppleGlass(
               borderRadius: BorderRadius.circular(diameter / 2),
-              musicChrome: true,
               shadow: false,
               child: body,
             )));
