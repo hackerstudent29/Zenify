@@ -46,7 +46,7 @@ const listeningBatchSchema = z.object({
 });
 
 const updateLyricsSyncSchema = z.object({
-  offsetMs: z.number().int().min(-15000).max(15000),
+  offsetMs: z.number().int().min(-60000).max(60000),
 });
 
 export class MeController {

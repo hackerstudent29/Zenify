@@ -1,0 +1,181 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Internet and connectivity -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+
+    <!-- Background music playback -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+
+    <!-- Playback notification (Android 13+ / API 33+) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+
+    <!-- Keep playback active when screen is off -->
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+
+    <!-- Audio configuration & routing -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+
+    <!-- Bluetooth controls: accessing paired devices (Android 12+ / API 31+) -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+
+    <!-- Haptic feedback for tactile gestures -->
+    <uses-permission android:name="android.permission.VIBRATE"/>
+
+    <!-- Optional local media permissions (for device files) -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
+
+    <application
+        android:label="Zenify"
+        android:name="${applicationName}"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:enableOnBackInvokedCallback="true"
+        android:allowBackup="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:supportsRtl="true"
+        android:hasFragileUserData="true"
+        android:usesCleartextTraffic="true">
+        <!-- Disable experimental Impeller on Android to prevent CanAcceptOpacity validation breaks and pipeline stalls -->
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableImpeller"
+            android:value="false" />
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+            <!-- Specifies an Android theme to apply to this Activity as soon as
+                 the Android process has started. This theme is visible to the user
+                 while the Flutter UI initializes. After that, this theme continues
+                 to determine the Window background behind the Flutter UI. -->
+            <meta-data
+              android:name="io.flutter.embedding.android.NormalTheme"
+              android:resource="@style/NormalTheme"
+              />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <!-- Zenify custom scheme deep links (Room Together, Sound Atlas, Replay, Media & Notifications) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="zenify" android:host="room"/>
+                <data android:scheme="zenify" android:host="atlas"/>
+                <data android:scheme="zenify" android:host="replay"/>
+                <data android:scheme="zenify" android:host="gift"/>
+                <data android:scheme="zenify" android:host="match"/>
+                <data android:scheme="zenify" android:host="update"/>
+                <data android:scheme="zenify" android:host="downloads"/>
+                <data android:scheme="zenify" android:host="track"/>
+                <data android:scheme="zenify" android:host="album"/>
+                <data android:scheme="zenify" android:host="artist"/>
+                <data android:scheme="zenify" android:host="playlist"/>
+            </intent-filter>
+            <!-- Room Together & Web Catalog Universal App Links -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="zenify.app" android:pathPrefix="/room"/>
+                <data android:scheme="https" android:host="zenify.app" android:pathPrefix="/together"/>
+                <data android:scheme="https" android:host="zenify.app" android:pathPrefix="/j"/>
+                <data android:scheme="https" android:host="www.zenify.app" android:pathPrefix="/room"/>
+                <data android:scheme="https" android:host="listenzenify.com" android:pathPrefix="/room"/>
+                <data android:scheme="https" android:host="www.listenzenify.com" android:pathPrefix="/room"/>
+                <data android:scheme="https" android:host="listenzenify.vercel.app" android:pathPrefix="/room"/>
+                <data android:scheme="https" android:host="listenzenify.vercel.app" android:pathPrefix="/together"/>
+                <data android:scheme="https" android:host="listenzenify.vercel.app" android:pathPrefix="/j"/>
+                <data android:scheme="https" android:host="listenzenify.vercel.app" android:pathPrefix="/track"/>
+                <data android:scheme="https" android:host="listenzenify.vercel.app" android:pathPrefix="/album"/>
+                <data android:scheme="https" android:host="listenzenify.vercel.app" android:pathPrefix="/artist"/>
+                <data android:scheme="https" android:host="listenzenify.vercel.app" android:pathPrefix="/playlist"/>
+                <data android:scheme="https" android:host="listenzenify.vercel.app" android:pathPrefix="/gift"/>
+                <data android:scheme="https" android:host="listenzenify.vercel.app" android:pathPrefix="/match"/>
+            </intent-filter>
+        </activity>
+        <!-- Don't delete the meta-data below.
+             This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
+        <!-- AudioService for background playback & media notification -->
+        <service android:name="com.ryanheise.audioservice.AudioService"
+            android:foregroundServiceType="mediaPlayback"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService"/>
+            </intent-filter>
+        </service>
+
+        <receiver android:name="com.ryanheise.audioservice.MediaButtonReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON"/>
+            </intent-filter>
+        </receiver>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.story_file_provider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/story_file_paths" />
+        </provider>
+    </application>
+    <!-- Required to query activities that can process text, see:
+         https://developer.android.com/training/package-visibility and
+         https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT.
+
+         In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
+    <queries>
+        <package android:name="com.instagram.android"/>
+        <package android:name="com.instagram.barcelona"/>
+        <package android:name="com.facebook.katana"/>
+        <package android:name="com.facebook.lite"/>
+        <package android:name="com.facebook.orca"/>
+        <package android:name="com.whatsapp"/>
+        <package android:name="com.whatsapp.w4b"/>
+        <package android:name="com.snapchat.android"/>
+        <package android:name="org.telegram.messenger"/>
+        <package android:name="org.thunderdog.challegram"/>
+        <package android:name="org.telegram.messenger.web"/>
+        <package android:name="com.twitter.android"/>
+        <package android:name="com.zhiliaoapp.musically"/>
+        <intent>
+            <action android:name="com.instagram.share.ADD_TO_STORY" />
+            <data android:mimeType="image/*" />
+        </intent>
+        <intent>
+            <action android:name="com.facebook.stories.ADD_TO_STORY" />
+            <data android:mimeType="image/*" />
+        </intent>
+        <intent>
+            <action android:name="com.snapchat.add.CONTENT" />
+            <data android:mimeType="image/*" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SEND"/>
+            <data android:mimeType="image/*"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SEND"/>
+            <data android:mimeType="text/plain"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT"/>
+            <data android:mimeType="text/plain"/>
+        </intent>
+    </queries>
+</manifest>

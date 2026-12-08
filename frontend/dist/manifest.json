@@ -1,0 +1,40 @@
+{
+  "id": "/",
+  "name": "Zenify – Global Music Player, Synced Lyrics, Sound Atlas & 8D Audio",
+  "short_name": "Zenify",
+  "lang": "en",
+  "dir": "ltr",
+  "description": "Stream 320kbps music & 16:9 4K videos worldwide free. Explore Sound Atlas (177 countries, 76 cities), synced lyrics in 50+ languages, 20 DJ crossfades, Studio FX 8D audio, Room Together, and private local playback.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#030303",
+  "theme_color": "#030303",
+  "categories": ["music", "entertainment", "multimedia"],
+  "icons": [
+    {
+      "src": "/favicon-32x32.png",
+      "sizes": "32x32",
+      "type": "image/png"
+    },
+    {
+      "src": "/favicon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/favicon_z_512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/favicon_z_512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
+

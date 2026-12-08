@@ -1,0 +1,76 @@
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+
+interface User {
+  id: string;
+  email: string;
+  name?: string;
+  username?: string;
+  avatarUrl?: string;
+  role: string;
+  createdAt?: string; // Add createdAt
+  country?: string;
+  age?: number;
+  preferences?: {
+    onboardingCompleted?: boolean;
+    onboardingCompletedAt?: string | null;
+    languages?: string[];
+    preferredGenres?: string[];
+    favoriteArtists?: Array<{ id: string; name: string; image?: string; source?: string }>;
+    audioQuality?: string;
+    crossfade?: boolean;
+    autoplay?: boolean;
+    normalizeVolume?: boolean;
+    explicitFilter?: boolean;
+    accentColor?: string;
+    emailNotifications?: boolean;
+    newReleaseAlerts?: boolean;
+    playlistUpdates?: boolean;
+    weeklySummaryEmail?: boolean;
+    listeningActivity?: boolean;
+  };
+}
+
+interface AuthState {
+  user: User | null;
+  isAuthenticated: boolean;
+  accessToken: string | null;
+  login: (user: User, accessToken: string) => void; // Update setAuth to login to match usage
+  logout: () => void;
+  updateUser: (user: Partial<User>) => void;
+}
+
+export const useAuthStore = create<AuthState>()(
+  persist(
+    (set) => ({
+      user: null,
+      isAuthenticated: false,
+      accessToken: null,
+      login: (user, accessToken) => set((state) => ({
+        user: { ...state.user, ...user, preferences: user.preferences ?? state.user?.preferences },
+        isAuthenticated: true,
+        accessToken,
+      })),
+      logout: () => {
+        if (typeof window !== 'undefined') {
+          try {
+            window.dispatchEvent(new CustomEvent('zenify:auth-logout'));
+            window.dispatchEvent(new CustomEvent('zenify:preferences-updated'));
+          } catch {}
+        }
+        set({ user: null, isAuthenticated: false, accessToken: null });
+      },
+      updateUser: (userData) => set((state) => ({
+        user: state.user ? { ...state.user, ...userData } : null
+      })),
+    }),
+    {
+      name: 'auth-storage',
+      partialize: (state) => ({ user: state.user, isAuthenticated: state.isAuthenticated, accessToken: state.accessToken }),
+    }
+  )
+);
+
+if (typeof window !== 'undefined') {
+  (window as any).__ZENIFY_AUTH_STORE__ = useAuthStore;
+}

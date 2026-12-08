@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="shortcut icon" href="/favicon.ico" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/favicon_z_512.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#030303" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    
+    <!-- Primary Fallback Meta Tags -->
+    <title>Download Zenify APK for Android | Official Download</title>
+    <meta name="title" content="Download Zenify APK for Android | Official Download" />
+    <meta name="description" content="Download the free Zenify Android APK. Choose ARM64 or Universal and install Zenify for synced lyrics, offline music and video, and listening rooms." />
+    <meta name="keywords" content="zenify, listenzenify, free music player, ad-free music streaming, sound atlas, world music map, 177 countries music discovery, synced lyrics 50 languages, 20 dj crossfade styles, 8d spatial audio, studio 3-band equalizer, 4k music video theater, room together live listening, offline music video download, pure oled android music apk, replay listening insights, spotify alternative, local flac mp3 player" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="author" content="Ram Prasath (hackerstudent29)" />
+    <meta name="application-name" content="Zenify" />
+    <meta name="apple-mobile-web-app-title" content="Zenify" />
+    <link rel="alternate" type="text/plain" title="llms.txt" href="https://listenzenify.vercel.app/llms.txt" />
+    <link rel="alternate" type="text/plain" title="llms-full.txt" href="https://listenzenify.vercel.app/llms-full.txt" />
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+
+    <!-- Google Site Name, Organization & Application Structured Data -->
+    
+    <meta name="google-site-verification" content="google66ee582c33341a73" />
+    <meta name="google-site-verification" content="66ee582c33341a73" />
+
+    <!-- Performance preconnects (Fonts are bundled locally via @fontsource) -->
+    <link rel="preconnect" href="https://va.vercel-scripts.com" crossorigin />
+    <link rel="dns-prefetch" href="https://va.vercel-scripts.com" />
+    
+    <script>
+      (function() {
+        // Clean up URL query if recovery cache-bust was triggered
+        try {
+          if (window.location.search.includes('_zenify_bust=')) {
+            const cleanUrl = new URL(window.location.href);
+            cleanUrl.searchParams.delete('_zenify_bust');
+            window.history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+          }
+        } catch (_) {}
+
+        // Proactively delete any stale HTML documents precached by legacy service workers
+        if ('caches' in window) {
+          caches.keys().then(function(names) {
+            names.forEach(function(name) {
+              if (name.includes('precache') || name.includes('workbox')) {
+                caches.open(name).then(function(c) {
+                  c.delete('/');
+                  c.delete('/index.html');
+                  c.delete('index.html');
+                }).catch(function() {});
+              }
+            });
+          }).catch(function() {});
+        }
+
+        function recoverFromStaleAssets(reason) {
+          const RECOVERY_KEY = 'zenify_last_asset_recovery_ts';
+          const now = Date.now();
+          const lastRecovery = parseInt(sessionStorage.getItem(RECOVERY_KEY) || '0', 10);
+          // Prevent infinite reload loops: allow auto-recovery at most once every 12 seconds
+          if (now - lastRecovery < 12000) return;
+          sessionStorage.setItem(RECOVERY_KEY, String(now));
+
+          console.warn('[Zenify Self-Healing] Stale build asset detected (' + reason + '). Purging caches & reloading fresh...');
+
+          if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then(function(regs) {
+              for (var i = 0; i < regs.length; i++) {
+                try { regs[i].unregister(); } catch (_) {}
+              }
+            }).catch(function() {});
+          }
+
+          if ('caches' in window) {
+            caches.keys().then(function(keys) {
+              for (var j = 0; j < keys.length; j++) {
+                try { caches.delete(keys[j]); } catch (_) {}
+              }
+            }).catch(function() {});
+          }
+
+          setTimeout(function() {
+            var sep = window.location.href.indexOf('?') !== -1 ? '&' : '?';
+            window.location.replace(window.location.href + sep + '_zenify_bust=' + now);
+          }, 80);
+        }
+
+        // Capture phase listener for <link> and <script> failures (MIME type mismatch or 404)
+        window.addEventListener('error', function(e) {
+          var target = e.target;
+          if (target && (target.tagName === 'LINK' || target.tagName === 'SCRIPT')) {
+            var resourceUrl = target.src || target.href || '';
+            if (resourceUrl && (resourceUrl.indexOf('/assets/') !== -1 || resourceUrl.indexOf('index-') !== -1)) {
+              recoverFromStaleAssets('Missing asset: ' + resourceUrl);
+              return;
+            }
+          }
+          var msg = e.message || '';
+          if (
+            msg.indexOf('Failed to fetch dynamically imported module') !== -1 ||
+            msg.indexOf('MIME type') !== -1 ||
+            msg.indexOf('strict MIME checking') !== -1 ||
+            msg.indexOf('Loading chunk') !== -1
+          ) {
+            recoverFromStaleAssets('Script error: ' + msg);
+          }
+        }, true);
+
+        // Capture dynamic import rejection errors
+        window.addEventListener('unhandledrejection', function(e) {
+          var reason = (e && e.reason && (e.reason.message || String(e.reason))) || '';
+          if (
+            reason.indexOf('dynamically imported module') !== -1 ||
+            reason.indexOf('error loading dynamically imported module') !== -1 ||
+            reason.indexOf('MIME type') !== -1 ||
+            reason.indexOf('Loading chunk') !== -1
+          ) {
+            recoverFromStaleAssets('Promise rejection: ' + reason);
+          }
+        });
+      })();
+    </script>
+    <style>
+      :root {
+        --font-inter: 'Inter', system-ui, -apple-system, sans-serif;
+        --font-outfit: 'Outfit', sans-serif;
+        --font-cormorant: 'Cormorant Garamond', serif;
+      }
+    </style>
+    <script type="module" crossorigin src="/assets/index-lmZ9rb-6.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/vendor-react-BSJZGD4W.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-query-D0_C-AvG.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-utils-D2AYE0BC.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-motion-BW_l_FOL.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-icons-rIqiKC4P.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-radix-DwbicRAt.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-DxCqX7zW.css">
+  <link rel="manifest" href="/manifest.webmanifest">  <link rel="canonical" href="https://listenzenify.vercel.app/download" />
+  
+    <meta property="og:site_name" content="Zenify" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://listenzenify.vercel.app/download" />
+    <meta property="og:title" content="Download Zenify APK for Android | Official Download" />
+    <meta property="og:description" content="Download the free Zenify Android APK. Choose ARM64 or Universal and install Zenify for synced lyrics, offline music and video, and listening rooms." />
+    <meta property="og:image" content="https://listenzenify.vercel.app/og-image.png" />
+    <meta property="og:image:alt" content="Download Zenify APK for Android | Official Download" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="en_IN" />
+    <meta property="og:locale:alternate" content="en_GB" />
+    <meta property="og:locale:alternate" content="en_CA" />
+    <meta property="og:locale:alternate" content="en_AU" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@zenifymusic" />
+    <meta name="twitter:url" content="https://listenzenify.vercel.app/download" />
+    <meta name="twitter:title" content="Download Zenify APK for Android | Official Download" />
+    <meta name="twitter:description" content="Download the free Zenify Android APK. Choose ARM64 or Universal and install Zenify for synced lyrics, offline music and video, and listening rooms." />
+    <meta name="twitter:image" content="https://listenzenify.vercel.app/og-image.png" />
+  
+  </head>
+  <body class="bg-background text-foreground h-screen flex flex-col overflow-hidden font-sans font-semibold antialiased">
+    <div id="root" class="h-full w-full flex flex-col">
+      <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "MobileApplication",
+      "@id": "https://listenzenify.vercel.app/download#mobile-app",
+      "name": "Zenify Music Player",
+      "operatingSystem": "Android",
+      "softwareVersion": "1.11.23",
+      "datePublished": "2026-12-04",
+      "fileSize": "16.8 MiB",
+      "applicationCategory": "MultimediaApplication",
+      "applicationSubCategory": "Music & Audio",
+      "downloadUrl": "https://listenzenify.vercel.app/downloads/zenify.apk",
+      "installUrl": "https://listenzenify.vercel.app/download",
+      "screenshot": "https://listenzenify.vercel.app/og-image.png",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "publisher": {
+        "@id": "https://listenzenify.vercel.app/#organization"
+      },
+      "description": "Free ad-free Android music and 4K video player (v1.11.23, Build 2037) with 320kbps streaming, Sound Atlas (177 countries), 20 DJ crossfades, Room Together, native Studio FX DSP, and synced lyrics."
+    },
+    {
+      "@type": "HowTo",
+      "@id": "https://listenzenify.vercel.app/download#install-android",
+      "name": "How to Install Zenify v1.11.23 on Android",
+      "totalTime": "PT2M",
+      "step": [
+        {
+          "@type": "HowToStep",
+          "position": 1,
+          "name": "Download the Zenify APK",
+          "text": "Download zenify-v1.11.23.apk (16.8 MiB ARM64) or the 38.3 MiB Universal APK from listenzenify.vercel.app/download."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 2,
+          "name": "Open APK in Chrome or Files",
+          "text": "Tap the completed APK file in your Android notification shade or Downloads folder."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 3,
+          "name": "Allow Unknown Apps for Installer",
+          "text": "Grant Allow from this source if Android prompts during your first sideload installation."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 4,
+          "name": "Install and Launch Zenify",
+          "text": "Tap Install and open Zenify (com.zenify.mobile) to stream ad-free music globally."
+        }
+      ]
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://listenzenify.vercel.app/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Download",
+          "item": "https://listenzenify.vercel.app/download"
+        }
+      ]
+    }
+  ]
+}
+</script>
+      <main class="px-6 py-16 max-w-4xl mx-auto text-zinc-200">
+        <h1 class="text-3xl font-black text-white mb-4">Download Zenify APK for Android</h1>
+        <p><a href="/downloads/zenify.apk">Download ARM64 APK</a> · <a href="/downloads/zenify-universal.apk">Download Universal APK</a> · <a href="/updates">Android updates</a></p>
+        <p class="text-zinc-400 mb-8 leading-relaxed">Download Zenify v1.11.23 (Build 2037, com.zenify.mobile) in 16.8 MiB ARM64 or 38.3 MiB Universal APK editions, or install as a standalone global PWA on iPhone, iPad, Windows, macOS, and Linux.</p>
+      </main>
+    </div>
+  </body>
+</html>

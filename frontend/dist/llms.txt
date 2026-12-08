@@ -1,0 +1,10 @@
+# Zenify for Android
+
+> Zenify is a free, ad-free Android music app with synced lyrics, offline songs and music videos, Studio FX, regional music discovery, and synchronized listening rooms.
+
+- [Official Android download](https://listenzenify.vercel.app/download): ARM64 and Universal APKs and installation instructions.
+- [Android updates](https://listenzenify.vercel.app/updates): Release notes and app screenshots.
+- [Zenify FAQ](https://listenzenify.vercel.app/faq): Answers about installation, offline listening, lyrics, and Room Together.
+- [GitHub source code](https://github.com/hackerstudent29/Zenify): MIT-licensed project and Android developer guide.
+- [GitHub releases](https://github.com/hackerstudent29/Zenify/releases/latest): Current APKs and release notes.
+- [Product reference](https://listenzenify.vercel.app/llms-full.txt): Features and platform details.

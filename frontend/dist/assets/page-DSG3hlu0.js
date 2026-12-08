@@ -1,0 +1,1 @@
+import{j as r}from"./vendor-react-BSJZGD4W.js";import t from"./page-BxoLZkSv.js";import"./index-lmZ9rb-6.js";import"./vendor-query-D0_C-AvG.js";import"./vendor-utils-D2AYE0BC.js";import"./vendor-motion-BW_l_FOL.js";import"./vendor-icons-rIqiKC4P.js";import"./vendor-radix-DwbicRAt.js";function c(){return r.jsx(t,{isSearchRoute:!0})}export{c as default};

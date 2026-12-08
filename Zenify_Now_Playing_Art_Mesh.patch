@@ -1,0 +1,177 @@
+diff --git a/mobile/lib/views/player/artmesh_background.dart b/mobile/lib/views/player/artmesh_background.dart
+index 0bf276d..4d51bbb 100644
+--- a/mobile/lib/views/player/artmesh_background.dart
++++ b/mobile/lib/views/player/artmesh_background.dart
+@@ -268,11 +268,15 @@ Float64List _gaussian(Float64List input,int n,double sigma) {
+ 
+ /// Continuous phase; no mode changes, jumps on seek, or beat-driven pulses.
+ class ArtMeshMotion extends ChangeNotifier {
+-  static const double _cycleSeconds = 32.0;
++  ArtMeshMotion() : _cycleSeconds = 32, _nowPlaying = false;
++  ArtMeshMotion.nowPlaying() : _cycleSeconds = 54, _nowPlaying = true;
++
++  final double _cycleSeconds;
++  final bool _nowPlaying;
+   double _phase = 0;
+   double get phase => _phase;
+   void advance(double dt) {
+-    if (dt <= 0) return;
++    if (!dt.isFinite || dt <= 0) return;
+     _phase = (_phase + dt * 2 * math.pi / _cycleSeconds) % (2 * math.pi);
+     notifyListeners();
+   }
+@@ -341,7 +345,11 @@ class ArtMeshPainter extends CustomPainter {
+ 
+   Float32List _uv(double phase) {
+     final data=Float32List((_cols+1)*(_rows+1)*2);
+-    // All harmonic frequencies are integers: the 64-second wrap is seamless.
++    if (motion._nowPlaying) {
++      _writeNowPlayingUv(data, phase);
++      return data;
++    }
++    // Integer harmonics meet at the loop boundary.
+     final angle=phase+.22*math.sin(2*phase);
+     final cs=math.cos(angle),sn=math.sin(angle);
+     final zoom=.83+.09*math.sin(2*phase+.9);
+@@ -359,6 +367,51 @@ class ArtMeshPainter extends CustomPainter {
+     return data;
+   }
+ 
++  void _writeNowPlayingUv(Float32List data, double phase) {
++    // Keep the field mostly upright. Three travelling bends move different
++    // areas of the palette while the broad diagonal drift changes its balance.
++    const turn = 2 * math.pi;
++    final zoom = .78 + .035 * math.cos(phase + .7);
++    final roll = .19 * math.sin(phase + .3) +
++        .07 * math.sin(2 * phase - .7);
++    final cosine = math.cos(roll);
++    final sine = math.sin(roll);
++    final driftX = .095 * math.sin(phase - .8);
++    final driftY = .115 * math.cos(phase + .15);
++    var index = 0;
++    for (var row = 0; row <= _rows; row++) {
++      final y = row / _rows;
++      final v = y - .5;
++      final lower = .35 + .65 * y;
++      for (var column = 0; column <= _cols; column++) {
++        final x = column / _cols;
++        final u = x - .5;
++        final lowerFold = math.sin(turn * (.48 * x + .37 * y) - phase + .55);
++        final shoulderFold = math.sin(turn * (.58 * y - .21 * x) + 2 * phase);
++        final upperFold = math.sin(turn * (.53 * x - .28 * y) + phase - 1.4);
++        final horizontal = .088 * lowerFold * lower + .052 * shoulderFold;
++        final vertical = .118 * lowerFold * lower - .058 * upperFold;
++        data[index++] = _softTextureEdge(
++          .5 + zoom * (u * cosine - v * sine) + driftX + horizontal,
++        );
++        data[index++] = _softTextureEdge(
++          .5 + zoom * (u * sine + v * cosine) + driftY + vertical,
++        );
++      }
++    }
++  }
++
++  // Compress overshoot smoothly at the borders so a moving pool fills the
++  // edge without bringing a reflected copy back into the visible canvas.
++  static double _softTextureEdge(double value) {
++    const knee = .14;
++    if (value < knee) return knee * math.exp((value - knee) / knee);
++    if (value > 1 - knee) {
++      return 1 - knee * math.exp((1 - knee - value) / knee);
++    }
++    return value;
++  }
++
+   @override
+   void paint(Canvas canvas,Size size) {
+     if(size.isEmpty)return;
+@@ -395,7 +448,11 @@ class ArtMeshPainter extends CustomPainter {
+           shader.dispose();
+         }
+       } else {
+-        _paintFallback(canvas,size,layer,1.0,motion.phase);
++        final phase = motion.phase;
++        final angle = motion._nowPlaying
++            ? 1.1 + .32 * math.sin(phase) + .12 * math.sin(2 * phase)
++            : phase;
++        _paintFallback(canvas,size,layer,1.0,angle);
+       }
+       } finally {
+         if (composite) canvas.restore();
+@@ -403,7 +460,7 @@ class ArtMeshPainter extends CustomPainter {
+     }
+   }
+ 
+-  static void _paintFallback(Canvas canvas,Size size,ArtMeshLayer layer,double alpha,double phase) {
++  static void _paintFallback(Canvas canvas,Size size,ArtMeshLayer layer,double alpha,double angle) {
+     final raw=layer.colors.isEmpty?ArtMeshLayer.neutral.colors:layer.colors;
+     final colors=[for(final c in raw) layer.paletteIsToned?c:
+       Color(_tone(_RGB(c.r,c.g,c.b),.06).argb)];
+@@ -411,8 +468,8 @@ class ArtMeshPainter extends CustomPainter {
+     if(colors.length==1) {
+       canvas.drawRect(rect,Paint()..color=colors.first.withValues(alpha:alpha));return;
+     }
+-    final a=Offset(size.width*(.5-.55*math.cos(phase)),size.height*(.5-.55*math.sin(phase)));
+-    final b=Offset(size.width*(.5+.55*math.cos(phase)),size.height*(.5+.55*math.sin(phase)));
++    final a=Offset(size.width*(.5-.55*math.cos(angle)),size.height*(.5-.55*math.sin(angle)));
++    final b=Offset(size.width*(.5+.55*math.cos(angle)),size.height*(.5+.55*math.sin(angle)));
+     final shader=ui.Gradient.linear(a,b,colors);
+     try {
+       canvas.drawRect(rect,Paint()..color=Colors.white.withValues(alpha:alpha)
+diff --git a/mobile/lib/views/player/bleed_artwork.dart b/mobile/lib/views/player/bleed_artwork.dart
+index e7eff3f..649c63b 100644
+--- a/mobile/lib/views/player/bleed_artwork.dart
++++ b/mobile/lib/views/player/bleed_artwork.dart
+@@ -736,7 +736,7 @@ class BleedBackdrop extends StatefulWidget {
+ 
+ class _BleedBackdropState extends State<BleedBackdrop>
+     with TickerProviderStateMixin, WidgetsBindingObserver {
+-  final _motion = ArtMeshMotion();
++  final _motion = ArtMeshMotion.nowPlaying();
+   late final AnimationController _transition = AnimationController(
+     vsync: this,
+     duration: const Duration(milliseconds: 720),
+@@ -803,7 +803,7 @@ class _BleedBackdropState extends State<BleedBackdrop>
+       _lastTick = elapsed;
+       return;
+     }
+-    if (elapsed - last < const Duration(microseconds: 33333)) return;
++    if (elapsed - last < const Duration(microseconds: 16666)) return;
+     _lastTick = elapsed;
+     // Do not catch up an entire backgrounded interval in one frame.
+     final dt = ((elapsed - last).inMicroseconds / 1e6)
+diff --git a/mobile/lib/views/player/player_shell.dart b/mobile/lib/views/player/player_shell.dart
+index 2e601a1..a61bb08 100644
+--- a/mobile/lib/views/player/player_shell.dart
++++ b/mobile/lib/views/player/player_shell.dart
+@@ -3232,7 +3232,9 @@ class PlayerShellState extends State<PlayerShell>
+                   // No alternate palette or panel-specific rendering mode.
+                   // The service cache supplies the artwork-derived field.
+                   fallbackColors: const [],
+-                  flowEnabled: !_reduceMotion && _panel == _Panel.art && _motionUrl == null,
++                  flowEnabled: !_reduceMotion &&
++                      (_panel == _Panel.lyrics ||
++                          (_panel == _Panel.art && _motionUrl == null)),
+                   managedArtwork: true,
+                 ),
+               ),
+diff --git a/mobile/test/artmesh_background_test.dart b/mobile/test/artmesh_background_test.dart
+index c6457cf..715a729 100644
+--- a/mobile/test/artmesh_background_test.dart
++++ b/mobile/test/artmesh_background_test.dart
+@@ -73,6 +73,15 @@ void main() {
+     } finally { field.image.dispose(); image.dispose(); }
+   });
+ 
++  test('Now Playing phase loops without a discontinuity at 54 seconds', () {
++    final motion = ArtMeshMotion.nowPlaying();
++    addTearDown(motion.dispose);
++    motion.advance(12);
++    final phase = motion.phase;
++    motion.advance(54);
++    expect(motion.phase, closeTo(phase, 1e-9));
++  });
++
+   test('mesh renderer blends opaque textures without a black flash', () async {
+     final a = await _cover(const Color(0xFFFF0000));
+     final b = await _cover(const Color(0xFF0000FF));

@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="shortcut icon" href="/favicon.ico" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/favicon_z_512.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#030303" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    
+    <!-- Primary Fallback Meta Tags -->
+    <title>Zenify | Free Ad-Free Music App for Android</title>
+    <meta name="title" content="Zenify | Free Ad-Free Music App for Android" />
+    <meta name="description" content="Listen to music ad-free with Zenify for Android. Follow synced lyrics, download songs and music videos for offline playback, and listen with friends." />
+    <meta name="keywords" content="zenify, listenzenify, free music player, ad-free music streaming, sound atlas, world music map, 177 countries music discovery, synced lyrics 50 languages, 20 dj crossfade styles, 8d spatial audio, studio 3-band equalizer, 4k music video theater, room together live listening, offline music video download, pure oled android music apk, replay listening insights, spotify alternative, local flac mp3 player" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="author" content="Ram Prasath (hackerstudent29)" />
+    <meta name="application-name" content="Zenify" />
+    <meta name="apple-mobile-web-app-title" content="Zenify" />
+    <link rel="alternate" type="text/plain" title="llms.txt" href="https://listenzenify.vercel.app/llms.txt" />
+    <link rel="alternate" type="text/plain" title="llms-full.txt" href="https://listenzenify.vercel.app/llms-full.txt" />
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+
+    <!-- Google Site Name, Organization & Application Structured Data -->
+    
+    <meta name="google-site-verification" content="google66ee582c33341a73" />
+    <meta name="google-site-verification" content="66ee582c33341a73" />
+
+    <!-- Performance preconnects (Fonts are bundled locally via @fontsource) -->
+    <link rel="preconnect" href="https://va.vercel-scripts.com" crossorigin />
+    <link rel="dns-prefetch" href="https://va.vercel-scripts.com" />
+    
+    <script>
+      (function() {
+        // Clean up URL query if recovery cache-bust was triggered
+        try {
+          if (window.location.search.includes('_zenify_bust=')) {
+            const cleanUrl = new URL(window.location.href);
+            cleanUrl.searchParams.delete('_zenify_bust');
+            window.history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+          }
+        } catch (_) {}
+
+        // Proactively delete any stale HTML documents precached by legacy service workers
+        if ('caches' in window) {
+          caches.keys().then(function(names) {
+            names.forEach(function(name) {
+              if (name.includes('precache') || name.includes('workbox')) {
+                caches.open(name).then(function(c) {
+                  c.delete('/');
+                  c.delete('/index.html');
+                  c.delete('index.html');
+                }).catch(function() {});
+              }
+            });
+          }).catch(function() {});
+        }
+
+        function recoverFromStaleAssets(reason) {
+          const RECOVERY_KEY = 'zenify_last_asset_recovery_ts';
+          const now = Date.now();
+          const lastRecovery = parseInt(sessionStorage.getItem(RECOVERY_KEY) || '0', 10);
+          // Prevent infinite reload loops: allow auto-recovery at most once every 12 seconds
+          if (now - lastRecovery < 12000) return;
+          sessionStorage.setItem(RECOVERY_KEY, String(now));
+
+          console.warn('[Zenify Self-Healing] Stale build asset detected (' + reason + '). Purging caches & reloading fresh...');
+
+          if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then(function(regs) {
+              for (var i = 0; i < regs.length; i++) {
+                try { regs[i].unregister(); } catch (_) {}
+              }
+            }).catch(function() {});
+          }
+
+          if ('caches' in window) {
+            caches.keys().then(function(keys) {
+              for (var j = 0; j < keys.length; j++) {
+                try { caches.delete(keys[j]); } catch (_) {}
+              }
+            }).catch(function() {});
+          }
+
+          setTimeout(function() {
+            var sep = window.location.href.indexOf('?') !== -1 ? '&' : '?';
+            window.location.replace(window.location.href + sep + '_zenify_bust=' + now);
+          }, 80);
+        }
+
+        // Capture phase listener for <link> and <script> failures (MIME type mismatch or 404)
+        window.addEventListener('error', function(e) {
+          var target = e.target;
+          if (target && (target.tagName === 'LINK' || target.tagName === 'SCRIPT')) {
+            var resourceUrl = target.src || target.href || '';
+            if (resourceUrl && (resourceUrl.indexOf('/assets/') !== -1 || resourceUrl.indexOf('index-') !== -1)) {
+              recoverFromStaleAssets('Missing asset: ' + resourceUrl);
+              return;
+            }
+          }
+          var msg = e.message || '';
+          if (
+            msg.indexOf('Failed to fetch dynamically imported module') !== -1 ||
+            msg.indexOf('MIME type') !== -1 ||
+            msg.indexOf('strict MIME checking') !== -1 ||
+            msg.indexOf('Loading chunk') !== -1
+          ) {
+            recoverFromStaleAssets('Script error: ' + msg);
+          }
+        }, true);
+
+        // Capture dynamic import rejection errors
+        window.addEventListener('unhandledrejection', function(e) {
+          var reason = (e && e.reason && (e.reason.message || String(e.reason))) || '';
+          if (
+            reason.indexOf('dynamically imported module') !== -1 ||
+            reason.indexOf('error loading dynamically imported module') !== -1 ||
+            reason.indexOf('MIME type') !== -1 ||
+            reason.indexOf('Loading chunk') !== -1
+          ) {
+            recoverFromStaleAssets('Promise rejection: ' + reason);
+          }
+        });
+      })();
+    </script>
+    <style>
+      :root {
+        --font-inter: 'Inter', system-ui, -apple-system, sans-serif;
+        --font-outfit: 'Outfit', sans-serif;
+        --font-cormorant: 'Cormorant Garamond', serif;
+      }
+    </style>
+    <script type="module" crossorigin src="/assets/index-lmZ9rb-6.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/vendor-react-BSJZGD4W.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-query-D0_C-AvG.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-utils-D2AYE0BC.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-motion-BW_l_FOL.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-icons-rIqiKC4P.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-radix-DwbicRAt.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-DxCqX7zW.css">
+  <link rel="manifest" href="/manifest.webmanifest">  <link rel="canonical" href="https://listenzenify.vercel.app/" />
+  
+    <meta property="og:site_name" content="Zenify" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://listenzenify.vercel.app/" />
+    <meta property="og:title" content="Zenify | Free Ad-Free Music App for Android" />
+    <meta property="og:description" content="Listen to music ad-free with Zenify for Android. Follow synced lyrics, download songs and music videos for offline playback, and listen with friends." />
+    <meta property="og:image" content="https://listenzenify.vercel.app/og-image.png" />
+    <meta property="og:image:alt" content="Zenify | Free Ad-Free Music App for Android" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="en_IN" />
+    <meta property="og:locale:alternate" content="en_GB" />
+    <meta property="og:locale:alternate" content="en_CA" />
+    <meta property="og:locale:alternate" content="en_AU" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@zenifymusic" />
+    <meta name="twitter:url" content="https://listenzenify.vercel.app/" />
+    <meta name="twitter:title" content="Zenify | Free Ad-Free Music App for Android" />
+    <meta name="twitter:description" content="Listen to music ad-free with Zenify for Android. Follow synced lyrics, download songs and music videos for offline playback, and listen with friends." />
+    <meta name="twitter:image" content="https://listenzenify.vercel.app/og-image.png" />
+  
+  </head>
+  <body class="bg-background text-foreground h-screen flex flex-col overflow-hidden font-sans font-semibold antialiased">
+    <div id="root" class="h-full w-full flex flex-col">
+      <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://listenzenify.vercel.app/#website",
+      "name": "Zenify",
+      "alternateName": [
+        "Zenify Music",
+        "ListenZenify",
+        "Zenify Web Player"
+      ],
+      "url": "https://listenzenify.vercel.app/",
+      "inLanguage": "en",
+      "publisher": {
+        "@id": "https://listenzenify.vercel.app/#organization"
+      },
+      "potentialAction": {
+        "@type": "SearchAction",
+        "target": "https://listenzenify.vercel.app/discover?q={search_term_string}",
+        "query-input": "required name=search_term_string"
+      }
+    },
+    {
+      "@type": "Organization",
+      "@id": "https://listenzenify.vercel.app/#organization",
+      "name": "Zenify",
+      "alternateName": [
+        "Zendrum",
+        "ListenZenify"
+      ],
+      "url": "https://listenzenify.vercel.app/",
+      "logo": {
+        "@type": "ImageObject",
+        "url": "https://listenzenify.vercel.app/favicon_z_512.png",
+        "width": 512,
+        "height": 512
+      },
+      "founder": {
+        "@type": "Person",
+        "name": "Ram Prasath",
+        "alternateName": [
+          "Ramanathan S",
+          "hackerstudent29",
+          "ramzendrum"
+        ],
+        "url": "https://github.com/hackerstudent29"
+      },
+      "areaServed": "Worldwide",
+      "sameAs": [
+        "https://github.com/hackerstudent29/Zenify",
+        "https://github.com/hackerstudent29"
+      ]
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://listenzenify.vercel.app/#application",
+      "name": "Zenify Music & Video Streaming Platform",
+      "softwareVersion": "1.11.23",
+      "dateModified": "2026-12-04",
+      "operatingSystem": "Web Browser, Android, iOS, Windows, macOS, Linux",
+      "applicationCategory": "MultimediaApplication",
+      "applicationSubCategory": "Music & Audio Streaming",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "description": "Zenify v1.11.23 is a free open-source global music and 4K video streaming platform with Sound Atlas (177 countries, 76 cities), Web Audio & Media3 Studio FX DSP, 20 DJ crossfades, 50+ language synced lyrics, Room Together, Replay & Insights, and private local file playback."
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://listenzenify.vercel.app/#faq",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "How do I install Zenify on Android?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Open the official download page and choose the ARM64 APK for most modern Android phones or the Universal APK if you are unsure. Open the APK and follow Android’s install prompts."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What is Zenify?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Zenify (v1.11.23) is a free, ad-free global music and music video streaming platform built for Web, PWA, and Android. Created by Ram Prasath (hackerstudent29 / Zendrum), it delivers 320kbps full-length audio, sub-second synced lyrics in 50+ languages, an interactive 177-country Sound Atlas, Studio FX DSP, 20 DJ crossfade styles, 16:9 4K Video Theater, and real-time Room Together sessions."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How can I listen to music on Zenify for free?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Stream full-length 320kbps music directly in any browser at https://listenzenify.vercel.app or install the native Android APK (v1.11.23, Build 2037) with zero ads, zero paywalls, and zero subscription fees."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How does Zenify's Sound Atlas global music discovery work?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Sound Atlas lets listeners explore trending charts, local scenes, and curated playlists across an interactive 177-country vector world map, 76 curated global music cities, and 11 dedicated regional country chart feeds spanning India, the United States, the United Kingdom, Germany, Canada, Australia, Japan, France, Brazil, South Korea, and the UAE."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does Zenify support synchronized lyrics and romanization?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Zenify features sub-second syllable-level karaoke lyrics and stationary plain full lyrics across 50+ languages including English, Tamil, Tanglish, Hindi, Malayalam, Telugu, Korean, Japanese, Spanish, French, Portuguese, and Arabic, complete with script romanization and automatic instrumental solo gap protection ([BGM], [Guitar Solo])."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What Studio FX and DJ crossfade features are included?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "The Web Player provides a Web Audio Studio FX suite with a 3-band biquad equalizer, 8D spatial binaural panning, convolution reverb (hall and cathedral), and live Nightcore/Daycore speed-and-pitch warping. The Android app adds 20 DJ-grade crossfade transition styles with 1-12 second customizable transitions powered by Media3 ExoPlayer 1.9.2."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I watch 4K music videos and download songs offline?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Zenify includes a 16:9 4K Video Theater with seamless audio/video switching and background playback, plus offline song and .mp4 music video downloads on Android for uninterrupted offline listening without an internet connection."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How does Room Together synchronized listening work?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Room Together lets up to 100 listeners stream in millisecond sync via shareable invite links or 6-character room codes. Rooms include collaborative queue controls, live voice/text chat, floating reactions, timestamped Story Moments, custom themes, and shareable session recaps."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does Zenify include Replay & Insights, Story Sharing, and Song Credits?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Replay & Insights analyzes your listening across 27 telemetry metrics for monthly and all-time recaps, Story Sharing exports 16 share card templates, and every track supports full Song Credits plus Pure OLED (#000000) dark mode."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I play my own local audio files privately in Zenify?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Zenify includes an in-browser Local Audio Scanner that parses ID3 tags for MP3, FLAC, WAV, and AAC files completely on your device with 100% privacy and full EQ/8D Studio FX support."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Which platforms and devices support Zenify v1.11.23?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Zenify has a native Android app distributed as ARM64 and Universal APKs. The project also provides a separate web player."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+      <section class="mt-16 mb-20 px-6 sm:px-10 max-w-6xl mx-auto border-t border-white/10 pt-12 text-zinc-300">
+        <header class="mb-12">
+          <p><a href="/download">Download Zenify for Android</a> · <a href="/updates">Android release notes</a> · <a href="/faq">Zenify FAQ</a></p>
+          <h1 class="text-2xl sm:text-4xl font-black font-sans text-white tracking-tight leading-tight">
+            Global Ad-Free Music Player with Sound Atlas, Synced Lyrics & 4K Video
+          </h1>
+          <p class="mt-3 text-sm sm:text-base text-zinc-400 max-w-3xl leading-relaxed">
+            Zenify (v1.11.23) is an open-source, zero-ad global music and music video platform built for audiophiles, explorers, and lyric lovers. Stream full-length 320kbps tracks, explore 177 countries via Sound Atlas, tune Studio FX DSP, watch 16:9 4K videos, and listen together in real time across Web, PWA, and Android.
+          </p>
+        </header>
+
+        <div class="mb-14">
+          <h2 class="text-xl sm:text-2xl font-bold text-white tracking-tight mb-6">Core Global Features (v1.11.23)</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
+            <div class="p-5 rounded-2xl bg-white/[0.03] border border-white/5">
+              <h3 class="text-base font-bold text-white mb-2">Sound Atlas (177 Countries, 76 Cities)</h3>
+              <p class="text-xs sm:text-sm text-zinc-400 leading-relaxed">Interactive vector world map spanning 177 countries, 76 curated cities, and 11 live country chart feeds.</p>
+            </div>
+            <div class="p-5 rounded-2xl bg-white/[0.03] border border-white/5">
+              <h3 class="text-base font-bold text-white mb-2">Synced & Plain Lyrics (50+ Languages)</h3>
+              <p class="text-xs sm:text-sm text-zinc-400 leading-relaxed">Sub-second syllable timing, stationary plain full lyrics, automatic script romanization, and solo gap detection.</p>
+            </div>
+            <div class="p-5 rounded-2xl bg-white/[0.03] border border-white/5">
+              <h3 class="text-base font-bold text-white mb-2">20 DJ Crossfades & Studio FX</h3>
+              <p class="text-xs sm:text-sm text-zinc-400 leading-relaxed">Studio 3-band EQ, 8D spatial audio, convolution reverb, Nightcore pitch warper, and 20 DJ transition styles.</p>
+            </div>
+            <div class="p-5 rounded-2xl bg-white/[0.03] border border-white/5">
+              <h3 class="text-base font-bold text-white mb-2">16:9 4K Video Theater & Offline Downloads</h3>
+              <p class="text-xs sm:text-sm text-zinc-400 leading-relaxed">Watch HD/4K music videos cleanly with background audio playback and save songs or .mp4 videos offline on Android.</p>
+            </div>
+            <div class="p-5 rounded-2xl bg-white/[0.03] border border-white/5">
+              <h3 class="text-base font-bold text-white mb-2">Room Together (Up to 100 Listeners)</h3>
+              <p class="text-xs sm:text-sm text-zinc-400 leading-relaxed">Millisecond-synced listening rooms with shared DJ queues, voice/text chat, reactions, Story Moments, and recaps.</p>
+            </div>
+            <div class="p-5 rounded-2xl bg-white/[0.03] border border-white/5">
+              <h3 class="text-base font-bold text-white mb-2">Replay Insights, Story Cards & Local Files</h3>
+              <p class="text-xs sm:text-sm text-zinc-400 leading-relaxed">27 Replay listening metrics, 16 Story Share templates, full Song Credits, Pure OLED mode, and private FLAC/MP3 playback.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="mb-14">
+          <h2 class="text-xl sm:text-2xl font-bold text-white tracking-tight mb-6">Zenify Platform Comparison</h2>
+          <table>
+            <thead>
+              <tr><th>Capability</th><th>Zenify v1.11.23 (Free)</th><th>Traditional Paid Plans</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Monthly Cost & Audio Ads</td><td>$0 Forever, Zero Ads</td><td>Paid Tier or Ad Interruptions</td></tr>
+              <tr><td>Audio & Video Formats</td><td>320kbps Full Audio + 16:9 4K Video Theater</td><td>Limited by Plan or Region</td></tr>
+              <tr><td>Global Music Map</td><td>Sound Atlas (177 Countries, 76 Cities, 11 Feeds)</td><td>Basic Regional Charts</td></tr>
+              <tr><td>DSP & Transitions</td><td>3-Band EQ, 8D Audio, 20 DJ Crossfades (1-12s)</td><td>Basic Equalizer Only</td></tr>
+              <tr><td>Source Code & Privacy</td><td>MIT Open Source, Private On-Device Local Files</td><td>Closed Source Telemetry</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="mb-10">
+          <h2 class="text-xl sm:text-2xl font-bold text-white tracking-tight mb-6">Frequently Asked Questions</h2>
+          <div class="space-y-6">
+            <article class="border-b border-white/5 pb-5 last:border-b-0">
+              <h3 class="text-base font-semibold text-white mb-2">How do I install Zenify on Android?</h3>
+              <p class="text-xs sm:text-sm text-zinc-400 leading-relaxed">Open the official download page and choose the ARM64 APK for most modern Android phones or the Universal APK if you are unsure. Open the APK and follow Android’s install prompts.</p>
+            </article>
+            <article class="border-b border-white/5 pb-5 last:border-b-0">
+              <h3 class="text-base font-semibold text-white mb-2">What is Zenify?</h3>
+              <p class="text-xs sm:text-sm text-zinc-400 leading-relaxed">Zenify (v1.11.23) is a free, ad-free global music and music video streaming platform built for Web, PWA, and Android. Created by Ram Prasath (hackerstudent29 / Zendrum), it delivers 320kbps full-length audio, sub-second synced lyrics in 50+ languages, an interactive 177-country Sound Atlas, Studio FX DSP, 20 DJ crossfade styles, 16:9 4K Video Theater, and real-time Room Together sessions.</p>
+            </article>
+            <article class="border-b border-white/5 pb-5 last:border-b-0">
+              <h3 class="text-base font-semibold text-white mb-2">How can I listen to music on Zenify for free?</h3>
+              <p class="text-xs sm:text-sm text-zinc-400 leading-relaxed">Stream full-length 320kbps music directly in any browser at https://listenzenify.vercel.app or install the native Android APK (v1.11.23, Build 2037) with zero ads, zero paywalls, and zero subscription fees.</p>
+            </article>
+            <article class="border-b border-white/5 pb-5 last:border-b-0">
+              <h3 class="text-base font-semibold text-white mb-2">How does Zenify's Sound Atlas global music discovery work?</h3>
+              <p class="text-xs sm:text-sm text-zinc-400 leading-relaxed">Sound Atlas lets listeners explore trending charts, local scenes, and curated playlists across an interactive 177-country vector world map, 76 curated global music cities, and 11 dedicated regional country chart feeds spanning India, the United States, the United Kingdom, Germany, Canada, Australia, Japan, France, Brazil, South Korea, and the UAE.</p>
+            </article>
+            <article class="border-b border-white/5 pb-5 last:border-b-0">
+              <h3 class="text-base font-semibold text-white mb-2">Does Zenify support synchronized lyrics and romanization?</h3>
+              <p class="text-xs sm:text-sm text-zinc-400 leading-relaxed">Yes. Zenify features sub-second syllable-level karaoke lyrics and stationary plain full lyrics across 50+ languages including English, Tamil, Tanglish, Hindi, Malayalam, Telugu, Korean, Japanese, Spanish, French, Portuguese, and Arabic, complete with script romanization and automatic instrumental solo gap protection ([BGM], [Guitar Solo]).</p>
+            </article>
+            <article class="border-b border-white/5 pb-5 last:border-b-0">
+              <h3 class="text-base font-semibold text-white mb-2">What Studio FX and DJ crossfade features are included?</h3>
+              <p class="text-xs sm:text-sm text-zinc-400 leading-relaxed">The Web Player provides a Web Audio Studio FX suite with a 3-band biquad equalizer, 8D spatial binaural panning, convolution reverb (hall and cathedral), and live Nightcore/Daycore speed-and-pitch warping. The Android app adds 20 DJ-grade crossfade transition styles with 1-12 second customizable transitions powered by Media3 ExoPlayer 1.9.2.</p>
+            </article>
+            <article class="border-b border-white/5 pb-5 last:border-b-0">
+              <h3 class="text-base font-semibold text-white mb-2">Can I watch 4K music videos and download songs offline?</h3>
+              <p class="text-xs sm:text-sm text-zinc-400 leading-relaxed">Yes. Zenify includes a 16:9 4K Video Theater with seamless audio/video switching and background playback, plus offline song and .mp4 music video downloads on Android for uninterrupted offline listening without an internet connection.</p>
+            </article>
+            <article class="border-b border-white/5 pb-5 last:border-b-0">
+              <h3 class="text-base font-semibold text-white mb-2">How does Room Together synchronized listening work?</h3>
+              <p class="text-xs sm:text-sm text-zinc-400 leading-relaxed">Room Together lets up to 100 listeners stream in millisecond sync via shareable invite links or 6-character room codes. Rooms include collaborative queue controls, live voice/text chat, floating reactions, timestamped Story Moments, custom themes, and shareable session recaps.</p>
+            </article>
+            <article class="border-b border-white/5 pb-5 last:border-b-0">
+              <h3 class="text-base font-semibold text-white mb-2">Does Zenify include Replay & Insights, Story Sharing, and Song Credits?</h3>
+              <p class="text-xs sm:text-sm text-zinc-400 leading-relaxed">Yes. Replay & Insights analyzes your listening across 27 telemetry metrics for monthly and all-time recaps, Story Sharing exports 16 share card templates, and every track supports full Song Credits plus Pure OLED (#000000) dark mode.</p>
+            </article>
+            <article class="border-b border-white/5 pb-5 last:border-b-0">
+              <h3 class="text-base font-semibold text-white mb-2">Can I play my own local audio files privately in Zenify?</h3>
+              <p class="text-xs sm:text-sm text-zinc-400 leading-relaxed">Yes. Zenify includes an in-browser Local Audio Scanner that parses ID3 tags for MP3, FLAC, WAV, and AAC files completely on your device with 100% privacy and full EQ/8D Studio FX support.</p>
+            </article>
+            <article class="border-b border-white/5 pb-5 last:border-b-0">
+              <h3 class="text-base font-semibold text-white mb-2">Which platforms and devices support Zenify v1.11.23?</h3>
+              <p class="text-xs sm:text-sm text-zinc-400 leading-relaxed">Zenify has a native Android app distributed as ARM64 and Universal APKs. The project also provides a separate web player.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+    </div>
+  </body>
+</html>

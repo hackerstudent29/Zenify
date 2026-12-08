@@ -1,0 +1,25 @@
+# Zenify for Android
+
+Zenify is a free, ad-free music app for Android. Users can continue as a guest or sign in. The Android app uses Flutter and native AndroidX Media3 playback.
+
+## Download and install
+
+1. Visit the [official download page](https://listenzenify.vercel.app/download) or open the [latest GitHub release](https://github.com/hackerstudent29/Zenify/releases/latest).
+2. Choose the ARM64 APK for most modern Android phones or the Universal APK if you are unsure which architecture your phone uses.
+3. Open the APK and follow Android’s install prompts.
+
+## Android features
+
+- Synced lyrics follow the song when timing is available. Romanization is available for supported scripts.
+- Download songs and music videos to play offline. Switch between audio and video when both are available.
+- Room Together lets listeners host or join a synchronized room, share a queue, and use voice chat and reactions.
+- Studio FX includes an equalizer, spatial audio, and DJ crossfade transitions.
+- Sound Atlas explores regional charts and music scenes. Geographic coverage in Sound Atlas describes its discovery content.
+- Replay shows listening trends and top artists. Story Sharing exports cards for tracks and lyrics.
+
+## References
+
+- [Android release notes and screenshots](https://listenzenify.vercel.app/updates)
+- [Installation and features FAQ](https://listenzenify.vercel.app/faq)
+- [Source code and license](https://github.com/hackerstudent29/Zenify)
+- [Privacy policy](https://listenzenify.vercel.app/privacy)
