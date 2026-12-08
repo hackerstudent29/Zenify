@@ -38,6 +38,7 @@ import '../../services/player_state.dart';
 import '../../services/youtube_link_importer.dart';
 import '../../utils/media_normalizer.dart';
 import '../details/album_screen.dart';
+import '../../services/artist_service.dart';
 import '../details/artist_screen.dart';
 import '../details/release_page_motion.dart';
 import '../profile/profile_screen.dart';
@@ -1424,7 +1425,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
         _Item(
           title: art.name,
           sub: 'Artist',
-          cover: _Avatar(art.cover, 160),
+          cover: _Avatar(
+            ArtistService.instance.getCachedImage(art.name) ?? art.cover,
+            160,
+          ),
           onTap: () => _openArtist(context, art.name),
         ),
     ];

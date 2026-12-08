@@ -1008,6 +1008,47 @@ class ArtistService {
   }
 
   /// Synchronous 0ms cache lookup for immediate rendering on navigation.
+  static final Map<String, String> _imageCache = {};
+
+  /// Fast synchronous lookup for any previously resolved artist image (Apple Music or InnerTube).
+  String? getCachedImage(String artistName) {
+    final key = artistName.trim().toLowerCase();
+    if (key.isEmpty) return null;
+    final direct = _imageCache[key];
+    if (direct != null && direct.isNotEmpty) return direct;
+    final cached = getCached(artistName);
+    if (cached != null) {
+      if (cached.imageUrl.isNotEmpty) return cached.imageUrl;
+      if (cached.coverUrl.isNotEmpty) return cached.coverUrl;
+    }
+    return null;
+  }
+
+  /// Resolves an artist's image, preferring Apple Music hero artwork when available.
+  Future<String?> resolveArtistImage(String artistName) async {
+    final clean = artistName.trim();
+    if (clean.isEmpty) return null;
+    final cached = getCachedImage(clean);
+    if (cached != null && cached.isNotEmpty) return cached;
+    try {
+      final apple = await fetchAppleMusicHeroBanner(clean)
+          .timeout(const Duration(milliseconds: 1800), onTimeout: () => null);
+      if (apple != null && apple.isNotEmpty) {
+        _imageCache[clean.toLowerCase()] = apple;
+        return apple;
+      }
+    } catch (_) {}
+    final profile = await getArtist(clean);
+    final url = profile?.imageUrl.isNotEmpty == true
+        ? profile!.imageUrl
+        : profile?.coverUrl;
+    if (url != null && url.isNotEmpty) {
+      _imageCache[clean.toLowerCase()] = url;
+      return url;
+    }
+    return null;
+  }
+
   ArtistProfile? getCached(String artistName, {String? browseId}) {
     if (browseId != null && browseId.isNotEmpty) {
       final c = _cache[browseId.toLowerCase()];
@@ -1407,7 +1448,12 @@ class ArtistService {
             'Official verified artist profile for $name on Zenify. Explore top popular tracks, complete discography, albums, singles, and video songs.';
       }
 
-      if (topSongs.isNotEmpty || albums.isNotEmpty) {
+      if (topSongs.isNotEmpty ||
+          albums.isNotEmpty ||
+          singles.isNotEmpty ||
+          musicVideos.isNotEmpty ||
+          ytChannel != null ||
+          appleHero != null) {
         final profile = ArtistProfile(
           name: name,
           imageUrl: imageUrl.isNotEmpty

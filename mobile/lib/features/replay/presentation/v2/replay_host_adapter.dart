@@ -657,10 +657,9 @@ class AppReplayHost implements ReplayHost {
       await Future.wait(
         toFetch.map((name) async {
           try {
-            final profile = await ArtistService.instance
-                .getArtist(name)
+            var img = await ArtistService.instance
+                .resolveArtistImage(name)
                 .timeout(const Duration(seconds: 5), onTimeout: () => null);
-            var img = profile?.imageUrl;
             if (img == null || img.isEmpty) {
               final hits = await InnerTubeService.instance
                   .searchArtists(name)
