@@ -153,16 +153,10 @@ object YtEngine {
                 )
             } else {
                 listOf(
-                    YouTubeClient.ANDROID_VR_NO_AUTH,
-                    YouTubeClient.IOS,
-                    YouTubeClient.ANDROID_MUSIC,
-                    YouTubeClient.ANDROID,
-                    YouTubeClient.ANDROID_VR_1_65_10,
                     YouTubeClient.VISIONOS,
-                    YouTubeClient.IOS_MUSIC,
-                    YouTubeClient.TVHTML5_SIMPLY,
+                    YouTubeClient.ANDROID_VR_1_65_10,
+                    YouTubeClient.ANDROID_VR_NO_AUTH,
                     YouTubeClient.WEB_REMIX,
-                    YouTubeClient.WEB,
                 )
             }
         }

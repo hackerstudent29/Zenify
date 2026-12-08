@@ -435,54 +435,17 @@ class SearchDataService {
             ));
 
       if (filter == SearchFilter.all) {
-        // Fetch core (general + songs) and secondary category tabs concurrently.
-        // As soon as core finishes, emit preliminary results immediately via onPreliminary
-        // so the user sees results without waiting for secondary category tabs.
-        final coreFutures = <Future<ParsedSearchPayload>>[
-          fetchStream(
-            streamName: 'general',
-            body: {'query': q},
-            timeout: const Duration(milliseconds: 1400),
-          ),
-          fetchStream(
-            streamName: 'songs',
-            body: {'query': q, 'params': SearchFilter.songs.params},
-            timeout: const Duration(milliseconds: 1400),
-          ),
-        ];
-        final secondaryFuture = Future.wait<ParsedSearchPayload>([
-          fetchStream(
-            streamName: 'albums',
-            body: {'query': q, 'params': SearchFilter.albums.params},
-            timeout: const Duration(milliseconds: 1100),
-          ),
-          fetchStream(
-            streamName: 'artists',
-            body: {'query': q, 'params': SearchFilter.artists.params},
-            timeout: const Duration(milliseconds: 1100),
-          ),
-          fetchStream(
-            streamName: 'featuredPlaylists',
-            body: {'query': q, 'params': SearchFilter.featuredPlaylists.params},
-            timeout: const Duration(milliseconds: 1100),
-          ),
-          fetchStream(
-            streamName: 'videos',
-            body: {'query': q, 'params': SearchFilter.videos.params},
-            timeout: const Duration(milliseconds: 1100),
-          ),
-        ]).timeout(
-          const Duration(milliseconds: 1150),
-          onTimeout: () => const <ParsedSearchPayload>[],
+        // EchoMusic / Metrolist pattern: 1 single unfiltered WEB_REMIX search
+        // returns Top Result + Songs + Videos + Albums + Artists + Playlists.
+        final res = await fetchStream(
+          streamName: 'general',
+          body: {'query': q},
+          timeout: const Duration(milliseconds: 1400),
         );
-
-        final coreResults = await Future.wait(coreFutures);
-        for (final res in coreResults) {
-          topResult ??= res.topResult;
-          didYouMean ??= res.didYouMean;
-          continuation ??= res.continuation;
-          candidateItems.addAll(res.items);
-        }
+        topResult ??= res.topResult;
+        didYouMean ??= res.didYouMean;
+        continuation ??= res.continuation;
+        candidateItems.addAll(res.items);
 
         if (onPreliminary != null && candidateItems.isNotEmpty) {
           final prelim = buildRankedResult(
@@ -492,14 +455,6 @@ class SearchDataService {
           if (!prelim.isEmpty) {
             onPreliminary(prelim);
           }
-        }
-
-        final secondaryResults = await secondaryFuture;
-        for (final res in secondaryResults) {
-          topResult ??= res.topResult;
-          didYouMean ??= res.didYouMean;
-          continuation ??= res.continuation;
-          candidateItems.addAll(res.items);
         }
 
         final bundle = await sugFuture;

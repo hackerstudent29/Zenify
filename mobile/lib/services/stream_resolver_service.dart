@@ -153,11 +153,11 @@ class StreamResolverService {
       // Prefer YouTube Music song filter first (pure official music tracks, no videos/trailers)
       List<Track> songs = await InnerTubeService.instance
           .searchSongsNative(q)
-          .timeout(const Duration(milliseconds: 4500));
+          .timeout(const Duration(milliseconds: 1800));
       if (songs.isEmpty) {
         songs = await InnerTubeService.instance
             .search(q)
-            .timeout(const Duration(milliseconds: 4500));
+            .timeout(const Duration(milliseconds: 1800));
       }
       if (songs.isNotEmpty) {
         final lowerTarget = cleanTitle.toLowerCase();
@@ -193,7 +193,7 @@ class StreamResolverService {
               (!forceRefresh || topId != videoId)) {
             final nativeRes = await InnerTubeService.instance
                 .getStreamUrl(topId, quality: qPref)
-                .timeout(const Duration(milliseconds: 5000));
+                .timeout(const Duration(milliseconds: 2500));
             if (nativeRes != null &&
                 nativeRes.url.isNotEmpty &&
                 !nativeRes.url.contains('mzstatic') &&
@@ -258,12 +258,35 @@ class StreamResolverService {
       return running;
     }
 
-    final future = _resolve(
-      cleanId,
-      quality: qPref,
-      cacheKey: cacheKey,
-      fastFail: forceRefresh,
-    );
+    final future = () async {
+      // Fast path (same 1-hop Kotlin YtEngine.resolve path that makes video instant)
+      if (SettingsState.audioBitrateCeiling(qPref) == null &&
+          !kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          final nativeRes = await InnerTubeService.instance
+              .getStreamUrl(cleanId, quality: qPref)
+              .timeout(const Duration(milliseconds: 2200));
+          if (nativeRes != null &&
+              nativeRes.url.isNotEmpty &&
+              !nativeRes.url.contains('mzstatic') &&
+              !nativeRes.url.contains('audio-ssl')) {
+            return ResolvedStream(
+              url: nativeRes.url,
+              headers: nativeRes.headers,
+              expiresAt: DateTime.now().add(const Duration(hours: 5)),
+              bitrate: 256000,
+            );
+          }
+        } catch (_) {}
+      }
+      return _resolve(
+        cleanId,
+        quality: qPref,
+        cacheKey: cacheKey,
+        fastFail: forceRefresh,
+      );
+    }();
     _inflight[cacheKey] = future;
 
     try {
@@ -344,7 +367,7 @@ class StreamResolverService {
       final hit1 = await _raceManifestWave(
         videoId,
         wave1,
-        timeout: Duration(milliseconds: fastFail ? 2200 : 2500),
+        timeout: Duration(milliseconds: fastFail ? 1400 : 1600),
       );
       if (hit1 != null) {
         manifest = hit1.manifest;
@@ -355,7 +378,11 @@ class StreamResolverService {
           ('tv', [YoutubeApiClient.tv]),
           ('default', null),
         ];
-        final hit2 = await _raceManifestWave(videoId, wave2);
+        final hit2 = await _raceManifestWave(
+          videoId,
+          wave2,
+          timeout: const Duration(milliseconds: 1600),
+        );
         if (hit2 != null) {
           manifest = hit2.manifest;
           usedClient = hit2.clientName;

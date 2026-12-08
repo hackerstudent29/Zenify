@@ -2577,6 +2577,21 @@ class PlayerState extends ChangeNotifier
           crossfadeMs: crossfadeMs,
           crossfadeStyle: crossfadeStyle,
         );
+        // EchoMusic-style 1-2 track ahead queue pre-warming for instant transitions
+        if (_queue.isNotEmpty && _currentIndex >= 0) {
+          final upcoming = <String>[];
+          for (int i = _currentIndex + 1;
+              i < _queue.length && upcoming.length < 2;
+              i++) {
+            final next = _queue[i];
+            if (!next.isVideo && next.id.isNotEmpty) {
+              upcoming.add(next.id);
+            }
+          }
+          if (upcoming.isNotEmpty) {
+            StreamResolverService.instance.prewarmTrackIds(upcoming, limit: 2);
+          }
+        }
         return true;
       }
     } catch (e) {
