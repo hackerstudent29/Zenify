@@ -4088,7 +4088,6 @@ class PlayerShellState extends State<PlayerShell>
     if (_isVideo) return _landscapeVideo(player, track, safe, size);
 
     final art = _landscapeArtRect(size, safe);
-    final hasLyrics = player.hasLyrics || player.isLoadingLyrics;
     _lyricsFadeEnd = 0.99;
 
     final pad = _landscapePad(size);
@@ -4284,11 +4283,9 @@ class PlayerShellState extends State<PlayerShell>
                         PlateButton(
                           size: 46,
                           active: inLyrics,
-                          onTap: hasLyrics
-                              ? () => _togglePanel(_Panel.lyrics)
-                              : null,
+                          onTap: () => _togglePanel(_Panel.lyrics),
                           child: Opacity(
-                            opacity: hasLyrics ? 1.0 : 0.28,
+                            opacity: 1.0,
                             child: SpringPop(
                               trigger: inLyrics,
                               scale: 0.3,
@@ -5521,9 +5518,9 @@ class PlayerShellState extends State<PlayerShell>
                 PlateButton(
                   size: 44,
                   active: lyricsOpen,
-                  onTap: hasLyrics ? () => _togglePanel(_Panel.lyrics) : null,
+                  onTap: () => _togglePanel(_Panel.lyrics),
                   child: Opacity(
-                    opacity: hasLyrics ? 1.0 : 0.28,
+                    opacity: 1.0,
                     child: SpringPop(
                       trigger: lyricsOpen,
                       scale: 0.3,
