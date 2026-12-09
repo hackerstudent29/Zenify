@@ -13,6 +13,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../design_system/widgets/album_playlist_cards.dart';
 import '../../design_system/tokens/app_colors.dart';
 import '../../design_system/widgets/equalizer_bars.dart';
 import '../../design_system/zen.dart';
@@ -480,8 +481,10 @@ class _Shelf extends StatefulWidget {
     required this.builder,
     this.leadId,
     this.controller,
+    this.classicCards = false,
   });
   final double height, itemExtent;
+  final bool classicCards;
   final int count;
   final Widget Function(BuildContext, int) builder;
   final String? leadId;
@@ -528,9 +531,9 @@ class _ShelfState extends State<_Shelf> {
       child: ListView.builder(
         controller: _sc,
         scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.only(
-          left: rootPageUnit(context, 17),
-          right: rootPageUnit(context, 7),
+        padding: const EdgeInsets.only(
+          left: AlbumPlaylistCards.gutter,
+          right: AlbumPlaylistCards.gutter - AlbumPlaylistCards.gap,
         ),
         physics: SnapSpringPhysics(
           parent: const BouncingScrollPhysics(),
@@ -543,7 +546,7 @@ class _ShelfState extends State<_Shelf> {
         cacheExtent: widget.itemExtent,
         itemBuilder: (c, i) => RepaintBoundary(
           child: Padding(
-            padding: EdgeInsets.only(right: rootPageUnit(context, 10)),
+            padding: const EdgeInsets.only(right: AlbumPlaylistCards.gap),
             child: widget.builder(c, i),
           ),
         ),
@@ -880,16 +883,18 @@ class _CoverCard extends StatelessWidget {
     this.artists,
     this.playing = false,
     this.current = false,
+    this.classicArtwork = false,
   });
   final String url, title, subtitle;
   final List<ArtistRef>? artists;
   final VoidCallback onTap;
   final bool playing, current;
+  final bool classicArtwork;
   final bool circular = false;
 
   @override
   Widget build(BuildContext context) {
-    final radius = rootPageUnit(context, 4);
+    const radius = AlbumPlaylistCards.radius;
     return SpringPress(
       onTap: onTap,
       child: Column(
@@ -901,9 +906,13 @@ class _CoverCard extends StatelessWidget {
           AspectRatio(
             aspectRatio: 1,
             child: DecoratedBox(
+              position: DecorationPosition.foreground,
               decoration: BoxDecoration(
                 shape: circular ? BoxShape.circle : BoxShape.rectangle,
                 borderRadius: circular ? null : BorderRadius.circular(radius),
+                border: classicArtwork
+                    ? Border.all(color: Colors.white12, width: .5)
+                    : null,
               ),
               child: ClipRRect(
                 borderRadius: circular
@@ -4025,6 +4034,11 @@ class _HomeScreenState extends State<HomeScreen> {
     final country = CountryService.instance.currentCountry;
     final gap = rootPageUnit(context, 10);
     final cw = rootPageUnit(context, 146);
+    final classicCards = AlbumPlaylistCards.classic(context);
+    final releaseWidth = classicCards
+        ? AlbumPlaylistCards.square(MediaQuery.sizeOf(context).width)
+        : cw;
+    final releaseExtent = releaseWidth + (classicCards ? AlbumPlaylistCards.gap : gap);
     final ext = cw + gap;
     final artistSize = rootPageUnit(context, 134);
     final artistExt = artistSize + gap;
@@ -4825,12 +4839,14 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                               ),
                               _Shelf(
-                                height: cw + labels,
-                                itemExtent: ext,
+                                height: releaseWidth + labels,
+                                itemExtent: releaseExtent,
+                                classicCards: classicCards,
                                 count: _homeAlbums.length,
                                 builder: (c, i) {
                                   final alb = _homeAlbums[i];
                                   return _CoverCard(
+                                    classicArtwork: classicCards,
                                     url: alb.coverUrl,
                                     title: MediaNormalizer.cleanAlbumTitle(
                                       alb.title,
@@ -4884,12 +4900,14 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                               ),
                               _Shelf(
-                                height: cw + labels,
-                                itemExtent: ext,
+                                height: releaseWidth + labels,
+                                itemExtent: releaseExtent,
+                                classicCards: classicCards,
                                 count: _homeSingles.length,
                                 builder: (c, i) {
                                   final sgl = _homeSingles[i];
                                   return _CoverCard(
+                                    classicArtwork: classicCards,
                                     url: sgl.coverUrl,
                                     title: MediaNormalizer.cleanTitle(
                                       sgl.title,

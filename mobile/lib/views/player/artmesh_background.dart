@@ -274,9 +274,12 @@ class ArtMeshMotion extends ChangeNotifier {
   final double _cycleSeconds;
   final bool _nowPlaying;
   double _phase = 0;
+  double _elapsedSeconds = 0;
   double get phase => _phase;
+  double get elapsedSeconds => _elapsedSeconds;
   void advance(double dt) {
     if (!dt.isFinite || dt <= 0) return;
+    _elapsedSeconds += dt;
     _phase = (_phase + dt * 2 * math.pi / _cycleSeconds) % (2 * math.pi);
     notifyListeners();
   }

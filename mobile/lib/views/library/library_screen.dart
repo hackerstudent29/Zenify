@@ -16,6 +16,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../design_system/widgets/album_playlist_cards.dart';
 import '../../data/datasources/catalog_datasource.dart';
 import '../../design_system/tokens/app_typography.dart';
 import '../../design_system/widgets/apple_glass.dart';
@@ -73,7 +74,21 @@ TextStyle _t(
 
 String _n(int n, String one, String many) => '$n ${n == 1 ? one : many}';
 
+double _collectionGridInset(BuildContext context) =>
+    AlbumPlaylistCards.classic(context)
+        ? AlbumPlaylistCards.grid(MediaQuery.sizeOf(context).width).inset
+        : 20;
+
 SliverGridDelegateWithFixedCrossAxisCount _gridDelegate(BuildContext context) {
+  if (AlbumPlaylistCards.classic(context)) {
+    final grid = AlbumPlaylistCards.grid(MediaQuery.sizeOf(context).width);
+    return SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: grid.columns,
+      crossAxisSpacing: AlbumPlaylistCards.gap,
+      mainAxisSpacing: AlbumPlaylistCards.gap,
+      mainAxisExtent: grid.width + MediaQuery.textScalerOf(context).scale(38) + 10,
+    );
+  }
   return const SliverGridDelegateWithFixedCrossAxisCount(
     crossAxisCount: 2,
     crossAxisSpacing: 16,
@@ -1314,8 +1329,10 @@ class _Item {
     required this.cover,
     required this.onTap,
     this.onLong,
+    this.artistTile = false,
   });
   final String title, sub;
+  final bool artistTile;
   final Widget cover;
   final VoidCallback onTap;
   final VoidCallback? onLong;
@@ -1425,6 +1442,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         _Item(
           title: art.name,
           sub: 'Artist',
+          artistTile: true,
           cover: _Avatar(
             ArtistService.instance.getCachedImage(art.name) ?? art.cover,
             160,
@@ -1498,8 +1516,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
         }
         final items = _recent(store);
         final margin = rootPageUnit(context, 17);
-        final gap = rootPageUnit(context, 10.5);
-        final w = (MediaQuery.sizeOf(context).width - margin * 2 - gap) / 2;
+        final classic = AlbumPlaylistCards.classic(context);
+        final viewport = MediaQuery.sizeOf(context).width;
+        final grid = AlbumPlaylistCards.grid(viewport);
+        final gap = classic ? AlbumPlaylistCards.gap : rootPageUnit(context, 10.5);
+        final w = classic ? grid.width : (viewport - margin * 2 - gap) / 2;
         final textScaler = MediaQuery.textScalerOf(context);
         final labels =
             textScaler.scale(rootPageUnit(context, 13)) * 1.30 +
@@ -1579,11 +1600,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
             if (items.isNotEmpty)
               SliverPadding(
-                padding: EdgeInsets.symmetric(horizontal: margin),
+                padding: EdgeInsets.symmetric(horizontal: classic ? grid.inset : margin),
                 sliver: SliverGrid(
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: rootPageUnit(context, 18),
+                    crossAxisCount: classic ? grid.columns : 2,
+                    mainAxisSpacing: classic ? AlbumPlaylistCards.gap : rootPageUnit(context, 18),
                     crossAxisSpacing: gap,
                     mainAxisExtent: w + labels,
                   ),
@@ -1688,7 +1709,12 @@ class _Tile extends StatelessWidget {
           children: [
             AspectRatio(
               aspectRatio: 1,
-              child: _Frame(radius: rootGrid ? 6 * u : 6, child: item.cover),
+              child: _Frame(
+                radius: AlbumPlaylistCards.classic(context) && !item.artistTile
+                    ? AlbumPlaylistCards.radius
+                    : (rootGrid ? 6 * u : 6),
+                child: item.cover,
+              ),
             ),
             SizedBox(height: rootGrid ? 6 * u : 8),
             Text(
@@ -1842,7 +1868,7 @@ class _PlaylistsPage extends StatelessWidget {
             )
           else
             SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: EdgeInsets.symmetric(horizontal: _collectionGridInset(ctx)),
               sliver: SliverGrid(
                 gridDelegate: _gridDelegate(ctx),
                 delegate: SliverChildBuilderDelegate((c, i) {
@@ -2709,7 +2735,7 @@ class _AlbumsPageState extends State<_AlbumsPage> {
             )
           else
             SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: EdgeInsets.symmetric(horizontal: _collectionGridInset(ctx)),
               sliver: SliverGrid(
                 gridDelegate: _gridDelegate(ctx),
                 delegate: SliverChildBuilderDelegate(
@@ -2750,7 +2776,10 @@ class _AlbumCard extends StatelessWidget {
         children: [
           AspectRatio(
             aspectRatio: 1,
-            child: _Frame(child: _Cover(cover, radius: 0)),
+            child: _Frame(
+              radius: AlbumPlaylistCards.classic(context) ? AlbumPlaylistCards.radius : 6,
+              child: _Cover(cover, radius: 0),
+            ),
           ),
           const SizedBox(height: 8),
           Text(

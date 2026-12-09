@@ -8,7 +8,6 @@ import '../models/track.dart';
 import '../utils/media_normalizer.dart';
 import 'innertube_service.dart';
 import 'user_preferences_service.dart';
-import 'zen_player.dart' show AudioPlayer;
 
 typedef YTArtistCard = ({
   String name,
@@ -158,9 +157,9 @@ class ArtistService {
   static const String _appleHeroCachePrefKey =
       'zenify_persisted_apple_heroes_v1';
   static const String _appleArtistVideoCachePrefKey =
-      'zenify_persisted_apple_artist_videos_v1';
+      'zenify_persisted_apple_artist_videos_v2';
   static const String _appleAlbumVideoCachePrefKey =
-      'zenify_persisted_apple_album_videos_v1';
+      'zenify_persisted_apple_album_videos_v2';
   static const String _appleDetailsCachePrefKey =
       'zenify_persisted_apple_artist_details_v1';
   static bool _avatarsLoaded = false;
@@ -682,6 +681,12 @@ class ArtistService {
   );
 
   Future<String?> _extractMvodM3u8FromApplePage(String pageUrl) async {
+    final page = Uri.tryParse(pageUrl);
+    if (page == null ||
+        page.scheme != 'https' ||
+        (page.host != 'music.apple.com' && page.host != 'itunes.apple.com')) {
+      return null;
+    }
     final req = http.Request('GET', Uri.parse(pageUrl))
       ..headers.addAll(const {
         'User-Agent':
@@ -787,7 +792,6 @@ class ArtistService {
         var tail = '';
         var totalBytes = 0;
         String? bio;
-        String? m3u8;
         final sub = streamed.stream
             .transform(utf8.decoder)
             .timeout(const Duration(milliseconds: 4500));
@@ -805,8 +809,7 @@ class ArtistService {
               } catch (_) {}
             }
           }
-          m3u8 ??= _appleMvodM3u8Re.firstMatch(window)?.group(0);
-          if (bio != null && m3u8 != null) break;
+          if (bio != null) break;
           tail = window.length > 4096
               ? window.substring(window.length - 4096)
               : window;
@@ -814,12 +817,6 @@ class ArtistService {
         }
 
         _rememberArtwork(_appleBioCache, key, bio);
-        if (m3u8 != null &&
-            m3u8.isNotEmpty &&
-            !_appleArtistVideoCache.containsKey(key)) {
-          _rememberArtwork(_appleArtistVideoCache, key, m3u8);
-          _persistAppleVideosDebounced();
-        }
         if ((bio != null && bio.isNotEmpty) ||
             (genre != null && genre.isNotEmpty)) {
           _persistAppleDetailsDebounced();
@@ -844,7 +841,6 @@ class ArtistService {
     final clean = artistName.trim();
     if (clean.isEmpty) return null;
     final key = clean.toLowerCase();
-    if (await AudioPlayer.isMeteredConnection()) return null;
     await ensureAvatarsLoaded();
     if (_appleArtistVideoCache.containsKey(key)) {
       return _appleArtistVideoCache[key];
@@ -878,9 +874,6 @@ class ArtistService {
             break;
           }
         }
-        artistLinkUrl ??= (results.first is Map)
-            ? (results.first as Map)['artistLinkUrl']?.toString()
-            : null;
         if (artistLinkUrl == null || artistLinkUrl.isEmpty) {
           _rememberArtwork(_appleArtistVideoCache, key, null);
           return null;
@@ -916,7 +909,6 @@ class ArtistService {
     if (cleanTitle.isEmpty || cleanTitle == 'Unknown Title') return null;
     final cleanArtist = MediaNormalizer.formatArtists(artist ?? '').trim();
     final key = '${cleanTitle.toLowerCase()}|${cleanArtist.toLowerCase()}';
-    if (await AudioPlayer.isMeteredConnection()) return null;
     await ensureAvatarsLoaded();
     if (_appleAlbumVideoCache.containsKey(key)) {
       return _appleAlbumVideoCache[key];
@@ -941,8 +933,12 @@ class ArtistService {
             .timeout(const Duration(milliseconds: 2500));
         if (lookupRes.statusCode != 200) return null;
         final decoded = jsonDecode(lookupRes.body);
-        var results = (decoded is Map ? decoded['results'] : null) as List?;
-        if (results == null || results.isEmpty) {
+        final results = decoded is Map ? decoded['results'] : null;
+        final candidates = <dynamic>[if (results is List) ...results];
+        var collectionUrl = _matchingAppleMotionRelease(
+          candidates, cleanTitle, cleanArtist,
+        );
+        if (collectionUrl == null) {
           final songUri = Uri.https('itunes.apple.com', '/search', {
             'term': q,
             'entity': 'song',
@@ -953,36 +949,12 @@ class ArtistService {
               .timeout(const Duration(milliseconds: 2500));
           if (songRes.statusCode == 200) {
             final songDec = jsonDecode(songRes.body);
-            results = (songDec is Map ? songDec['results'] : null) as List?;
+            final songs = songDec is Map ? songDec['results'] : null;
+            if (songs is List) {
+              collectionUrl = _matchingAppleMotionRelease(songs, cleanTitle, cleanArtist);
+            }
           }
         }
-        if (results == null || results.isEmpty) {
-          _rememberArtwork(_appleAlbumVideoCache, key, null);
-          return null;
-        }
-
-        String? collectionUrl;
-        for (final item in results) {
-          if (item is! Map) continue;
-          final cName = (item['collectionName'] ?? '')
-              .toString()
-              .trim()
-              .toLowerCase();
-          final aName = (item['artistName'] ?? '')
-              .toString()
-              .trim()
-              .toLowerCase();
-          if (cName.contains(cleanTitle.toLowerCase()) &&
-              (cleanArtist.isEmpty ||
-                  aName.contains(cleanArtist.toLowerCase()) ||
-                  cleanArtist.toLowerCase().contains(aName))) {
-            collectionUrl = item['collectionViewUrl']?.toString();
-            break;
-          }
-        }
-        collectionUrl ??= (results.first is Map)
-            ? (results.first as Map)['collectionViewUrl']?.toString()
-            : null;
         if (collectionUrl == null || collectionUrl.isEmpty) {
           _rememberArtwork(_appleAlbumVideoCache, key, null);
           return null;
@@ -1005,6 +977,31 @@ class ArtistService {
     } finally {
       _appleAlbumVideoInFlight.remove(key);
     }
+  }
+
+  String? _matchingAppleMotionRelease(
+    List<dynamic> candidates,
+    String title,
+    String artist,
+  ) {
+    String normalize(String value) => value
+        .trim()
+        .toLowerCase()
+        .replaceFirst(RegExp(r'\s+-\s+(single|ep)$'), '');
+    final name = normalize(title);
+    final credit = normalize(artist);
+    if (credit.isEmpty || credit == 'unknown artist') return null;
+
+    for (final item in candidates.whereType<Map>()) {
+      final owner = normalize(item['artistName']?.toString() ?? '');
+      if (owner != credit) continue;
+      final collection = normalize(item['collectionName']?.toString() ?? '');
+      final track = normalize(item['trackName']?.toString() ?? '');
+      if (collection != name && track != name) continue;
+      final link = item['collectionViewUrl']?.toString();
+      if (link != null && link.isNotEmpty) return link;
+    }
+    return null;
   }
 
   /// Synchronous 0ms cache lookup for immediate rendering on navigation.

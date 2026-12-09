@@ -14,6 +14,7 @@ import 'package:sensors_plus/sensors_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../design_system/widgets/album_playlist_cards.dart';
 import '../../design_system/tokens/app_colors.dart';
 import '../../design_system/widgets/equalizer_bars.dart';
 import '../../design_system/widgets/apple_glass.dart';
@@ -25,6 +26,7 @@ import '../../models/playback_context.dart';
 import '../../models/track.dart';
 import '../../services/album_resolver.dart';
 import '../../services/artist_service.dart';
+import '../../services/motion_artwork_service.dart';
 import '../../services/innertube_service.dart';
 import '../../services/library_store.dart';
 import '../../services/player_state.dart';
@@ -595,14 +597,21 @@ class _Cover extends StatelessWidget {
     required this.subtitle,
     required this.onTap,
     this.circular = false,
+    this.albumPlaylistArtwork = true,
   });
   final String url, title, subtitle;
   final VoidCallback onTap;
-  final bool circular;
+  final bool circular, albumPlaylistArtwork;
 
   @override
   Widget build(BuildContext context) {
-    final radius = _artistUnit(context, 4);
+    final classic = albumPlaylistArtwork && !circular && AlbumPlaylistCards.classic(context);
+    final cover = _Img(
+      url,
+      circular: circular,
+      radius: classic ? AlbumPlaylistCards.radius : _artistUnit(context, 4),
+      targetSize: circular ? 256 : 400,
+    );
     final align = circular ? TextAlign.center : TextAlign.start;
     return _Press(
       onTap: onTap,
@@ -615,12 +624,7 @@ class _Cover extends StatelessWidget {
         children: [
           AspectRatio(
             aspectRatio: 1,
-            child: _Img(
-              url,
-              circular: circular,
-              radius: radius,
-              targetSize: circular ? 256 : 400,
-            ),
+            child: classic ? AlbumPlaylistCards.outline(cover) : cover,
           ),
           SizedBox(height: _artistUnit(context, circular ? 6 : 5)),
           Text(
@@ -661,16 +665,20 @@ class _Shelf extends StatelessWidget {
     required this.count,
     required this.builder,
     this.people = false,
+    this.albumPlaylistArtwork = true,
   });
   final int count;
   final Widget Function(int) builder;
-  final bool people;
+  final bool people, albumPlaylistArtwork;
 
   @override
   Widget build(BuildContext context) {
-    final margin = _artistUnit(context, 17);
-    final gap = _artistUnit(context, 10);
-    final width = _artistUnit(context, people ? 94 : 146);
+    final classic = albumPlaylistArtwork && !people && AlbumPlaylistCards.classic(context);
+    final margin = classic ? AlbumPlaylistCards.gutter : _artistUnit(context, 17);
+    final gap = classic ? AlbumPlaylistCards.gap : _artistUnit(context, 10);
+    final width = classic
+        ? AlbumPlaylistCards.square(MediaQuery.sizeOf(context).width)
+        : _artistUnit(context, people ? 94 : 146);
     final extent = width + gap;
     final labels = people
         ? _artistTextRoom(context, 12, 2)
@@ -1659,6 +1667,8 @@ class _ArtistScreenState extends State<ArtistScreen>
 
   String? _decorativeVideoUrl;
   bool _motionLookupStarted = false;
+  bool _motionLookupInFlight = false;
+  bool _motionLookupUsedSeeds = false;
 
   bool get _canShowMotion =>
       !_showBio &&
@@ -1668,16 +1678,32 @@ class _ArtistScreenState extends State<ArtistScreen>
       _routeActive &&
       (ModalRoute.of(context)?.isCurrent ?? true);
 
-  Future<void> _loadAppleHeroVideo() async {
+  Future<void> _loadHeroMotion(List<Track> seeds) async {
+    final name = widget.artistName;
+    bool isActive() => mounted && widget.artistName == name && _canShowMotion;
     _motionLookupStarted = true;
-    final url =
-        ArtistService.getCachedAppleArtistVideo(widget.artistName) ??
-        await ArtistService.instance.fetchAppleMusicArtistMotionVideo(
-          widget.artistName,
-        );
-    if (!mounted || url == null || url.isEmpty) return;
-    _decorativeVideoUrl = url;
-    _syncMotion();
+    _motionLookupInFlight = true;
+    _motionLookupUsedSeeds = seeds.isNotEmpty;
+    try {
+      final url = await MotionArtworkService.instance.resolveArtist(
+        name,
+        seeds,
+        isActive: isActive,
+      );
+      if (isActive() && url != null) _decorativeVideoUrl = url;
+    } catch (_) {
+      // Missing or unavailable motion falls back to the portrait.
+    } finally {
+      if (mounted && widget.artistName == name) {
+        _motionLookupInFlight = false;
+        if (isActive()) {
+          _syncMotion();
+        } else if (_decorativeVideoUrl == null) {
+          _motionLookupStarted = false;
+          _motionLookupUsedSeeds = false;
+        }
+      }
+    }
   }
 
   Future<void> _initHeroVideo(String url) async {
@@ -1693,7 +1719,7 @@ class _ArtistScreenState extends State<ArtistScreen>
     );
     _heroVideo = controller;
     try {
-      await controller.initialize();
+      await controller.initialize().timeout(const Duration(seconds: 6));
       if (!mounted || _heroVideo != controller) return;
       await controller.setLooping(true);
       if (!mounted || _heroVideo != controller) return;
@@ -1782,8 +1808,12 @@ class _ArtistScreenState extends State<ArtistScreen>
     final url = _decorativeVideoUrl;
     if (_heroVideo == null && url != null) {
       unawaited(_initHeroVideo(url));
-    } else if (!_motionLookupStarted) {
-      unawaited(_loadAppleHeroVideo());
+    } else if (_heroVideo == null && !_motionLookupInFlight) {
+      final service = MotionArtworkService.instance;
+      final seeds = service.artistSeeds(widget.artistName, _tracks);
+      if (!_motionLookupStarted || (!_motionLookupUsedSeeds && seeds.isNotEmpty)) {
+        unawaited(_loadHeroMotion(seeds));
+      }
     }
   }
 
@@ -1947,6 +1977,7 @@ class _ArtistScreenState extends State<ArtistScreen>
             _loading = false;
           });
         }
+        _syncMotion();
         _resolveVideosMetadata(info.musicVideos);
         final metered = await AudioPlayer.isMeteredConnection();
         if (!mounted) return;
@@ -1971,6 +2002,7 @@ class _ArtistScreenState extends State<ArtistScreen>
           _tracks = r;
           _loading = false;
         });
+        _syncMotion();
       }
       _fillSongs();
     } catch (_) {
@@ -2001,8 +2033,10 @@ class _ArtistScreenState extends State<ArtistScreen>
         }
       } catch (_) {}
     }
-    if (mounted && songs.length > _tracks.length)
+    if (mounted && songs.length > _tracks.length) {
       setState(() => _tracks = songs);
+      _syncMotion();
+    }
   }
 
   /* --------------------------- actions -------------------------- */
@@ -2107,6 +2141,7 @@ class _ArtistScreenState extends State<ArtistScreen>
     required String title,
     required String subtitle,
     required List<_ArtistSheetEntry> entries,
+    bool albumPlaylistArtwork = true,
   }) {
     if (entries.isEmpty) return;
     HapticFeedback.selectionClick();
@@ -2114,129 +2149,133 @@ class _ArtistScreenState extends State<ArtistScreen>
     final videos = entries.every((e) => e.isVideo);
     Navigator.of(context).push(
       ZenPageRoute(
-        builder: (_) => _ArtistSectionPage(
-          title: title,
-          slivers: [
-            if (people)
-              SliverList.builder(
-                itemCount: entries.length,
-                itemBuilder: (_, i) {
-                  final e = entries[i];
-                  return _Press(
-                    scale: .98,
-                    onTap: e.onTap,
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: _artistUnit(context, 17),
-                      ),
-                      child: Row(
-                        children: [
-                          SizedBox.square(
-                            dimension: _artistUnit(context, 40),
-                            child: _Img(
-                              e.coverUrl,
-                              circular: true,
-                              targetSize: 160,
-                            ),
+        builder: (context) {
+          final classic = albumPlaylistArtwork && !people && !videos &&
+              AlbumPlaylistCards.classic(context);
+          final viewport = MediaQuery.sizeOf(context).width;
+          final grid = AlbumPlaylistCards.grid(viewport);
+          return _ArtistSectionPage(
+              title: title,
+              slivers: [
+                if (people)
+                  SliverList.builder(
+                    itemCount: entries.length,
+                    itemBuilder: (_, i) {
+                      final e = entries[i];
+                      return _Press(
+                        scale: .98,
+                        onTap: e.onTap,
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: _artistUnit(context, 17),
                           ),
-                          SizedBox(width: _artistUnit(context, 10)),
-                          Expanded(
-                            child: Container(
-                              height: math.max(
-                                _artistUnit(context, 48),
-                                _artistTextRoom(context, 14, 1) + 8,
+                          child: Row(
+                            children: [
+                              SizedBox.square(
+                                dimension: _artistUnit(context, 40),
+                                child: _Img(
+                                  e.coverUrl,
+                                  circular: true,
+                                  targetSize: 160,
+                                ),
                               ),
-                              alignment: Alignment.centerLeft,
-                              decoration: const BoxDecoration(
-                                border: Border(
-                                  bottom: BorderSide(
-                                    color: Colors.white12,
-                                    width: .5,
+                              SizedBox(width: _artistUnit(context, 10)),
+                              Expanded(
+                                child: Container(
+                                  height: math.max(
+                                    _artistUnit(context, 48),
+                                    _artistTextRoom(context, 14, 1) + 8,
+                                  ),
+                                  alignment: Alignment.centerLeft,
+                                  decoration: const BoxDecoration(
+                                    border: Border(
+                                      bottom: BorderSide(
+                                        color: Colors.white12,
+                                        width: .5,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    e.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: _artistUnit(context, 14),
+                                      color: Colors.white,
+                                    ),
                                   ),
                                 ),
                               ),
-                              child: Text(
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  )
+                else
+                  SliverPadding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: classic ? grid.inset : _artistUnit(context, 17),
+                    ),
+                    sliver: SliverGrid.builder(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: classic ? grid.columns : 2,
+                        crossAxisSpacing: classic ? AlbumPlaylistCards.gap : _artistUnit(context, 10),
+                        mainAxisSpacing: _artistUnit(context, 14),
+                        mainAxisExtent:
+                            (classic ? grid.width : (viewport - _artistUnit(context, 44)) / 2) *
+                                (videos ? 9 / 16 : 1) +
+                            _artistTextRoom(context, 12.5, 1) +
+                            _artistTextRoom(context, 11.5, 1) +
+                            _artistUnit(context, 18),
+                      ),
+                      itemCount: entries.length,
+                      itemBuilder: (_, i) {
+                        final e = entries[i];
+                        return _Press(
+                          scale: .98,
+                          onTap: e.onTap,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              AspectRatio(
+                                aspectRatio: e.isVideo ? 16 / 9 : 1,
+                                child: _Img(
+                                  e.coverUrl,
+                                  radius: classic ? AlbumPlaylistCards.radius : _artistUnit(context, 4),
+                                  targetSize: e.isVideo ? 720 : 400,
+                                ),
+                              ),
+                              SizedBox(height: _artistUnit(context, 5)),
+                              Text(
                                 e.title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: _artistUnit(context, 14),
+                                  fontSize: _artistUnit(context, 12.5),
+                                  fontWeight: FontWeight.w400,
                                   color: Colors.white,
                                 ),
                               ),
-                            ),
+                              if (e.subtitle.isNotEmpty)
+                                Text(
+                                  e.subtitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: _artistUnit(context, 11.5),
+                                    color: Colors.white70,
+                                  ),
+                                ),
+                            ],
                           ),
-                        ],
-                      ),
+                        );
+                      },
                     ),
-                  );
-                },
-              )
-            else
-              SliverPadding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: _artistUnit(context, 17),
-                ),
-                sliver: SliverGrid.builder(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: _artistUnit(context, 10),
-                    mainAxisSpacing: _artistUnit(context, 14),
-                    mainAxisExtent:
-                        (MediaQuery.sizeOf(context).width -
-                                _artistUnit(context, 44)) /
-                            2 *
-                            (videos ? 9 / 16 : 1) +
-                        _artistTextRoom(context, 12.5, 1) +
-                        _artistTextRoom(context, 11.5, 1) +
-                        _artistUnit(context, 18),
                   ),
-                  itemCount: entries.length,
-                  itemBuilder: (_, i) {
-                    final e = entries[i];
-                    return _Press(
-                      scale: .98,
-                      onTap: e.onTap,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          AspectRatio(
-                            aspectRatio: e.isVideo ? 16 / 9 : 1,
-                            child: _Img(
-                              e.coverUrl,
-                              radius: _artistUnit(context, 4),
-                              targetSize: e.isVideo ? 720 : 400,
-                            ),
-                          ),
-                          SizedBox(height: _artistUnit(context, 5)),
-                          Text(
-                            e.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: _artistUnit(context, 12.5),
-                              fontWeight: FontWeight.w400,
-                              color: Colors.white,
-                            ),
-                          ),
-                          if (e.subtitle.isNotEmpty)
-                            Text(
-                              e.subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: _artistUnit(context, 11.5),
-                                color: Colors.white70,
-                              ),
-                            ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ),
-          ],
-        ),
+              ],
+          );
+        },
       ),
     );
   }
@@ -3273,6 +3312,7 @@ class _ArtistScreenState extends State<ArtistScreen>
                                 'Podcasts & Episodes',
                                 onSeeAll: () => _showAllSection(
                                   title: 'Podcasts & Episodes',
+                                  albumPlaylistArtwork: false,
                                   subtitle: name,
                                   entries: [
                                     for (final p in podcasts)
@@ -3297,8 +3337,10 @@ class _ArtistScreenState extends State<ArtistScreen>
                               ),
                               _Shelf(
                                 key: const PageStorageKey('artist-podcasts'),
+                                albumPlaylistArtwork: false,
                                 count: podcasts.length,
                                 builder: (i) => _Cover(
+                                  albumPlaylistArtwork: false,
                                   url: podcasts[i].coverUrl,
                                   title: podcasts[i].title,
                                   subtitle: podcasts[i].subtitle ?? 'Podcast',

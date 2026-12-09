@@ -3267,12 +3267,7 @@ class PlayerShellState extends State<PlayerShell>
                       _bleedArt == null &&
                       _bleedUrl.isNotEmpty &&
                       (!_bakeFailed || _nextBakeRetryAt != null),
-                  // No alternate palette or panel-specific rendering mode.
-                  // The service cache supplies the artwork-derived field.
-                  fallbackColors: const [],
-                  flowEnabled: !_reduceMotion &&
-                      (_panel == _Panel.lyrics ||
-                          (_panel == _Panel.art && _motionUrl == null)),
+                  flowEnabled: !_reduceMotion,
                   managedArtwork: true,
                 ),
               ),

@@ -3,6 +3,7 @@ import '../../utils/media_normalizer.dart';
 import '../tokens/app_colors.dart';
 import '../tokens/app_spacing.dart';
 import '../tokens/app_typography.dart';
+import 'album_playlist_cards.dart';
 import 'equalizer_bars.dart';
 import 'marquee_text.dart';
 import 'monogram_avatar.dart';
@@ -21,6 +22,7 @@ class MediaCard extends StatelessWidget {
     this.width = 170.0,
     this.twoLineTitle = false,
     this.borderRadius,
+    this.classicArtwork = false,
     this.isPlaying = false,
     this.onTap,
   });
@@ -33,6 +35,7 @@ class MediaCard extends StatelessWidget {
   final double width;
   final bool twoLineTitle;
   final double? borderRadius;
+  final bool classicArtwork;
   final bool isPlaying;
   final VoidCallback? onTap;
 
@@ -62,7 +65,8 @@ class MediaCard extends StatelessWidget {
       errorWidget: fallback,
     );
 
-    final double effectiveRadius = borderRadius ?? AppSpacing.rCard;
+    final double effectiveRadius = borderRadius ??
+        (classicArtwork && !isCircular ? AlbumPlaylistCards.radius : AppSpacing.rCard);
 
     return PressableScale(
       onTap: onTap,
@@ -81,13 +85,19 @@ class MediaCard extends StatelessWidget {
                 shape: isCircular ? BoxShape.circle : BoxShape.rectangle,
                 borderRadius: isCircular ? null : BorderRadius.circular(effectiveRadius),
                 boxShadow: [
-                  BoxShadow(
+                  if (!classicArtwork) BoxShadow(
                     color: Colors.black.withValues(alpha: 0.35),
                     blurRadius: 16,
                     offset: const Offset(0, 8),
                   ),
                 ],
               ),
+              foregroundDecoration: classicArtwork && !isCircular
+                  ? BoxDecoration(
+                      border: Border.all(color: Colors.white12, width: .5),
+                      borderRadius: BorderRadius.circular(effectiveRadius),
+                    )
+                  : null,
               child: ClipRRect(
                 borderRadius: isCircular
                     ? BorderRadius.circular(width / 2)

@@ -1256,6 +1256,29 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
                 onTap: () => showDockAppearance(context),
               ),
             ),
+            AMRow(
+              title: 'Album & Playlist Cards',
+              value: s.classicAlbumPlaylistCards ? 'Apple Music Classic' : 'Zenify Current',
+              chevron: true,
+              onTap: () => ZenDropdown.show<void>(
+                context: context,
+                title: 'Album & Playlist Cards',
+                items: [
+                  ZenDropdownItem(
+                    title: 'Zenify Current',
+                    icon: CupertinoIcons.square_grid_2x2,
+                    isSelected: !s.classicAlbumPlaylistCards,
+                    onTap: () => s.setClassicAlbumPlaylistCards(false),
+                  ),
+                  ZenDropdownItem(
+                    title: 'Apple Music Classic',
+                    icon: CupertinoIcons.music_note,
+                    isSelected: s.classicAlbumPlaylistCards,
+                    onTap: () => s.setClassicAlbumPlaylistCards(true),
+                  ),
+                ],
+              ),
+            ),
             AMSwitchRow(
               title: 'Fluid Mesh Canvas',
               subtitle: 'Reactive player backdrop',

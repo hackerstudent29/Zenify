@@ -1,0 +1,1169 @@
+diff --git a/mobile/lib/design_system/widgets/album_playlist_cards.dart b/mobile/lib/design_system/widgets/album_playlist_cards.dart
+new file mode 100644
+index 0000000..05ad21a
+--- /dev/null
++++ b/mobile/lib/design_system/widgets/album_playlist_cards.dart
+@@ -0,0 +1,39 @@
++import 'dart:math' as math;
++
++import 'package:flutter/material.dart';
++import 'package:provider/provider.dart';
++
++import '../../services/settings_service.dart';
++
++abstract final class AlbumPlaylistCards {
++  static const gutter = 20.0;
++  static const gap = 12.0;
++  static const radius = 10.0;
++
++  static bool classic(BuildContext context) =>
++      context.select<SettingsState?, bool>((settings) =>
++          settings?.classicAlbumPlaylistCards ?? false);
++
++  static double square(double viewportWidth) =>
++      ((viewportWidth - gutter - 2 * gap - 36) / 2)
++          .clamp(140.0, 220.0)
++          .toDouble();
++
++  /// Use the same artwork size in a grid and center the available columns.
++  static ({int columns, double inset, double width}) grid(double viewportWidth) {
++    final available = math.max(1.0, viewportWidth - 2 * gutter);
++    final width = math.min(square(viewportWidth), available);
++    final columns = math.max(1, ((available + gap) / (width + gap)).floor());
++    final inset = (viewportWidth - columns * width - (columns - 1) * gap) / 2;
++    return (columns: columns, inset: inset, width: width);
++  }
++
++  static Widget outline(Widget artwork) => DecoratedBox(
++    position: DecorationPosition.foreground,
++    decoration: BoxDecoration(
++      border: Border.all(color: Colors.white12, width: .5),
++      borderRadius: BorderRadius.circular(radius),
++    ),
++    child: artwork,
++  );
++}
+diff --git a/mobile/lib/design_system/widgets/media_card.dart b/mobile/lib/design_system/widgets/media_card.dart
+index 50fa297..93b685b 100644
+--- a/mobile/lib/design_system/widgets/media_card.dart
++++ b/mobile/lib/design_system/widgets/media_card.dart
+@@ -3,6 +3,7 @@ import '../../utils/media_normalizer.dart';
+ import '../tokens/app_colors.dart';
+ import '../tokens/app_spacing.dart';
+ import '../tokens/app_typography.dart';
++import 'album_playlist_cards.dart';
+ import 'equalizer_bars.dart';
+ import 'marquee_text.dart';
+ import 'monogram_avatar.dart';
+@@ -21,6 +22,7 @@ class MediaCard extends StatelessWidget {
+     this.width = 170.0,
+     this.twoLineTitle = false,
+     this.borderRadius,
++    this.classicArtwork = false,
+     this.isPlaying = false,
+     this.onTap,
+   });
+@@ -33,6 +35,7 @@ class MediaCard extends StatelessWidget {
+   final double width;
+   final bool twoLineTitle;
+   final double? borderRadius;
++  final bool classicArtwork;
+   final bool isPlaying;
+   final VoidCallback? onTap;
+ 
+@@ -62,7 +65,8 @@ class MediaCard extends StatelessWidget {
+       errorWidget: fallback,
+     );
+ 
+-    final double effectiveRadius = borderRadius ?? AppSpacing.rCard;
++    final double effectiveRadius = borderRadius ??
++        (classicArtwork && !isCircular ? AlbumPlaylistCards.radius : AppSpacing.rCard);
+ 
+     return PressableScale(
+       onTap: onTap,
+@@ -81,13 +85,19 @@ class MediaCard extends StatelessWidget {
+                 shape: isCircular ? BoxShape.circle : BoxShape.rectangle,
+                 borderRadius: isCircular ? null : BorderRadius.circular(effectiveRadius),
+                 boxShadow: [
+-                  BoxShadow(
++                  if (!classicArtwork) BoxShadow(
+                     color: Colors.black.withValues(alpha: 0.35),
+                     blurRadius: 16,
+                     offset: const Offset(0, 8),
+                   ),
+                 ],
+               ),
++              foregroundDecoration: classicArtwork && !isCircular
++                  ? BoxDecoration(
++                      border: Border.all(color: Colors.white12, width: .5),
++                      borderRadius: BorderRadius.circular(effectiveRadius),
++                    )
++                  : null,
+               child: ClipRRect(
+                 borderRadius: isCircular
+                     ? BorderRadius.circular(width / 2)
+diff --git a/mobile/lib/services/settings_service.dart b/mobile/lib/services/settings_service.dart
+index cf80d50..21c5e3b 100644
+--- a/mobile/lib/services/settings_service.dart
++++ b/mobile/lib/services/settings_service.dart
+@@ -137,6 +137,10 @@ class SettingsState extends ChangeNotifier {
+   bool _dynamicAlbumColors = true;
+   bool get dynamicAlbumColors => _dynamicAlbumColors;
+ 
++  static const _classicCardsKey = 'zen_classic_album_playlist_cards';
++  bool _classicAlbumPlaylistCards = false;
++  bool get classicAlbumPlaylistCards => _classicAlbumPlaylistCards;
++
+   bool _fluidMeshBg = true;
+   bool get fluidMeshBg => _fluidMeshBg;
+ 
+@@ -315,6 +319,7 @@ class SettingsState extends ChangeNotifier {
+ 
+     _accentColor = _prefs.getString('zen_accent_color') ?? 'crimson';
+     _dynamicAlbumColors = _prefs.getBool('zen_dynamic_album_colors') ?? true;
++    _classicAlbumPlaylistCards = _prefs.getBool(_classicCardsKey) ?? false;
+     _fluidMeshBg = _prefs.getBool('zen_fluid_mesh_bg') ?? true;
+     _fullBleedArtworkPlayer = _prefs.getBool('zen_full_bleed_artwork_player') ?? false;
+     _albumBackdropMode = _normalizeBackdropMode(
+@@ -753,6 +758,13 @@ class SettingsState extends ChangeNotifier {
+     notifyListeners();
+   }
+ 
++  void setClassicAlbumPlaylistCards(bool enabled) {
++    if (_classicAlbumPlaylistCards == enabled) return;
++    _classicAlbumPlaylistCards = enabled;
++    _prefs.setBool(_classicCardsKey, enabled);
++    notifyListeners();
++  }
++
+   void setFluidMeshBg(bool val) {
+     if (_fluidMeshBg == val) return;
+     _fluidMeshBg = val;
+diff --git a/mobile/lib/views/details/album_screen.dart b/mobile/lib/views/details/album_screen.dart
+index a61c5dc..b4668c2 100644
+--- a/mobile/lib/views/details/album_screen.dart
++++ b/mobile/lib/views/details/album_screen.dart
+@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
+ import 'package:share_plus/share_plus.dart';
+ import 'package:video_player/video_player.dart';
+ 
++import '../../design_system/widgets/album_playlist_cards.dart';
+ import '../../design_system/tokens/app_colors.dart';
+ import '../../design_system/widgets/apple_glass.dart';
+ import '../../design_system/widgets/equalizer_bars.dart';
+@@ -2691,16 +2692,19 @@ class _ReleaseShelf extends StatelessWidget {
+   final String? label;
+   @override
+   Widget build(BuildContext context) {
+-    final width = releaseUnit(context, 146);
+-    final gap = releaseUnit(context, 10);
++    final classic = AlbumPlaylistCards.classic(context);
++    final width = classic
++        ? AlbumPlaylistCards.square(MediaQuery.sizeOf(context).width)
++        : releaseUnit(context, 146);
++    final gap = classic ? AlbumPlaylistCards.gap : releaseUnit(context, 10);
+     final ext = width + gap;
+     return SizedBox(
+       height: releaseShelfHeight(context, width),
+       child: ListView.builder(
+         scrollDirection: Axis.horizontal,
+         padding: EdgeInsets.only(
+-          left: releaseUnit(context, 17),
+-          right: releaseUnit(context, 7),
++          left: classic ? AlbumPlaylistCards.gutter : releaseUnit(context, 17),
++          right: classic ? AlbumPlaylistCards.gutter - gap : releaseUnit(context, 7),
+         ),
+         physics: ReleaseSnapPhysics(
+           parent: const BouncingScrollPhysics(),
+@@ -2736,6 +2740,12 @@ class _ReleaseCard extends StatelessWidget {
+   final String? label;
+   @override
+   Widget build(BuildContext context) {
++    final classic = AlbumPlaylistCards.classic(context);
++    final cover = _Img(
++      item.cover,
++      radius: classic ? AlbumPlaylistCards.radius : releaseUnit(context, 4),
++      targetSize: 400,
++    );
+     final metadata = [
+       if (showArtist && item.artist.trim().isNotEmpty) item.artist,
+       if (item.isPlaylist || label == 'Playlist')
+@@ -2755,11 +2765,7 @@ class _ReleaseCard extends StatelessWidget {
+         children: [
+           AspectRatio(
+             aspectRatio: 1,
+-            child: _Img(
+-              item.cover,
+-              radius: releaseUnit(context, 4),
+-              targetSize: 400,
+-            ),
++            child: classic ? AlbumPlaylistCards.outline(cover) : cover,
+           ),
+           SizedBox(height: releaseUnit(context, 5)),
+           Text(
+@@ -2815,62 +2821,68 @@ class _ReleaseGridPageState extends State<_ReleaseGridPage> {
+   }
+ 
+   @override
+-  Widget build(BuildContext context) => Scaffold(
+-    backgroundColor: AppColors.bg,
+-    body: Stack(
+-      children: [
+-        GridView.builder(
+-          controller: _scroll,
+-          physics: const ClampingScrollPhysics(
+-            parent: AlwaysScrollableScrollPhysics(),
+-          ),
+-          padding: EdgeInsets.fromLTRB(
+-            releaseUnit(context, 17),
+-            math.max(
+-                  releaseUnit(context, 51),
+-                  MediaQuery.paddingOf(context).top + 4,
+-                ) +
+-                releaseUnit(context, 44),
+-            releaseUnit(context, 17),
+-            180 + MediaQuery.paddingOf(context).bottom,
+-          ),
+-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+-            crossAxisCount: 2,
+-            crossAxisSpacing: releaseUnit(context, 10),
+-            mainAxisSpacing: releaseUnit(context, 14),
+-            mainAxisExtent: releaseShelfHeight(
+-              context,
+-              (MediaQuery.sizeOf(context).width - releaseUnit(context, 44)) / 2,
++  Widget build(BuildContext context) {
++    final classic = AlbumPlaylistCards.classic(context);
++    final viewport = MediaQuery.sizeOf(context).width;
++    final grid = AlbumPlaylistCards.grid(viewport);
++    final inset = classic ? grid.inset : releaseUnit(context, 17);
++    return Scaffold(
++      backgroundColor: AppColors.bg,
++      body: Stack(
++        children: [
++          GridView.builder(
++            controller: _scroll,
++            physics: const ClampingScrollPhysics(
++              parent: AlwaysScrollableScrollPhysics(),
++            ),
++            padding: EdgeInsets.fromLTRB(
++              inset,
++              math.max(
++                    releaseUnit(context, 51),
++                    MediaQuery.paddingOf(context).top + 4,
++                  ) +
++                  releaseUnit(context, 44),
++              inset,
++              180 + MediaQuery.paddingOf(context).bottom,
++            ),
++            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
++              crossAxisCount: classic ? grid.columns : 2,
++              crossAxisSpacing: classic ? AlbumPlaylistCards.gap : releaseUnit(context, 10),
++              mainAxisSpacing: releaseUnit(context, 14),
++              mainAxisExtent: releaseShelfHeight(
++                context,
++                classic ? grid.width : (viewport - releaseUnit(context, 44)) / 2,
++              ),
++            ),
++            itemCount: widget.items.length,
++            itemBuilder: (ctx, i) => _ReleaseCard(
++              item: widget.items[i],
++              onTap: () => widget.onOpen(ctx, widget.items[i]),
+             ),
+           ),
+-          itemCount: widget.items.length,
+-          itemBuilder: (ctx, i) => _ReleaseCard(
+-            item: widget.items[i],
+-            onTap: () => widget.onOpen(ctx, widget.items[i]),
+-          ),
+-        ),
+-        Positioned(
+-          top: 0,
+-          left: 0,
+-          right: 0,
+-          child: DynamicIslandHeader(
+-            title: widget.title,
+-            showBack: true,
+-            showProfile: false,
+-            alwaysShowTitle: true,
+-            scrollController: _scroll,
+-            height: releaseUnit(context, 32),
+-            horizontalMargin: releaseUnit(context, 8.5),
+-            topPadding: math.max(
+-              MediaQuery.paddingOf(context).top + 4,
+-              releaseUnit(context, 51),
++          Positioned(
++            top: 0,
++            left: 0,
++            right: 0,
++            child: DynamicIslandHeader(
++              title: widget.title,
++              showBack: true,
++              showProfile: false,
++              alwaysShowTitle: true,
++              scrollController: _scroll,
++              height: releaseUnit(context, 32),
++              horizontalMargin: releaseUnit(context, 8.5),
++              topPadding: math.max(
++                MediaQuery.paddingOf(context).top + 4,
++                releaseUnit(context, 51),
++              ),
++              backIcon: Icons.arrow_back_rounded,
++              backIconSize: releaseUnit(context, 17),
++              onBack: () => Navigator.maybePop(context),
+             ),
+-            backIcon: Icons.arrow_back_rounded,
+-            backIconSize: releaseUnit(context, 17),
+-            onBack: () => Navigator.maybePop(context),
+           ),
+-        ),
+-      ],
+-    ),
+-  );
++        ],
++      ),
++    );
++  }
+ }
+diff --git a/mobile/lib/views/details/artist_screen.dart b/mobile/lib/views/details/artist_screen.dart
+index 9120751..05d92e7 100644
+--- a/mobile/lib/views/details/artist_screen.dart
++++ b/mobile/lib/views/details/artist_screen.dart
+@@ -14,6 +14,7 @@ import 'package:sensors_plus/sensors_plus.dart';
+ import 'package:url_launcher/url_launcher.dart';
+ import 'package:video_player/video_player.dart';
+ 
++import '../../design_system/widgets/album_playlist_cards.dart';
+ import '../../design_system/tokens/app_colors.dart';
+ import '../../design_system/widgets/equalizer_bars.dart';
+ import '../../design_system/widgets/apple_glass.dart';
+@@ -595,14 +596,21 @@ class _Cover extends StatelessWidget {
+     required this.subtitle,
+     required this.onTap,
+     this.circular = false,
++    this.albumPlaylistArtwork = true,
+   });
+   final String url, title, subtitle;
+   final VoidCallback onTap;
+-  final bool circular;
++  final bool circular, albumPlaylistArtwork;
+ 
+   @override
+   Widget build(BuildContext context) {
+-    final radius = _artistUnit(context, 4);
++    final classic = albumPlaylistArtwork && !circular && AlbumPlaylistCards.classic(context);
++    final cover = _Img(
++      url,
++      circular: circular,
++      radius: classic ? AlbumPlaylistCards.radius : _artistUnit(context, 4),
++      targetSize: circular ? 256 : 400,
++    );
+     final align = circular ? TextAlign.center : TextAlign.start;
+     return _Press(
+       onTap: onTap,
+@@ -615,12 +623,7 @@ class _Cover extends StatelessWidget {
+         children: [
+           AspectRatio(
+             aspectRatio: 1,
+-            child: _Img(
+-              url,
+-              circular: circular,
+-              radius: radius,
+-              targetSize: circular ? 256 : 400,
+-            ),
++            child: classic ? AlbumPlaylistCards.outline(cover) : cover,
+           ),
+           SizedBox(height: _artistUnit(context, circular ? 6 : 5)),
+           Text(
+@@ -661,16 +664,20 @@ class _Shelf extends StatelessWidget {
+     required this.count,
+     required this.builder,
+     this.people = false,
++    this.albumPlaylistArtwork = true,
+   });
+   final int count;
+   final Widget Function(int) builder;
+-  final bool people;
++  final bool people, albumPlaylistArtwork;
+ 
+   @override
+   Widget build(BuildContext context) {
+-    final margin = _artistUnit(context, 17);
+-    final gap = _artistUnit(context, 10);
+-    final width = _artistUnit(context, people ? 94 : 146);
++    final classic = albumPlaylistArtwork && !people && AlbumPlaylistCards.classic(context);
++    final margin = classic ? AlbumPlaylistCards.gutter : _artistUnit(context, 17);
++    final gap = classic ? AlbumPlaylistCards.gap : _artistUnit(context, 10);
++    final width = classic
++        ? AlbumPlaylistCards.square(MediaQuery.sizeOf(context).width)
++        : _artistUnit(context, people ? 94 : 146);
+     final extent = width + gap;
+     final labels = people
+         ? _artistTextRoom(context, 12, 2)
+@@ -2107,6 +2114,7 @@ class _ArtistScreenState extends State<ArtistScreen>
+     required String title,
+     required String subtitle,
+     required List<_ArtistSheetEntry> entries,
++    bool albumPlaylistArtwork = true,
+   }) {
+     if (entries.isEmpty) return;
+     HapticFeedback.selectionClick();
+@@ -2114,129 +2122,133 @@ class _ArtistScreenState extends State<ArtistScreen>
+     final videos = entries.every((e) => e.isVideo);
+     Navigator.of(context).push(
+       ZenPageRoute(
+-        builder: (_) => _ArtistSectionPage(
+-          title: title,
+-          slivers: [
+-            if (people)
+-              SliverList.builder(
+-                itemCount: entries.length,
+-                itemBuilder: (_, i) {
+-                  final e = entries[i];
+-                  return _Press(
+-                    scale: .98,
+-                    onTap: e.onTap,
+-                    child: Padding(
+-                      padding: EdgeInsets.symmetric(
+-                        horizontal: _artistUnit(context, 17),
+-                      ),
+-                      child: Row(
+-                        children: [
+-                          SizedBox.square(
+-                            dimension: _artistUnit(context, 40),
+-                            child: _Img(
+-                              e.coverUrl,
+-                              circular: true,
+-                              targetSize: 160,
+-                            ),
++        builder: (context) {
++          final classic = albumPlaylistArtwork && !people && !videos &&
++              AlbumPlaylistCards.classic(context);
++          final viewport = MediaQuery.sizeOf(context).width;
++          final grid = AlbumPlaylistCards.grid(viewport);
++          return _ArtistSectionPage(
++              title: title,
++              slivers: [
++                if (people)
++                  SliverList.builder(
++                    itemCount: entries.length,
++                    itemBuilder: (_, i) {
++                      final e = entries[i];
++                      return _Press(
++                        scale: .98,
++                        onTap: e.onTap,
++                        child: Padding(
++                          padding: EdgeInsets.symmetric(
++                            horizontal: _artistUnit(context, 17),
+                           ),
+-                          SizedBox(width: _artistUnit(context, 10)),
+-                          Expanded(
+-                            child: Container(
+-                              height: math.max(
+-                                _artistUnit(context, 48),
+-                                _artistTextRoom(context, 14, 1) + 8,
++                          child: Row(
++                            children: [
++                              SizedBox.square(
++                                dimension: _artistUnit(context, 40),
++                                child: _Img(
++                                  e.coverUrl,
++                                  circular: true,
++                                  targetSize: 160,
++                                ),
+                               ),
+-                              alignment: Alignment.centerLeft,
+-                              decoration: const BoxDecoration(
+-                                border: Border(
+-                                  bottom: BorderSide(
+-                                    color: Colors.white12,
+-                                    width: .5,
++                              SizedBox(width: _artistUnit(context, 10)),
++                              Expanded(
++                                child: Container(
++                                  height: math.max(
++                                    _artistUnit(context, 48),
++                                    _artistTextRoom(context, 14, 1) + 8,
++                                  ),
++                                  alignment: Alignment.centerLeft,
++                                  decoration: const BoxDecoration(
++                                    border: Border(
++                                      bottom: BorderSide(
++                                        color: Colors.white12,
++                                        width: .5,
++                                      ),
++                                    ),
++                                  ),
++                                  child: Text(
++                                    e.title,
++                                    maxLines: 1,
++                                    overflow: TextOverflow.ellipsis,
++                                    style: TextStyle(
++                                      fontSize: _artistUnit(context, 14),
++                                      color: Colors.white,
++                                    ),
+                                   ),
+                                 ),
+                               ),
+-                              child: Text(
++                            ],
++                          ),
++                        ),
++                      );
++                    },
++                  )
++                else
++                  SliverPadding(
++                    padding: EdgeInsets.symmetric(
++                      horizontal: classic ? grid.inset : _artistUnit(context, 17),
++                    ),
++                    sliver: SliverGrid.builder(
++                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
++                        crossAxisCount: classic ? grid.columns : 2,
++                        crossAxisSpacing: classic ? AlbumPlaylistCards.gap : _artistUnit(context, 10),
++                        mainAxisSpacing: _artistUnit(context, 14),
++                        mainAxisExtent:
++                            (classic ? grid.width : (viewport - _artistUnit(context, 44)) / 2) *
++                                (videos ? 9 / 16 : 1) +
++                            _artistTextRoom(context, 12.5, 1) +
++                            _artistTextRoom(context, 11.5, 1) +
++                            _artistUnit(context, 18),
++                      ),
++                      itemCount: entries.length,
++                      itemBuilder: (_, i) {
++                        final e = entries[i];
++                        return _Press(
++                          scale: .98,
++                          onTap: e.onTap,
++                          child: Column(
++                            crossAxisAlignment: CrossAxisAlignment.start,
++                            children: [
++                              AspectRatio(
++                                aspectRatio: e.isVideo ? 16 / 9 : 1,
++                                child: _Img(
++                                  e.coverUrl,
++                                  radius: classic ? AlbumPlaylistCards.radius : _artistUnit(context, 4),
++                                  targetSize: e.isVideo ? 720 : 400,
++                                ),
++                              ),
++                              SizedBox(height: _artistUnit(context, 5)),
++                              Text(
+                                 e.title,
+                                 maxLines: 1,
+                                 overflow: TextOverflow.ellipsis,
+                                 style: TextStyle(
+-                                  fontSize: _artistUnit(context, 14),
++                                  fontSize: _artistUnit(context, 12.5),
++                                  fontWeight: FontWeight.w400,
+                                   color: Colors.white,
+                                 ),
+                               ),
+-                            ),
++                              if (e.subtitle.isNotEmpty)
++                                Text(
++                                  e.subtitle,
++                                  maxLines: 1,
++                                  overflow: TextOverflow.ellipsis,
++                                  style: TextStyle(
++                                    fontSize: _artistUnit(context, 11.5),
++                                    color: Colors.white70,
++                                  ),
++                                ),
++                            ],
+                           ),
+-                        ],
+-                      ),
++                        );
++                      },
+                     ),
+-                  );
+-                },
+-              )
+-            else
+-              SliverPadding(
+-                padding: EdgeInsets.symmetric(
+-                  horizontal: _artistUnit(context, 17),
+-                ),
+-                sliver: SliverGrid.builder(
+-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+-                    crossAxisCount: 2,
+-                    crossAxisSpacing: _artistUnit(context, 10),
+-                    mainAxisSpacing: _artistUnit(context, 14),
+-                    mainAxisExtent:
+-                        (MediaQuery.sizeOf(context).width -
+-                                _artistUnit(context, 44)) /
+-                            2 *
+-                            (videos ? 9 / 16 : 1) +
+-                        _artistTextRoom(context, 12.5, 1) +
+-                        _artistTextRoom(context, 11.5, 1) +
+-                        _artistUnit(context, 18),
+                   ),
+-                  itemCount: entries.length,
+-                  itemBuilder: (_, i) {
+-                    final e = entries[i];
+-                    return _Press(
+-                      scale: .98,
+-                      onTap: e.onTap,
+-                      child: Column(
+-                        crossAxisAlignment: CrossAxisAlignment.start,
+-                        children: [
+-                          AspectRatio(
+-                            aspectRatio: e.isVideo ? 16 / 9 : 1,
+-                            child: _Img(
+-                              e.coverUrl,
+-                              radius: _artistUnit(context, 4),
+-                              targetSize: e.isVideo ? 720 : 400,
+-                            ),
+-                          ),
+-                          SizedBox(height: _artistUnit(context, 5)),
+-                          Text(
+-                            e.title,
+-                            maxLines: 1,
+-                            overflow: TextOverflow.ellipsis,
+-                            style: TextStyle(
+-                              fontSize: _artistUnit(context, 12.5),
+-                              fontWeight: FontWeight.w400,
+-                              color: Colors.white,
+-                            ),
+-                          ),
+-                          if (e.subtitle.isNotEmpty)
+-                            Text(
+-                              e.subtitle,
+-                              maxLines: 1,
+-                              overflow: TextOverflow.ellipsis,
+-                              style: TextStyle(
+-                                fontSize: _artistUnit(context, 11.5),
+-                                color: Colors.white70,
+-                              ),
+-                            ),
+-                        ],
+-                      ),
+-                    );
+-                  },
+-                ),
+-              ),
+-          ],
+-        ),
++              ],
++          );
++        },
+       ),
+     );
+   }
+@@ -3273,6 +3285,7 @@ class _ArtistScreenState extends State<ArtistScreen>
+                                 'Podcasts & Episodes',
+                                 onSeeAll: () => _showAllSection(
+                                   title: 'Podcasts & Episodes',
++                                  albumPlaylistArtwork: false,
+                                   subtitle: name,
+                                   entries: [
+                                     for (final p in podcasts)
+@@ -3297,8 +3310,10 @@ class _ArtistScreenState extends State<ArtistScreen>
+                               ),
+                               _Shelf(
+                                 key: const PageStorageKey('artist-podcasts'),
++                                albumPlaylistArtwork: false,
+                                 count: podcasts.length,
+                                 builder: (i) => _Cover(
++                                  albumPlaylistArtwork: false,
+                                   url: podcasts[i].coverUrl,
+                                   title: podcasts[i].title,
+                                   subtitle: podcasts[i].subtitle ?? 'Podcast',
+diff --git a/mobile/lib/views/details/category_screen.dart b/mobile/lib/views/details/category_screen.dart
+index cbffc32..d2dece7 100644
+--- a/mobile/lib/views/details/category_screen.dart
++++ b/mobile/lib/views/details/category_screen.dart
+@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
+ import 'package:provider/provider.dart';
+ import 'package:share_plus/share_plus.dart';
+ 
++import '../../design_system/widgets/album_playlist_cards.dart';
+ import '../../design_system/tokens/app_colors.dart';
+ import '../../design_system/widgets/apple_glass.dart';
+ import '../../design_system/widgets/equalizer_bars.dart';
+@@ -1238,7 +1239,12 @@ class _CategoryScreenState extends State<CategoryScreen> {
+ 
+   List<Widget> _buildAlbumsSection() {
+     if (_albums.isEmpty) return const [];
+-    final size = releaseUnit(context, 146);
++    final classic = AlbumPlaylistCards.classic(context);
++    final size = classic
++        ? AlbumPlaylistCards.square(MediaQuery.sizeOf(context).width)
++        : releaseUnit(context, 146);
++    final gap = classic ? AlbumPlaylistCards.gap : releaseUnit(context, 10);
++    final radius = classic ? AlbumPlaylistCards.radius : releaseUnit(context, 4);
+ 
+     return [
+       const SliverToBoxAdapter(child: SizedBox(height: 28)),
+@@ -1250,18 +1256,18 @@ class _CategoryScreenState extends State<CategoryScreen> {
+             scrollDirection: Axis.horizontal,
+             physics: ReleaseSnapPhysics(
+               parent: const BouncingScrollPhysics(),
+-              itemExtent: size + releaseUnit(context, 10),
++              itemExtent: size + gap,
+             ),
+             padding: EdgeInsets.only(
+-              left: releaseUnit(context, 17),
+-              right: releaseUnit(context, 7),
++              left: classic ? AlbumPlaylistCards.gutter : releaseUnit(context, 17),
++              right: classic ? AlbumPlaylistCards.gutter - gap : releaseUnit(context, 7),
+             ),
+             itemCount: _albums.length,
+-            itemExtent: size + releaseUnit(context, 10),
++            itemExtent: size + gap,
+             itemBuilder: (context, i) {
+               final alb = _albums[i];
+               return Padding(
+-                padding: EdgeInsets.only(right: releaseUnit(context, 10)),
++                padding: EdgeInsets.only(right: gap),
+                 child: SizedBox(
+                   width: size,
+                   child: _Press(
+@@ -1289,17 +1295,15 @@ class _CategoryScreenState extends State<CategoryScreen> {
+                           child: DecoratedBox(
+                             position: DecorationPosition.foreground,
+                             decoration: BoxDecoration(
+-                              borderRadius: BorderRadius.circular(
+-                                releaseUnit(context, 4),
+-                              ),
++                              borderRadius: BorderRadius.circular(radius),
+                               border: Border.all(
+                                 color: Colors.white.withValues(alpha: 0.10),
+-                                width: 0.75,
++                                width: classic ? .5 : .75,
+                               ),
+                             ),
+                             child: _Img(
+                               alb.coverUrl,
+-                              radius: releaseUnit(context, 4),
++                              radius: radius,
+                               cacheWidth: 400,
+                             ),
+                           ),
+diff --git a/mobile/lib/views/home/home_screen.dart b/mobile/lib/views/home/home_screen.dart
+index afd908d..d1cb56b 100644
+--- a/mobile/lib/views/home/home_screen.dart
++++ b/mobile/lib/views/home/home_screen.dart
+@@ -13,6 +13,7 @@ import 'package:flutter/scheduler.dart';
+ import 'package:flutter/services.dart';
+ import 'package:provider/provider.dart';
+ 
++import '../../design_system/widgets/album_playlist_cards.dart';
+ import '../../design_system/tokens/app_colors.dart';
+ import '../../design_system/widgets/equalizer_bars.dart';
+ import '../../design_system/zen.dart';
+@@ -480,8 +481,10 @@ class _Shelf extends StatefulWidget {
+     required this.builder,
+     this.leadId,
+     this.controller,
++    this.classicCards = false,
+   });
+   final double height, itemExtent;
++  final bool classicCards;
+   final int count;
+   final Widget Function(BuildContext, int) builder;
+   final String? leadId;
+@@ -529,8 +532,8 @@ class _ShelfState extends State<_Shelf> {
+         controller: _sc,
+         scrollDirection: Axis.horizontal,
+         padding: EdgeInsets.only(
+-          left: rootPageUnit(context, 17),
+-          right: rootPageUnit(context, 7),
++          left: widget.classicCards ? AlbumPlaylistCards.gutter : rootPageUnit(context, 17),
++          right: widget.classicCards ? AlbumPlaylistCards.gutter - AlbumPlaylistCards.gap : rootPageUnit(context, 7),
+         ),
+         physics: SnapSpringPhysics(
+           parent: const BouncingScrollPhysics(),
+@@ -543,7 +546,7 @@ class _ShelfState extends State<_Shelf> {
+         cacheExtent: widget.itemExtent,
+         itemBuilder: (c, i) => RepaintBoundary(
+           child: Padding(
+-            padding: EdgeInsets.only(right: rootPageUnit(context, 10)),
++            padding: EdgeInsets.only(right: widget.classicCards ? AlbumPlaylistCards.gap : rootPageUnit(context, 10)),
+             child: widget.builder(c, i),
+           ),
+         ),
+@@ -880,16 +883,18 @@ class _CoverCard extends StatelessWidget {
+     this.artists,
+     this.playing = false,
+     this.current = false,
++    this.classicArtwork = false,
+   });
+   final String url, title, subtitle;
+   final List<ArtistRef>? artists;
+   final VoidCallback onTap;
+   final bool playing, current;
++  final bool classicArtwork;
+   final bool circular = false;
+ 
+   @override
+   Widget build(BuildContext context) {
+-    final radius = rootPageUnit(context, 4);
++    final radius = classicArtwork ? AlbumPlaylistCards.radius : rootPageUnit(context, 4);
+     return SpringPress(
+       onTap: onTap,
+       child: Column(
+@@ -901,9 +906,13 @@ class _CoverCard extends StatelessWidget {
+           AspectRatio(
+             aspectRatio: 1,
+             child: DecoratedBox(
++              position: DecorationPosition.foreground,
+               decoration: BoxDecoration(
+                 shape: circular ? BoxShape.circle : BoxShape.rectangle,
+                 borderRadius: circular ? null : BorderRadius.circular(radius),
++                border: classicArtwork
++                    ? Border.all(color: Colors.white12, width: .5)
++                    : null,
+               ),
+               child: ClipRRect(
+                 borderRadius: circular
+@@ -4025,6 +4034,11 @@ class _HomeScreenState extends State<HomeScreen> {
+     final country = CountryService.instance.currentCountry;
+     final gap = rootPageUnit(context, 10);
+     final cw = rootPageUnit(context, 146);
++    final classicCards = AlbumPlaylistCards.classic(context);
++    final releaseWidth = classicCards
++        ? AlbumPlaylistCards.square(MediaQuery.sizeOf(context).width)
++        : cw;
++    final releaseExtent = releaseWidth + (classicCards ? AlbumPlaylistCards.gap : gap);
+     final ext = cw + gap;
+     final artistSize = rootPageUnit(context, 134);
+     final artistExt = artistSize + gap;
+@@ -4825,12 +4839,14 @@ class _HomeScreenState extends State<HomeScreen> {
+                                 ),
+                               ),
+                               _Shelf(
+-                                height: cw + labels,
+-                                itemExtent: ext,
++                                height: releaseWidth + labels,
++                                itemExtent: releaseExtent,
++                                classicCards: classicCards,
+                                 count: _homeAlbums.length,
+                                 builder: (c, i) {
+                                   final alb = _homeAlbums[i];
+                                   return _CoverCard(
++                                    classicArtwork: classicCards,
+                                     url: alb.coverUrl,
+                                     title: MediaNormalizer.cleanAlbumTitle(
+                                       alb.title,
+@@ -4884,12 +4900,14 @@ class _HomeScreenState extends State<HomeScreen> {
+                                 ),
+                               ),
+                               _Shelf(
+-                                height: cw + labels,
+-                                itemExtent: ext,
++                                height: releaseWidth + labels,
++                                itemExtent: releaseExtent,
++                                classicCards: classicCards,
+                                 count: _homeSingles.length,
+                                 builder: (c, i) {
+                                   final sgl = _homeSingles[i];
+                                   return _CoverCard(
++                                    classicArtwork: classicCards,
+                                     url: sgl.coverUrl,
+                                     title: MediaNormalizer.cleanTitle(
+                                       sgl.title,
+diff --git a/mobile/lib/views/library/library_screen.dart b/mobile/lib/views/library/library_screen.dart
+index 139c90c..10b71dd 100644
+--- a/mobile/lib/views/library/library_screen.dart
++++ b/mobile/lib/views/library/library_screen.dart
+@@ -16,6 +16,7 @@ import 'package:flutter/services.dart';
+ import 'package:provider/provider.dart';
+ import 'package:share_plus/share_plus.dart';
+ 
++import '../../design_system/widgets/album_playlist_cards.dart';
+ import '../../data/datasources/catalog_datasource.dart';
+ import '../../design_system/tokens/app_typography.dart';
+ import '../../design_system/widgets/apple_glass.dart';
+@@ -73,7 +74,21 @@ TextStyle _t(
+ 
+ String _n(int n, String one, String many) => '$n ${n == 1 ? one : many}';
+ 
++double _collectionGridInset(BuildContext context) =>
++    AlbumPlaylistCards.classic(context)
++        ? AlbumPlaylistCards.grid(MediaQuery.sizeOf(context).width).inset
++        : 20;
++
+ SliverGridDelegateWithFixedCrossAxisCount _gridDelegate(BuildContext context) {
++  if (AlbumPlaylistCards.classic(context)) {
++    final grid = AlbumPlaylistCards.grid(MediaQuery.sizeOf(context).width);
++    return SliverGridDelegateWithFixedCrossAxisCount(
++      crossAxisCount: grid.columns,
++      crossAxisSpacing: AlbumPlaylistCards.gap,
++      mainAxisSpacing: AlbumPlaylistCards.gap,
++      mainAxisExtent: grid.width + MediaQuery.textScalerOf(context).scale(38) + 10,
++    );
++  }
+   return const SliverGridDelegateWithFixedCrossAxisCount(
+     crossAxisCount: 2,
+     crossAxisSpacing: 16,
+@@ -1314,8 +1329,10 @@ class _Item {
+     required this.cover,
+     required this.onTap,
+     this.onLong,
++    this.artistTile = false,
+   });
+   final String title, sub;
++  final bool artistTile;
+   final Widget cover;
+   final VoidCallback onTap;
+   final VoidCallback? onLong;
+@@ -1425,6 +1442,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
+         _Item(
+           title: art.name,
+           sub: 'Artist',
++          artistTile: true,
+           cover: _Avatar(
+             ArtistService.instance.getCachedImage(art.name) ?? art.cover,
+             160,
+@@ -1498,8 +1516,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
+         }
+         final items = _recent(store);
+         final margin = rootPageUnit(context, 17);
+-        final gap = rootPageUnit(context, 10.5);
+-        final w = (MediaQuery.sizeOf(context).width - margin * 2 - gap) / 2;
++        final classic = AlbumPlaylistCards.classic(context);
++        final viewport = MediaQuery.sizeOf(context).width;
++        final grid = AlbumPlaylistCards.grid(viewport);
++        final gap = classic ? AlbumPlaylistCards.gap : rootPageUnit(context, 10.5);
++        final w = classic ? grid.width : (viewport - margin * 2 - gap) / 2;
+         final textScaler = MediaQuery.textScalerOf(context);
+         final labels =
+             textScaler.scale(rootPageUnit(context, 13)) * 1.30 +
+@@ -1579,11 +1600,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
+             ),
+             if (items.isNotEmpty)
+               SliverPadding(
+-                padding: EdgeInsets.symmetric(horizontal: margin),
++                padding: EdgeInsets.symmetric(horizontal: classic ? grid.inset : margin),
+                 sliver: SliverGrid(
+                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+-                    crossAxisCount: 2,
+-                    mainAxisSpacing: rootPageUnit(context, 18),
++                    crossAxisCount: classic ? grid.columns : 2,
++                    mainAxisSpacing: classic ? AlbumPlaylistCards.gap : rootPageUnit(context, 18),
+                     crossAxisSpacing: gap,
+                     mainAxisExtent: w + labels,
+                   ),
+@@ -1688,7 +1709,12 @@ class _Tile extends StatelessWidget {
+           children: [
+             AspectRatio(
+               aspectRatio: 1,
+-              child: _Frame(radius: rootGrid ? 6 * u : 6, child: item.cover),
++              child: _Frame(
++                radius: AlbumPlaylistCards.classic(context) && !item.artistTile
++                    ? AlbumPlaylistCards.radius
++                    : (rootGrid ? 6 * u : 6),
++                child: item.cover,
++              ),
+             ),
+             SizedBox(height: rootGrid ? 6 * u : 8),
+             Text(
+@@ -1842,7 +1868,7 @@ class _PlaylistsPage extends StatelessWidget {
+             )
+           else
+             SliverPadding(
+-              padding: const EdgeInsets.symmetric(horizontal: 20),
++              padding: EdgeInsets.symmetric(horizontal: _collectionGridInset(ctx)),
+               sliver: SliverGrid(
+                 gridDelegate: _gridDelegate(ctx),
+                 delegate: SliverChildBuilderDelegate((c, i) {
+@@ -2709,7 +2735,7 @@ class _AlbumsPageState extends State<_AlbumsPage> {
+             )
+           else
+             SliverPadding(
+-              padding: const EdgeInsets.symmetric(horizontal: 20),
++              padding: EdgeInsets.symmetric(horizontal: _collectionGridInset(ctx)),
+               sliver: SliverGrid(
+                 gridDelegate: _gridDelegate(ctx),
+                 delegate: SliverChildBuilderDelegate(
+@@ -2750,7 +2776,10 @@ class _AlbumCard extends StatelessWidget {
+         children: [
+           AspectRatio(
+             aspectRatio: 1,
+-            child: _Frame(child: _Cover(cover, radius: 0)),
++            child: _Frame(
++              radius: AlbumPlaylistCards.classic(context) ? AlbumPlaylistCards.radius : 6,
++              child: _Cover(cover, radius: 0),
++            ),
+           ),
+           const SizedBox(height: 8),
+           Text(
+diff --git a/mobile/lib/views/search/search_screen.dart b/mobile/lib/views/search/search_screen.dart
+index 1c9048f..1536e75 100644
+--- a/mobile/lib/views/search/search_screen.dart
++++ b/mobile/lib/views/search/search_screen.dart
+@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
+ import 'package:provider/provider.dart';
+ import 'package:shared_preferences/shared_preferences.dart';
+ 
++import '../../design_system/widgets/album_playlist_cards.dart';
+ import '../../data/datasources/catalog_datasource.dart';
+ import '../../design_system/tokens/app_colors.dart';
+ import '../../design_system/widgets/equalizer_bars.dart';
+@@ -1779,6 +1780,7 @@ class _SearchScreenState extends State<SearchScreen>
+     required int count,
+     required Widget Function(int i) item,
+     VoidCallback? onSeeAll,
++    double gap = _kGap,
+   }) {
+     return Column(
+       crossAxisAlignment: CrossAxisAlignment.start,
+@@ -1792,10 +1794,10 @@ class _SearchScreenState extends State<SearchScreen>
+           height: height,
+           child: ListView.separated(
+             scrollDirection: Axis.horizontal,
+-            physics: _SearchSnapPhysics(itemExtent: extent + _kGap),
++            physics: _SearchSnapPhysics(itemExtent: extent + gap),
+             padding: const EdgeInsets.symmetric(horizontal: _kEdge),
+             itemCount: count,
+-            separatorBuilder: (_, _) => const SizedBox(width: _kGap),
++            separatorBuilder: (_, _) => SizedBox(width: gap),
+             itemBuilder: (context, i) =>
+                 SpringIn(delayMs: (i % 5) * 32, rise: 18, child: item(i)),
+           ),
+@@ -1811,18 +1813,20 @@ class _SearchScreenState extends State<SearchScreen>
+     VoidCallback? seeAll,
+   }) {
+     final w = MediaQuery.sizeOf(context).width;
+-    final ext = (w - 20) / 2.18;
+-    final cw = ext - 14;
++    final classic = AlbumPlaylistCards.classic(context);
++    final cw = classic ? AlbumPlaylistCards.square(w) : (w - 20) / 2.18 - 14;
+     return _carousel(
+       title: title,
+       height: cw + 78,
+       extent: cw,
++      gap: classic ? AlbumPlaylistCards.gap : _kGap,
+       count: albums.length,
+       onSeeAll: seeAll,
+       item: (i) {
+         final a = albums[i];
+         return MediaCard(
+           width: cw,
++          classicArtwork: classic,
+           twoLineTitle: true,
+           title: a.title,
+           subtitle: _albumSub(a),
+@@ -1838,18 +1842,20 @@ class _SearchScreenState extends State<SearchScreen>
+     VoidCallback? seeAll,
+   }) {
+     final w = MediaQuery.sizeOf(context).width;
+-    final ext = (w - 20) / 2.18;
+-    final cw = ext - 14;
++    final classic = AlbumPlaylistCards.classic(context);
++    final cw = classic ? AlbumPlaylistCards.square(w) : (w - 20) / 2.18 - 14;
+     return _carousel(
+       title: 'Playlists',
+       height: cw + 78,
+       extent: cw,
++      gap: classic ? AlbumPlaylistCards.gap : _kGap,
+       count: playlists.length,
+       onSeeAll: seeAll,
+       item: (i) {
+         final p = playlists[i];
+         return MediaCard(
+           width: cw,
++          classicArtwork: classic,
+           twoLineTitle: true,
+           title: p.title,
+           subtitle: _playlistSub(p),
+@@ -3656,7 +3662,7 @@ class _SearchScreenState extends State<SearchScreen>
+   Widget _grid({
+     required String title,
+     required int count,
+-    required Widget Function(int i, double cardWidth) item,
++    required Widget Function(int i, double cardWidth, bool classic) item,
+   }) {
+     return Column(
+       crossAxisAlignment: CrossAxisAlignment.start,
+@@ -3664,22 +3670,25 @@ class _SearchScreenState extends State<SearchScreen>
+         _sectionHeader(title),
+         LayoutBuilder(
+           builder: (context, constraints) {
+-            final cardWidth = (constraints.maxWidth - 40 - 14) / 2;
++            final classic = AlbumPlaylistCards.classic(context);
++            final grid = AlbumPlaylistCards.grid(constraints.maxWidth);
++            final cardWidth =
++                classic ? grid.width : (constraints.maxWidth - 40 - 14) / 2;
+             return GridView.builder(
+               shrinkWrap: true,
+               physics: const NeverScrollableScrollPhysics(),
+-              padding: const EdgeInsets.symmetric(horizontal: _kEdge),
++              padding: EdgeInsets.symmetric(horizontal: classic ? grid.inset : _kEdge),
+               itemCount: count,
+               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+-                crossAxisCount: 2,
+-                crossAxisSpacing: 14,
++                crossAxisCount: classic ? grid.columns : 2,
++                crossAxisSpacing: classic ? AlbumPlaylistCards.gap : 14,
+                 mainAxisSpacing: 18,
+                 mainAxisExtent: cardWidth + 74,
+               ),
+               itemBuilder: (context, i) => SpringIn(
+                 delayMs: i < 8 ? i * 26 : 0,
+                 rise: 16,
+-                child: item(i, cardWidth),
++                child: item(i, cardWidth, classic),
+               ),
+             );
+           },
+@@ -3693,10 +3702,11 @@ class _SearchScreenState extends State<SearchScreen>
+     return _grid(
+       title: 'Albums',
+       count: albums.length,
+-      item: (i, w) {
++      item: (i, w, classic) {
+         final a = albums[i];
+         return MediaCard(
+           width: w,
++          classicArtwork: classic,
+           twoLineTitle: true,
+           title: a.title,
+           subtitle: _albumSub(a),
+@@ -3712,10 +3722,11 @@ class _SearchScreenState extends State<SearchScreen>
+     return _grid(
+       title: 'Playlists',
+       count: playlists.length,
+-      item: (i, w) {
++      item: (i, w, classic) {
+         final p = playlists[i];
+         return MediaCard(
+           width: w,
++          classicArtwork: classic,
+           twoLineTitle: true,
+           title: p.title,
+           subtitle: _playlistSub(p),
+diff --git a/mobile/lib/views/settings/settings_screen.dart b/mobile/lib/views/settings/settings_screen.dart
+index 83e9084..1c31be1 100644
+--- a/mobile/lib/views/settings/settings_screen.dart
++++ b/mobile/lib/views/settings/settings_screen.dart
+@@ -1256,6 +1256,29 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
+                 onTap: () => showDockAppearance(context),
+               ),
+             ),
++            AMRow(
++              title: 'Album & Playlist Cards',
++              value: s.classicAlbumPlaylistCards ? 'Apple Music Classic' : 'Zenify Current',
++              chevron: true,
++              onTap: () => ZenDropdown.show<void>(
++                context: context,
++                title: 'Album & Playlist Cards',
++                items: [
++                  ZenDropdownItem(
++                    title: 'Zenify Current',
++                    icon: CupertinoIcons.square_grid_2x2,
++                    isSelected: !s.classicAlbumPlaylistCards,
++                    onTap: () => s.setClassicAlbumPlaylistCards(false),
++                  ),
++                  ZenDropdownItem(
++                    title: 'Apple Music Classic',
++                    icon: CupertinoIcons.music_note,
++                    isSelected: s.classicAlbumPlaylistCards,
++                    onTap: () => s.setClassicAlbumPlaylistCards(true),
++                  ),
++                ],
++              ),
++            ),
+             AMSwitchRow(
+               title: 'Fluid Mesh Canvas',
+               subtitle: 'Reactive player backdrop',

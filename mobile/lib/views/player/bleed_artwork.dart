@@ -11,11 +11,10 @@ import 'package:flutter/scheduler.dart';
 
 import '../../services/crossfade_controller.dart';
 import 'artmesh_background.dart';
+import 'player_artwork_backdrop.dart';
 
 /// Artwork service and player background facade.
-/// The sharp/feathered foreground and the spatial colour field are independent.
-/// The small opaque field is ready before the expensive foreground bake.
-/// No per-frame image blur, palette extraction, or pixel readback is used.
+/// Both small textures are cached from the same cover before the foreground bake.
 
 const int _kBakePx = 480;
 
@@ -53,6 +52,7 @@ class BleedArtwork {
     required this.key,
     required this.image,
     this.backdrop,
+    this.playerBackdrop,
     required this.average,
     required this.scrim,
     this.colors = const [],
@@ -68,6 +68,9 @@ class BleedArtwork {
   /// Opaque artwork-derived colour field, ready for mesh deformation.
   final ui.Image? backdrop;
 
+  /// Small ungraded cover used by the full player backdrop.
+  final ui.Image? playerBackdrop;
+
   /// Average colour of the cover (handy for tints).
   final Color average;
 
@@ -80,6 +83,8 @@ class BleedArtwork {
   /// Normalized artwork area share (sum = 1.0) corresponding to [colors].
   final List<double> colorWeights;
 }
+
+typedef _ArtworkFields = ({ArtMeshField mesh, ui.Image playerBackdrop});
 
 class BleedArtworkService {
   BleedArtworkService._();
@@ -98,11 +103,15 @@ class BleedArtworkService {
   final LinkedHashMap<String, BleedArtwork> _cache =
       LinkedHashMap<String, BleedArtwork>();
   final Map<String, Future<BleedArtwork?>> _inflight = {};
-  final LinkedHashMap<String, ArtMeshField> _meshCache = LinkedHashMap();
+  final LinkedHashMap<String, _ArtworkFields> _meshCache = LinkedHashMap();
   final Map<String, List<void Function(List<Color>)>> _colorWaiters = {};
 
   /// Early background access, even while the full-size foreground is baking.
-  ArtMeshField? peekMesh(String key) {
+  ArtMeshField? peekMesh(String key) => _peekFields(key)?.mesh;
+
+  ui.Image? peekPlayerBackdrop(String key) => _peekFields(key)?.playerBackdrop;
+
+  _ArtworkFields? _peekFields(String key) {
     final hit = _meshCache.remove(key);
     if (hit != null) {
       _meshCache[key] = hit;
@@ -110,13 +119,17 @@ class BleedArtworkService {
     }
     final art = peek(key);
     final image = art?.backdrop;
-    if (art == null || image == null) return null;
-    return ArtMeshField(
-      image: image,
-      colors: art.colors,
-      weights: art.colorWeights,
-      average: art.average,
-      scrim: art.scrim,
+    final playerBackdrop = art?.playerBackdrop;
+    if (art == null || image == null || playerBackdrop == null) return null;
+    return (
+      mesh: ArtMeshField(
+        image: image,
+        colors: art.colors,
+        weights: art.colorWeights,
+        average: art.average,
+        scrim: art.scrim,
+      ),
+      playerBackdrop: playerBackdrop,
     );
   }
 
@@ -131,15 +144,15 @@ class BleedArtworkService {
     });
   }
 
-  void _publishMesh(String key, ArtMeshField field) {
+  void _publishMesh(String key, _ArtworkFields fields) {
     _meshCache.remove(key);
-    _meshCache[key] = field;
+    _meshCache[key] = fields;
     while (_meshCache.length > _maxMeshEntries) {
       _meshCache.remove(_meshCache.keys.first);
     }
     for (final callback
         in _colorWaiters.remove(key) ?? const <void Function(List<Color>)>[]) {
-      _deliver(callback, field.colors);
+      _deliver(callback, fields.mesh.colors);
     }
   }
 
@@ -348,9 +361,8 @@ class BleedArtworkService {
       try {
         final raw =
             rgbaBytes ??
-            (await src.toByteData(
-              format: ui.ImageByteFormat.rawRgba,
-            ))?.buffer.asUint8List();
+            (await src.toByteData(format: ui.ImageByteFormat.rawRgba))?.buffer
+                .asUint8List();
         if (raw != null) {
           final bytes = raw;
           bool isDarkRow(int y) {
@@ -425,15 +437,22 @@ class BleedArtworkService {
 
   Future<BleedArtwork> _render(String key, ui.Image src) async {
     final srcRect = await computeContentSquare(src);
-    // Reuse a previously prepared field if only the foreground was evicted.
-    final field = peekMesh(key) ?? await ArtMeshField.fromArtwork(src, srcRect);
-    _publishMesh(key, field);
+    // Reuse both textures if only the foreground was evicted.
+    final fields =
+        _peekFields(key) ??
+        (
+          mesh: await ArtMeshField.fromArtwork(src, srcRect),
+          playerBackdrop: await preparePlayerBackdrop(src, srcRect),
+        );
+    _publishMesh(key, fields);
     // The backdrop can already start crossfading while this work finishes.
     final artwork = await _bakeArtwork(src, srcRect);
+    final field = fields.mesh;
     return BleedArtwork(
       key: key,
       image: artwork,
       backdrop: field.image,
+      playerBackdrop: fields.playerBackdrop,
       average: field.average,
       scrim: field.scrim,
       colors: field.colors,
@@ -698,7 +717,7 @@ class _BleedArtworkImageState extends State<BleedArtworkImage>
 /*  Full-screen backdrop                                                   */
 /* ────────────────────────────────────────────────────────────────────── */
 
-/// Full-screen artwork-derived mesh. Keep one instance behind the artwork,
+/// Full-screen artwork-derived backdrop. Keep one instance behind the artwork,
 /// lyrics and queue. The public arguments of the original backdrop are retained.
 class BleedBackdrop extends StatefulWidget {
   const BleedBackdrop({
@@ -803,7 +822,7 @@ class _BleedBackdropState extends State<BleedBackdrop>
       _lastTick = elapsed;
       return;
     }
-    if (elapsed - last < const Duration(microseconds: 16666)) return;
+    if (elapsed - last < const Duration(milliseconds: 50)) return;
     _lastTick = elapsed;
     // Do not catch up an entire backgrounded interval in one frame.
     final dt = ((elapsed - last).inMicroseconds / 1e6)
@@ -821,7 +840,6 @@ class _BleedBackdropState extends State<BleedBackdrop>
   ArtMeshLayer _texture(String key, ui.Image image) => ArtMeshLayer(
     'mesh:$key:${identityHashCode(image)}',
     image: image,
-    paletteIsToned: true,
   );
 
   bool _matchesArtwork(BleedArtwork art) {
@@ -900,13 +918,15 @@ class _BleedBackdropState extends State<BleedBackdrop>
   void _refresh({bool initial = false}) {
     final service = BleedArtworkService.instance;
     final art = widget.art;
-    final cached = _url.isEmpty ? null : service.peekMesh(_url);
+    final cached = _url.isEmpty ? null : service.peekPlayerBackdrop(_url);
     if (cached != null) {
       _hasCurrentTexture = true;
-      _show(_texture(_url, cached.image), immediate: initial);
-    } else if (art != null && _matchesArtwork(art) && art.backdrop != null) {
+      _show(_texture(_url, cached), immediate: initial);
+    } else if (art != null &&
+        _matchesArtwork(art) &&
+        art.playerBackdrop != null) {
       _hasCurrentTexture = true;
-      _show(_texture(art.key, art.backdrop!), immediate: initial);
+      _show(_texture(art.key, art.playerBackdrop!), immediate: initial);
     } else if (!_hasCurrentTexture) {
       final colors =
           art != null && _matchesArtwork(art) && art.colors.isNotEmpty
@@ -953,11 +973,11 @@ class _BleedBackdropState extends State<BleedBackdrop>
     bool valid() => mounted && generation == _generation && key == _url;
     void ready() {
       if (!valid()) return;
-      final field = service.peekMesh(key);
-      if (field == null) return;
+      final texture = service.peekPlayerBackdrop(key);
+      if (texture == null) return;
       setState(() {
         _hasCurrentTexture = true;
-        _show(_texture(key, field.image));
+        _show(_texture(key, texture));
       });
     }
 
@@ -980,10 +1000,10 @@ class _BleedBackdropState extends State<BleedBackdrop>
       );
       if (!valid()) return;
       ready();
-      if (!_hasCurrentTexture && art?.backdrop != null) {
+      if (!_hasCurrentTexture && art?.playerBackdrop != null) {
         setState(() {
           _hasCurrentTexture = true;
-          _show(_texture(key, art!.backdrop!));
+          _show(_texture(key, art!.playerBackdrop!));
         });
       } else if (!_hasCurrentTexture) {
         // A permanent load failure must not leave the previous song forever.
@@ -1029,7 +1049,7 @@ class _BleedBackdropState extends State<BleedBackdrop>
     child: IgnorePointer(
       child: SizedBox.expand(
         child: CustomPaint(
-          painter: ArtMeshPainter(
+          painter: PlayerArtworkBackdropPainter(
             motion: _motion,
             transition: _transition,
             from: _from,

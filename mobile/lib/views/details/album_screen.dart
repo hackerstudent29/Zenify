@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../design_system/widgets/album_playlist_cards.dart';
 import '../../design_system/tokens/app_colors.dart';
 import '../../design_system/widgets/apple_glass.dart';
 import '../../design_system/widgets/equalizer_bars.dart';
@@ -2691,16 +2692,19 @@ class _ReleaseShelf extends StatelessWidget {
   final String? label;
   @override
   Widget build(BuildContext context) {
-    final width = releaseUnit(context, 146);
-    final gap = releaseUnit(context, 10);
+    final classic = AlbumPlaylistCards.classic(context);
+    final width = classic
+        ? AlbumPlaylistCards.square(MediaQuery.sizeOf(context).width)
+        : releaseUnit(context, 146);
+    final gap = classic ? AlbumPlaylistCards.gap : releaseUnit(context, 10);
     final ext = width + gap;
     return SizedBox(
       height: releaseShelfHeight(context, width),
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.only(
-          left: releaseUnit(context, 17),
-          right: releaseUnit(context, 7),
+          left: classic ? AlbumPlaylistCards.gutter : releaseUnit(context, 17),
+          right: classic ? AlbumPlaylistCards.gutter - gap : releaseUnit(context, 7),
         ),
         physics: ReleaseSnapPhysics(
           parent: const BouncingScrollPhysics(),
@@ -2736,6 +2740,12 @@ class _ReleaseCard extends StatelessWidget {
   final String? label;
   @override
   Widget build(BuildContext context) {
+    final classic = AlbumPlaylistCards.classic(context);
+    final cover = _Img(
+      item.cover,
+      radius: classic ? AlbumPlaylistCards.radius : releaseUnit(context, 4),
+      targetSize: 400,
+    );
     final metadata = [
       if (showArtist && item.artist.trim().isNotEmpty) item.artist,
       if (item.isPlaylist || label == 'Playlist')
@@ -2755,11 +2765,7 @@ class _ReleaseCard extends StatelessWidget {
         children: [
           AspectRatio(
             aspectRatio: 1,
-            child: _Img(
-              item.cover,
-              radius: releaseUnit(context, 4),
-              targetSize: 400,
-            ),
+            child: classic ? AlbumPlaylistCards.outline(cover) : cover,
           ),
           SizedBox(height: releaseUnit(context, 5)),
           Text(
@@ -2815,62 +2821,68 @@ class _ReleaseGridPageState extends State<_ReleaseGridPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.bg,
-    body: Stack(
-      children: [
-        GridView.builder(
-          controller: _scroll,
-          physics: const ClampingScrollPhysics(
-            parent: AlwaysScrollableScrollPhysics(),
-          ),
-          padding: EdgeInsets.fromLTRB(
-            releaseUnit(context, 17),
-            math.max(
-                  releaseUnit(context, 51),
-                  MediaQuery.paddingOf(context).top + 4,
-                ) +
-                releaseUnit(context, 44),
-            releaseUnit(context, 17),
-            180 + MediaQuery.paddingOf(context).bottom,
-          ),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: releaseUnit(context, 10),
-            mainAxisSpacing: releaseUnit(context, 14),
-            mainAxisExtent: releaseShelfHeight(
-              context,
-              (MediaQuery.sizeOf(context).width - releaseUnit(context, 44)) / 2,
+  Widget build(BuildContext context) {
+    final classic = AlbumPlaylistCards.classic(context);
+    final viewport = MediaQuery.sizeOf(context).width;
+    final grid = AlbumPlaylistCards.grid(viewport);
+    final inset = classic ? grid.inset : releaseUnit(context, 17);
+    return Scaffold(
+      backgroundColor: AppColors.bg,
+      body: Stack(
+        children: [
+          GridView.builder(
+            controller: _scroll,
+            physics: const ClampingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            padding: EdgeInsets.fromLTRB(
+              inset,
+              math.max(
+                    releaseUnit(context, 51),
+                    MediaQuery.paddingOf(context).top + 4,
+                  ) +
+                  releaseUnit(context, 44),
+              inset,
+              180 + MediaQuery.paddingOf(context).bottom,
+            ),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: classic ? grid.columns : 2,
+              crossAxisSpacing: classic ? AlbumPlaylistCards.gap : releaseUnit(context, 10),
+              mainAxisSpacing: releaseUnit(context, 14),
+              mainAxisExtent: releaseShelfHeight(
+                context,
+                classic ? grid.width : (viewport - releaseUnit(context, 44)) / 2,
+              ),
+            ),
+            itemCount: widget.items.length,
+            itemBuilder: (ctx, i) => _ReleaseCard(
+              item: widget.items[i],
+              onTap: () => widget.onOpen(ctx, widget.items[i]),
             ),
           ),
-          itemCount: widget.items.length,
-          itemBuilder: (ctx, i) => _ReleaseCard(
-            item: widget.items[i],
-            onTap: () => widget.onOpen(ctx, widget.items[i]),
-          ),
-        ),
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          child: DynamicIslandHeader(
-            title: widget.title,
-            showBack: true,
-            showProfile: false,
-            alwaysShowTitle: true,
-            scrollController: _scroll,
-            height: releaseUnit(context, 32),
-            horizontalMargin: releaseUnit(context, 8.5),
-            topPadding: math.max(
-              MediaQuery.paddingOf(context).top + 4,
-              releaseUnit(context, 51),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: DynamicIslandHeader(
+              title: widget.title,
+              showBack: true,
+              showProfile: false,
+              alwaysShowTitle: true,
+              scrollController: _scroll,
+              height: releaseUnit(context, 32),
+              horizontalMargin: releaseUnit(context, 8.5),
+              topPadding: math.max(
+                MediaQuery.paddingOf(context).top + 4,
+                releaseUnit(context, 51),
+              ),
+              backIcon: Icons.arrow_back_rounded,
+              backIconSize: releaseUnit(context, 17),
+              onBack: () => Navigator.maybePop(context),
             ),
-            backIcon: Icons.arrow_back_rounded,
-            backIconSize: releaseUnit(context, 17),
-            onBack: () => Navigator.maybePop(context),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }

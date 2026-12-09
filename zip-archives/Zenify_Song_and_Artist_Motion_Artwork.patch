@@ -1,0 +1,796 @@
+diff --git a/mobile/lib/services/artist_service.dart b/mobile/lib/services/artist_service.dart
+index 5fe0190..4f3657c 100644
+--- a/mobile/lib/services/artist_service.dart
++++ b/mobile/lib/services/artist_service.dart
+@@ -158,9 +158,9 @@ class ArtistService {
+   static const String _appleHeroCachePrefKey =
+       'zenify_persisted_apple_heroes_v1';
+   static const String _appleArtistVideoCachePrefKey =
+-      'zenify_persisted_apple_artist_videos_v1';
++      'zenify_persisted_apple_artist_videos_v2';
+   static const String _appleAlbumVideoCachePrefKey =
+-      'zenify_persisted_apple_album_videos_v1';
++      'zenify_persisted_apple_album_videos_v2';
+   static const String _appleDetailsCachePrefKey =
+       'zenify_persisted_apple_artist_details_v1';
+   static bool _avatarsLoaded = false;
+@@ -682,6 +682,12 @@ class ArtistService {
+   );
+ 
+   Future<String?> _extractMvodM3u8FromApplePage(String pageUrl) async {
++    final page = Uri.tryParse(pageUrl);
++    if (page == null ||
++        page.scheme != 'https' ||
++        (page.host != 'music.apple.com' && page.host != 'itunes.apple.com')) {
++      return null;
++    }
+     final req = http.Request('GET', Uri.parse(pageUrl))
+       ..headers.addAll(const {
+         'User-Agent':
+@@ -787,7 +793,6 @@ class ArtistService {
+         var tail = '';
+         var totalBytes = 0;
+         String? bio;
+-        String? m3u8;
+         final sub = streamed.stream
+             .transform(utf8.decoder)
+             .timeout(const Duration(milliseconds: 4500));
+@@ -805,8 +810,7 @@ class ArtistService {
+               } catch (_) {}
+             }
+           }
+-          m3u8 ??= _appleMvodM3u8Re.firstMatch(window)?.group(0);
+-          if (bio != null && m3u8 != null) break;
++          if (bio != null) break;
+           tail = window.length > 4096
+               ? window.substring(window.length - 4096)
+               : window;
+@@ -814,12 +818,6 @@ class ArtistService {
+         }
+ 
+         _rememberArtwork(_appleBioCache, key, bio);
+-        if (m3u8 != null &&
+-            m3u8.isNotEmpty &&
+-            !_appleArtistVideoCache.containsKey(key)) {
+-          _rememberArtwork(_appleArtistVideoCache, key, m3u8);
+-          _persistAppleVideosDebounced();
+-        }
+         if ((bio != null && bio.isNotEmpty) ||
+             (genre != null && genre.isNotEmpty)) {
+           _persistAppleDetailsDebounced();
+@@ -878,9 +876,6 @@ class ArtistService {
+             break;
+           }
+         }
+-        artistLinkUrl ??= (results.first is Map)
+-            ? (results.first as Map)['artistLinkUrl']?.toString()
+-            : null;
+         if (artistLinkUrl == null || artistLinkUrl.isEmpty) {
+           _rememberArtwork(_appleArtistVideoCache, key, null);
+           return null;
+@@ -941,8 +936,12 @@ class ArtistService {
+             .timeout(const Duration(milliseconds: 2500));
+         if (lookupRes.statusCode != 200) return null;
+         final decoded = jsonDecode(lookupRes.body);
+-        var results = (decoded is Map ? decoded['results'] : null) as List?;
+-        if (results == null || results.isEmpty) {
++        final results = decoded is Map ? decoded['results'] : null;
++        final candidates = <dynamic>[if (results is List) ...results];
++        var collectionUrl = _matchingAppleMotionRelease(
++          candidates, cleanTitle, cleanArtist,
++        );
++        if (collectionUrl == null) {
+           final songUri = Uri.https('itunes.apple.com', '/search', {
+             'term': q,
+             'entity': 'song',
+@@ -953,36 +952,12 @@ class ArtistService {
+               .timeout(const Duration(milliseconds: 2500));
+           if (songRes.statusCode == 200) {
+             final songDec = jsonDecode(songRes.body);
+-            results = (songDec is Map ? songDec['results'] : null) as List?;
+-          }
+-        }
+-        if (results == null || results.isEmpty) {
+-          _rememberArtwork(_appleAlbumVideoCache, key, null);
+-          return null;
+-        }
+-
+-        String? collectionUrl;
+-        for (final item in results) {
+-          if (item is! Map) continue;
+-          final cName = (item['collectionName'] ?? '')
+-              .toString()
+-              .trim()
+-              .toLowerCase();
+-          final aName = (item['artistName'] ?? '')
+-              .toString()
+-              .trim()
+-              .toLowerCase();
+-          if (cName.contains(cleanTitle.toLowerCase()) &&
+-              (cleanArtist.isEmpty ||
+-                  aName.contains(cleanArtist.toLowerCase()) ||
+-                  cleanArtist.toLowerCase().contains(aName))) {
+-            collectionUrl = item['collectionViewUrl']?.toString();
+-            break;
++            final songs = songDec is Map ? songDec['results'] : null;
++            if (songs is List) {
++              collectionUrl = _matchingAppleMotionRelease(songs, cleanTitle, cleanArtist);
++            }
+           }
+         }
+-        collectionUrl ??= (results.first is Map)
+-            ? (results.first as Map)['collectionViewUrl']?.toString()
+-            : null;
+         if (collectionUrl == null || collectionUrl.isEmpty) {
+           _rememberArtwork(_appleAlbumVideoCache, key, null);
+           return null;
+@@ -1007,6 +982,31 @@ class ArtistService {
+     }
+   }
+ 
++  String? _matchingAppleMotionRelease(
++    List<dynamic> candidates,
++    String title,
++    String artist,
++  ) {
++    String normalize(String value) => value
++        .trim()
++        .toLowerCase()
++        .replaceFirst(RegExp(r'\s+-\s+(single|ep)$'), '');
++    final name = normalize(title);
++    final credit = normalize(artist);
++    if (credit.isEmpty || credit == 'unknown artist') return null;
++
++    for (final item in candidates.whereType<Map>()) {
++      final owner = normalize(item['artistName']?.toString() ?? '');
++      if (owner != credit) continue;
++      final collection = normalize(item['collectionName']?.toString() ?? '');
++      final track = normalize(item['trackName']?.toString() ?? '');
++      if (collection != name && track != name) continue;
++      final link = item['collectionViewUrl']?.toString();
++      if (link != null && link.isNotEmpty) return link;
++    }
++    return null;
++  }
++
+   /// Synchronous 0ms cache lookup for immediate rendering on navigation.
+   static final Map<String, String> _imageCache = {};
+ 
+diff --git a/mobile/lib/services/motion_artwork_service.dart b/mobile/lib/services/motion_artwork_service.dart
+new file mode 100644
+index 0000000..58ea07f
+--- /dev/null
++++ b/mobile/lib/services/motion_artwork_service.dart
+@@ -0,0 +1,323 @@
++import 'dart:async';
++import 'dart:convert';
++
++import 'package:crypto/crypto.dart';
++import 'package:http/http.dart' as http;
++
++import '../models/track.dart';
++import 'artist_service.dart';
++import 'zen_player.dart' show AudioPlayer;
++
++typedef _Cached<T> = ({T value, DateTime until});
++
++/// Resolves short decorative clips for visible Now Playing and artist screens.
++class MotionArtworkService {
++  MotionArtworkService._();
++  static final instance = MotionArtworkService._();
++
++  final _canvas = _CommunityCanvasIndex();
++  final _tracks = <String, _Cached<String?>>{};
++  final _trackRequests = <String, Future<String?>>{};
++  static final _artistSeparators = RegExp(
++    r"\s*,\s*|\s*&\s*|\s+×\s+|\s+x\s+|\b(?:feat|ft|featuring|with|con)\b",
++    caseSensitive: false,
++  );
++  static final _apostrophes = RegExp(r"[’'`´]");
++  static final _nonWords = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
++  static const _unknownAlbums = {
++    '',
++    'single',
++    'ep',
++    'unknown album',
++    'youtube',
++    'youtube music',
++    'youtube music video',
++    'youtube music charts',
++    'youtube shorts',
++    'apple music charts',
++  };
++
++  static String _normalize(String value) => value
++      .toLowerCase()
++      .replaceAll(_apostrophes, '')
++      .replaceAll(_nonWords, ' ')
++      .trim();
++
++  static List<String> _credits(Track track) {
++    final seen = <String>{};
++    final source = track.artists.isEmpty
++        ? <String>[track.artist]
++        : track.artists.map((artist) => artist.name);
++    return [
++      for (final group in source)
++        for (final name in group.split(_artistSeparators))
++          if (_normalize(name).isNotEmpty && seen.add(_normalize(name)))
++            name.trim(),
++    ];
++  }
++
++  static bool _eligible(Track track) =>
++      track.id.isNotEmpty &&
++      !track.isVideo &&
++      !track.isLocal &&
++      !track.id.startsWith('device_');
++
++  Future<String?> resolveTrack(Track track) async {
++    if (!_eligible(track) || await AudioPlayer.isMeteredConnection()) {
++      return null;
++    }
++
++    final credits = _credits(track);
++    final title = _normalize(track.title);
++    final album = _normalize(track.album);
++    final artists = _normalize(credits.join(' '));
++    if (title.isEmpty || artists.isEmpty || artists == 'unknown artist') return null;
++    final key = jsonEncode([track.id, title, artists, album]);
++    final now = DateTime.now();
++    final cached = _tracks.remove(key);
++    if (cached != null && now.isBefore(cached.until)) {
++      _tracks[key] = cached;
++      return cached.value;
++    }
++
++    return _trackRequests.putIfAbsent(key, () async {
++      try {
++        final hasAlbum = !_unknownAlbums.contains(album);
++        final index = hasAlbum
++            ? await _canvas.find('t|$title|$artists|$album', 'a|$artists|$album')
++            : (track: null, album: null);
++        final apple = index.track == null && index.album == null
++            ? await ArtistService.instance.fetchAppleMusicAlbumMotionVideo(
++                hasAlbum ? track.album : track.title,
++                artist: credits.first,
++              )
++            : null;
++        final url = index.track ?? index.album ?? _appleClip(apple);
++        final lifetime = url == null
++            ? const Duration(minutes: 10)
++            : const Duration(hours: 4);
++        _tracks[key] = (value: url, until: DateTime.now().add(lifetime));
++        if (_tracks.length > 200) _tracks.remove(_tracks.keys.first);
++        return url;
++      } finally {
++        _trackRequests.remove(key);
++      }
++    });
++  }
++
++  List<Track> artistSeeds(String artist, Iterable<Track> tracks) {
++    final identity = _normalize(artist);
++    final seen = <String>{};
++    if (identity.isEmpty) return const [];
++    return tracks.where((track) {
++      if (!_eligible(track)) return false;
++      final credits = _credits(track);
++      return credits.isNotEmpty &&
++          (_normalize(credits.first) == identity ||
++              _normalize(credits.join(' ')) == identity) &&
++          seen.add(track.id);
++    }).take(4).toList(growable: false);
++  }
++
++  Future<String?> resolveArtist(
++    String name,
++    List<Track> seeds, {
++    required bool Function() isActive,
++  }) async {
++    if (await AudioPlayer.isMeteredConnection() || !isActive()) return null;
++
++    final dedicated = _appleClip(
++      await ArtistService.instance.fetchAppleMusicArtistMotionVideo(name),
++    );
++    if (!isActive()) return null;
++    if (dedicated != null) return dedicated;
++
++    for (final seed in seeds) {
++      if (!isActive()) return null;
++      final url = await resolveTrack(seed);
++      if (url != null) return isActive() ? url : null;
++    }
++    return null;
++  }
++
++  static String? _appleClip(String? value) {
++    final uri = value == null ? null : Uri.tryParse(value);
++    return uri != null &&
++            uri.scheme == 'https' &&
++            uri.host == 'mvod.itunes.apple.com' &&
++            uri.userInfo.isEmpty &&
++            uri.port == 443 &&
++            uri.path.endsWith('.m3u8')
++        ? uri.toString()
++        : null;
++  }
++}
++
++class _CommunityCanvasIndex {
++  static const _root = 'https://raw.githubusercontent.com/'
++      'LUC4N3X/Levyra-deepsound/canvas-data/catalog/index/v2';
++  static const _maxShardBytes = 192 * 1024;
++  static final _digestPattern = RegExp(r'^[0-9a-f]{64}$');
++  static final _lookupHashPattern = RegExp(r'^[A-Za-z0-9_-]{43}$');
++
++  final _client = http.Client();
++  _Cached<_CanvasManifest?>? _manifest;
++  Future<_CanvasManifest?>? _manifestRequest;
++  final _shards = <String, _Cached<Map<String, String>>>{};
++  final _shardRequests = <String, Future<Map<String, String>>>{};
++
++  Future<({String? track, String? album})> find(
++    String trackKey,
++    String albumKey,
++  ) async {
++    final manifest = await _loadManifest();
++    if (manifest == null) return (track: null, album: null);
++
++    Future<String?> lookup(String key, String scope) async {
++      final digest = sha256.convert(utf8.encode(key));
++      final prefix = digest.toString().substring(0, manifest.prefixLength);
++      if (!manifest.hasShard(prefix)) return null;
++      final hash = base64UrlEncode(digest.bytes).replaceAll('=', '');
++      final rows = await _loadShard(manifest, prefix);
++      return rows['$scope:$hash'];
++    }
++
++    final matches = await Future.wait([
++      lookup(trackKey, 't'),
++      lookup(albumKey, 'a'),
++    ]);
++    return (track: matches[0], album: matches[1]);
++  }
++
++  Future<_CanvasManifest?> _loadManifest() {
++    final cached = _manifest;
++    if (cached != null && DateTime.now().isBefore(cached.until)) {
++      return Future.value(cached.value);
++    }
++    return _manifestRequest ??= _fetchManifest().whenComplete(
++      () => _manifestRequest = null,
++    );
++  }
++
++  Future<_CanvasManifest?> _fetchManifest() async {
++    final payload = await _readJson('$_root/manifest.json', 256 * 1024);
++    _CanvasManifest? manifest;
++    final digest = payload?['contentDigest'];
++    final prefix = payload?['prefixChars'];
++    final bitmap = payload?['shardBitmap'];
++    final largest = payload?['largestShardBytes'];
++    if (payload?['version'] == 2 &&
++        payload?['hash'] == 'sha256' &&
++        payload?['hashEncoding'] == 'base64url' &&
++        digest is String &&
++        _digestPattern.hasMatch(digest) &&
++        prefix is int &&
++        prefix >= 2 &&
++        prefix <= 5 &&
++        largest is int &&
++        largest > 0 &&
++        largest <= _maxShardBytes &&
++        bitmap is String) {
++      final directory = 'g${digest.substring(0, 16)}/p$prefix';
++      try {
++        final bits = base64Decode(bitmap);
++        if (payload?['shardDirectory'] == directory &&
++            bits.length == (1 << (4 * prefix)) ~/ 8) {
++          manifest = _CanvasManifest(directory, prefix, bits);
++        }
++      } on FormatException {
++        // Try again after the short manifest backoff.
++      }
++    }
++    final ttl = manifest == null
++        ? const Duration(minutes: 3)
++        : const Duration(hours: 6);
++    _manifest = (value: manifest, until: DateTime.now().add(ttl));
++    return manifest;
++  }
++
++  Future<Map<String, String>> _loadShard(_CanvasManifest manifest, String prefix) {
++    final key = '${manifest.directory}/shards/$prefix.json';
++    final hit = _shards.remove(key);
++    if (hit != null && DateTime.now().isBefore(hit.until)) {
++      _shards[key] = hit;
++      return Future.value(hit.value);
++    }
++    return _shardRequests.putIfAbsent(key, () async {
++      try {
++        final payload = await _readJson('$_root/$key', _maxShardBytes);
++        final items = payload?['items'];
++        if (payload?['version'] != 2 || items is! List) return const {};
++        final rows = <String, String>{};
++        for (final item in items.whereType<Map>()) {
++          final scope = item['s'];
++          final hash = item['h'];
++          final value = item['u'];
++          if ((scope != 't' && scope != 'a') ||
++              hash is! String ||
++              !_lookupHashPattern.hasMatch(hash) ||
++              value is! String) continue;
++          final uri = Uri.tryParse(value);
++          if (uri == null ||
++              uri.scheme != 'https' ||
++              uri.host != 'canvaz.scdn.co' ||
++              uri.userInfo.isNotEmpty ||
++              uri.port != 443 ||
++              !uri.path.startsWith('/upload/') ||
++              !uri.path.endsWith('.mp4')) continue;
++          rows.putIfAbsent('$scope:$hash', () => uri.toString());
++        }
++        _shards[key] = (
++          value: rows,
++          until: DateTime.now().add(const Duration(hours: 6)),
++        );
++        if (_shards.length > 16) _shards.remove(_shards.keys.first);
++        return rows;
++      } finally {
++        _shardRequests.remove(key);
++      }
++    });
++  }
++
++  Future<Map<String, dynamic>?> _readJson(String url, int limit) async {
++    const budget = Duration(seconds: 3);
++    final elapsed = Stopwatch()..start();
++    try {
++      final request = http.Request('GET', Uri.parse(url))
++        ..followRedirects = false
++        ..headers['Accept'] = 'application/json';
++      final response = await _client.send(request).timeout(budget);
++      if (response.statusCode != 200 || (response.contentLength ?? 0) > limit) {
++        await response.stream.listen((_) {}).cancel();
++        return null;
++      }
++      var read = 0;
++      final bytes = <int>[];
++      await for (final chunk in response.stream.timeout(budget)) {
++        read += chunk.length;
++        if (read > limit || elapsed.elapsed > budget) return null;
++        bytes.addAll(chunk);
++      }
++      final body = jsonDecode(utf8.decode(bytes));
++      return body is Map<String, dynamic> ? body : null;
++    } on TimeoutException {
++      return null;
++    } on http.ClientException {
++      return null;
++    } on FormatException {
++      return null;
++    }
++  }
++}
++
++class _CanvasManifest {
++  const _CanvasManifest(this.directory, this.prefixLength, this.bitmap);
++  final String directory;
++  final int prefixLength;
++  final List<int> bitmap;
++
++  bool hasShard(String prefix) {
++    final index = int.parse(prefix, radix: 16);
++    return (bitmap[index ~/ 8] & (1 << (index % 8))) != 0;
++  }
++}
+diff --git a/mobile/lib/views/details/artist_screen.dart b/mobile/lib/views/details/artist_screen.dart
+index 9120751..e1c44c8 100644
+--- a/mobile/lib/views/details/artist_screen.dart
++++ b/mobile/lib/views/details/artist_screen.dart
+@@ -25,6 +25,7 @@ import '../../models/playback_context.dart';
+ import '../../models/track.dart';
+ import '../../services/album_resolver.dart';
+ import '../../services/artist_service.dart';
++import '../../services/motion_artwork_service.dart';
+ import '../../services/innertube_service.dart';
+ import '../../services/library_store.dart';
+ import '../../services/player_state.dart';
+@@ -1659,6 +1660,8 @@ class _ArtistScreenState extends State<ArtistScreen>
+ 
+   String? _decorativeVideoUrl;
+   bool _motionLookupStarted = false;
++  bool _motionLookupInFlight = false;
++  bool _motionLookupUsedSeeds = false;
+ 
+   bool get _canShowMotion =>
+       !_showBio &&
+@@ -1668,16 +1671,32 @@ class _ArtistScreenState extends State<ArtistScreen>
+       _routeActive &&
+       (ModalRoute.of(context)?.isCurrent ?? true);
+ 
+-  Future<void> _loadAppleHeroVideo() async {
++  Future<void> _loadHeroMotion(List<Track> seeds) async {
++    final name = widget.artistName;
++    bool isActive() => mounted && widget.artistName == name && _canShowMotion;
+     _motionLookupStarted = true;
+-    final url =
+-        ArtistService.getCachedAppleArtistVideo(widget.artistName) ??
+-        await ArtistService.instance.fetchAppleMusicArtistMotionVideo(
+-          widget.artistName,
+-        );
+-    if (!mounted || url == null || url.isEmpty) return;
+-    _decorativeVideoUrl = url;
+-    _syncMotion();
++    _motionLookupInFlight = true;
++    _motionLookupUsedSeeds = seeds.isNotEmpty;
++    try {
++      final url = await MotionArtworkService.instance.resolveArtist(
++        name,
++        seeds,
++        isActive: isActive,
++      );
++      if (isActive() && url != null) _decorativeVideoUrl = url;
++    } catch (_) {
++      // Missing or unavailable motion falls back to the portrait.
++    } finally {
++      if (mounted && widget.artistName == name) {
++        _motionLookupInFlight = false;
++        if (isActive()) {
++          _syncMotion();
++        } else if (_decorativeVideoUrl == null) {
++          _motionLookupStarted = false;
++          _motionLookupUsedSeeds = false;
++        }
++      }
++    }
+   }
+ 
+   Future<void> _initHeroVideo(String url) async {
+@@ -1693,7 +1712,7 @@ class _ArtistScreenState extends State<ArtistScreen>
+     );
+     _heroVideo = controller;
+     try {
+-      await controller.initialize();
++      await controller.initialize().timeout(const Duration(seconds: 6));
+       if (!mounted || _heroVideo != controller) return;
+       await controller.setLooping(true);
+       if (!mounted || _heroVideo != controller) return;
+@@ -1782,8 +1801,12 @@ class _ArtistScreenState extends State<ArtistScreen>
+     final url = _decorativeVideoUrl;
+     if (_heroVideo == null && url != null) {
+       unawaited(_initHeroVideo(url));
+-    } else if (!_motionLookupStarted) {
+-      unawaited(_loadAppleHeroVideo());
++    } else if (_heroVideo == null && !_motionLookupInFlight) {
++      final service = MotionArtworkService.instance;
++      final seeds = service.artistSeeds(widget.artistName, _tracks);
++      if (!_motionLookupStarted || (!_motionLookupUsedSeeds && seeds.isNotEmpty)) {
++        unawaited(_loadHeroMotion(seeds));
++      }
+     }
+   }
+ 
+@@ -1947,6 +1970,7 @@ class _ArtistScreenState extends State<ArtistScreen>
+             _loading = false;
+           });
+         }
++        _syncMotion();
+         _resolveVideosMetadata(info.musicVideos);
+         final metered = await AudioPlayer.isMeteredConnection();
+         if (!mounted) return;
+@@ -1971,6 +1995,7 @@ class _ArtistScreenState extends State<ArtistScreen>
+           _tracks = r;
+           _loading = false;
+         });
++        _syncMotion();
+       }
+       _fillSongs();
+     } catch (_) {
+@@ -2001,8 +2026,10 @@ class _ArtistScreenState extends State<ArtistScreen>
+         }
+       } catch (_) {}
+     }
+-    if (mounted && songs.length > _tracks.length)
++    if (mounted && songs.length > _tracks.length) {
+       setState(() => _tracks = songs);
++      _syncMotion();
++    }
+   }
+ 
+   /* --------------------------- actions -------------------------- */
+diff --git a/mobile/lib/views/player/player_shell.dart b/mobile/lib/views/player/player_shell.dart
+index f5e3855..2b18439 100644
+--- a/mobile/lib/views/player/player_shell.dart
++++ b/mobile/lib/views/player/player_shell.dart
+@@ -31,7 +31,7 @@ import '../../design_system/widgets/interactive_artists_text.dart';
+ import '../../design_system/widgets/media_navigation_sheet.dart';
+ import '../../models/track.dart';
+ import '../../services/album_resolver.dart';
+-import '../../services/artist_service.dart';
++import '../../services/motion_artwork_service.dart';
+ import '../../services/library_store.dart';
+ import '../../services/lyrics_sync_service.dart';
+ import '../../services/media_router.dart';
+@@ -1127,44 +1127,20 @@ class PlayerShellState extends State<PlayerShell>
+     _bakeRetryTimer = null;
+   }
+ 
+-  /// Cached results are synchronous; asynchronous results are generation guarded.
+-  void _resolveTrackMotion(dynamic track) {
+-    final trackId = track.id?.toString() ?? '';
+-    if (trackId.isEmpty || (track is Track && track.isVideo)) {
+-      if (_motionUrl != null || _motionTrackId != trackId) {
+-        _motionTrackId = trackId;
+-        _motionUrl = null;
+-      }
+-      return;
+-    }
++  void _resolveTrackMotion(dynamic value) {
++    if (value is! Track || value.id.isEmpty || value.isVideo) return;
++    final trackId = value.id;
+     if (_motionTrackId == trackId) return;
+     _motionTrackId = trackId;
+-    final albumName = (track.album?.toString() ?? '').trim();
+-    final title = (track.title?.toString() ?? '').trim();
+-    final artist = (track.artist?.toString() ?? '').trim();
+-    final queryTitle =
+-        (albumName.isNotEmpty &&
+-            albumName.toLowerCase() != 'single' &&
+-            albumName.toLowerCase() != 'unknown album')
+-        ? albumName
+-        : title;
+-    final cached = ArtistService.getCachedAlbumMotionVideo(
+-      queryTitle,
+-      artist: artist,
+-    );
+-    _motionUrl = cached;
+-    if (cached == null) {
+-      unawaited(
+-        ArtistService.instance
+-            .fetchAppleMusicAlbumMotionVideo(queryTitle, artist: artist)
+-            .then((url) {
+-              if (!mounted || _motionTrackId != trackId) return;
+-              if (url != null && url.isNotEmpty && _motionUrl != url) {
+-                setState(() => _motionUrl = url);
+-              }
+-            }),
+-      );
+-    }
++    unawaited(() async {
++      try {
++        final url = await MotionArtworkService.instance.resolveTrack(value);
++        if (!mounted || _motionTrackId != trackId || _motionUrl == url) return;
++        setState(() => _motionUrl = url);
++      } catch (_) {
++        // Motion artwork is optional. The existing cover stays visible.
++      }
++    }());
+   }
+ 
+   void _ensureBleed() {
+@@ -2886,6 +2862,7 @@ class PlayerShellState extends State<PlayerShell>
+                   videoFit: BoxFit.contain,
+                   motionActive: _open && _panel == _Panel.art && !_reduceMotion,
+                   motionUrl: _motionUrl,
++                  motionPlaying: _playing,
+                 );
+ 
+                 final cover = RepaintBoundary(
+@@ -5699,6 +5676,7 @@ class _TrackMediaView extends StatelessWidget {
+     this.isMini = false,
+     this.motionActive = true,
+     this.motionUrl,
++    this.motionPlaying = true,
+   });
+ 
+   final PlayerState player;
+@@ -5708,6 +5686,7 @@ class _TrackMediaView extends StatelessWidget {
+   final bool isMini;
+   final bool motionActive;
+   final String? motionUrl;
++  final bool motionPlaying;
+ 
+   @override
+   Widget build(BuildContext context) {
+@@ -5719,6 +5698,7 @@ class _TrackMediaView extends StatelessWidget {
+         key: ValueKey('motion_${track.id}'),
+         coverUrl: coverUrl,
+         active: motionActive,
++        playing: motionPlaying,
+         motionUrl: motionUrl,
+       );
+     }
+@@ -5793,10 +5773,12 @@ class _AppleMotionTrackCover extends StatefulWidget {
+     required this.coverUrl,
+     this.active = true,
+     this.motionUrl,
++    required this.playing,
+   });
+ 
+   final String coverUrl;
+   final bool active;
++  final bool playing;
+   final String? motionUrl;
+ 
+   @override
+@@ -5860,7 +5842,25 @@ class _AppleMotionTrackCoverState extends State<_AppleMotionTrackCover>
+       }
+       return;
+     }
+-    if (_vc == null) unawaited(_resolveMotion(url));
++    final controller = _vc;
++    if (controller == null) {
++      if (widget.playing) unawaited(_resolveMotion(url));
++    } else if (_ready &&
++        controller.value.isPlaying != widget.playing) {
++      unawaited(_setVideoPlaying(controller, widget.playing));
++    }
++  }
++
++  Future<void> _setVideoPlaying(VideoPlayerController controller, bool play) async {
++    try {
++      if (play) {
++        await controller.play();
++      } else {
++        await controller.pause();
++      }
++    } catch (_) {
++      // The controller may have been disposed during a track change.
++    }
+   }
+ 
+   Future<void> _disposeVideo() async {
+@@ -5881,6 +5881,7 @@ class _AppleMotionTrackCoverState extends State<_AppleMotionTrackCover>
+         !_tickerActive ||
+         _reduceMotion ||
+         !widget.active ||
++        !widget.playing ||
+         widget.motionUrl != url ||
+         _vc != null) {
+       return;
+@@ -5891,15 +5892,16 @@ class _AppleMotionTrackCoverState extends State<_AppleMotionTrackCover>
+     );
+     _vc = c;
+     try {
+-      await c.initialize();
++      await c.initialize().timeout(const Duration(seconds: 6));
+       if (!mounted || _vc != c) return;
+       await c.setLooping(true);
+       if (!mounted || _vc != c) return;
+       await c.setVolume(0);
+       if (!mounted || _vc != c) return;
+-      await c.play();
++      await _setVideoPlaying(c, widget.playing);
+       if (!mounted || _vc != c) return;
+       setState(() => _ready = true);
++      _syncPlayback();
+     } catch (_) {
+       if (mounted && _vc == c) {
+         setState(() => unawaited(_disposeVideo()));
+diff --git a/mobile/pubspec.lock b/mobile/pubspec.lock
+index 6993d2e..7a1a44c 100644
+--- a/mobile/pubspec.lock
++++ b/mobile/pubspec.lock
+@@ -218,7 +218,7 @@ packages:
+     source: hosted
+     version: "0.3.5+5"
+   crypto:
+-    dependency: transitive
++    dependency: "direct main"
+     description:
+       name: crypto
+       sha256: e3626ae6270383c9e3a549f34c9e4cd26c09ae6a9adaab2bf4737a00340efdc4
+diff --git a/mobile/pubspec.yaml b/mobile/pubspec.yaml
+index 42322f9..238d623 100644
+--- a/mobile/pubspec.yaml
++++ b/mobile/pubspec.yaml
+@@ -42,6 +42,7 @@ dependencies:
+   flutter_cache_manager: ^3.4.1
+   flutter_svg: ^2.3.2
+   http: ^1.6.0
++  crypto: ^3.0.8
+   youtube_explode_dart: ^3.1.0
+   audioplayers: ^6.8.1
+   shared_preferences: ^2.5.6

@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../design_system/widgets/album_playlist_cards.dart';
 import '../../data/datasources/catalog_datasource.dart';
 import '../../design_system/tokens/app_colors.dart';
 import '../../design_system/widgets/equalizer_bars.dart';
@@ -1779,6 +1780,7 @@ class _SearchScreenState extends State<SearchScreen>
     required int count,
     required Widget Function(int i) item,
     VoidCallback? onSeeAll,
+    double gap = _kGap,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1792,10 +1794,10 @@ class _SearchScreenState extends State<SearchScreen>
           height: height,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            physics: _SearchSnapPhysics(itemExtent: extent + _kGap),
+            physics: _SearchSnapPhysics(itemExtent: extent + gap),
             padding: const EdgeInsets.symmetric(horizontal: _kEdge),
             itemCount: count,
-            separatorBuilder: (_, _) => const SizedBox(width: _kGap),
+            separatorBuilder: (_, _) => SizedBox(width: gap),
             itemBuilder: (context, i) =>
                 SpringIn(delayMs: (i % 5) * 32, rise: 18, child: item(i)),
           ),
@@ -1811,18 +1813,20 @@ class _SearchScreenState extends State<SearchScreen>
     VoidCallback? seeAll,
   }) {
     final w = MediaQuery.sizeOf(context).width;
-    final ext = (w - 20) / 2.18;
-    final cw = ext - 14;
+    final classic = AlbumPlaylistCards.classic(context);
+    final cw = classic ? AlbumPlaylistCards.square(w) : (w - 20) / 2.18 - 14;
     return _carousel(
       title: title,
       height: cw + 78,
       extent: cw,
+      gap: classic ? AlbumPlaylistCards.gap : _kGap,
       count: albums.length,
       onSeeAll: seeAll,
       item: (i) {
         final a = albums[i];
         return MediaCard(
           width: cw,
+          classicArtwork: classic,
           twoLineTitle: true,
           title: a.title,
           subtitle: _albumSub(a),
@@ -1838,18 +1842,20 @@ class _SearchScreenState extends State<SearchScreen>
     VoidCallback? seeAll,
   }) {
     final w = MediaQuery.sizeOf(context).width;
-    final ext = (w - 20) / 2.18;
-    final cw = ext - 14;
+    final classic = AlbumPlaylistCards.classic(context);
+    final cw = classic ? AlbumPlaylistCards.square(w) : (w - 20) / 2.18 - 14;
     return _carousel(
       title: 'Playlists',
       height: cw + 78,
       extent: cw,
+      gap: classic ? AlbumPlaylistCards.gap : _kGap,
       count: playlists.length,
       onSeeAll: seeAll,
       item: (i) {
         final p = playlists[i];
         return MediaCard(
           width: cw,
+          classicArtwork: classic,
           twoLineTitle: true,
           title: p.title,
           subtitle: _playlistSub(p),
@@ -3656,7 +3662,7 @@ class _SearchScreenState extends State<SearchScreen>
   Widget _grid({
     required String title,
     required int count,
-    required Widget Function(int i, double cardWidth) item,
+    required Widget Function(int i, double cardWidth, bool classic) item,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -3664,22 +3670,25 @@ class _SearchScreenState extends State<SearchScreen>
         _sectionHeader(title),
         LayoutBuilder(
           builder: (context, constraints) {
-            final cardWidth = (constraints.maxWidth - 40 - 14) / 2;
+            final classic = AlbumPlaylistCards.classic(context);
+            final grid = AlbumPlaylistCards.grid(constraints.maxWidth);
+            final cardWidth =
+                classic ? grid.width : (constraints.maxWidth - 40 - 14) / 2;
             return GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              padding: const EdgeInsets.symmetric(horizontal: _kEdge),
+              padding: EdgeInsets.symmetric(horizontal: classic ? grid.inset : _kEdge),
               itemCount: count,
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: 14,
+                crossAxisCount: classic ? grid.columns : 2,
+                crossAxisSpacing: classic ? AlbumPlaylistCards.gap : 14,
                 mainAxisSpacing: 18,
                 mainAxisExtent: cardWidth + 74,
               ),
               itemBuilder: (context, i) => SpringIn(
                 delayMs: i < 8 ? i * 26 : 0,
                 rise: 16,
-                child: item(i, cardWidth),
+                child: item(i, cardWidth, classic),
               ),
             );
           },
@@ -3693,10 +3702,11 @@ class _SearchScreenState extends State<SearchScreen>
     return _grid(
       title: 'Albums',
       count: albums.length,
-      item: (i, w) {
+      item: (i, w, classic) {
         final a = albums[i];
         return MediaCard(
           width: w,
+          classicArtwork: classic,
           twoLineTitle: true,
           title: a.title,
           subtitle: _albumSub(a),
@@ -3712,10 +3722,11 @@ class _SearchScreenState extends State<SearchScreen>
     return _grid(
       title: 'Playlists',
       count: playlists.length,
-      item: (i, w) {
+      item: (i, w, classic) {
         final p = playlists[i];
         return MediaCard(
           width: w,
+          classicArtwork: classic,
           twoLineTitle: true,
           title: p.title,
           subtitle: _playlistSub(p),

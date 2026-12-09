@@ -42,6 +42,7 @@ dependencies:
   flutter_cache_manager: ^3.4.1
   flutter_svg: ^2.3.2
   http: ^1.6.0
+  crypto: ^3.0.8
   youtube_explode_dart: ^3.1.0
   audioplayers: ^6.8.1
   shared_preferences: ^2.5.6

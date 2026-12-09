@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../design_system/widgets/album_playlist_cards.dart';
 import '../../design_system/tokens/app_colors.dart';
 import '../../design_system/widgets/apple_glass.dart';
 import '../../design_system/widgets/equalizer_bars.dart';
@@ -1238,7 +1239,12 @@ class _CategoryScreenState extends State<CategoryScreen> {
 
   List<Widget> _buildAlbumsSection() {
     if (_albums.isEmpty) return const [];
-    final size = releaseUnit(context, 146);
+    final classic = AlbumPlaylistCards.classic(context);
+    final size = classic
+        ? AlbumPlaylistCards.square(MediaQuery.sizeOf(context).width)
+        : releaseUnit(context, 146);
+    final gap = classic ? AlbumPlaylistCards.gap : releaseUnit(context, 10);
+    final radius = classic ? AlbumPlaylistCards.radius : releaseUnit(context, 4);
 
     return [
       const SliverToBoxAdapter(child: SizedBox(height: 28)),
@@ -1250,18 +1256,18 @@ class _CategoryScreenState extends State<CategoryScreen> {
             scrollDirection: Axis.horizontal,
             physics: ReleaseSnapPhysics(
               parent: const BouncingScrollPhysics(),
-              itemExtent: size + releaseUnit(context, 10),
+              itemExtent: size + gap,
             ),
             padding: EdgeInsets.only(
-              left: releaseUnit(context, 17),
-              right: releaseUnit(context, 7),
+              left: classic ? AlbumPlaylistCards.gutter : releaseUnit(context, 17),
+              right: classic ? AlbumPlaylistCards.gutter - gap : releaseUnit(context, 7),
             ),
             itemCount: _albums.length,
-            itemExtent: size + releaseUnit(context, 10),
+            itemExtent: size + gap,
             itemBuilder: (context, i) {
               final alb = _albums[i];
               return Padding(
-                padding: EdgeInsets.only(right: releaseUnit(context, 10)),
+                padding: EdgeInsets.only(right: gap),
                 child: SizedBox(
                   width: size,
                   child: _Press(
@@ -1289,17 +1295,15 @@ class _CategoryScreenState extends State<CategoryScreen> {
                           child: DecoratedBox(
                             position: DecorationPosition.foreground,
                             decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(
-                                releaseUnit(context, 4),
-                              ),
+                              borderRadius: BorderRadius.circular(radius),
                               border: Border.all(
                                 color: Colors.white.withValues(alpha: 0.10),
-                                width: 0.75,
+                                width: classic ? .5 : .75,
                               ),
                             ),
                             child: _Img(
                               alb.coverUrl,
-                              radius: releaseUnit(context, 4),
+                              radius: radius,
                               cacheWidth: 400,
                             ),
                           ),

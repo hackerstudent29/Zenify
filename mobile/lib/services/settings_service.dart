@@ -137,6 +137,10 @@ class SettingsState extends ChangeNotifier {
   bool _dynamicAlbumColors = true;
   bool get dynamicAlbumColors => _dynamicAlbumColors;
 
+  static const _classicCardsKey = 'zen_classic_album_playlist_cards';
+  bool _classicAlbumPlaylistCards = false;
+  bool get classicAlbumPlaylistCards => _classicAlbumPlaylistCards;
+
   bool _fluidMeshBg = true;
   bool get fluidMeshBg => _fluidMeshBg;
 
@@ -315,6 +319,7 @@ class SettingsState extends ChangeNotifier {
 
     _accentColor = _prefs.getString('zen_accent_color') ?? 'crimson';
     _dynamicAlbumColors = _prefs.getBool('zen_dynamic_album_colors') ?? true;
+    _classicAlbumPlaylistCards = _prefs.getBool(_classicCardsKey) ?? false;
     _fluidMeshBg = _prefs.getBool('zen_fluid_mesh_bg') ?? true;
     _fullBleedArtworkPlayer = _prefs.getBool('zen_full_bleed_artwork_player') ?? false;
     _albumBackdropMode = _normalizeBackdropMode(
@@ -750,6 +755,13 @@ class SettingsState extends ChangeNotifier {
     if (_dynamicAlbumColors == val) return;
     _dynamicAlbumColors = val;
     _prefs.setBool('zen_dynamic_album_colors', val);
+    notifyListeners();
+  }
+
+  void setClassicAlbumPlaylistCards(bool enabled) {
+    if (_classicAlbumPlaylistCards == enabled) return;
+    _classicAlbumPlaylistCards = enabled;
+    _prefs.setBool(_classicCardsKey, enabled);
     notifyListeners();
   }
 
