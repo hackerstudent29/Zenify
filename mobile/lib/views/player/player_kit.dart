@@ -405,7 +405,7 @@ class PlateButton extends StatelessWidget {
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: active
-              ? Colors.white.withValues(alpha: 0.20)
+              ? Colors.white.withValues(alpha: 0.14)
               : Colors.transparent,
         ),
         child: TweenAnimationBuilder<Color?>(
@@ -525,14 +525,16 @@ class _PopLikeButtonState extends State<PopLikeButton>
 class PlayerMoreButton extends StatelessWidget {
   const PlayerMoreButton({
     super.key,
-    required this.onTap,
+    this.onTap,
+    this.onTapAt,
     this.size = 36.0,
     this.icon = CupertinoIcons.ellipsis_vertical,
     this.hitSize,
     this.iconSize = 18,
-  });
+  }) : assert(onTap != null || onTapAt != null);
 
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
+  final ValueChanged<Offset?>? onTapAt;
   final double size;
   final IconData icon;
   final double? hitSize;
@@ -540,6 +542,17 @@ class PlayerMoreButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    void open() {
+      final box = context.findRenderObject();
+      if (onTapAt case final callback?) {
+        callback(box is RenderBox && box.hasSize
+            ? box.localToGlobal(box.size.center(Offset.zero))
+            : null);
+      } else {
+        onTap?.call();
+      }
+    }
+
     final target = SizedBox(
       width: math.max(size, hitSize ?? size),
       height: math.max(size, hitSize ?? size),
@@ -561,12 +574,12 @@ class PlayerMoreButton extends StatelessWidget {
       button: true,
       label: 'More options',
       child: hitSize != null
-          ? PressableScale(scale: 0.90, onTap: onTap, child: target)
+          ? PressableScale(scale: 0.90, onTap: open, child: target)
           : GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () {
                 HapticFeedback.selectionClick();
-                onTap();
+                open();
               },
               child: target,
             ),

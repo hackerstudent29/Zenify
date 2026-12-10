@@ -407,6 +407,8 @@ class _CategoryScreenState extends State<CategoryScreen> {
     HapticFeedback.selectionClick();
     ZenDropdown.show<void>(
       context: context,
+      showHeader: false,
+      autoFloating: true,
       title: widget.title,
       subtitle: widget.subtitle,
       items: [
@@ -1021,9 +1023,9 @@ class _CategoryScreenState extends State<CategoryScreen> {
     child: Text(
       title,
       style: _display(
-        size: releaseUnit(context, 18),
+        size: releaseUnit(context, 20),
         weight: FontWeight.w700,
-        spacing: -0.3,
+        spacing: -0.4,
       ),
     ),
   );
@@ -1454,7 +1456,7 @@ class _Row extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: _display(
                           size: releaseUnit(context, 14),
-                          weight: FontWeight.w400,
+                          weight: FontWeight.w600,
                           spacing: -0.3,
                           color: current ? AppColors.accent : Colors.white,
                         ),

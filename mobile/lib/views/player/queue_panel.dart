@@ -772,12 +772,15 @@ class _TrackRow extends StatelessWidget {
                             : MediaNormalizer.formatArtists(track.artist);
                         const titleStyle = TextStyle(
                           color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -0.25,
                         );
                         final artistStyle = TextStyle(
                           color: Colors.white.withValues(alpha: 0.6),
-                          fontSize: 14,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w400,
+                          letterSpacing: -0.1,
                         );
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,

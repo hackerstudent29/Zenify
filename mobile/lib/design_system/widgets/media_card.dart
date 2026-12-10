@@ -22,8 +22,9 @@ class MediaCard extends StatelessWidget {
     this.width = 170.0,
     this.twoLineTitle = false,
     this.borderRadius,
-    this.classicArtwork = false,
+    this.classicArtwork,
     this.isPlaying = false,
+    this.formatSubtitleAsArtist = true,
     this.onTap,
   });
 
@@ -35,8 +36,9 @@ class MediaCard extends StatelessWidget {
   final double width;
   final bool twoLineTitle;
   final double? borderRadius;
-  final bool classicArtwork;
+  final bool? classicArtwork;
   final bool isPlaying;
+  final bool formatSubtitleAsArtist;
   final VoidCallback? onTap;
 
   @override
@@ -49,9 +51,8 @@ class MediaCard extends StatelessWidget {
     final imageWidget = ZenCachedArtwork(
       url: imageUrl,
       fallbackVideoId: fallbackVideoId,
-      targetSize: (width * 2).round().clamp(160, 480),
-      memCacheWidth: (width * 2.2).toInt().clamp(100, 600),
-      memCacheHeight: (width * 2.2).toInt().clamp(100, 600),
+      targetSize: (width * 3).round().clamp(360, 800),
+      memCacheWidth: (width * 3).round().clamp(360, 900),
       isArtistAvatar: isCircular,
       fit: BoxFit.cover,
       width: width,
@@ -65,8 +66,9 @@ class MediaCard extends StatelessWidget {
       errorWidget: fallback,
     );
 
+    final isClassic = classicArtwork ?? AlbumPlaylistCards.classic(context);
     final double effectiveRadius = borderRadius ??
-        (classicArtwork && !isCircular ? AlbumPlaylistCards.radius : AppSpacing.rCard);
+        (isClassic && !isCircular ? AlbumPlaylistCards.radius : AppSpacing.rCard);
 
     return PressableScale(
       onTap: onTap,
@@ -85,14 +87,14 @@ class MediaCard extends StatelessWidget {
                 shape: isCircular ? BoxShape.circle : BoxShape.rectangle,
                 borderRadius: isCircular ? null : BorderRadius.circular(effectiveRadius),
                 boxShadow: [
-                  if (!classicArtwork) BoxShadow(
+                  if (!isClassic) BoxShadow(
                     color: Colors.black.withValues(alpha: 0.35),
                     blurRadius: 16,
                     offset: const Offset(0, 8),
                   ),
                 ],
               ),
-              foregroundDecoration: classicArtwork && !isCircular
+              foregroundDecoration: isClassic && !isCircular
                   ? BoxDecoration(
                       border: Border.all(color: Colors.white12, width: .5),
                       borderRadius: BorderRadius.circular(effectiveRadius),
@@ -140,25 +142,25 @@ class MediaCard extends StatelessWidget {
                     textAlign: isCircular ? TextAlign.center : TextAlign.left,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTypography.headline.copyWith(fontSize: 14),
+                    style: AppTypography.cardTitle,
                   )
                 : MarqueeText(
                     isCircular ? title : MediaNormalizer.cleanCompactTitle(title),
                     textAlign: isCircular ? TextAlign.center : TextAlign.left,
-                    style: AppTypography.headline.copyWith(fontSize: 14),
+                    style: AppTypography.cardTitle,
                   ),
 
             // Subtitle
-            if (subtitle != null || isCircular) ...[
-              const SizedBox(height: 2),
+            if (subtitle != null || isCircular)
               MarqueeText(
                 (isCircular && (subtitle == null || subtitle!.trim().isEmpty || subtitle!.trim().toLowerCase() == 'unknown artist'))
                     ? 'Artist'
-                    : MediaNormalizer.formatArtists(subtitle ?? ''),
+                    : (formatSubtitleAsArtist
+                        ? MediaNormalizer.formatArtists(subtitle ?? '')
+                        : (subtitle ?? '')),
                 textAlign: isCircular ? TextAlign.center : TextAlign.left,
-                style: AppTypography.subhead.copyWith(fontSize: 12),
+                style: AppTypography.subtitle,
               ),
-            ],
           ],
         ),
       ),

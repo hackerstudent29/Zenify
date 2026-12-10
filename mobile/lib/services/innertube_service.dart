@@ -3396,10 +3396,14 @@ class InnerTubeService {
             } else if (title.contains('featured')) {
               for (final it in items) {
                 if (it is! Map) continue;
+                final authorName = it['author'] is Map
+                    ? it['author']['name']?.toString()
+                    : null;
                 featuredOn.add({
                   'title': MediaNormalizer.cleanTitle(it['title'] as String?),
                   'browseId': it['browseId'] ?? it['id'],
-                  'subtitle': it['subtitle']?.toString() ?? 'Featured On',
+                  'subtitle':
+                      it['subtitle']?.toString() ?? authorName ?? 'Featured On',
                   'coverUrl': MediaNormalizer.upgradeArtworkUrl(
                     it['thumbnail'] as String?,
                   ),
@@ -3420,9 +3424,14 @@ class InnerTubeService {
             } else if (title.contains('playlist')) {
               for (final it in items) {
                 if (it is! Map) continue;
+                final authorName = it['author'] is Map
+                    ? it['author']['name']?.toString()
+                    : null;
                 playlists.add({
                   'title': MediaNormalizer.cleanTitle(it['title'] as String?),
-                  'browseId': it['id'],
+                  'browseId': it['browseId'] ?? it['id'],
+                  'subtitle':
+                      it['subtitle']?.toString() ?? authorName ?? 'Playlist',
                   'coverUrl': MediaNormalizer.upgradeArtworkUrl(
                     it['thumbnail'] as String?,
                   ),

@@ -9,17 +9,18 @@ import 'package:flutter/cupertino.dart'
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../design_system/widgets/album_playlist_cards.dart';
+import '../../design_system/widgets/favourite_songs_artwork.dart';
 import '../../design_system/tokens/app_colors.dart';
 import '../../design_system/widgets/equalizer_bars.dart';
 import '../../design_system/zen.dart';
 import '../../design_system/widgets/zen_dropdown.dart';
 import '../../models/playback_context.dart';
 import '../../models/track.dart';
+import '../../services/library_store.dart';
 import '../../services/player_state.dart';
 import '../details/artist_screen.dart';
 import '../details/artist_popup.dart';
@@ -428,11 +429,11 @@ class _SecHeader extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontFamily: 'SF Pro Text',
+                          fontFamily: 'SF Pro',
                           color: AppColors.textSecondary,
-                          fontSize: rootPageUnit(context, 10.5),
+                          fontSize: rootPageUnit(context, 11),
                           fontWeight: FontWeight.w600,
-                          letterSpacing: 0.6,
+                          letterSpacing: 0.4,
                         ),
                       ),
                     ),
@@ -444,12 +445,12 @@ class _SecHeader extends StatelessWidget {
                           title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontFamily: 'SF Pro Display',
                             color: Colors.white,
-                            fontSize: rootPageUnit(context, 18.5),
+                            fontSize: 20,
                             fontWeight: FontWeight.w700,
-                            letterSpacing: -0.4,
+                            letterSpacing: -0.45,
                           ),
                         ),
                       ),
@@ -480,7 +481,6 @@ class _Shelf extends StatefulWidget {
     required this.count,
     required this.builder,
     this.leadId,
-    this.controller,
     this.classicCards = false,
   });
   final double height, itemExtent;
@@ -488,16 +488,13 @@ class _Shelf extends StatefulWidget {
   final int count;
   final Widget Function(BuildContext, int) builder;
   final String? leadId;
-  final ScrollController? controller;
 
   @override
   State<_Shelf> createState() => _ShelfState();
 }
 
 class _ShelfState extends State<_Shelf> {
-  ScrollController? _ownController;
-  ScrollController get _sc =>
-      widget.controller ?? (_ownController ??= ScrollController());
+  final ScrollController _sc = ScrollController();
 
   @override
   void didUpdateWidget(covariant _Shelf oldWidget) {
@@ -520,20 +517,26 @@ class _ShelfState extends State<_Shelf> {
 
   @override
   void dispose() {
-    _ownController?.dispose();
+    _sc.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final gap = widget.classicCards
+        ? AlbumPlaylistCards.gap
+        : rootPageUnit(context, 10);
+    final gutter = widget.classicCards
+        ? AlbumPlaylistCards.gutter
+        : rootPageUnit(context, 17);
     return SizedBox(
       height: widget.height,
       child: ListView.builder(
         controller: _sc,
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.only(
-          left: AlbumPlaylistCards.gutter,
-          right: AlbumPlaylistCards.gutter - AlbumPlaylistCards.gap,
+        padding: EdgeInsets.only(
+          left: gutter,
+          right: math.max(0.0, gutter - gap),
         ),
         physics: SnapSpringPhysics(
           parent: const BouncingScrollPhysics(),
@@ -546,7 +549,7 @@ class _ShelfState extends State<_Shelf> {
         cacheExtent: widget.itemExtent,
         itemBuilder: (c, i) => RepaintBoundary(
           child: Padding(
-            padding: const EdgeInsets.only(right: AlbumPlaylistCards.gap),
+            padding: EdgeInsets.only(right: gap),
             child: widget.builder(c, i),
           ),
         ),
@@ -615,256 +618,240 @@ class _GlassPlay extends StatelessWidget {
 /*  HERO - Apple Music "Top Picks" carousel                             */
 /*  Caption above the artwork, big square media card, soft parallax.    */
 /* ------------------------------------------------------------------ */
+enum _HeroKind { release, artist, collage, station, favorites }
+
 class _HeroItem {
-  const _HeroItem(this.track, this.tag);
-  final Track track;
-  final String tag;
-}
-
-class _Hero extends StatefulWidget {
-  const _Hero({
-    super.key,
-    required this.items,
-    required this.player,
-    required this.onTapItem,
+  const _HeroItem(
+    this.kind,
+    this.tag,
+    this.title,
+    this.onTap, {
+    this.subtitle = '',
+    this.images = const [],
+    this.track,
+    this.stationIcon = Icons.graphic_eq_rounded,
+    this.accent = const Color(0xFFFFAABF),
   });
-  final List<_HeroItem> items;
-  final PlayerState player;
-  final void Function(int index) onTapItem;
 
-  @override
-  State<_Hero> createState() => _HeroState();
+  final _HeroKind kind;
+  final String tag, title, subtitle;
+  final List<String> images;
+  final Track? track;
+  final IconData stationIcon;
+  final Color accent;
+  final VoidCallback onTap;
 }
 
-class _HeroState extends State<_Hero> {
-  final ScrollController _heroSc = ScrollController();
-  Timer? _autoTimer;
-  Timer? _resumeTimer;
-  bool _userTouching = false;
-  double _lastExtent = 0;
+class _Hero extends StatelessWidget {
+  const _Hero({super.key, required this.items});
 
-  @override
-  void initState() {
-    super.initState();
-    _startAuto();
-  }
-
-  void _startAuto() {
-    _autoTimer?.cancel();
-    _autoTimer = Timer.periodic(const Duration(milliseconds: 3800), (_) {
-      if (!mounted ||
-          _userTouching ||
-          !TickerMode.valuesOf(context).enabled ||
-          MediaQuery.disableAnimationsOf(context) ||
-          !_heroSc.hasClients ||
-          widget.items.length < 2 ||
-          _lastExtent <= 0) {
-        return;
-      }
-      final maxScroll = _heroSc.position.maxScrollExtent;
-      if (maxScroll <= 0) return;
-      final currentIdx = (_heroSc.offset / _lastExtent).round();
-      final nextIdx = (currentIdx + 1) % widget.items.length;
-      final target = (nextIdx * _lastExtent).clamp(0.0, maxScroll).toDouble();
-      _heroSc.animateTo(
-        target,
-        duration: const Duration(milliseconds: 620),
-        curve: Curves.easeOutCubic,
-      );
-    });
-  }
-
-  void _pauseFromTouch() {
-    _userTouching = true;
-    _resumeTimer?.cancel();
-  }
-
-  void _scheduleResume() {
-    _resumeTimer?.cancel();
-    _resumeTimer = Timer(const Duration(milliseconds: 2200), () {
-      _userTouching = false;
-    });
-  }
-
-  @override
-  void dispose() {
-    _autoTimer?.cancel();
-    _resumeTimer?.cancel();
-    _heroSc.dispose();
-    super.dispose();
-  }
+  final List<_HeroItem> items;
 
   @override
   Widget build(BuildContext context) {
-    final width = rootPageUnit(context, 246);
-    final height = rootPageUnit(context, 316);
-    final radius = rootPageUnit(context, 14);
-    final gap = rootPageUnit(context, 10);
-    final pad = rootPageUnit(context, 14);
-    _lastExtent = width + gap;
+    final width = math.min(MediaQuery.sizeOf(context).width * .62, 280.0);
+    final captions = MediaQuery.textScalerOf(context).scale(16) * 3.5 + 32;
+    final height = math.max(width * 4 / 3, width * .62 + captions);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const _SecHeader(title: 'Top Picks for You'),
-        Listener(
-          onPointerDown: (_) => _pauseFromTouch(),
-          onPointerUp: (_) => _scheduleResume(),
-          onPointerCancel: (_) => _scheduleResume(),
-          child: _Shelf(
-            controller: _heroSc,
-            height: height,
-            itemExtent: width + gap,
-            count: widget.items.length,
-            builder: (context, i) {
-              final item = widget.items[i];
-              final track = item.track;
-              final rawTag = item.tag.trim();
-              final tag = rawTag == rawTag.toUpperCase()
-                  ? rawTag
-                        .toLowerCase()
-                        .split(RegExp(r'\s+'))
-                        .map(
-                          (w) => w.isEmpty
-                              ? ''
-                              : '${w[0].toUpperCase()}${w.substring(1)}',
-                        )
-                        .join(' ')
-                  : rawTag;
-              return SpringPress(
-                scale: .975,
-                onTap: () => widget.onTapItem(i),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(radius),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      _Img(
-                        track.coverUrl,
-                        radius: 0,
-                        cacheWidth: 720,
-                        fit: BoxFit.cover,
-                      ),
-                      // Smooth Apple Music-style faded blur behind the bottom
-                      // caption so artwork color bleeds softly into the text.
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          child: ShaderMask(
-                            blendMode: BlendMode.dstIn,
-                            shaderCallback: (bounds) => const LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Colors.transparent,
-                                Colors.transparent,
-                                Colors.white,
-                                Colors.white,
-                              ],
-                              stops: [0, .48, .72, 1],
-                            ).createShader(bounds),
-                            child: RepaintBoundary(
-                              child: ImageFiltered(
-                                imageFilter: ui.ImageFilter.blur(
-                                  sigmaX: 40,
-                                  sigmaY: 40,
-                                  tileMode: ui.TileMode.clamp,
-                                ),
-                                child: _Img(
-                                  track.coverUrl,
-                                  radius: 0,
-                                  cacheWidth: 720,
-                                  fit: BoxFit.cover,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const Positioned.fill(
-                        child: IgnorePointer(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  Color(0x00000000),
-                                  Color(0x0A000000),
-                                  Color(0x3D000000),
-                                ],
-                                stops: [0, .55, 1],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(radius),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.12),
-                                width: 0.75,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        left: pad,
-                        right: pad,
-                        bottom: pad,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              tag,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.76),
-                                fontSize: rootPageUnit(context, 11.5),
-                                fontWeight: FontWeight.w500,
-                                letterSpacing: -0.1,
-                              ),
-                            ),
-                            SizedBox(height: rootPageUnit(context, 2.5)),
-                            Text(
-                              MediaNormalizer.cleanCompactTitle(track.title),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontFamily: 'SF Pro Display',
-                                fontSize: rootPageUnit(context, 15),
-                                fontWeight: FontWeight.w600,
-                                height: 1.18,
-                                letterSpacing: -0.25,
-                              ),
-                            ),
-                            SizedBox(height: rootPageUnit(context, 2.5)),
-                            Text(
-                              MediaNormalizer.formatArtists(track.artist),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.74),
-                                fontSize: rootPageUnit(context, 12),
-                                fontWeight: FontWeight.w400,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
+        _Shelf(
+          height: height,
+          itemExtent: width + AlbumPlaylistCards.gap,
+          count: items.length,
+          builder: (context, index) => _card(items[index], width, height),
         ),
       ],
+    );
+  }
+
+  Widget _card(_HeroItem item, double width, double height) {
+    final cover = item.images.firstOrNull ?? '';
+    final palette = Color.lerp(item.accent, const Color(0xFF21142C), .56)!;
+    final station = item.kind == _HeroKind.station;
+    final collage = item.kind == _HeroKind.collage;
+    final workout = station && item.stationIcon == Icons.bolt_rounded;
+
+    return SpringPress(
+      scale: .97,
+      onTap: item.onTap,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(17),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                palette,
+                collage
+                    ? item.accent.withValues(alpha: .82)
+                    : const Color(0xFF14121C),
+              ],
+            ),
+          ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (item.kind == _HeroKind.release) ...[
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: height * .42,
+                  child: ImageFiltered(
+                    imageFilter: ui.ImageFilter.blur(
+                      sigmaX: 22,
+                      sigmaY: 22,
+                      tileMode: ui.TileMode.clamp,
+                    ),
+                    child: _Img(
+                      cover,
+                      radius: 0,
+                      cacheWidth: 80,
+                      fit: BoxFit.fill,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: width,
+                  child: ShaderMask(
+                    blendMode: BlendMode.dstIn,
+                    shaderCallback: (bounds) => const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.white, Colors.white, Colors.transparent],
+                      stops: [0, .78, 1],
+                    ).createShader(bounds),
+                    child: _Img(cover, radius: 0, cacheWidth: 640),
+                  ),
+                ),
+              ],
+              if (item.kind == _HeroKind.artist)
+                _Img(cover, radius: 0, cacheWidth: 640),
+              if (collage) _ArtistShelfArt(item.images),
+              if (item.kind == _HeroKind.favorites)
+                Positioned(
+                  left: 14,
+                  right: 14,
+                  top: 14,
+                  height: width - 28,
+                  child: const ClipRRect(
+                    borderRadius: BorderRadius.all(Radius.circular(12)),
+                    child: FavouriteSongsArtwork(),
+                  ),
+                ),
+              if (station)
+                _ShelfArtwork(item.accent, item.stationIcon, station: true),
+              if (workout)
+                Align(
+                  alignment: const Alignment(0, .04),
+                  child: Text(
+                    item.title,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: width * .155,
+                      fontWeight: FontWeight.w700,
+                      shadows: _kHeroTextShadows,
+                    ),
+                  ),
+                ),
+              if (item.kind != _HeroKind.favorites)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.transparent,
+                      Colors.transparent,
+                      const Color(0xFF10101C).withValues(alpha: collage ? .56 : .88),
+                    ],
+                    stops: const [0, .46, 1],
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 14,
+                right: 14,
+                bottom: 14,
+                child: _buildCaption(item, width - 28, hideTitle: workout),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCaption(
+    _HeroItem item,
+    double maxWidth, {
+    bool hideTitle = false,
+  }) {
+    final titleStyle = const TextStyle(
+      color: Colors.white,
+      fontSize: 15.5,
+      shadows: _kHeroTextShadows,
+      height: 19.5 / 15.5,
+      fontWeight: FontWeight.w600,
+    );
+    final twoLineTitle = !hideTitle &&
+        (TextPainter(
+          text: TextSpan(text: item.title, style: titleStyle),
+          maxLines: 2,
+          textDirection: TextDirection.ltr,
+        )..layout(maxWidth: math.max(1.0, maxWidth)))
+                .computeLineMetrics()
+                .length >
+            1;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _caption(item.tag, Colors.white70, size: 12.5, height: 15.5 / 12.5),
+        if (!hideTitle)
+          Text(
+            item.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: titleStyle,
+          ),
+        if (!twoLineTitle && item.subtitle.isNotEmpty)
+          _caption(
+            item.subtitle,
+            Colors.white.withValues(alpha: .80),
+            size: 12.0,
+            height: 15.0 / 12.0,
+          ),
+      ],
+    );
+  }
+
+  Widget _caption(
+    String value,
+    Color color, {
+    double size = 12.5,
+    double height = 15.5 / 12.5,
+  }) {
+    return Text(
+      value,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        color: color,
+        fontSize: size,
+        shadows: _kHeroTextShadows,
+        height: height,
+        fontWeight: FontWeight.w400,
+      ),
     );
   }
 }
@@ -894,7 +881,9 @@ class _CoverCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const radius = AlbumPlaylistCards.radius;
+    final radius = classicArtwork
+        ? AlbumPlaylistCards.radius
+        : rootPageUnit(context, 4);
     return SpringPress(
       onTap: onTap,
       child: Column(
@@ -956,24 +945,25 @@ class _CoverCard extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             textAlign: circular ? TextAlign.center : TextAlign.start,
             style: TextStyle(
-              fontFamily: 'SF Pro Display',
+              fontFamily: 'SF Pro',
               color: current ? AppColors.accent : Colors.white,
-              fontSize: rootPageUnit(context, 12.5),
-              fontWeight: FontWeight.w400,
-              letterSpacing: -0.2,
+              fontSize: 15,
+              fontWeight: FontWeight.w500,
+              letterSpacing: -0.23,
+              height: 1.25,
             ),
           ),
-          SizedBox(height: rootPageUnit(context, 1)),
           if (artists != null && artists!.isNotEmpty && !circular)
             InteractiveArtistsText(
               artists: artists!,
               maxLines: 1,
-              style: TextStyle(
-                fontFamily: 'SF Pro Text',
-                color: AppColors.textSecondary,
-                fontSize: rootPageUnit(context, 11.5),
+              style: const TextStyle(
+                fontFamily: 'SF Pro',
+                color: Color(0xFF8E8E93),
+                fontSize: 15,
                 fontWeight: FontWeight.w400,
-                letterSpacing: -0.1,
+                letterSpacing: -0.23,
+                height: 1.25,
               ),
             )
           else
@@ -987,12 +977,13 @@ class _CoverCard extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: circular ? TextAlign.center : TextAlign.start,
-              style: TextStyle(
-                fontFamily: 'SF Pro Text',
-                color: AppColors.textSecondary,
-                fontSize: rootPageUnit(context, 11.5),
+              style: const TextStyle(
+                fontFamily: 'SF Pro',
+                color: Color(0xFF8E8E93),
+                fontSize: 15,
                 fontWeight: FontWeight.w400,
-                letterSpacing: -0.1,
+                letterSpacing: -0.23,
+                height: 1.25,
               ),
             ),
         ],
@@ -1097,28 +1088,28 @@ class _HomeVideoCard extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontFamily: 'SF Pro Display',
+              fontFamily: 'SF Pro',
               color: current ? AppColors.accent : Colors.white,
-              fontSize: rootPageUnit(context, 12.5),
-              fontWeight: FontWeight.w400,
-              letterSpacing: -0.2,
+              fontSize: 15,
+              fontWeight: FontWeight.w500,
+              letterSpacing: -0.23,
+              height: 1.25,
             ),
           ),
-          if (artistLabel.isNotEmpty) ...[
-            SizedBox(height: rootPageUnit(context, 1)),
+          if (artistLabel.isNotEmpty)
             Text(
               artistLabel,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: 'SF Pro Text',
-                color: AppColors.textSecondary,
-                fontSize: rootPageUnit(context, 11.5),
+              style: const TextStyle(
+                fontFamily: 'SF Pro',
+                color: Color(0xFF8E8E93),
+                fontSize: 15,
                 fontWeight: FontWeight.w400,
-                letterSpacing: -0.1,
+                letterSpacing: -0.23,
+                height: 1.25,
               ),
             ),
-          ],
         ],
       ),
     );
@@ -2195,7 +2186,7 @@ class _SongRow extends StatelessWidget {
                         style: TextStyle(
                           color: current ? AppColors.accent : Colors.white,
                           fontSize: rootPageUnit(context, 14),
-                          fontWeight: FontWeight.w400,
+                          fontWeight: FontWeight.w600,
                           letterSpacing: -0.2,
                         ),
                       ),
@@ -2274,20 +2265,22 @@ class _SongRow extends StatelessWidget {
                 ),
                 Padding(
                   padding: const EdgeInsets.only(left: 4),
-                  child: IconButton(
-                    icon: const Icon(
-                      Icons.more_vert_rounded,
-                      color: AppColors.textTertiary,
-                      size: 22,
-                    ),
-                    onPressed: () {
-                      final p = context.read<PlayerState>();
-                      final resolvedArtists = track is Track
-                          ? track.resolvedArtists
-                          : ArtistRef.splitFromName(track.artist as String?);
-                      ZenDropdown.showTrackMenu(
-                        context: context,
-                        track: track is Track ? track : null,
+                  child: Builder(
+                    builder: (anchorContext) => IconButton(
+                      icon: const Icon(
+                        Icons.more_vert_rounded,
+                        color: AppColors.textTertiary,
+                        size: 22,
+                      ),
+                      onPressed: () {
+                        final p = context.read<PlayerState>();
+                        final resolvedArtists = track is Track
+                            ? track.resolvedArtists
+                            : ArtistRef.splitFromName(track.artist as String?);
+                        ZenDropdown.showTrackMenu(
+                          context: context,
+                          anchor: ZenDropdown.anchorOf(anchorContext),
+                          track: track is Track ? track : null,
                         trackTitle: track.title,
                         artistName: track.artist,
                         albumName: track.album,
@@ -2331,6 +2324,7 @@ class _SongRow extends StatelessWidget {
                                   : null),
                       );
                     },
+                    ),
                   ),
                 ),
               ],
@@ -2467,94 +2461,317 @@ const _genres = [
   _Genre('Jazz', Icons.piano_rounded, Color(0xFFB8860B)),
 ];
 
-class _GenreTile extends StatelessWidget {
-  const _GenreTile(
-    this.g, {
-    required this.onTap,
-    this.imageUrl,
-    this.seed = 0,
-    this.tilt = 0.24,
-  });
-  final _Genre g;
-  final VoidCallback onTap;
-  final String? imageUrl;
-  final int seed;
-  final double tilt;
+class _DiscoveryShelf extends StatelessWidget {
+  const _DiscoveryShelf(this.title, this.entries);
+
+  final String title;
+  final List<({
+    String name,
+    String subtitle,
+    Widget art,
+    VoidCallback open,
+  })> entries;
 
   @override
   Widget build(BuildContext context) {
-    const radius = 12.0;
-    final secondary = Color.lerp(g.color, Colors.black, 0.42)!;
-    return SpringPress(
-      onTap: onTap,
-      scale: 0.96,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(radius),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            _BrowsePosterArt(
-              primary: g.color,
-              secondary: secondary,
-              seed: seed,
-              covers: imageUrl != null && imageUrl!.isNotEmpty
-                  ? [imageUrl!]
-                  : const [],
-              icon: g.icon,
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(14, 20, 14, 12),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.transparent,
-                      Colors.black.withValues(alpha: 0.38),
-                    ],
-                  ),
-                ),
-                child: Text(
-                  g.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
-                    height: 1.12,
-                    shadows: [
-                      Shadow(
-                        color: Colors.black.withValues(alpha: 0.40),
-                        blurRadius: 8,
+    final width = math.min(MediaQuery.sizeOf(context).width * .405, 210.0);
+    final labelHeight = MediaQuery.textScalerOf(context).scale(15) * 2.6;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _SecHeader(title: title),
+          _Shelf(
+            height: width + labelHeight + 10,
+            itemExtent: width + AlbumPlaylistCards.gap,
+            count: entries.length,
+            builder: (context, index) {
+              final entry = entries[index];
+              return SpringPress(
+                onTap: entry.open,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(9),
+                      child: SizedBox.square(
+                        dimension: width,
+                        child: entry.art,
                       ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      entry.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: 'SF Pro',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: -0.23,
+                        height: 1.25,
+                        color: Colors.white,
+                      ),
+                    ),
+                    Text(
+                      entry.subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: 'SF Pro',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w400,
+                        letterSpacing: -0.23,
+                        height: 1.25,
+                        color: Color(0xFF8E8E93),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ),
-            IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(radius),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.14),
-                    width: 0.75,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
+              );
+            },
+          ),
+        ],
       ),
     );
   }
 }
+
+class _ArtistShelfArt extends StatelessWidget {
+  const _ArtistShelfArt(this.images, {this.background});
+
+  final List<String> images;
+  final Color? background;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, size) => ColoredBox(
+      color: background ?? Colors.transparent,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          for (final (i, image) in images.take(3).indexed)
+            Positioned(
+              left: size.maxWidth * [.07, .58, .38][i],
+              top: size.maxWidth * [.06, .47, .67][i],
+              width: size.maxWidth * [.58, .34, .26][i],
+              height: size.maxWidth * [.58, .34, .26][i],
+              child: _Img(image, circular: true, cacheWidth: 360),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _ShelfArtwork extends StatelessWidget {
+  const _ShelfArtwork(this.color, this.icon, {this.station = false});
+
+  final Color color;
+  final IconData icon;
+  final bool station;
+
+  @override
+  Widget build(BuildContext context) {
+    final motif = switch (icon) {
+      Icons.bolt_rounded when station => 'workout',
+      Icons.bolt_rounded => 'energy',
+      Icons.auto_awesome_outlined => 'spark',
+      Icons.spa_outlined => 'relax',
+      Icons.heart_broken_outlined => 'heartbreak',
+      Icons.favorite_border => 'love',
+      Icons.center_focus_strong_rounded => 'focus',
+      Icons.water_outlined => 'blue',
+      Icons.explore_outlined when station => 'discovery',
+      _ when station => 'personal',
+      _ => '',
+    };
+
+    return ColoredBox(
+      color: color,
+      child: CustomPaint(
+        painter: _ShelfMotif(motif),
+        child: motif.isEmpty
+            ? FractionallySizedBox(
+                widthFactor: .65,
+                heightFactor: .65,
+                child: FittedBox(child: Icon(icon, color: Colors.white70)),
+              )
+            : const SizedBox.expand(),
+      ),
+    );
+  }
+}
+
+class _ShelfMotif extends CustomPainter {
+  const _ShelfMotif(this.motif);
+
+  final String motif;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final side = size.shortestSide;
+    canvas.save();
+    canvas.translate((size.width - side) / 2, (size.height - side) * .26);
+    canvas.scale(side / 100);
+
+    final ink = Paint()
+      ..color = const Color(0xBFFFFFFF)
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = 1.7;
+    const center = Offset(50, 50);
+
+    switch (motif) {
+      case 'workout':
+        final ribbon = Path()
+          ..moveTo(-14, 13)
+          ..cubicTo(20, -17, 62, 70, 112, 24)
+          ..lineTo(111, 66)
+          ..cubicTo(70, 88, 28, 29, -15, 65)
+          ..close();
+        canvas.drawPath(
+          ribbon,
+          Paint()
+            ..shader = const LinearGradient(
+              colors: [Color(0xFFAA2027), Color(0xFFF49236), Color(0xFFAD2932)],
+            ).createShader(const Rect.fromLTWH(0, 0, 100, 100)),
+        );
+
+      case 'energy':
+        canvas.drawPath(
+          Path()
+            ..moveTo(61, 10)
+            ..lineTo(21, 55)
+            ..lineTo(46, 55)
+            ..lineTo(34, 89)
+            ..lineTo(81, 42)
+            ..lineTo(55, 42)
+            ..close(),
+          ink,
+        );
+
+      case 'spark':
+        canvas.drawPath(
+          Path()
+            ..moveTo(50, 9)
+            ..quadraticBezierTo(56, 40, 90, 50)
+            ..quadraticBezierTo(57, 59, 50, 91)
+            ..quadraticBezierTo(42, 60, 10, 50)
+            ..quadraticBezierTo(43, 40, 50, 9)
+            ..close(),
+          ink,
+        );
+
+      case 'relax':
+        for (final (y, w, h) in [
+          (22.0, 38.0, 14.0),
+          (47.0, 59.0, 24.0),
+          (75.0, 78.0, 28.0),
+        ]) {
+          canvas.drawOval(
+            Rect.fromCenter(center: Offset(50, y), width: w, height: h),
+            ink,
+          );
+        }
+
+      case 'love':
+      case 'heartbreak':
+        final heart = Path()
+          ..moveTo(50, 84)
+          ..cubicTo(36, 70, 11, 53, 11, 33)
+          ..cubicTo(11, 12, 35, 10, 50, 28)
+          ..cubicTo(65, 10, 89, 12, 89, 33)
+          ..cubicTo(89, 53, 64, 70, 50, 84);
+        if (motif == 'love') {
+          canvas.drawPath(heart, ink);
+        } else {
+          for (final contour in heart.computeMetrics()) {
+            for (double start = 0; start < contour.length; start += 12) {
+              canvas.drawPath(
+                contour.extractPath(start, math.min(start + 7, contour.length)),
+                ink,
+              );
+            }
+          }
+        }
+
+      case 'focus':
+        for (final radius in [15.0, 28.0, 40.0]) {
+          canvas.drawCircle(center, radius, ink);
+        }
+
+      case 'blue':
+        ink.color = const Color(0xFF7BDAFF);
+        final spiral = Path();
+        for (var i = 0; i <= 170; i++) {
+          final t = i / 170;
+          final angle = t * math.pi * 9 - math.pi / 2;
+          final x = 50 + (39 - 31 * t) * math.cos(angle);
+          final y = 20 + 65 * t + (10 - 8 * t) * math.sin(angle);
+          if (i == 0) {
+            spiral.moveTo(x, y);
+          } else {
+            spiral.lineTo(x, y);
+          }
+        }
+        canvas.drawPath(spiral, ink);
+
+      case 'personal':
+      case 'discovery':
+        final discovery = motif == 'discovery';
+        final colors = discovery
+            ? const [
+                Color(0xFF3B257E),
+                Color(0xFF624CBD),
+                Color(0xFF2D8B9E),
+                Color(0xFF45B995),
+              ]
+            : const [
+                Color(0xFFD42360),
+                Color(0xFFFF527F),
+                Color(0xFFFA7556),
+                Color(0xFFFFA65B),
+              ];
+        for (final (i, color) in colors.indexed) {
+          final inset = i * 12.0;
+          final ribbon = discovery
+              ? (Path()
+                  ..moveTo(23 + inset, -4)
+                  ..quadraticBezierTo(57 + inset, 24, 88, 49)
+                  ..quadraticBezierTo(59 + inset, 76, 23 + inset, 104)
+                  ..lineTo(0, 100)
+                  ..lineTo(0, 0)
+                  ..close())
+              : (Path()
+                  ..moveTo(0, inset)
+                  ..lineTo(92 - inset, 48)
+                  ..lineTo(0, 100 - inset)
+                  ..lineTo(21 - inset * .45, 48)
+                  ..close());
+          canvas.drawPath(ribbon, Paint()..color = color);
+        }
+    }
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_ShelfMotif oldDelegate) => oldDelegate.motif != motif;
+}
+
+const _moodCards = [
+  _Genre('Energy', Icons.bolt_rounded, Color(0xFF1DB737)),
+  _Genre('Feel Good', Icons.auto_awesome_outlined, Color(0xFFFFB000)),
+  _Genre('Relax', Icons.spa_outlined, Color(0xFF32B4F0)),
+  _Genre('Heartbreak', Icons.heart_broken_outlined, Color(0xFFF43A23)),
+  _Genre('Focus', Icons.center_focus_strong_rounded, Color(0xFFFF9000)),
+  _Genre('Love', Icons.favorite_border, Color(0xFFF849A4)),
+  _Genre('Feeling Blue', Icons.water_outlined, Color(0xFF2D3EAE)),
+];
 
 Color _browseHue(Color c, double deg, {double l = 0}) {
   final h = HSLColor.fromColor(c);
@@ -2781,138 +2998,6 @@ class _BrowseMiniCard extends StatelessWidget {
   }
 }
 
-/// Endlessly drifting row of genre tiles. Drag to take over, it resumes on its own.
-class _MarqueeRow extends StatefulWidget {
-  const _MarqueeRow({
-    required this.indices,
-    required this.artFor,
-    required this.onTap,
-    this.reverse = false,
-    this.speed = 24,
-    this.startOffset = 0,
-  });
-  final List<int> indices;
-  final String? Function(int genreIndex) artFor;
-  final void Function(_Genre g) onTap;
-  final bool reverse;
-  final double speed, startOffset;
-
-  @override
-  State<_MarqueeRow> createState() => _MarqueeRowState();
-}
-
-class _MarqueeRowState extends State<_MarqueeRow>
-    with SingleTickerProviderStateMixin {
-  static const int _loopMul = 1000;
-  late final Ticker _ticker;
-  ScrollController? _sc;
-  Duration _lastElapsed = Duration.zero;
-  bool _userTouching = false;
-  Timer? _resumeTimer;
-  double _itemExtent = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _ticker = createTicker(_onTick)..start();
-  }
-
-  void _onTick(Duration elapsed) {
-    if (_lastElapsed == Duration.zero) {
-      _lastElapsed = elapsed;
-      return;
-    }
-    final dt = (elapsed - _lastElapsed).inMicroseconds / 1e6;
-    _lastElapsed = elapsed;
-    if (_userTouching ||
-        !mounted ||
-        _sc == null ||
-        !_sc!.hasClients ||
-        _itemExtent <= 0 ||
-        widget.indices.isEmpty ||
-        MediaQuery.disableAnimationsOf(context)) {
-      return;
-    }
-    final delta = widget.speed * dt.clamp(0.0, 0.05);
-    final dir = widget.reverse ? -1.0 : 1.0;
-    final pos = _sc!.position;
-    var next = pos.pixels + delta * dir;
-    final cycle = _itemExtent * widget.indices.length;
-    if (next <= cycle * 10 || next >= pos.maxScrollExtent - cycle * 10) {
-      next = cycle * (_loopMul ~/ 2);
-    }
-    _sc!.jumpTo(next);
-  }
-
-  void _pauseFromTouch() {
-    _userTouching = true;
-    _resumeTimer?.cancel();
-  }
-
-  void _scheduleResume() {
-    _resumeTimer?.cancel();
-    _resumeTimer = Timer(const Duration(milliseconds: 1200), () {
-      _userTouching = false;
-    });
-  }
-
-  @override
-  void dispose() {
-    _resumeTimer?.cancel();
-    _ticker.dispose();
-    _sc?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final indices = widget.reverse
-        ? widget.indices.reversed.toList()
-        : widget.indices;
-    final width = rootPageUnit(context, 146);
-    final gap = rootPageUnit(context, 10);
-    _itemExtent = width + gap;
-    _sc ??= ScrollController(
-      initialScrollOffset:
-          _itemExtent * indices.length * (_loopMul ~/ 2) + widget.startOffset,
-    );
-    return Listener(
-      onPointerDown: (_) => _pauseFromTouch(),
-      onPointerUp: (_) => _scheduleResume(),
-      onPointerCancel: (_) => _scheduleResume(),
-      child: SizedBox(
-        height: width * .68,
-        child: ListView.builder(
-          controller: _sc,
-          scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.only(
-            left: rootPageUnit(context, 17),
-            right: rootPageUnit(context, 7),
-          ),
-          physics: const BouncingScrollPhysics(),
-          itemExtent: _itemExtent,
-          itemCount: indices.length * _loopMul,
-          addAutomaticKeepAlives: false,
-          itemBuilder: (_, i) {
-            final gi = indices[i % indices.length];
-            final g = _genres[gi];
-            return Padding(
-              padding: EdgeInsets.only(right: gap),
-              child: _GenreTile(
-                g,
-                imageUrl: widget.artFor(gi),
-                seed: gi,
-                tilt: gi.isEven ? .24 : -.2,
-                onTap: () => widget.onTap(g),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
 /* ------------------------------------------------------------------ */
 /*  "See all" sheet (rendered above everything via the root navigator)  */
 /* ------------------------------------------------------------------ */
@@ -3116,7 +3201,7 @@ class _SheetRow extends StatelessWidget {
                           style: TextStyle(
                             color: current ? AppColors.accent : Colors.white,
                             fontSize: rootPageUnit(context, 14),
-                            fontWeight: FontWeight.w400,
+                            fontWeight: FontWeight.w600,
                             letterSpacing: -0.2,
                           ),
                         ),
@@ -4039,11 +4124,11 @@ class _HomeScreenState extends State<HomeScreen> {
         ? AlbumPlaylistCards.square(MediaQuery.sizeOf(context).width)
         : cw;
     final releaseExtent = releaseWidth + (classicCards ? AlbumPlaylistCards.gap : gap);
-    final ext = cw + gap;
+    final shelfGap = classicCards ? AlbumPlaylistCards.gap : gap;
     final artistSize = rootPageUnit(context, 134);
-    final artistExt = artistSize + gap;
+    final artistExt = artistSize + shelfGap;
     final videoWidth = rootPageUnit(context, 302);
-    final videoExt = videoWidth + gap;
+    final videoExt = videoWidth + shelfGap;
     final scaler = MediaQuery.textScalerOf(context);
     final labels =
         scaler.scale(rootPageUnit(context, 12.5)) * 1.35 +
@@ -4077,26 +4162,128 @@ class _HomeScreenState extends State<HomeScreen> {
 
     // Genuine albums & singles come from `_homeAlbums` / `_homeSingles` (never extracted from raw tracks).
 
-    // Hero items (mixed from real audio data, de-duplicated, strictly NO video songs)
-    final heroItems = <_HeroItem>[];
+    final picks = <_HeroItem>[];
+    final featured = _chartArtists
+        .where((artist) => artist.image.isNotEmpty)
+        .take(3)
+        .toList();
     final seen = <String>{};
-    void addHero(Iterable<Track> ts, String tag, int n) {
-      var c = 0;
-      for (final t in ts) {
-        if (c >= n) break;
-        if (!_isAudioTrack(t)) continue;
-        if (seen.add(t.id)) {
-          heroItems.add(_HeroItem(t, tag));
-          c++;
-        }
+
+    void addReleases(Iterable<Track> tracks, String tag, int limit) {
+      var added = 0;
+      for (final track in tracks) {
+        if (added >= limit) break;
+        if (!_isAudioTrack(track) || !seen.add(track.id)) continue;
+        picks.add(
+          _HeroItem(
+            _HeroKind.release,
+            tag,
+            MediaNormalizer.cleanCompactTitle(track.title),
+            () => MediaRouter.openForTrack(
+              context,
+              track,
+              forceSingle: !AlbumResolver.isValidAlbumTitle(track.album) ||
+                  AlbumResolver.isSingleReleaseTitle(track.album),
+              useShellTab: true,
+            ),
+            subtitle: MediaNormalizer.formatArtists(track.artist),
+            images: [track.coverUrl],
+            track: track,
+          ),
+        );
+        added++;
       }
     }
 
-    addHero(audioHistory, 'Jump back in', 1);
-    addHero(quick, 'Made for you', 2);
-    addHero(fresh, 'New release', 2);
-    addHero(charts, 'Trending in ${country.name}', 2);
-    final heroTracks = heroItems.map((e) => e.track).toList();
+    final personal = _HeroItem(
+      _HeroKind.station,
+      'Made for you',
+      'Your Station',
+      () => _playMix('supermix'),
+      accent: const Color(0xFFD92054),
+    );
+    final discovery = _HeroItem(
+      _HeroKind.station,
+      'Made for you',
+      'Discovery Station',
+      () => _playMix('discover'),
+      stationIcon: Icons.explore_outlined,
+      accent: const Color(0xFF302364),
+    );
+
+    picks.add(
+      _HeroItem(
+        _HeroKind.station,
+        'Mood for you',
+        'Workout Mix',
+        () => _playMix('energy'),
+        subtitle: 'High-energy songs',
+        stationIcon: Icons.bolt_rounded,
+        accent: const Color(0xFFC43D24),
+      ),
+    );
+    picks.add(personal);
+    addReleases(fresh, 'New release', 1);
+
+    if (featured.isNotEmpty) {
+      final artist = featured.first;
+      picks.add(
+        _HeroItem(
+          _HeroKind.artist,
+          'Featured artist',
+          artist.name,
+          () => _open(
+            ArtistScreen(artistName: artist.name, imageUrl: artist.image),
+          ),
+          subtitle: 'Explore songs and releases',
+          images: [artist.image],
+        ),
+      );
+    }
+
+    if (featured.length >= 2) {
+      final names =
+          featured.map((artist) => artist.name.trim().toLowerCase()).toSet();
+      final ids = <String>{};
+      final stationTracks = [...quick, ...charts, ...fresh].where((track) {
+        return _isAudioTrack(track) &&
+            track.artistNames
+                .any((name) => names.contains(name.trim().toLowerCase())) &&
+            ids.add(track.id);
+      }).toList();
+
+      if (stationTracks.isNotEmpty) {
+        picks.add(
+          _HeroItem(
+            _HeroKind.collage,
+            'Artist mix',
+            featured.map((artist) => artist.name).join(' · '),
+            () => play(stationTracks, 0),
+            images: featured.map((artist) => artist.image).toList(),
+            accent: const Color(0xFFAEDDD9),
+          ),
+        );
+      }
+    }
+
+    picks.add(discovery);
+
+    if (fresh.length > 1) {
+      picks.add(
+        _HeroItem(
+          _HeroKind.release,
+          'Made for you',
+          'New Release Mix',
+          () => play(fresh, 0),
+          subtitle: 'Recent releases picked for you',
+          images: [fresh.first.coverUrl],
+        ),
+      );
+    }
+
+    addReleases(audioHistory, 'Jump back in', 1);
+    addReleases(quick, 'Made for you', 1);
+    addReleases(charts, 'Trending in ${country.name}', 1);
 
     // Artwork pool for category tiles
     final artPool = <String>[];
@@ -4111,8 +4298,6 @@ class _HomeScreenState extends State<HomeScreen> {
         artPool.add(t.coverUrl);
       }
     }
-    String? genreArt(int i) =>
-        artPool.isEmpty ? null : artPool[(i * 3 + 1) % artPool.length];
 
     List<String> covs(Iterable<Track> ts) {
       final out = <String>[];
@@ -4141,9 +4326,8 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     final artistCount = math.min(_chartArtists.length, 10);
-    final homeHeaderTop =
-        MediaQuery.paddingOf(context).top + rootPageUnit(context, 16);
-    final homeHeaderHeight = rootPageUnit(context, 44);
+    final homeHeaderTop = brandedRootHeaderTop(context);
+    final homeHeaderHeight = rootPageUnit(context, 32);
     final homeHeaderExtent =
         homeHeaderTop + homeHeaderHeight + rootPageUnit(context, 6);
 
@@ -4169,12 +4353,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: DynamicIslandHeader(
                     title: 'Home',
                     brandedRoot: true,
+                    showRootMenu: true,
                     showBack: false,
                     isDockPage: true,
                     height: homeHeaderHeight,
                     topPadding: homeHeaderTop,
                     horizontalMargin: rootPageUnit(context, 17),
-                    logoHeight: rootPageUnit(context, 27),
                     scrollController: _homeScrollController,
                     showProfile: true,
                   ),
@@ -4313,30 +4497,31 @@ class _HomeScreenState extends State<HomeScreen> {
                       SliverToBoxAdapter(
                         child: Column(
                           children: [
-                            if (heroItems.isNotEmpty)
-                              _Hero(
-                                key: ValueKey(
-                                  'hero-$_refresh-${heroItems.length}',
-                                ),
-                                items: heroItems,
-                                player: player,
-                                onTapItem: (i) {
-                                  final t = heroTracks[i];
-                                  final isSingleOnly =
-                                      !AlbumResolver.isValidAlbumTitle(
-                                        t.album,
-                                      ) ||
-                                      AlbumResolver.isSingleReleaseTitle(
-                                        t.album,
-                                      );
-                                  MediaRouter.openForTrack(
-                                    context,
-                                    t,
-                                    forceSingle: isSingleOnly,
-                                    useShellTab: true,
-                                  );
-                                },
-                              ),
+                            ListenableBuilder(
+                              listenable: LibraryStore.instance,
+                              builder: (context, _) {
+                                final favorites = LibraryStore
+                                    .instance
+                                    .likedTracks
+                                    .where(_isAudioTrack)
+                                    .toList();
+                                return _Hero(
+                                  key: ValueKey('hero-$_refresh'),
+                                  items: [
+                                    picks.first,
+                                    if (favorites.isNotEmpty)
+                                      _HeroItem(
+                                        _HeroKind.favorites,
+                                        'Made by you',
+                                        'Favourite Songs',
+                                        () => play(favorites, 0),
+                                        accent: const Color(0xFFB8A5B1),
+                                      ),
+                                    ...picks.skip(1),
+                                  ],
+                                );
+                              },
+                            ),
                           ],
                         ),
                       ),
@@ -4356,13 +4541,15 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                               ),
                               _Shelf(
-                                height: cw + labels,
-                                itemExtent: ext,
+                                height: releaseWidth + labels,
+                                itemExtent: releaseExtent,
+                                classicCards: classicCards,
                                 count: fresh.length,
                                 builder: (c, i) {
                                   final t = fresh[i];
                                   final cur = player.currentTrack?.id == t.id;
                                   return _CoverCard(
+                                    classicArtwork: classicCards,
                                     url: t.coverUrl,
                                     title: t.title,
                                     subtitle: t.artist,
@@ -4398,13 +4585,15 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                               ),
                               _Shelf(
-                                height: cw + labels,
-                                itemExtent: ext,
+                                height: releaseWidth + labels,
+                                itemExtent: releaseExtent,
+                                classicCards: classicCards,
                                 count: _timeOfDayTracks.length,
                                 builder: (c, i) {
                                   final t = _timeOfDayTracks[i];
                                   final cur = player.currentTrack?.id == t.id;
                                   return _CoverCard(
+                                    classicArtwork: classicCards,
                                     url: t.coverUrl,
                                     title: t.title,
                                     subtitle: t.artist,
@@ -4434,14 +4623,16 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                               ),
                               _Shelf(
-                                height: cw + labels,
-                                itemExtent: ext,
+                                height: releaseWidth + labels,
+                                itemExtent: releaseExtent,
+                                classicCards: classicCards,
                                 count: listenAgain.length,
                                 leadId: listenAgain.firstOrNull?.id,
                                 builder: (c, i) {
                                   final t = listenAgain[i];
                                   final cur = player.currentTrack?.id == t.id;
                                   return _CoverCard(
+                                    classicArtwork: classicCards,
                                     url: t.coverUrl,
                                     title: t.title,
                                     subtitle: t.artist,
@@ -4455,6 +4646,61 @@ class _HomeScreenState extends State<HomeScreen> {
                             ],
                           ),
                         ),
+
+                      _sec(
+                        'moods',
+                        _DiscoveryShelf('Find Your Mood', [
+                          for (final mood in _moodCards)
+                            (
+                              name: mood.name,
+                              subtitle: 'Mood',
+                              art: _ShelfArtwork(mood.color, mood.icon),
+                              open: () => playGenre(mood),
+                            ),
+                        ]),
+                      ),
+                      _sec(
+                        'station-shelf',
+                        _DiscoveryShelf('Stations for You', [
+                          for (final item in [personal, discovery])
+                            (
+                              name: item.title,
+                              subtitle: 'Radio Station',
+                              art: _ShelfArtwork(
+                                item.accent,
+                                item.stationIcon,
+                                station: true,
+                              ),
+                              open: item.onTap,
+                            ),
+                          for (final item
+                              in picks.where((item) => item.kind == _HeroKind.collage))
+                            (
+                              name: item.title,
+                              subtitle: 'Artist Mix',
+                              art: _ArtistShelfArt(
+                                item.images,
+                                background: const Color(0xFF513341),
+                              ),
+                              open: item.onTap,
+                            ),
+                        ]),
+                      ),
+                      _sec(
+                        'genres',
+                        _DiscoveryShelf('Explore Genres', [
+                          for (final index in [0, 1, 8, 9, 10, 11])
+                            (
+                              name: _genres[index].name,
+                              subtitle: 'Genre',
+                              art: _ShelfArtwork(
+                                _genres[index].color,
+                                _genres[index].icon,
+                              ),
+                              open: () => playGenre(_genres[index]),
+                            ),
+                        ]),
+                      ),
 
                       // Dedicated "Watch again" (Music videos from listening history)
                       if (watchAgain.isNotEmpty)
@@ -4475,6 +4721,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               _Shelf(
                                 height: videoH,
                                 itemExtent: videoExt,
+                                classicCards: classicCards,
                                 count: watchAgain.length,
                                 leadId: watchAgain.firstOrNull?.id,
                                 builder: (c, i) {
@@ -4507,13 +4754,15 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                               ),
                               _Shelf(
-                                height: cw + labels,
-                                itemExtent: ext,
+                                height: releaseWidth + labels,
+                                itemExtent: releaseExtent,
+                                classicCards: classicCards,
                                 count: quick.length,
                                 builder: (c, i) {
                                   final t = quick[i];
                                   final cur = player.currentTrack?.id == t.id;
                                   return _CoverCard(
+                                    classicArtwork: classicCards,
                                     url: t.coverUrl,
                                     title: t.title,
                                     subtitle: t.artist,
@@ -4569,6 +4818,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               _Shelf(
                                 height: artistSize + artistLabels,
                                 itemExtent: artistExt,
+                                classicCards: classicCards,
                                 count: artistCount,
                                 builder: (c, i) {
                                   final a = _chartArtists[i];
@@ -4606,6 +4856,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               _Shelf(
                                 height: videoH,
                                 itemExtent: videoExt,
+                                classicCards: classicCards,
                                 count: _homeVideos.length,
                                 builder: (c, i) {
                                   final t = _homeVideos[i];
@@ -4638,13 +4889,15 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                               ),
                               _Shelf(
-                                height: cw + labels,
-                                itemExtent: ext,
+                                height: releaseWidth + labels,
+                                itemExtent: releaseExtent,
+                                classicCards: classicCards,
                                 count: _favoriteArtistTracks.length,
                                 builder: (c, i) {
                                   final t = _favoriteArtistTracks[i];
                                   final cur = player.currentTrack?.id == t.id;
                                   return _CoverCard(
+                                    classicArtwork: classicCards,
                                     url: t.coverUrl,
                                     title: t.title,
                                     subtitle: t.artist,
@@ -4677,13 +4930,15 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                               ),
                               _Shelf(
-                                height: cw + labels,
-                                itemExtent: ext,
+                                height: releaseWidth + labels,
+                                itemExtent: releaseExtent,
+                                classicCards: classicCards,
                                 count: _secondFavoriteArtistTracks.length,
                                 builder: (c, i) {
                                   final t = _secondFavoriteArtistTracks[i];
                                   final cur = player.currentTrack?.id == t.id;
                                   return _CoverCard(
+                                    classicArtwork: classicCards,
                                     url: t.coverUrl,
                                     title: t.title,
                                     subtitle: t.artist,
@@ -4714,14 +4969,16 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                               ),
                               _Shelf(
-                                height: cw + labels,
-                                itemExtent: ext,
+                                height: releaseWidth + labels,
+                                itemExtent: releaseExtent,
+                                classicCards: classicCards,
                                 count: audioRediscover.length,
                                 leadId: audioRediscover.firstOrNull?.id,
                                 builder: (c, i) {
                                   final t = audioRediscover[i];
                                   final cur = player.currentTrack?.id == t.id;
                                   return _CoverCard(
+                                    classicArtwork: classicCards,
                                     url: t.coverUrl,
                                     title: t.title,
                                     subtitle: t.artist,
@@ -4755,6 +5012,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               _Shelf(
                                 height: videoH,
                                 itemExtent: videoExt,
+                                classicCards: classicCards,
                                 count: videoRediscover.length,
                                 leadId: videoRediscover.firstOrNull?.id,
                                 builder: (c, i) {
@@ -4787,13 +5045,15 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                               ),
                               _Shelf(
-                                height: cw + labels,
-                                itemExtent: ext,
+                                height: releaseWidth + labels,
+                                itemExtent: releaseExtent,
+                                classicCards: classicCards,
                                 count: charts.length,
                                 builder: (c, i) {
                                   final t = charts[i];
                                   final cur = player.currentTrack?.id == t.id;
                                   return _CoverCard(
+                                    classicArtwork: classicCards,
                                     url: t.coverUrl,
                                     title: t.title,
                                     subtitle: t.artist,
@@ -4930,37 +5190,6 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
 
-                      // Existing browse categories: two manually scrolling rows
-                      SliverToBoxAdapter(
-                        child: KeyedSubtree(
-                          key: ValueKey('$_seed-genres'),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const _SecHeader(
-                                title: 'Moods & genres',
-                                overline: 'Browse all',
-                              ),
-                              _MarqueeRow(
-                                indices: const [0, 2, 4, 6, 8, 10],
-                                artFor: genreArt,
-                                onTap: playGenre,
-                                speed: 26,
-                              ),
-                              const SizedBox(height: 6),
-                              _MarqueeRow(
-                                indices: const [1, 3, 5, 7, 9, 11],
-                                artFor: genreArt,
-                                onTap: playGenre,
-                                reverse: true,
-                                speed: 20,
-                                startOffset: 160,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-
                       // Clearance for floating mini player + persistent dock
                       SliverToBoxAdapter(
                         child: SizedBox(
@@ -4977,10 +5206,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: DynamicIslandHeader(
                     title: 'Home',
                     brandedRoot: true,
+                    showRootMenu: true,
                     height: homeHeaderHeight,
                     topPadding: homeHeaderTop,
                     horizontalMargin: rootPageUnit(context, 17),
-                    logoHeight: rootPageUnit(context, 27),
                     showBack: false,
                     isDockPage: true,
                     scrollController: _homeScrollController,

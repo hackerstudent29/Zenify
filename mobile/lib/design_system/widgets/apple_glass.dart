@@ -228,6 +228,12 @@ enum MusicDockAccent {
   final String label;
 }
 
+enum GlassMenuPresentation {
+  auto('Auto'), floating('Floating only'), normal('Normal only');
+  const GlassMenuPresentation(this.label);
+  final String label;
+}
+
 class LiquidGlassController extends ChangeNotifier {
   LiquidGlassController._() {
     _load();
@@ -240,12 +246,30 @@ class LiquidGlassController extends ChangeNotifier {
   static const _fgDockKey = 'zenify_fg_dock';
   static const _fgMiniKey = 'zenify_fg_mini';
   static const _fgHeaderKey = 'zenify_fg_header';
-  final ValueNotifier<bool> musicDock = ValueNotifier(false);
+  static const _fgDropdownKey = 'zenify_fg_dropdown';
+  static const _tintDropdownKey = 'zenify_tint_dropdown';
+  static const _menuKey = 'zenify_glass_menu_presentation';
+  final ValueNotifier<GlassMenuPresentation> menuPresentation =
+      ValueNotifier(GlassMenuPresentation.auto);
+  bool _menuEdited = false;
+
+  Future<void> setMenuPresentation(GlassMenuPresentation value) async {
+    _menuEdited = true;
+    menuPresentation.value = value;
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setString(_menuKey, value.name);
+    } catch (_) {}
+  }
+
+  final ValueNotifier<bool> musicDock = ValueNotifier(true);
   final ValueNotifier<MusicDockAccent> musicDockAccent =
       ValueNotifier(MusicDockAccent.rose);
   String dockForegroundId = 'auto';
   String miniPlayerForegroundId = 'auto';
   String headerForegroundId = 'auto';
+  String dropdownForegroundId = 'auto';
+  String dropdownTintId = 'none';
 
   Color get dockForeground =>
       ChromeForegrounds.ids[dockForegroundId]?.$2 ?? c.foreground;
@@ -253,6 +277,14 @@ class LiquidGlassController extends ChangeNotifier {
       ChromeForegrounds.ids[miniPlayerForegroundId]?.$2 ?? c.foreground;
   Color get headerForeground =>
       ChromeForegrounds.ids[headerForegroundId]?.$2 ?? c.foreground;
+  Color get dropdownForeground =>
+      ChromeForegrounds.ids[dropdownForegroundId]?.$2 ??
+      (c.isSolid
+          ? (c.solidColor.computeLuminance() > .45
+                ? const Color(0xFF1C1C1E)
+                : Colors.white)
+          : c.foreground);
+  Color? get dropdownTint => GlassTints.ids[dropdownTintId]?.$2;
   LiquidGlassConfig c = LiquidGlassConfig();
   Timer? _debounce;
   bool _edited = false;
@@ -262,7 +294,14 @@ class LiquidGlassController extends ChangeNotifier {
   Future<void> _load() async {
     try {
       final p = await SharedPreferences.getInstance();
-      if (!_dockEdited) musicDock.value = p.getBool(_dockKey) ?? false;
+      if (!_menuEdited) {
+        final saved = p.getString(_menuKey);
+        menuPresentation.value = GlassMenuPresentation.values.firstWhere(
+          (v) => v.name == saved,
+          orElse: () => GlassMenuPresentation.auto,
+        );
+      }
+      if (!_dockEdited) musicDock.value = true;
       if (!_dockAccentEdited) {
         musicDockAccent.value = p.getString(_dockAccentKey) == 'blue'
             ? MusicDockAccent.blue
@@ -279,6 +318,14 @@ class LiquidGlassController extends ChangeNotifier {
       final hf = p.getString(_fgHeaderKey);
       if (hf != null && ChromeForegrounds.ids.containsKey(hf)) {
         headerForegroundId = hf;
+      }
+      final drf = p.getString(_fgDropdownKey);
+      if (drf != null && ChromeForegrounds.ids.containsKey(drf)) {
+        dropdownForegroundId = drf;
+      }
+      final drt = p.getString(_tintDropdownKey);
+      if (drt != null && GlassTints.ids.containsKey(drt)) {
+        dropdownTintId = drt;
       }
       final raw = p.getString(_key);
       if (!_edited && raw != null) {
@@ -341,6 +388,30 @@ class LiquidGlassController extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_fgHeaderKey, id);
+    } catch (_) {}
+  }
+
+  Future<void> setDropdownForeground(String id) async {
+    if (!ChromeForegrounds.ids.containsKey(id) || dropdownForegroundId == id) {
+      return;
+    }
+    dropdownForegroundId = id;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_fgDropdownKey, id);
+    } catch (_) {}
+  }
+
+  Future<void> setDropdownTint(String id) async {
+    if (!GlassTints.ids.containsKey(id) || dropdownTintId == id) {
+      return;
+    }
+    dropdownTintId = id;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_tintDropdownKey, id);
     } catch (_) {}
   }
 
@@ -460,7 +531,11 @@ class LiquidGlassController extends ChangeNotifier {
     _save();
   }
 
-  void reset() => preset('liquid');
+  void reset() {
+    dropdownForegroundId = 'auto';
+    dropdownTintId = 'none';
+    preset('liquid');
+  }
 }
 
 void lgHaptic({bool tick = false, int level = 1}) {
@@ -619,15 +694,7 @@ class _LiquidGlassState extends State<LiquidGlass>
               child: Stack(
                 fit: StackFit.passthrough,
                 children: [
-                  Positioned.fill(
-                    child: LiquidLensBackdrop(
-                      borderRadius: br,
-                      strength: c.refraction,
-                      diffusion: c.blur,
-                      saturation: c.saturation,
-                      fallback: _Backdrop(c),
-                    ),
-                  ),
+                  Positioned.fill(child: _Backdrop(c)),
                   Positioned.fill(
                     child: IgnorePointer(
                       child: CustomPaint(
@@ -688,7 +755,7 @@ class _Backdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sigma = c.blur.clamp(0.0, 28.0).toDouble();
-    final sat = c.saturation.clamp(1.0, 1.65).toDouble();
+    final sat = c.saturation.clamp(1.0, 2.0).toDouble();
     if (sigma < .1 && (sat - 1).abs() < .01) return const SizedBox.expand();
     final ui.ImageFilter? blur = sigma >= .1
         ? ui.ImageFilter.blur(
@@ -840,27 +907,27 @@ class _EdgePainter extends CustomPainter {
           ).createShader(rect),
       );
     }
-    // A faint continuous rim remains visible along the unlit sides.
+    // Continuous base rim so pills never look like broken lines on dark backgrounds.
     canvas.drawRRect(
       edge,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = .65
-        ..color = Colors.white.withValues(alpha: .16 * a),
+        ..strokeWidth = .7
+        ..color = Colors.white.withValues(alpha: .18 * a),
     );
     canvas.drawRRect(
       edge,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.05
+        ..strokeWidth = 1.0
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Colors.white.withValues(alpha: .82 * a),
-            Colors.white.withValues(alpha: .12 * a),
-            Colors.white.withValues(alpha: .06 * a),
-            Colors.white.withValues(alpha: .62 * a),
+            Colors.white.withValues(alpha: .65 * a),
+            Colors.white.withValues(alpha: .20 * a),
+            Colors.white.withValues(alpha: .14 * a),
+            Colors.white.withValues(alpha: .48 * a),
           ],
           stops: const [0, .30, .70, 1],
         ).createShader(rect),
@@ -978,7 +1045,7 @@ class AppleDock extends StatefulWidget {
 }
 
 class _AppleDockState extends State<AppleDock> with TickerProviderStateMixin {
-  static const _labels = ['Home', 'Offline', 'Library', 'Search'];
+  static const _labels = ['Home', 'New', 'Radio', 'Library', 'Search'];
   static const _inset = 4.0;
   static const _settle = SpringDescription(
     mass: 1,
@@ -986,7 +1053,7 @@ class _AppleDockState extends State<AppleDock> with TickerProviderStateMixin {
     damping: 39,
   );
   static const _lift = SpringDescription(mass: 1, stiffness: 360, damping: 36);
-  int get _count => widget.unified ? 4 : 3;
+  int get _count => widget.unified ? 5 : 4;
   bool get _hasSelection => widget.index >= 0 && widget.index < _count;
   bool get _reduce =>
       SettingsState.instance.reduceMotion ||
@@ -1410,15 +1477,23 @@ class _AppleDockState extends State<AppleDock> with TickerProviderStateMixin {
     final proximity = (1 - (pos - i).abs()).clamp(0.0, 1.0).toDouble() * vis;
     final baseFg = LiquidGlassController.instance.dockForeground;
     final color = Color.lerp(baseFg.withValues(alpha: .91), kAppleRed, proximity)!;
-    final iconSize = i == 3
-        ? (widget.height * .46).clamp(23.0, 28.0).toDouble()
-        : (widget.height * .58).clamp(28.0, 34.0).toDouble();
+    final iconSize = (widget.height * .56).clamp(26.0, 32.0).toDouble();
+    final primaryIconSize = (widget.height * .58).clamp(28.0, 34.0).toDouble();
     final labelSize = (widget.height * .175).clamp(9.0, 10.5).toDouble();
     final labelGap = (widget.height * .045).clamp(2.0, 3.0).toDouble();
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        _DockGlyph(i, size: iconSize, color: color),
+        SizedBox.square(
+          dimension: primaryIconSize,
+          child: Center(
+            child: _DockGlyph(
+              i,
+              size: i == 3 ? primaryIconSize : iconSize,
+              color: color,
+            ),
+          ),
+        ),
         SizedBox(height: labelGap),
         Flexible(
           child: Text(
@@ -1442,13 +1517,13 @@ class _AppleDockState extends State<AppleDock> with TickerProviderStateMixin {
   Widget _search(double h, double e) => Semantics(
     button: true,
     label: 'Search',
-    selected: widget.index == 3,
+    selected: widget.index == 4,
     child: PressableScale(
       onTap: () {
         HapticFeedback.selectionClick();
         widget.searchExpanded && !widget.unified
             ? widget.onSearchTap?.call()
-            : widget.onSelect(3);
+            : widget.onSelect(4);
       },
       child: AppleGlass(
         borderRadius: BorderRadius.circular(h / 2),
@@ -1457,7 +1532,7 @@ class _AppleDockState extends State<AppleDock> with TickerProviderStateMixin {
           listenable: LiquidGlassController.instance,
           builder: (_, _) {
             final fg = LiquidGlassController.instance.c.foreground;
-            final color = widget.index == 3 || widget.searchExpanded
+            final color = widget.index == 4 || widget.searchExpanded
                 ? kAppleRed
                 : fg;
             return SizedBox(
@@ -1471,7 +1546,7 @@ class _AppleDockState extends State<AppleDock> with TickerProviderStateMixin {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         _DockGlyph(
-                          3,
+                          4,
                           size: ui.lerpDouble(26, 20, e)!,
                           color: color,
                         ),
@@ -1585,8 +1660,161 @@ class _DockLensRim extends CustomPainter {
       old.refraction != refraction;
 }
 
-/// Original vector paths, inspired by the filled, compact Apple Music symbols.
-/// Offline keeps its actual download meaning instead of pretending to be Radio.
+/// Base class: paints on a 24x24 grid and scales to [size].
+abstract class _GridIcon extends StatelessWidget {
+  const _GridIcon({super.key, this.size = 28, this.color = Colors.white});
+  final double size;
+  final Color color;
+
+  void paintIcon(Canvas canvas, Paint paint);
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(painter: _GridPainter(paintIcon, color)),
+    );
+  }
+}
+
+class _GridPainter extends CustomPainter {
+  _GridPainter(this.draw, this.color);
+  final void Function(Canvas, Paint) draw;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 24, size.height / 24);
+    final paint = Paint()
+      ..color = color
+      ..isAntiAlias = true;
+    draw(canvas, paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _GridPainter old) =>
+      old.color != color || old.draw != draw;
+}
+
+/// Home icon: pentagon house silhouette with bottom door notch.
+class HomeIcon extends _GridIcon {
+  const HomeIcon({super.key, super.size, super.color});
+
+  Path _roundedPoly(List<Offset> pts, List<double> radii) {
+    final path = Path();
+    final n = pts.length;
+    for (var i = 0; i < n; i++) {
+      final v = pts[i];
+      final a = pts[(i - 1 + n) % n];
+      final b = pts[(i + 1) % n];
+      final u = (a - v) / (a - v).distance;
+      final w = (b - v) / (b - v).distance;
+      final r = radii[i];
+      final theta = math.acos(u.dx * w.dx + u.dy * w.dy);
+      final d = r / math.tan(theta / 2);
+      final p1 = v + u * d;
+      final p2 = v + w * d;
+      if (i == 0) {
+        path.moveTo(p1.dx, p1.dy);
+      } else {
+        path.lineTo(p1.dx, p1.dy);
+      }
+      path.arcToPoint(p2, radius: Radius.circular(r), clockwise: true);
+    }
+    path.close();
+    return path;
+  }
+
+  @override
+  void paintIcon(Canvas canvas, Paint paint) {
+    const left = 3.07, right = 20.93, bottom = 22.80;
+    const eave = 11.73, apex = 4.37;
+
+    final house = _roundedPoly(
+      const [
+        Offset(left, eave),
+        Offset(12, apex),
+        Offset(right, eave),
+        Offset(right, bottom),
+        Offset(left, bottom),
+      ],
+      const [0.57, 0.80, 0.57, 1.15, 1.15],
+    );
+
+    final door = Path()
+      ..addRRect(RRect.fromLTRBAndCorners(9.33, 15.87, 14.68, 24.00,
+          topLeft: const Radius.circular(0.40),
+          topRight: const Radius.circular(0.40)));
+
+    canvas.drawPath(Path.combine(PathOperation.difference, house, door), paint);
+  }
+}
+
+/// New icon: four equal rounded squares in a 2x2 grid.
+class NewIcon extends _GridIcon {
+  const NewIcon({super.key, super.size, super.color});
+
+  @override
+  void paintIcon(Canvas canvas, Paint paint) {
+    const s = 7.5;
+    const r = Radius.circular(1.67);
+    for (final x in [3.80, 12.70]) {
+      for (final y in [5.15, 14.10]) {
+        canvas.drawRRect(RRect.fromLTRBR(x, y, x + s, y + s, r), paint);
+      }
+    }
+  }
+}
+
+/// Radio icon: centre dot + three round-capped arcs per side.
+class RadioIcon extends _GridIcon {
+  const RadioIcon({super.key, super.size, super.color});
+
+  @override
+  void paintIcon(Canvas canvas, Paint paint) {
+    const c = Offset(12, 13.149);
+    canvas.drawCircle(c, 1.577, paint);
+
+    final stroke = Paint()
+      ..color = paint.color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.618
+      ..strokeCap = StrokeCap.round;
+
+    const half = 45.7 * math.pi / 180;
+    for (final r in const [4.204, 7.399, 10.662]) {
+      final rect = Rect.fromCircle(center: c, radius: r);
+      canvas.drawArc(rect, -half, 2 * half, false, stroke);
+      canvas.drawArc(rect, math.pi - half, 2 * half, false, stroke);
+    }
+  }
+}
+
+/// Search icon: thin ring + thicker round-capped handle at 45 deg.
+class SearchIcon extends _GridIcon {
+  const SearchIcon({super.key, super.size, super.color});
+
+  @override
+  void paintIcon(Canvas canvas, Paint paint) {
+    final ring = Paint()
+      ..color = paint.color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.555;
+    canvas.drawCircle(const Offset(10.454, 11.547), 6.019, ring);
+
+    final handle = Paint()
+      ..color = paint.color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.319
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(
+        const Offset(15.118, 16.212), const Offset(19.242, 20.336), handle);
+  }
+}
+
 class _DockGlyph extends StatelessWidget {
   const _DockGlyph(this.kind, {required this.size, required this.color});
   final int kind;
@@ -1594,114 +1822,20 @@ class _DockGlyph extends StatelessWidget {
   final Color color;
   @override
   Widget build(BuildContext context) {
-    if (kind == 1) {
-      return Icon(CupertinoIcons.waveform_circle_fill, size: size, color: color);
-    }
-    if (kind == 2) {
-      return Icon(CupertinoIcons.music_albums_fill, size: size, color: color);
-    }
-    return SizedBox.square(
-      dimension: size,
-      child: CustomPaint(painter: _DockGlyphPainter(kind, color)),
-    );
-  }
-}
-
-class _DockGlyphPainter extends CustomPainter {
-  const _DockGlyphPainter(this.kind, this.color);
-  final int kind;
-  final Color color;
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.save();
-    canvas.scale(size.width / 24, size.height / 24);
-    final fill = Paint()
-      ..color = color
-      ..isAntiAlias = true;
-    final line = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.1
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    RRect r(double x, double y, double w, double h, double rad) =>
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(x, y, w, h),
-          Radius.circular(rad),
-        );
     switch (kind) {
       case 0:
-        final home = Path()
-          ..fillType = PathFillType.evenOdd
-          ..moveTo(2, 10)
-          ..lineTo(10.5, 2.5)
-          ..quadraticBezierTo(12, 1.2, 13.5, 2.5)
-          ..lineTo(22, 10)
-          ..quadraticBezierTo(23, 11, 21.5, 12)
-          ..lineTo(21, 12)
-          ..lineTo(21, 20)
-          ..quadraticBezierTo(21, 22, 19, 22)
-          ..lineTo(5, 22)
-          ..quadraticBezierTo(3, 22, 3, 20)
-          ..lineTo(3, 12)
-          ..lineTo(2.5, 12)
-          ..quadraticBezierTo(1, 11, 2, 10)
-          ..close()
-          ..addRRect(r(9, 14.5, 6, 7.5, 1.3));
-        canvas.drawPath(home, fill);
-        break;
+        return HomeIcon(size: size, color: color);
       case 1:
-        final disk = Path()
-          ..fillType = PathFillType.evenOdd
-          ..addOval(const Rect.fromLTWH(1.5, 1.5, 21, 21))
-          ..moveTo(10.8, 6)
-          ..lineTo(13.2, 6)
-          ..lineTo(13.2, 13)
-          ..lineTo(16, 10.4)
-          ..lineTo(17.6, 12)
-          ..lineTo(12, 17.6)
-          ..lineTo(6.4, 12)
-          ..lineTo(8, 10.4)
-          ..lineTo(10.8, 13)
-          ..close();
-        canvas.drawPath(disk, fill);
-        break;
+        return NewIcon(size: size, color: color);
       case 2:
-        canvas.drawRRect(r(6, 1, 12, 1.8, .9), fill);
-        canvas.drawRRect(r(4, 4, 16, 1.8, .9), fill);
-        final music = Path()
-          ..fillType = PathFillType.evenOdd
-          ..addRRect(r(2.5, 7, 19, 15, 3))
-          ..moveTo(10, 11)
-          ..lineTo(17.2, 9.4)
-          ..lineTo(17.2, 17.2)
-          ..cubicTo(17.2, 20, 12.2, 20.1, 12.4, 17.7)
-          ..cubicTo(12.5, 16, 14.1, 15.4, 15.6, 15.7)
-          ..lineTo(15.6, 12.7)
-          ..lineTo(11.7, 13.5)
-          ..lineTo(11.7, 18.4)
-          ..cubicTo(11.7, 21, 6.5, 21.1, 6.8, 18.7)
-          ..cubicTo(7, 17.2, 8.5, 16.6, 10, 16.9)
-          ..close();
-        canvas.drawPath(music, fill);
-        break;
+        return RadioIcon(size: size, color: color);
       case 3:
-        canvas.drawCircle(const Offset(10.4, 10.4), 6.8, line);
-        canvas.drawLine(const Offset(15.4, 15.4), const Offset(21, 21), line);
-        break;
+        return Icon(CupertinoIcons.music_albums_fill, size: size, color: color);
+      case 4:
       default:
-        for (var row = 0; row < 2; row++) {
-          for (var col = 0; col < 2; col++) {
-            canvas.drawRRect(r(2 + col * 10.5, 2 + row * 10.5, 9, 9, 2), fill);
-          }
-        }
+        return SearchIcon(size: size, color: color);
     }
-    canvas.restore();
   }
-
-  @override
-  bool shouldRepaint(covariant _DockGlyphPainter old) =>
-      old.kind != kind || old.color != color;
 }
 
 /// Fades the right edge of single-line text.

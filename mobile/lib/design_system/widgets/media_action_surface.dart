@@ -2,39 +2,50 @@ import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'apple_glass.dart';
 
-/// One clipped optical backdrop per sheet, not one per action row.
-/// The neutral inner coating keeps white menu labels readable over bright art.
+/// The same glass configuration as header buttons, with no private tint.
 class MediaActionSurface extends StatelessWidget {
   const MediaActionSurface({super.key, required this.child,
-    this.maxHeight, this.radius = const BorderRadius.vertical(top: Radius.circular(20))});
+    this.maxHeight, this.floating = false, this.radius = const BorderRadius.vertical(top: Radius.circular(20))});
   final Widget child;
   final double? maxHeight;
+  final bool floating;
   final BorderRadius radius;
+
+  static Color foregroundOf(BuildContext context) =>
+      Theme.of(context).colorScheme.onSurface;
+
   @override
-  Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: maxHeight ?? MediaQuery.sizeOf(context).height * .85),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: AppleGlass(
-          borderRadius: radius,
-          shadow: false,
-          child: ColoredBox(
-            color: const Color(0xB81C1C1E),
-            child: Material(type: MaterialType.transparency, child: child),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: LiquidGlassController.instance,
+    child: child,
+    builder: (context, content) {
+      final glass = LiquidGlassController.instance;
+      final fg = glass.dropdownForeground;
+      final scheme = Theme.of(context).colorScheme.copyWith(onSurface: fg,
+          onSurfaceVariant: fg.withValues(alpha: .65));
+      return ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight ?? MediaQuery.sizeOf(context).height * .85),
+        child: AppleGlass(borderRadius: radius, tint: glass.dropdownTint, shadow: false,
+          child: Theme(
+            data: Theme.of(context).copyWith(colorScheme: scheme,
+              iconTheme: IconThemeData(color: fg),
+              textTheme: Theme.of(context).textTheme.apply(fontFamily: 'SF Pro', bodyColor: fg, displayColor: fg)),
+            child: Material(type: MaterialType.transparency, child: content!),
           ),
         ),
-      ),
-    );
-  }
+      );
+    },
+  );
 }
 
 /// Paired share and menu buttons keep their positions as the island expands.
 class MediaHeaderActions extends StatelessWidget {
-  const MediaHeaderActions({super.key, required this.onShare, required this.onMore,
+  const MediaHeaderActions({super.key, required this.onShare, this.onMore, this.onMoreAt,
     required this.scroll, required this.revealOffset, this.diameter = 36,
-    this.gap = 7, this.glyphSize = 17, this.verticalMenu = false});
-  final VoidCallback onShare, onMore;
+    this.gap = 7, this.glyphSize = 17, this.verticalMenu = false}) : assert(onMore != null || onMoreAt != null);
+  final VoidCallback onShare;
+  final VoidCallback? onMore;
+  final ValueChanged<Offset?>? onMoreAt;
   final ScrollController scroll;
   final double revealOffset;
   final double diameter, gap, glyphSize;
@@ -57,7 +68,20 @@ class MediaHeaderActions extends StatelessWidget {
       }
       return Row(mainAxisSize: MainAxisSize.min, children: [
         button(verticalMenu ? Icons.share_rounded : CupertinoIcons.share, 'Share', onShare), SizedBox(width: gap),
-        button(verticalMenu ? CupertinoIcons.ellipsis_vertical : CupertinoIcons.ellipsis, 'More', onMore),
+        Builder(builder: (anchorContext) => button(
+          verticalMenu ? CupertinoIcons.ellipsis_vertical : CupertinoIcons.ellipsis,
+          'More',
+          () {
+            final box = anchorContext.findRenderObject();
+            if (onMoreAt case final callback?) {
+              callback(box is RenderBox && box.hasSize
+                  ? box.localToGlobal(box.size.center(Offset.zero))
+                  : null);
+            } else {
+              onMore?.call();
+            }
+          },
+        )),
       ]);
     },
   );

@@ -101,69 +101,17 @@ abstract final class Zen {
   /// Almost no overshoot — layout changes, entrances.
   static const Curve springSmooth = SpringCurve(damping: 26, stiffness: 190);
 
-  // Type scale (Apple Music SF Pro typography)
-  static const largeTitle = TextStyle(
-      fontFamily: 'SF Pro Display',
-      fontSize: 34,
-      fontWeight: FontWeight.w700,
-      letterSpacing: -0.8,
-      height: 1.1,
-      color: label);
-  static const title1 = TextStyle(
-      fontFamily: 'SF Pro Display',
-      fontSize: 28,
-      fontWeight: FontWeight.w700,
-      letterSpacing: -0.6,
-      height: 1.15,
-      color: label);
-  static const title2 = TextStyle(
-      fontFamily: 'SF Pro',
-      fontSize: 22,
-      fontWeight: FontWeight.w700,
-      letterSpacing: -0.5,
-      color: label);
-  static const title3 = TextStyle(
-      fontFamily: 'SF Pro',
-      fontSize: 20,
-      fontWeight: FontWeight.w600,
-      letterSpacing: -0.3,
-      color: label);
-  static const headline = TextStyle(
-      fontFamily: 'SF Pro',
-      fontSize: 17,
-      fontWeight: FontWeight.w600,
-      letterSpacing: -0.3,
-      color: label);
-  static const body = TextStyle(
-      fontFamily: 'SF Pro',
-      fontSize: 16,
-      fontWeight: FontWeight.w400,
-      letterSpacing: -0.2,
-      color: label);
-  static const bodyMedium = TextStyle(
-      fontFamily: 'SF Pro',
-      fontSize: 16,
-      fontWeight: FontWeight.w500,
-      letterSpacing: -0.2,
-      color: label);
-  static const subhead = TextStyle(
-      fontFamily: 'SF Pro',
-      fontSize: 15,
-      fontWeight: FontWeight.w500,
-      letterSpacing: -0.15,
-      color: labelSecondary);
-  static const footnote = TextStyle(
-      fontFamily: 'SF Pro',
-      fontSize: 13,
-      fontWeight: FontWeight.w500,
-      letterSpacing: -0.05,
-      color: labelSecondary);
-  static const caption = TextStyle(
-      fontFamily: 'SF Pro',
-      fontSize: 11,
-      fontWeight: FontWeight.w600,
-      letterSpacing: 0.1,
-      color: labelSecondary);
+  // Type scale (aliased to canonical AppTypography roles)
+  static const largeTitle = AppTypography.displayHero;
+  static const title1 = AppTypography.titleLarge;
+  static const title2 = AppTypography.sectionTitle;
+  static const title3 = AppTypography.sectionTitle;
+  static const headline = AppTypography.rowTitle;
+  static const body = AppTypography.body;
+  static const bodyMedium = AppTypography.bodyMedium;
+  static const subhead = AppTypography.subtitle;
+  static const footnote = AppTypography.subtitle;
+  static const caption = AppTypography.micro;
 
   // Browse-card gradients (rose, graphite and a few muted companions)
   static const List<List<Color>> categoryGradients = [
@@ -461,11 +409,13 @@ ThemeData zenDarkTheme() {
   return base.copyWith(
     textTheme: base.textTheme.apply(
       fontFamily: font,
+      fontFamilyFallback: AppTypography.fontFamilyFallback,
       bodyColor: Zen.label,
       displayColor: Zen.label,
     ),
     primaryTextTheme: base.primaryTextTheme.apply(
       fontFamily: font,
+      fontFamilyFallback: AppTypography.fontFamilyFallback,
       bodyColor: Zen.label,
       displayColor: Zen.label,
     ),

@@ -7,16 +7,16 @@ import 'package:flutter/cupertino.dart'
         CupertinoActivityIndicator,
         CupertinoIcons,
         CupertinoPageRoute,
-        CupertinoSearchTextField,
-        CupertinoSliverRefreshControl,
-        CupertinoTextField;
+        CupertinoSliverRefreshControl;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_sficon/flutter_sficon.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../design_system/widgets/album_playlist_cards.dart';
+import '../../design_system/widgets/favourite_songs_artwork.dart';
 import '../../data/datasources/catalog_datasource.dart';
 import '../../design_system/tokens/app_typography.dart';
 import '../../design_system/widgets/apple_glass.dart';
@@ -25,6 +25,7 @@ import '../../design_system/widgets/equalizer_bars.dart';
 import '../../design_system/widgets/media_navigation_sheet.dart';
 import '../../design_system/widgets/pressable_scale.dart';
 import '../../design_system/widgets/zen_dropdown.dart';
+import '../../design_system/widgets/zen_search_field.dart';
 import '../../design_system/zen.dart';
 import '../../features/story_sharing/story_sharing.dart';
 import '../../models/playback_context.dart';
@@ -51,7 +52,6 @@ const _rose = Color(0xFFFA2D48);
 const _fill = Color(0x1FFFFFFF); // white 12%
 const _hair = Color(0x26FFFFFF); // separators
 const _sub = Color(0x99EBEBF5); // secondary label
-const _tile = Color(0xFFEFEFF1); // light tile (liked cover)
 
 /// Slightly under-damped spring: settles fast with a tiny, natural overshoot.
 const _springD = SpringDescription(mass: 1, stiffness: 380, damping: 26);
@@ -76,8 +76,8 @@ String _n(int n, String one, String many) => '$n ${n == 1 ? one : many}';
 
 double _collectionGridInset(BuildContext context) =>
     AlbumPlaylistCards.classic(context)
-        ? AlbumPlaylistCards.grid(MediaQuery.sizeOf(context).width).inset
-        : 20;
+    ? AlbumPlaylistCards.grid(MediaQuery.sizeOf(context).width).inset
+    : 20;
 
 SliverGridDelegateWithFixedCrossAxisCount _gridDelegate(BuildContext context) {
   if (AlbumPlaylistCards.classic(context)) {
@@ -86,7 +86,8 @@ SliverGridDelegateWithFixedCrossAxisCount _gridDelegate(BuildContext context) {
       crossAxisCount: grid.columns,
       crossAxisSpacing: AlbumPlaylistCards.gap,
       mainAxisSpacing: AlbumPlaylistCards.gap,
-      mainAxisExtent: grid.width + MediaQuery.textScalerOf(context).scale(38) + 10,
+      mainAxisExtent:
+          grid.width + MediaQuery.textScalerOf(context).scale(38) + 10,
     );
   }
   return const SliverGridDelegateWithFixedCrossAxisCount(
@@ -317,6 +318,44 @@ Future<bool> _confirm(
   confirmLabel: action,
 );
 
+Future<void> _playlistCreateMenu(BuildContext context, {Offset? anchor}) async {
+  final action = await ZenDropdown.showCompact<String>(
+    context: context,
+    anchor: anchor,
+    options: const [
+      (value: 'new', label: 'New Playlist'),
+      (value: 'import', label: 'Import Link'),
+    ],
+  );
+  if (!context.mounted) return;
+  switch (action) {
+    case 'new':
+      await _createPlaylist(context);
+      break;
+    case 'import':
+      await _importPlaylist(context);
+      break;
+  }
+}
+
+class _PlaylistCreateButton extends StatelessWidget {
+  const _PlaylistCreateButton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'Create playlist',
+      child: DynamicIslandActionButton(
+        icon: SFIcons.sf_plus,
+        size: rootPageUnit(context, 32),
+        iconSize: rootPageUnit(context, 17),
+        onTap: () =>
+            _playlistCreateMenu(context, anchor: ZenDropdown.anchorOf(context)),
+      ),
+    );
+  }
+}
+
 Future<UserPlaylist?> _createPlaylist(BuildContext c, {Track? first}) async {
   final n = await _promptName(c, title: 'New Playlist', confirm: 'Create');
   if (n == null || n.isEmpty || !c.mounted) return null;
@@ -344,7 +383,7 @@ Future<void> _importPlaylist(
           _ImportLinkBottomSheetContent(targetPlaylist: targetPlaylist),
     ),
   );
-  if (imported != null && c.mounted) {
+  if (imported != null && c.mounted && targetPlaylist == null) {
     _push(c, _PlaylistPage(imported));
   }
 }
@@ -409,6 +448,15 @@ class _ImportLinkBottomSheetContentState
   }
 
   Future<void> _submit() async {
+    if (_loading) return;
+    if (_targetMode == 'existing' &&
+        (_selectedExistingId == null ||
+            LibraryStore.instance.playlistById(_selectedExistingId!) == null)) {
+      setState(() {
+        _error = 'Please select an available playlist.';
+      });
+      return;
+    }
     final text = _ctrl.text.trim();
     if (text.isEmpty) {
       setState(
@@ -475,483 +523,293 @@ class _ImportLinkBottomSheetContentState
 
   @override
   Widget build(BuildContext context) {
-    final store = LibraryStore.instance;
-    final playlists = store.playlists;
-    final mq = MediaQuery.of(context);
-    final isTargetLocked = widget.targetPlaylist != null;
+    final playlists = LibraryStore.instance.playlists;
+    final locked = widget.targetPlaylist != null;
+    final inset = MediaQuery.viewInsetsOf(context).bottom;
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: mq.viewInsets.bottom),
-      child: AppleGlass(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        blur: 32,
-        tint: const Color(0xF0121214),
-        child: SafeArea(
-          top: false,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: math.max(
-                200.0,
-                mq.size.height - mq.viewInsets.bottom - mq.padding.top - 24,
-              ),
-            ),
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(
-                20,
-                10,
-                20,
-                math.max(18, mq.padding.bottom + 10),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 36,
-                      height: 4.5,
-                      margin: const EdgeInsets.only(bottom: 14),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.22),
-                        borderRadius: BorderRadius.circular(2.5),
-                      ),
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: _rose.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          CupertinoIcons.link,
-                          color: _rose,
-                          size: 22,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              isTargetLocked
-                                  ? 'Add Link to ${widget.targetPlaylist!.name}'
-                                  : 'Import Playlist from Link',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: 'SF Pro Display',
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                                letterSpacing: -0.3,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            const Text(
-                              'YouTube Music, Spotify, Apple Music, or JioSaavn',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: 'SF Pro',
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                                color: Color(0xFFA1A1A6),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      PressableScale(
-                        onTap: () =>
-                            Navigator.of(context, rootNavigator: true).pop(),
-                        child: Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: const ShapeDecoration(
-                            shape: CircleBorder(),
-                            color: Color(0x1FFFFFFF),
-                          ),
-                          child: const Icon(
-                            Icons.close_rounded,
-                            size: 18,
-                            color: Colors.white70,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (_clipboardCandidate != null && _ctrl.text.isEmpty) ...[
-                    const SizedBox(height: 12),
-                    PressableScale(
-                      scale: 0.98,
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() {
-                          _ctrl.text = _clipboardCandidate!;
-                        });
-                      },
+    return AnimatedPadding(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOutCubic,
+      padding: EdgeInsets.only(bottom: inset),
+      child: MediaActionSurface(
+        child: Builder(
+          builder: (surfaceContext) {
+            final fg = MediaActionSurface.foregroundOf(surfaceContext);
+
+            String targetLabel = 'New Playlist';
+            if (_targetMode == 'existing') {
+              targetLabel = 'Choose Playlist';
+              for (final playlist in playlists) {
+                if (playlist.id == _selectedExistingId) {
+                  targetLabel = playlist.name;
+                  break;
+                }
+              }
+            }
+            if (locked) {
+              targetLabel = widget.targetPlaylist!.name;
+            }
+
+            return SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(17, 10, 17, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
                       child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
-                        ),
+                        width: 34,
+                        height: 4,
                         decoration: BoxDecoration(
-                          color: _rose.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: _rose.withValues(alpha: 0.25),
+                          color: fg.withValues(alpha: .25),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            locked ? 'Add from Link' : 'Import Playlist',
+                            style: TextStyle(
+                              fontFamily: 'SF Pro',
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                              color: fg,
+                            ),
                           ),
                         ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              CupertinoIcons.doc_on_clipboard,
-                              color: _rose,
-                              size: 15,
+                        IconButton(
+                          tooltip: 'Close',
+                          onPressed: () => Navigator.of(context).pop(),
+                          icon: Icon(Icons.close_rounded, size: 20, color: fg),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      'YouTube Music, Spotify, Apple Music or JioSaavn',
+                      style: TextStyle(
+                        fontFamily: 'SF Pro',
+                        fontSize: 12.5,
+                        color: fg.withValues(alpha: .6),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: _ctrl,
+                      autofocus: true,
+                      enabled: !_loading,
+                      keyboardType: TextInputType.url,
+                      textInputAction: TextInputAction.done,
+                      autocorrect: false,
+                      onSubmitted: (_) {
+                        if (!_loading) _submit();
+                      },
+                      style: TextStyle(
+                        fontFamily: 'SF Pro',
+                        fontSize: 15,
+                        color: fg,
+                      ),
+                      decoration: InputDecoration(
+                        hintText: 'Paste playlist link',
+                        hintStyle: TextStyle(
+                          fontFamily: 'SF Pro',
+                          color: fg.withValues(alpha: .45),
+                        ),
+                        filled: true,
+                        fillColor: fg.withValues(alpha: .09),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(11),
+                          borderSide: BorderSide.none,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 13,
+                          vertical: 13,
+                        ),
+                        suffixIcon: TextButton(
+                          onPressed: _loading
+                              ? null
+                              : () async {
+                                  final data = await Clipboard.getData(
+                                    Clipboard.kTextPlain,
+                                  );
+                                  if (!mounted || _loading) return;
+                                  final value =
+                                      data?.text?.trim() ??
+                                      _clipboardCandidate ??
+                                      '';
+                                  if (value.isNotEmpty) {
+                                    _ctrl.text = value;
+                                  }
+                                },
+                          child: Text(
+                            'Paste',
+                            style: TextStyle(
+                              fontFamily: 'SF Pro',
+                              color: fg,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
                             ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Paste from clipboard: ${_clipboardCandidate!}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontFamily: 'SF Pro',
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: _rose,
-                                ),
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
-                  ],
-                  const SizedBox(height: 16),
-                  CupertinoTextField(
-                    controller: _ctrl,
-                    autofocus: true,
-                    placeholder: 'https://music.youtube.com/playlist?list=…',
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _submit(),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 14,
-                    ),
-                    style: const TextStyle(
-                      fontFamily: 'SF Pro',
-                      color: Colors.white,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                    ),
-                    placeholderStyle: TextStyle(
-                      fontFamily: 'SF Pro',
-                      color: Colors.white.withValues(alpha: 0.35),
-                      fontSize: 14,
-                    ),
-                    cursorColor: _rose,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF1E1E22),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.10),
-                      ),
-                    ),
-                    suffix: ValueListenableBuilder<TextEditingValue>(
-                      valueListenable: _ctrl,
-                      builder: (_, val, _) {
-                        if (val.text.isEmpty) {
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: PressableScale(
-                              onTap: () async {
-                                final d = await Clipboard.getData(
-                                  Clipboard.kTextPlain,
-                                );
-                                if (d?.text != null &&
-                                    d!.text!.trim().isNotEmpty) {
-                                  setState(() => _ctrl.text = d.text!.trim());
-                                }
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.10),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: const Text(
-                                  'Paste',
+                    const SizedBox(height: 12),
+                    Builder(
+                      builder: (anchorContext) {
+                        return PressableScale(
+                          scale: .98,
+                          onTap: locked || _loading
+                              ? null
+                              : () async {
+                                  final selection =
+                                      await ZenDropdown.showCompact<String>(
+                                        context: anchorContext,
+                                        anchor: ZenDropdown.anchorOf(
+                                          anchorContext,
+                                        ),
+                                        selected: _targetMode == 'new'
+                                            ? 'new'
+                                            : 'existing:',
+                                        options: [
+                                          const (
+                                            value: 'new',
+                                            label: 'New Playlist',
+                                          ),
+                                          for (final p in playlists)
+                                            (value: 'existing:', label: p.name),
+                                        ],
+                                      );
+                                  if (!mounted || selection == null) return;
+                                  setState(() {
+                                    if (selection == 'new') {
+                                      _targetMode = 'new';
+                                    } else {
+                                      _targetMode = 'existing';
+                                      _selectedExistingId = selection.substring(
+                                        'existing:'.length,
+                                      );
+                                    }
+                                  });
+                                },
+                          child: SizedBox(
+                            height: 44,
+                            child: Row(
+                              children: [
+                                Text(
+                                  'Import into',
                                   style: TextStyle(
                                     fontFamily: 'SF Pro',
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.white,
+                                    fontSize: 15,
+                                    color: fg,
                                   ),
                                 ),
-                              ),
+                                const SizedBox(width: 15),
+                                Expanded(
+                                  child: Text(
+                                    targetLabel,
+                                    textAlign: TextAlign.end,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: 'SF Pro',
+                                      fontSize: 14,
+                                      color: fg.withValues(alpha: .7),
+                                    ),
+                                  ),
+                                ),
+                                if (!locked) ...[
+                                  const SizedBox(width: 7),
+                                  Icon(
+                                    CupertinoIcons.chevron_down,
+                                    size: 14,
+                                    color: fg,
+                                  ),
+                                ],
+                              ],
                             ),
-                          );
-                        }
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: IconButton(
-                            icon: const Icon(
-                              Icons.clear_rounded,
-                              size: 18,
-                              color: Colors.white54,
-                            ),
-                            onPressed: () => setState(() => _ctrl.clear()),
                           ),
                         );
                       },
                     ),
-                  ),
-                  if (!isTargetLocked && playlists.isNotEmpty) ...[
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: PressableScale(
-                            onTap: () => setState(() => _targetMode = 'new'),
-                            child: Container(
-                              height: 38,
-                              decoration: BoxDecoration(
-                                color: _targetMode == 'new'
-                                    ? _rose.withValues(alpha: 0.22)
-                                    : const Color(0xFF1E1E22),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: _targetMode == 'new'
-                                      ? _rose.withValues(alpha: 0.6)
-                                      : Colors.white.withValues(alpha: 0.08),
-                                ),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                'New Playlist',
-                                style: TextStyle(
-                                  fontFamily: 'SF Pro',
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: _targetMode == 'new'
-                                      ? _rose
-                                      : Colors.white70,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: PressableScale(
-                            onTap: () =>
-                                setState(() => _targetMode = 'existing'),
-                            child: Container(
-                              height: 38,
-                              decoration: BoxDecoration(
-                                color: _targetMode == 'existing'
-                                    ? _rose.withValues(alpha: 0.22)
-                                    : const Color(0xFF1E1E22),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: _targetMode == 'existing'
-                                      ? _rose.withValues(alpha: 0.6)
-                                      : Colors.white.withValues(alpha: 0.08),
-                                ),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                'Existing Playlist',
-                                style: TextStyle(
-                                  fontFamily: 'SF Pro',
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: _targetMode == 'existing'
-                                      ? _rose
-                                      : Colors.white70,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+                    Divider(
+                      height: 1,
+                      thickness: .5,
+                      color: fg.withValues(alpha: .12),
                     ),
-                    if (_targetMode == 'existing') ...[
-                      const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF1E1E22),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.10),
-                          ),
-                        ),
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<String>(
-                            value: _selectedExistingId,
-                            isExpanded: true,
-                            dropdownColor: const Color(0xFF1E1E22),
-                            style: const TextStyle(
-                              fontFamily: 'SF Pro',
-                              color: Colors.white,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
-                            ),
-                            items: playlists
-                                .map(
-                                  (p) => DropdownMenuItem<String>(
-                                    value: p.id,
-                                    child: Text(
-                                      '${p.name} (${store.playlistTracks(p).length} songs)',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (id) {
-                              if (id != null) {
-                                setState(() => _selectedExistingId = id);
-                              }
-                            },
-                          ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        _error!,
+                        style: const TextStyle(
+                          fontFamily: 'SF Pro',
+                          color: Color(0xFFFF453A),
+                          fontSize: 13,
                         ),
                       ),
                     ],
-                  ],
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      _error!,
-                      style: const TextStyle(
-                        fontFamily: 'SF Pro',
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: Color(0xFFFF453A),
-                      ),
-                    ),
-                  ],
-                  if (_statusText != null) ...[
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        const CupertinoActivityIndicator(
-                          radius: 7,
-                          color: _rose,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          _statusText!,
-                          style: const TextStyle(
-                            fontFamily: 'SF Pro',
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                            color: _rose,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: PressableScale(
-                          onTap: () =>
-                              Navigator.of(context, rootNavigator: true).pop(),
-                          child: Container(
-                            height: 48,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF1E1E22),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.08),
+                    const SizedBox(height: 16),
+                    ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: _ctrl,
+                      builder: (_, value, _) {
+                        final enabled =
+                            value.text.trim().isNotEmpty && !_loading;
+                        return PressableScale(
+                          scale: .96,
+                          onTap: enabled ? _submit : null,
+                          child: AnimatedOpacity(
+                            opacity: enabled || _loading ? 1 : .35,
+                            duration: const Duration(milliseconds: 150),
+                            child: Container(
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: fg,
+                                borderRadius: BorderRadius.circular(22),
                               ),
-                            ),
-                            alignment: Alignment.center,
-                            child: const Text(
-                              'Cancel',
-                              style: TextStyle(
-                                fontFamily: 'SF Pro',
-                                color: Colors.white,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: ValueListenableBuilder<TextEditingValue>(
-                          valueListenable: _ctrl,
-                          builder: (_, val, _) {
-                            final canSubmit =
-                                val.text.trim().isNotEmpty && !_loading;
-                            return PressableScale(
-                              scale: 0.96,
-                              onTap: canSubmit ? _submit : null,
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 160),
-                                height: 48,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF18181B),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: canSubmit
-                                        ? _rose.withValues(alpha: 0.5)
-                                        : Colors.white.withValues(alpha: 0.08),
-                                  ),
-                                ),
-                                alignment: Alignment.center,
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    if (_loading) ...[
-                                      const CupertinoActivityIndicator(
-                                        color: _rose,
-                                        radius: 8,
-                                      ),
-                                      const SizedBox(width: 8),
-                                    ],
-                                    Text(
-                                      _loading
-                                          ? 'IMPORTING…'
-                                          : 'FETCH & IMPORT',
+                              alignment: Alignment.center,
+                              child: _loading
+                                  ? CupertinoActivityIndicator(
+                                      color: fg.computeLuminance() > .5
+                                          ? Colors.black
+                                          : Colors.white,
+                                    )
+                                  : Text(
+                                      'Import',
                                       style: TextStyle(
                                         fontFamily: 'SF Pro',
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: 1.2,
-                                        color: canSubmit
-                                            ? _rose
-                                            : Colors.white38,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600,
+                                        color: fg.computeLuminance() > .5
+                                            ? Colors.black
+                                            : Colors.white,
                                       ),
                                     ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    if (_loading && _statusText != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Text(
+                          _statusText!,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'SF Pro',
+                            fontSize: 12.5,
+                            color: fg.withValues(alpha: .65),
+                          ),
                         ),
                       ),
-                    ],
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       ),
     );
@@ -959,13 +817,14 @@ class _ImportLinkBottomSheetContentState
 }
 
 /// Long-press / ellipsis menu for any song.
-Future<void> _trackActions(BuildContext c, Track t) =>
-    ZenDropdown.showTrackMenu(context: c, track: t);
+Future<void> _trackActions(BuildContext c, Track t, {Offset? anchor}) =>
+    ZenDropdown.showTrackMenu(context: c, track: t, anchor: anchor);
 
 Future<void> _playlistMenu(
   BuildContext c,
   UserPlaylist p, {
   bool inDetail = false,
+  Offset? anchor,
 }) async {
   HapticFeedback.mediumImpact();
   final store = LibraryStore.instance;
@@ -974,6 +833,9 @@ Future<void> _playlistMenu(
   await ZenDropdown.show<void>(
     context: c,
     title: p.name,
+    showHeader: !inDetail,
+    autoFloating: inDetail,
+    anchor: anchor,
     subtitle: _n(tracks.length, 'Song', 'Songs'),
     coverUrl: firstCover,
     shareText: '${p.name} playlist on Zenify',
@@ -1259,30 +1121,29 @@ class _LibraryPageShellState extends State<_LibraryPageShell> {
       body: Builder(
         builder: (context) {
           final top = MediaQuery.paddingOf(context).top;
+          final headerBottom = widget.root
+              ? brandedRootHeaderExtent(context)
+              : math.max(54.0, top + 4.0) + rootPageUnit(context, 32) + 6;
           return Stack(
             children: [
-              CustomScrollView(
-                controller: _sc,
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                physics: const ClampingScrollPhysics(
-                  parent: AlwaysScrollableScrollPhysics(),
+              Positioned.fill(
+                top: headerBottom,
+                child: CustomScrollView(
+                  controller: _sc,
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  physics: const ClampingScrollPhysics(
+                    parent: AlwaysScrollableScrollPhysics(),
+                  ),
+                  slivers: [
+                    ...widget.slivers,
+                    SliverToBoxAdapter(
+                      child: SizedBox(
+                        height: 180 + MediaQuery.paddingOf(context).bottom,
+                      ),
+                    ),
+                  ],
                 ),
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: SizedBox(
-                      height: widget.root
-                          ? brandedRootHeaderExtent(context)
-                          : top + 56,
-                    ),
-                  ),
-                  ...widget.slivers,
-                  SliverToBoxAdapter(
-                    child: SizedBox(
-                      height: 180 + MediaQuery.paddingOf(context).bottom,
-                    ),
-                  ),
-                ],
               ),
               Positioned(
                 top: 0,
@@ -1306,9 +1167,9 @@ class _LibraryPageShellState extends State<_LibraryPageShell> {
                   onProfileTap: widget.onOpenProfile,
                   trailing: widget.headerActions?.call(_sc) ?? widget.trailing,
                   trailingWidth: widget.headerActions == null ? null : 79,
-                  height: widget.root
-                      ? rootPageUnit(context, 34)
-                      : (widget.headerActions == null ? 46 : 36),
+                  height: rootPageUnit(context, 32),
+                  backIcon: Icons.arrow_back_rounded,
+                  backIconSize: rootPageUnit(context, 17),
                 ),
               ),
             ],
@@ -1330,9 +1191,10 @@ class _Item {
     required this.onTap,
     this.onLong,
     this.artistTile = false,
+    this.videoTile = false,
   });
   final String title, sub;
-  final bool artistTile;
+  final bool artistTile, videoTile;
   final Widget cover;
   final VoidCallback onTap;
   final VoidCallback? onLong;
@@ -1349,10 +1211,18 @@ class LibraryScreen extends StatefulWidget {
 }
 
 class _LibraryScreenState extends State<LibraryScreen> {
+  final _libraryQuery = TextEditingController();
+
   @override
   void initState() {
     super.initState();
     LibraryStore.instance.ensureLoaded();
+  }
+
+  @override
+  void dispose() {
+    _libraryQuery.dispose();
+    super.dispose();
   }
 
   void _open(_Cat c) {
@@ -1375,6 +1245,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     await ZenDropdown.show<void>(
       context: context,
       title: 'Library',
+      compact: true,
       items: [
         ZenDropdownItem(
           icon: CupertinoIcons.person_crop_circle,
@@ -1404,6 +1275,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   List<_Item> _recent(LibraryStore s) {
+    final videos = s.allLibraryTracks
+        .where((t) => t.isVideo || Track.detectIsVideo(t.title, t.album))
+        .toList();
     final items = <_Item>[
       _Item(
         title: 'Favourite Songs',
@@ -1438,6 +1312,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
             cover: _Cover(a.cover, radius: 0),
             onTap: () => _openAlbum(context, a.title, a.artist, a.cover),
           ),
+      for (final t in videos)
+        _Item(
+          title: MediaNormalizer.cleanCompactTitle(t.title),
+          sub: t.artist,
+          videoTile: true,
+          cover: _Cover(t.coverUrl, radius: 0),
+          onTap: () => _play(context, videos, videos.indexOf(t)),
+        ),
       for (final art in s.followedArtists)
         _Item(
           title: art.name,
@@ -1479,7 +1361,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     brandedRoot: true,
                     showBack: false,
                     isDockPage: true,
-                    height: rootPageUnit(context, 34),
+                    height: rootPageUnit(context, 32),
                     topPadding: brandedRootHeaderTop(context),
                     horizontalMargin: rootPageUnit(context, 17),
                     showProfile: false,
@@ -1487,22 +1369,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Tooltip(
-                          message: 'New playlist',
-                          child: DynamicIslandActionButton(
-                            icon: Icons.playlist_add_rounded,
-                            size: rootPageUnit(context, 34),
-                            iconSize: rootPageUnit(context, 19),
-                            onTap: () => _createPlaylist(context),
-                          ),
-                        ),
+                        const _PlaylistCreateButton(),
                         SizedBox(width: rootPageUnit(context, 10)),
                         Tooltip(
                           message: 'Library options',
                           child: DynamicIslandActionButton(
-                            icon: CupertinoIcons.ellipsis_vertical,
-                            size: rootPageUnit(context, 34),
-                            iconSize: rootPageUnit(context, 18),
+                            icon: SFIcons.sf_ellipsis,
+                            size: rootPageUnit(context, 32),
+                            iconSize: rootPageUnit(context, 17),
                             onTap: () => _rootLibraryMenu(context),
                           ),
                         ),
@@ -1514,18 +1388,27 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
           );
         }
-        final items = _recent(store);
+        final query = _libraryQuery.text.trim().toLowerCase();
+        final items = _recent(store).where((item) {
+          if (query.isEmpty) return true;
+          return item.title.toLowerCase().contains(query) ||
+              item.sub.toLowerCase().contains(query);
+        }).toList();
+        final matchingTracks = query.isEmpty
+            ? <Track>[]
+            : store.allLibraryTracks.where((track) {
+                return track.title.toLowerCase().contains(query) ||
+                    track.artist.toLowerCase().contains(query) ||
+                    track.album.toLowerCase().contains(query);
+              }).toList();
         final margin = rootPageUnit(context, 17);
         final classic = AlbumPlaylistCards.classic(context);
         final viewport = MediaQuery.sizeOf(context).width;
         final grid = AlbumPlaylistCards.grid(viewport);
-        final gap = classic ? AlbumPlaylistCards.gap : rootPageUnit(context, 10.5);
+        final gap = classic
+            ? AlbumPlaylistCards.gap
+            : rootPageUnit(context, 10.5);
         final w = classic ? grid.width : (viewport - margin * 2 - gap) / 2;
-        final textScaler = MediaQuery.textScalerOf(context);
-        final labels =
-            textScaler.scale(rootPageUnit(context, 13)) * 1.30 +
-            textScaler.scale(rootPageUnit(context, 12.5)) * 1.30 +
-            rootPageUnit(context, 16);
 
         return _page(
           title: 'Library',
@@ -1534,22 +1417,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Tooltip(
-                message: 'New playlist',
-                child: DynamicIslandActionButton(
-                  icon: Icons.playlist_add_rounded,
-                  size: rootPageUnit(context, 34),
-                  iconSize: rootPageUnit(context, 19),
-                  onTap: () => _createPlaylist(context),
-                ),
-              ),
+              const _PlaylistCreateButton(),
               SizedBox(width: rootPageUnit(context, 10)),
               Tooltip(
                 message: 'Library options',
                 child: DynamicIslandActionButton(
-                  icon: CupertinoIcons.ellipsis_vertical,
-                  size: rootPageUnit(context, 34),
-                  iconSize: rootPageUnit(context, 18),
+                  icon: SFIcons.sf_ellipsis,
+                  size: rootPageUnit(context, 32),
+                  iconSize: rootPageUnit(context, 17),
                   onTap: () => _rootLibraryMenu(context),
                 ),
               ),
@@ -1565,7 +1440,35 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
             SliverToBoxAdapter(
               child: Padding(
-                padding: EdgeInsets.only(top: rootPageUnit(context, 3)),
+                padding: EdgeInsets.fromLTRB(
+                  margin,
+                  rootPageUnit(context, 4),
+                  margin,
+                  rootPageUnit(context, 6),
+                ),
+                child: const Text(
+                  'Library',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'SF Pro Display',
+                    color: Colors.white,
+                    fontSize: 34,
+                    fontWeight: FontWeight.w700,
+                    height: 1.12,
+                    letterSpacing: 0.37,
+                  ),
+                ),
+              ),
+            ),
+            ZenSearchSliver(
+              controller: _libraryQuery,
+              hint: 'Find in Library',
+              onChanged: (_) => setState(() {}),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.only(top: rootPageUnit(context, 2)),
                 child: Column(
                   children: [
                     for (final c in const [
@@ -1589,29 +1492,53 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   rootPageUnit(context, 12),
                 ),
                 child: Text(
-                  'Recently Added',
-                  style: _t(
-                    rootPageUnit(context, 19),
-                    w: FontWeight.w700,
-                    ls: -0.3,
+                  query.isEmpty ? 'Recently Added' : 'Collections',
+                  style: const TextStyle(
+                    fontFamily: 'SF Pro',
+                    color: Colors.white,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.26,
                   ),
                 ),
               ),
             ),
             if (items.isNotEmpty)
               SliverPadding(
-                padding: EdgeInsets.symmetric(horizontal: classic ? grid.inset : margin),
-                sliver: SliverGrid(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: classic ? grid.columns : 2,
-                    mainAxisSpacing: classic ? AlbumPlaylistCards.gap : rootPageUnit(context, 18),
-                    crossAxisSpacing: gap,
-                    mainAxisExtent: w + labels,
-                  ),
-                  delegate: SliverChildBuilderDelegate(
-                    (_, i) => _Tile(item: items[i], index: i, rootGrid: true),
-                    childCount: items.length,
-                  ),
+                padding: EdgeInsets.symmetric(
+                  horizontal: classic ? grid.inset : margin,
+                ),
+                sliver: SliverList.builder(
+                  itemCount: (items.length / (classic ? grid.columns : 2))
+                      .ceil(),
+                  itemBuilder: (_, row) {
+                    final columns = classic ? grid.columns : 2;
+                    final start = row * columns;
+                    final end = math.min(start + columns, items.length);
+                    return Padding(
+                      padding: EdgeInsets.only(
+                        bottom: classic
+                            ? AlbumPlaylistCards.gap
+                            : math.max(0.0, rootPageUnit(context, 18) - 3.5),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (var i = start; i < end; i++) ...[
+                            if (i > start) SizedBox(width: gap),
+                            SizedBox(
+                              width: w,
+                              child: _Tile(
+                                item: items[i],
+                                index: i,
+                                rootGrid: true,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    );
+                  },
                 ),
               )
             else
@@ -1619,11 +1546,38 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 48),
                   child: Text(
-                    'Playlists, albums, and artists you add to your library will appear here.',
+                    query.isEmpty
+                        ? 'Playlists, albums, and artists you add to your library will appear here.'
+                        : 'No matching collections.',
                     style: _t(14, c: _sub),
                   ),
                 ),
               ),
+            if (query.isNotEmpty && matchingTracks.isNotEmpty) ...[
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 24, 18, 10),
+                  child: Text(
+                    'Songs and Videos',
+                    style: _t(22, w: FontWeight.w700),
+                  ),
+                ),
+              ),
+              SliverList.builder(
+                itemCount: matchingTracks.length,
+                itemBuilder: (ctx, index) {
+                  final track = matchingTracks[index];
+                  return _SongRow(
+                    track: track,
+                    onTap: () => _play(ctx, matchingTracks, index),
+                    onLong: () => _trackActions(ctx, track),
+                    trailing: _MoreBtn(
+                      (anchor) => _trackActions(ctx, track, anchor: anchor),
+                    ),
+                  );
+                },
+              ),
+            ],
           ],
         );
       },
@@ -1637,11 +1591,11 @@ class _CategoryRow extends StatelessWidget {
   final VoidCallback onTap;
 
   IconData get _symbol => switch (cat) {
-    _Cat.playlists => Icons.queue_music_rounded,
-    _Cat.artists => Icons.mic_external_on_rounded,
-    _Cat.albums => Icons.library_music_outlined,
-    _Cat.liked => CupertinoIcons.star_fill,
-    _Cat.downloaded => CupertinoIcons.arrow_down_circle,
+    _Cat.playlists => SFIcons.sf_music_note_list,
+    _Cat.artists => SFIcons.sf_microphone_dynamic_on_stand,
+    _Cat.albums => SFIcons.sf_square_stack,
+    _Cat.liked => SFIcons.sf_star,
+    _Cat.downloaded => SFIcons.sf_arrow_down_circle,
   };
 
   @override
@@ -1649,7 +1603,7 @@ class _CategoryRow extends StatelessWidget {
     final u = rootPageUnit(context, 1);
     final rowHeight = math.max(
       35 * u,
-      MediaQuery.textScalerOf(context).scale(15 * u) * 1.3 + 12 * u,
+      MediaQuery.textScalerOf(context).scale(17.5) * 1.3 + 12 * u,
     );
     return Semantics(
       button: true,
@@ -1658,14 +1612,21 @@ class _CategoryRow extends StatelessWidget {
         onTap: onTap,
         child: Container(
           color: Colors.transparent,
-          padding: EdgeInsets.symmetric(horizontal: 17 * u),
+          padding: EdgeInsets.only(left: 29, right: 17 * u),
           child: Row(
             children: [
               SizedBox(
-                width: 26 * u,
-                child: Icon(_symbol, color: Colors.white, size: 21 * u),
+                width: 22,
+                child: Center(
+                  child: SFIcon(
+                    _symbol,
+                    color: Colors.white,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
               ),
-              SizedBox(width: 12 * u),
+              const SizedBox(width: 14),
               Expanded(
                 child: Container(
                   height: rowHeight,
@@ -1677,7 +1638,13 @@ class _CategoryRow extends StatelessWidget {
                     cat.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: _t(15 * u, w: FontWeight.w400),
+                    style: const TextStyle(
+                      fontFamily: 'SF Pro',
+                      color: Colors.white,
+                      fontSize: 17.5,
+                      fontWeight: FontWeight.w400,
+                      letterSpacing: -0.41,
+                    ),
                   ),
                 ),
               ),
@@ -1708,32 +1675,42 @@ class _Tile extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             AspectRatio(
-              aspectRatio: 1,
-              child: _Frame(
-                radius: AlbumPlaylistCards.classic(context) && !item.artistTile
-                    ? AlbumPlaylistCards.radius
-                    : (rootGrid ? 6 * u : 6),
-                child: item.cover,
-              ),
+              aspectRatio: item.videoTile ? 16 / 9 : 1,
+              child: item.artistTile
+                  ? ClipOval(child: item.cover)
+                  : _Frame(
+                      radius: AlbumPlaylistCards.classic(context)
+                          ? AlbumPlaylistCards.radius
+                          : (rootGrid ? 6 * u : 6),
+                      child: item.cover,
+                    ),
             ),
-            SizedBox(height: rootGrid ? 6 * u : 8),
+            SizedBox(height: rootGrid ? 5.5 : 8),
             Text(
               item.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: _t(
-                rootGrid ? 13 * u : 13,
-                w: rootGrid ? FontWeight.w400 : FontWeight.w500,
-              ).copyWith(height: 1.25),
+              style: const TextStyle(
+                fontFamily: 'SF Pro',
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w400,
+                letterSpacing: -0.32,
+                height: 1.2,
+              ),
             ),
             Text(
               item.sub,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: _t(
-                rootGrid ? 12.5 * u : 12,
-                c: _sub,
-              ).copyWith(height: 1.25),
+              style: const TextStyle(
+                fontFamily: 'SF Pro',
+                color: Color(0xFF8E8E93),
+                fontSize: 15.5,
+                fontWeight: FontWeight.w400,
+                letterSpacing: -0.23,
+                height: 1.2,
+              ),
             ),
           ],
         ),
@@ -1743,165 +1720,148 @@ class _Tile extends StatelessWidget {
   }
 }
 
-class _ActionPill extends StatelessWidget {
-  const _ActionPill({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.accent = false,
-  });
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool accent;
-
-  @override
-  Widget build(BuildContext context) => PressableScale(
-    scale: 0.97,
-    onTap: onTap,
-    child: Container(
-      height: 44,
-      decoration: BoxDecoration(
-        color: _fill,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: _hair, width: 0.5),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, size: 17, color: _rose),
-          const SizedBox(width: 8),
-          Text(
-            label,
-            style: _t(14, w: FontWeight.w600, c: accent ? _rose : Colors.white),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
 /* ═══════════════════════════════════════════════════════════════════
  *  PLAYLISTS
  * ═══════════════════════════════════════════════════════════════════ */
-class _PlaylistsPage extends StatelessWidget {
+class _PlaylistsPage extends StatefulWidget {
   const _PlaylistsPage();
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: LibraryStore.instance,
-    builder: (ctx, _) {
-      final s = LibraryStore.instance;
-      final lists = s.playlists.toList();
-      return _page(
-        title: 'Playlists',
-        previous: 'Library',
-        slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _ActionPill(
-                      icon: Icons.add_rounded,
-                      label: 'New Playlist',
-                      accent: true,
-                      onTap: () => _createPlaylist(ctx),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _ActionPill(
-                      icon: CupertinoIcons.link,
-                      label: 'Import Link',
-                      onTap: () => _importPlaylist(ctx),
-                    ),
-                  ),
-                ],
+  State<_PlaylistsPage> createState() => _PlaylistsPageState();
+}
+
+class _PlaylistsPageState extends State<_PlaylistsPage> {
+  final _q = TextEditingController();
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: LibraryStore.instance,
+      builder: (ctx, _) {
+        final store = LibraryStore.instance;
+        final query = _q.text.trim().toLowerCase();
+        final lists = store.playlists.where((p) {
+          return query.isEmpty || p.name.toLowerCase().contains(query);
+        }).toList();
+
+        return _page(
+          title: 'Playlists',
+          previous: 'Library',
+          trailing: const _PlaylistCreateButton(),
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(17, 8, 17, 12),
+                child: Text(
+                  'Playlists',
+                  style: _t(34, w: FontWeight.w700, ls: -.6),
+                ),
               ),
             ),
-          ),
-          if (lists.isEmpty)
-            SliverToBoxAdapter(
-              child: _Empty(
-                icon: Icons.queue_music_rounded,
-                title: 'No Playlists Yet',
-                message:
-                    'Create playlists for workouts, road trips, or favorite vibes.',
-                action: PressableScale(
-                  scale: 0.95,
-                  onTap: () => _createPlaylist(ctx),
-                  child: Container(
-                    margin: const EdgeInsets.only(top: 6),
-                    height: 42,
-                    padding: const EdgeInsets.symmetric(horizontal: 22),
-                    decoration: BoxDecoration(
-                      color: _rose,
-                      borderRadius: BorderRadius.circular(21),
-                      boxShadow: [
-                        BoxShadow(
-                          color: _rose.withValues(alpha: 0.35),
-                          blurRadius: 14,
-                          offset: const Offset(0, 4),
+            ZenSearchSliver(
+              controller: _q,
+              hint: 'Find in Playlists',
+              onChanged: (_) => setState(() {}),
+            ),
+            if (lists.isEmpty)
+              SliverToBoxAdapter(
+                child: _Empty(
+                  icon: CupertinoIcons.music_note_list,
+                  title: query.isEmpty ? 'No Playlists Yet' : 'No Results',
+                  message: query.isEmpty
+                      ? 'Create or import a playlist.'
+                      : 'No matching playlists.',
+                  action: query.isEmpty
+                      ? TextButton(
+                          onPressed: () => _createPlaylist(ctx),
+                          child: const Text('New Playlist'),
+                        )
+                      : null,
+                ),
+              )
+            else
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  _collectionGridInset(ctx),
+                  14,
+                  _collectionGridInset(ctx),
+                  0,
+                ),
+                sliver: SliverGrid(
+                  gridDelegate: _gridDelegate(ctx),
+                  delegate: SliverChildBuilderDelegate(
+                    (c, i) {
+                      final playlist = lists[i];
+                      final tracks = store.playlistTracks(playlist);
+                      return _Tile(
+                        index: i,
+                        item: _Item(
+                          title: playlist.name,
+                          sub: _n(playlist.trackIds.length, 'song', 'songs'),
+                          cover: _Collage(
+                            tracks.take(4).map((t) => t.coverUrl).toList(),
+                            radius: 0,
+                          ),
+                          onTap: () => _push(c, _PlaylistPage(playlist)),
+                          onLong: () => _playlistMenu(c, playlist),
                         ),
-                      ],
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.add_rounded,
-                          color: Colors.white,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Create Playlist',
-                          style: _t(14, w: FontWeight.w700, c: Colors.white),
-                        ),
-                      ],
-                    ),
+                      );
+                    },
+                    childCount: lists.length,
+                    addAutomaticKeepAlives: false,
                   ),
                 ),
               ),
-            )
-          else
-            SliverPadding(
-              padding: EdgeInsets.symmetric(horizontal: _collectionGridInset(ctx)),
-              sliver: SliverGrid(
-                gridDelegate: _gridDelegate(ctx),
-                delegate: SliverChildBuilderDelegate((c, i) {
-                  final p = lists[i];
-                  return _Tile(
-                    index: i,
-                    item: _Item(
-                      title: p.name,
-                      sub: _n(p.trackIds.length, 'song', 'songs'),
-                      cover: _Collage(
-                        s
-                            .playlistTracks(p)
-                            .take(4)
-                            .map((t) => t.coverUrl)
-                            .toList(),
-                        radius: 0,
-                      ),
-                      onTap: () => _push(c, _PlaylistPage(p)),
-                      onLong: () => _playlistMenu(c, p),
-                    ),
-                  );
-                }, childCount: lists.length),
-              ),
-            ),
-        ],
-      );
-    },
-  );
+          ],
+        );
+      },
+    );
+  }
 }
 
-class _PlaylistPage extends StatelessWidget {
+class _PlaylistPage extends StatefulWidget {
   const _PlaylistPage(this.initial);
   final UserPlaylist initial;
+
+  @override
+  State<_PlaylistPage> createState() => _PlaylistPageState();
+}
+
+class _PlaylistPageState extends State<_PlaylistPage> {
+  final _q = TextEditingController();
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  Future<void> _addMenu(
+    BuildContext context,
+    UserPlaylist playlist,
+    Offset? anchor,
+  ) async {
+    final action = await ZenDropdown.showCompact<String>(
+      context: context,
+      anchor: anchor,
+      options: const [
+        (value: 'songs', label: 'Add Songs'),
+        (value: 'link', label: 'Add from Link'),
+      ],
+    );
+    if (!context.mounted) return;
+    if (action == 'songs') {
+      await _push(context, _AddSongsPage(playlist), modal: true);
+    } else if (action == 'link') {
+      await _importPlaylist(context, targetPlaylist: playlist);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -1911,201 +1871,148 @@ class _PlaylistPage extends StatelessWidget {
     ]),
     builder: (ctx, _) {
       final s = LibraryStore.instance;
-      final p = s.playlistById(initial.id);
+      final p = s.playlistById(widget.initial.id);
       if (p == null) return const ColoredBox(color: Colors.black);
-      final tracks = s.playlistTracks(p);
+      final allTracks = s.playlistTracks(p);
+      final query = _q.text.trim().toLowerCase();
+      final tracks = allTracks.where((track) {
+        return query.isEmpty ||
+            track.title.toLowerCase().contains(query) ||
+            track.artist.toLowerCase().contains(query) ||
+            track.album.toLowerCase().contains(query);
+      }).toList();
+      final coverSize = math.min(
+        releaseUnit(ctx, 244),
+        MediaQuery.sizeOf(ctx).width - 34,
+      );
 
       return _page(
         title: p.name,
         previous: 'Playlists',
-        trailing: _CircleBtn(
-          Icons.more_vert_rounded,
-          () => _playlistMenu(ctx, p, inDetail: true),
+        revealOffset: coverSize + 40,
+        headerActions: (scroll) => MediaHeaderActions(
+          scroll: scroll,
+          revealOffset: coverSize + 40,
+          diameter: releaseUnit(ctx, 32),
+          gap: releaseUnit(ctx, 10),
+          glyphSize: releaseUnit(ctx, 17),
+          verticalMenu: true,
+          onShare: () {
+            SharePlus.instance.share(
+              ShareParams(
+                text: [
+                  p.name,
+                  for (final t in allTracks) '${t.title} — ${t.artist}',
+                ].join('\n'),
+              ),
+            );
+          },
+          onMoreAt: (anchor) =>
+              _playlistMenu(ctx, p, inDetail: true, anchor: anchor),
         ),
         slivers: [
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+              padding: EdgeInsets.fromLTRB(
+                releaseUnit(ctx, 17),
+                releaseUnit(ctx, 24),
+                releaseUnit(ctx, 17),
+                releaseUnit(ctx, 14),
+              ),
               child: Column(
                 children: [
-                  Center(
-                    child: SizedBox(
-                      width: 220,
-                      height: 220,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(12),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x66000000),
-                              blurRadius: 24,
-                              offset: Offset(0, 10),
+                  SizedBox.square(
+                    dimension: coverSize,
+                    child: _Collage(
+                      allTracks.take(4).map((t) => t.coverUrl).toList(),
+                      radius: releaseUnit(ctx, 4),
+                    ),
+                  ),
+                  SizedBox(height: releaseUnit(ctx, 18)),
+                  Text(
+                    p.name,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'SF Pro Display',
+                      fontSize: releaseUnit(ctx, 19),
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                      letterSpacing: -.35,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    _n(allTracks.length, 'song', 'songs'),
+                    style: TextStyle(
+                      fontFamily: 'SF Pro',
+                      fontSize: releaseUnit(ctx, 13),
+                      color: Colors.white60,
+                    ),
+                  ),
+                  SizedBox(height: releaseUnit(ctx, 16)),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _FavouriteCircle(
+                        icon: CupertinoIcons.shuffle,
+                        onTap: allTracks.isEmpty
+                            ? null
+                            : () => _shuffle(ctx, allTracks),
+                      ),
+                      SizedBox(width: releaseUnit(ctx, 10.5)),
+                      Opacity(
+                        opacity: allTracks.isEmpty ? .45 : 1,
+                        child: IgnorePointer(
+                          ignoring: allTracks.isEmpty,
+                          child: SizedBox(
+                            width: releaseUnit(ctx, 136),
+                            child: ZenPlayButton(
+                              height: releaseUnit(ctx, 41),
+                              iconSize: releaseUnit(ctx, 14),
+                              fontSize: releaseUnit(ctx, 14),
+                              label: 'Play',
+                              onTap: () => _play(ctx, allTracks, 0),
                             ),
-                          ],
-                        ),
-                        child: _Frame(
-                          radius: 12,
-                          child: _Collage(
-                            tracks.take(4).map((t) => t.coverUrl).toList(),
-                            radius: 0,
                           ),
                         ),
                       ),
-                    ),
+                      SizedBox(width: releaseUnit(ctx, 10.5)),
+                      Builder(
+                        builder: (buttonContext) => _FavouriteCircle(
+                          icon: CupertinoIcons.plus,
+                          onTap: () => _addMenu(
+                            ctx,
+                            p,
+                            ZenDropdown.anchorOf(buttonContext),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 12),
-                  Text(
-                    _n(tracks.length, 'song', 'songs'),
-                    style: _t(14, c: _sub),
-                  ),
-                  const SizedBox(height: 16),
-                  if (tracks.isNotEmpty) ...[
-                    _PlayShuffle(
-                      onPlay: () => _play(ctx, tracks, 0),
-                      onShuffle: () => _shuffle(ctx, tracks),
-                    ),
-                    const SizedBox(height: 6),
-                  ],
                 ],
               ),
             ),
           ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: PressableScale(
-                      scale: 0.98,
-                      onTap: () => _push(ctx, _AddSongsPage(p), modal: true),
-                      child: Container(
-                        height: 50,
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        decoration: BoxDecoration(
-                          color: _fill,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: _hair),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 30,
-                              height: 30,
-                              decoration: BoxDecoration(
-                                color: _rose.withValues(alpha: 0.18),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.search_rounded,
-                                color: _rose,
-                                size: 16,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                'Search Songs',
-                                style: _t(
-                                  13,
-                                  w: FontWeight.w600,
-                                  c: Colors.white,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: PressableScale(
-                      scale: 0.98,
-                      onTap: () => _importPlaylist(ctx, targetPlaylist: p),
-                      child: Container(
-                        height: 50,
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        decoration: BoxDecoration(
-                          color: _fill,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: _hair),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 30,
-                              height: 30,
-                              decoration: BoxDecoration(
-                                color: _rose.withValues(alpha: 0.18),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                CupertinoIcons.link,
-                                color: _rose,
-                                size: 16,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                'Add from Link',
-                                style: _t(13, w: FontWeight.w600, c: _rose),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          ZenSearchSliver(
+            controller: _q,
+            hint: 'Find in Playlist',
+            onChanged: (_) => setState(() {}),
           ),
           if (tracks.isEmpty)
             SliverToBoxAdapter(
               child: _Empty(
-                icon: Icons.music_note_rounded,
-                title: 'Empty Playlist',
-                message:
-                    'Search songs online or pick from your library to add to this playlist.',
-                action: PressableScale(
-                  scale: 0.95,
-                  onTap: () => _push(ctx, _AddSongsPage(p), modal: true),
-                  child: Container(
-                    margin: const EdgeInsets.only(top: 8),
-                    height: 42,
-                    padding: const EdgeInsets.symmetric(horizontal: 22),
-                    decoration: BoxDecoration(
-                      color: _rose,
-                      borderRadius: BorderRadius.circular(21),
-                      boxShadow: [
-                        BoxShadow(
-                          color: _rose.withValues(alpha: 0.35),
-                          blurRadius: 14,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.search_rounded,
-                          color: Colors.white,
-                          size: 18,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Search & Add Songs',
-                          style: _t(14, w: FontWeight.w700, c: Colors.white),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                icon: CupertinoIcons.music_note,
+                title: query.isEmpty ? 'Empty Playlist' : 'No Results',
+                message: query.isEmpty
+                    ? 'Add songs or import a playlist link.'
+                    : 'No songs match your search.',
+                action: query.isEmpty
+                    ? TextButton(
+                        onPressed: () =>
+                            _push(ctx, _AddSongsPage(p), modal: true),
+                        child: const Text('Add Songs'),
+                      )
+                    : null,
               ),
             )
           else
@@ -2178,9 +2085,18 @@ class _PlaylistPage extends StatelessWidget {
                   },
                   child: _SongRow(
                     track: t,
-                    onTap: () => _play(c, tracks, i),
+                    onTap: () {
+                      final index = allTracks.indexWhere(
+                        (item) => item.id == t.id,
+                      );
+                      if (index >= 0) {
+                        _play(c, allTracks, index);
+                      }
+                    },
                     onLong: () => _trackActions(c, t),
-                    trailing: _MoreBtn(() => _trackActions(c, t)),
+                    trailing: _MoreBtn(
+                      (anchor) => _trackActions(c, t, anchor: anchor),
+                    ),
                   ),
                 );
               }, childCount: tracks.length),
@@ -2244,6 +2160,7 @@ class _AddSongsPageState extends State<_AddSongsPage> {
   Timer? _debounce;
   bool _searching = false;
   List<Track> _onlineResults = [];
+  int _searchGeneration = 0;
 
   @override
   void initState() {
@@ -2253,12 +2170,14 @@ class _AddSongsPageState extends State<_AddSongsPage> {
 
   @override
   void dispose() {
+    _searchGeneration++;
     _debounce?.cancel();
     _q.dispose();
     super.dispose();
   }
 
   void _onSearchChanged(String text) {
+    final generation = ++_searchGeneration;
     final query = text.trim();
     if (query.isEmpty) {
       _debounce?.cancel();
@@ -2283,19 +2202,23 @@ class _AddSongsPageState extends State<_AddSongsPage> {
     _debounce?.cancel();
     _debounce = Timer(
       const Duration(milliseconds: 320),
-      () => _searchOnline(query),
+      () => _searchOnline(query, generation),
     );
   }
 
-  Future<void> _searchOnline(String query) async {
-    if (query.isEmpty) return;
+  Future<void> _searchOnline(String query, int generation) async {
+    if (!mounted || query.isEmpty || generation != _searchGeneration) return;
     setState(() {
       _searching = true;
     });
 
     try {
       final results = await InnerTubeService.instance.search(query);
-      if (!mounted || _q.text.trim() != query) return;
+      if (!mounted ||
+          generation != _searchGeneration ||
+          _q.text.trim() != query) {
+        return;
+      }
 
       final store = LibraryStore.instance;
       for (final t in results) {
@@ -2307,7 +2230,7 @@ class _AddSongsPageState extends State<_AddSongsPage> {
         _searching = false;
       });
     } catch (_) {
-      if (mounted && _q.text.trim() == query) {
+      if (mounted && generation == _searchGeneration) {
         setState(() => _searching = false);
       }
     }
@@ -2370,12 +2293,10 @@ class _AddSongsPageState extends State<_AddSongsPage> {
       final isLink = _looksLikeLink(q);
 
       final slivers = <Widget>[
-        SliverToBoxAdapter(
-          child: _Search(
-            controller: _q,
-            hint: 'Search songs online (song, artist)…',
-            onChanged: _onSearchChanged,
-          ),
+        ZenSearchSliver(
+          controller: _q,
+          hint: 'Search songs online (song, artist)…',
+          onChanged: _onSearchChanged,
         ),
         if (isLink)
           SliverToBoxAdapter(
@@ -2567,12 +2488,10 @@ class _ArtistsPageState extends State<_ArtistsPage> {
         title: 'Artists',
         previous: 'Library',
         slivers: [
-          SliverToBoxAdapter(
-            child: _Search(
-              controller: _q,
-              hint: 'Find in Artists',
-              onChanged: (_) => setState(() {}),
-            ),
+          ZenSearchSliver(
+            controller: _q,
+            hint: 'Find in Artists',
+            onChanged: (_) => setState(() {}),
           ),
           if (followed.isEmpty)
             SliverToBoxAdapter(
@@ -2714,12 +2633,10 @@ class _AlbumsPageState extends State<_AlbumsPage> {
         title: 'Albums',
         previous: 'Library',
         slivers: [
-          SliverToBoxAdapter(
-            child: _Search(
-              controller: _q,
-              hint: 'Find in Albums',
-              onChanged: (_) => setState(() {}),
-            ),
+          ZenSearchSliver(
+            controller: _q,
+            hint: 'Find in Albums',
+            onChanged: (_) => setState(() {}),
           ),
           if (saved.isEmpty)
             SliverToBoxAdapter(
@@ -2735,7 +2652,9 @@ class _AlbumsPageState extends State<_AlbumsPage> {
             )
           else
             SliverPadding(
-              padding: EdgeInsets.symmetric(horizontal: _collectionGridInset(ctx)),
+              padding: EdgeInsets.symmetric(
+                horizontal: _collectionGridInset(ctx),
+              ),
               sliver: SliverGrid(
                 gridDelegate: _gridDelegate(ctx),
                 delegate: SliverChildBuilderDelegate(
@@ -2777,7 +2696,9 @@ class _AlbumCard extends StatelessWidget {
           AspectRatio(
             aspectRatio: 1,
             child: _Frame(
-              radius: AlbumPlaylistCards.classic(context) ? AlbumPlaylistCards.radius : 6,
+              radius: AlbumPlaylistCards.classic(context)
+                  ? AlbumPlaylistCards.radius
+                  : 6,
               child: _Cover(cover, radius: 0),
             ),
           ),
@@ -2935,7 +2856,9 @@ List<Widget> _songSlivers(
               compact: compact,
               onTap: () => _play(ctx, songs, i),
               onLong: () => _trackActions(ctx, t),
-              trailing: _MoreBtn(() => _trackActions(ctx, t)),
+              trailing: _MoreBtn(
+                (anchor) => _trackActions(ctx, t, anchor: anchor),
+              ),
             ),
           );
         },
@@ -3047,7 +2970,6 @@ class _LikedPageState extends State<_LikedPage> {
   final _q = TextEditingController();
   _Sort _sort = _Sort.recent;
   int _tabIndex = 0;
-  bool _searching = false;
   @override
   void dispose() {
     _sc.dispose();
@@ -3106,6 +3028,8 @@ class _LikedPageState extends State<_LikedPage> {
       final tracks = _filterTracks(current, _q.text, _sort);
       final name = Provider.of<AuthState?>(ctx)?.user?.effectiveName ?? '';
       final top = MediaQuery.paddingOf(ctx).top;
+      final searchHeaderBottom =
+          math.max(top + 4, releaseUnit(ctx, 51)) + releaseUnit(ctx, 32) + 6;
       final coverSize = releaseUnit(ctx, 244);
       final artTop = math.max(
         top + releaseUnit(ctx, 66),
@@ -3169,231 +3093,239 @@ class _LikedPageState extends State<_LikedPage> {
                   ),
                 ),
               ),
-              CustomScrollView(
-                controller: _sc,
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                physics: const ClampingScrollPhysics(
-                  parent: AlwaysScrollableScrollPhysics(),
-                ),
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: releaseUnit(ctx, 17),
-                      ),
-                      child: Column(
-                        children: [
-                          SizedBox(height: heroSpace),
-                          Text(
-                            title,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: releaseUnit(ctx, 19),
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.35,
-                              height: 1.23,
+              Positioned.fill(
+                top: searchHeaderBottom,
+                child: CustomScrollView(
+                  controller: _sc,
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  physics: const ClampingScrollPhysics(
+                    parent: AlwaysScrollableScrollPhysics(),
+                  ),
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: releaseUnit(ctx, 17),
+                        ),
+                        child: Column(
+                          children: [
+                            SizedBox(
+                              height: math.max(
+                                0.0,
+                                heroSpace - searchHeaderBottom,
+                              ),
                             ),
-                          ),
-                          if (name.isNotEmpty) ...[
-                            SizedBox(height: releaseUnit(ctx, 3)),
                             Text(
-                              name,
+                              title,
                               textAlign: TextAlign.center,
                               style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.88),
-                                fontSize: releaseUnit(ctx, 16),
-                                height: 1.25,
-                                fontWeight: FontWeight.w400,
-                                letterSpacing: -0.2,
+                                color: Colors.white,
+                                fontSize: releaseUnit(ctx, 19),
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.35,
+                                height: 1.23,
                               ),
                             ),
-                          ],
-                          SizedBox(height: releaseUnit(ctx, 3)),
-                          Text(
-                            summary,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: releaseUnit(ctx, 10.5),
-                              fontWeight: FontWeight.w500,
-                              color: Colors.white.withValues(alpha: 0.6),
-                            ),
-                          ),
-                          SizedBox(height: releaseUnit(ctx, 12)),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              _FavouriteCircle(
-                                icon: CupertinoIcons.shuffle,
-                                onTap: tracks.isEmpty
-                                    ? null
-                                    : () => _shuffle(ctx, tracks),
+                            if (name.isNotEmpty) ...[
+                              SizedBox(height: releaseUnit(ctx, 3)),
+                              Text(
+                                name,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.88),
+                                  fontSize: releaseUnit(ctx, 16),
+                                  height: 1.25,
+                                  fontWeight: FontWeight.w400,
+                                  letterSpacing: -0.2,
+                                ),
                               ),
-                              SizedBox(width: releaseUnit(ctx, 10.5)),
-                              Selector<PlayerState, bool>(
-                                selector: (_, p) =>
-                                    p.isPlaying &&
-                                    tracks.any(
-                                      (t) => t.id == p.currentTrack?.id,
-                                    ),
-                                builder: (_, playing, _) => PressableScale(
-                                  onTap: () {
-                                    if (tracks.isEmpty) return;
-                                    if (playing) {
-                                      ctx.read<PlayerState>().pause();
-                                    } else {
-                                      _play(ctx, tracks, 0);
-                                    }
-                                  },
-                                  child: Opacity(
-                                    opacity: tracks.isEmpty ? .4 : 1,
-                                    child: AppleGlass(
-                                      borderRadius: BorderRadius.circular(
-                                        releaseUnit(ctx, 21),
+                            ],
+                            SizedBox(height: releaseUnit(ctx, 3)),
+                            Text(
+                              summary,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: releaseUnit(ctx, 10.5),
+                                fontWeight: FontWeight.w500,
+                                color: Colors.white.withValues(alpha: 0.6),
+                              ),
+                            ),
+                            SizedBox(height: releaseUnit(ctx, 12)),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                _FavouriteCircle(
+                                  icon: CupertinoIcons.shuffle,
+                                  onTap: tracks.isEmpty
+                                      ? null
+                                      : () => _shuffle(ctx, tracks),
+                                ),
+                                SizedBox(width: releaseUnit(ctx, 10.5)),
+                                Selector<PlayerState, bool>(
+                                  selector: (_, p) =>
+                                      p.isPlaying &&
+                                      tracks.any(
+                                        (t) => t.id == p.currentTrack?.id,
                                       ),
-                                      shadow: false,
-                                      overrideBaseColor: 'white',
-                                      child: Container(
-                                        width: releaseUnit(ctx, 136),
-                                        height: releaseUnit(ctx, 41),
-                                        decoration: BoxDecoration(
-                                          color: Colors.white.withValues(
-                                            alpha: .9,
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            releaseUnit(ctx, 21),
-                                          ),
+                                  builder: (_, playing, _) => PressableScale(
+                                    onTap: () {
+                                      if (tracks.isEmpty) return;
+                                      if (playing) {
+                                        ctx.read<PlayerState>().pause();
+                                      } else {
+                                        _play(ctx, tracks, 0);
+                                      }
+                                    },
+                                    child: Opacity(
+                                      opacity: tracks.isEmpty ? .4 : 1,
+                                      child: AppleGlass(
+                                        borderRadius: BorderRadius.circular(
+                                          releaseUnit(ctx, 21),
                                         ),
-                                        alignment: Alignment.center,
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              playing
-                                                  ? CupertinoIcons.pause_fill
-                                                  : CupertinoIcons.play_fill,
-                                              size: releaseUnit(ctx, 14),
-                                              color: Colors.black,
+                                        shadow: false,
+                                        overrideBaseColor: 'white',
+                                        child: Container(
+                                          width: releaseUnit(ctx, 136),
+                                          height: releaseUnit(ctx, 41),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white.withValues(
+                                              alpha: .9,
                                             ),
-                                            const SizedBox(width: 7),
-                                            Text(
-                                              playing ? 'Pause' : 'Play',
-                                              style: TextStyle(
+                                            borderRadius: BorderRadius.circular(
+                                              releaseUnit(ctx, 21),
+                                            ),
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                playing
+                                                    ? CupertinoIcons.pause_fill
+                                                    : CupertinoIcons.play_fill,
+                                                size: releaseUnit(ctx, 14),
                                                 color: Colors.black,
-                                                fontSize: releaseUnit(ctx, 14),
-                                                fontWeight: FontWeight.w600,
                                               ),
-                                            ),
-                                          ],
+                                              const SizedBox(width: 7),
+                                              Text(
+                                                playing ? 'Pause' : 'Play',
+                                                style: TextStyle(
+                                                  color: Colors.black,
+                                                  fontSize: releaseUnit(
+                                                    ctx,
+                                                    14,
+                                                  ),
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
-                              SizedBox(width: releaseUnit(ctx, 10.5)),
-                              ListenableBuilder(
-                                listenable: dl,
-                                builder: (_, _) {
-                                  final allDownloaded =
-                                      current.isNotEmpty &&
-                                      current.every(
-                                        (t) => dl.isDownloaded(t.id),
-                                      );
-                                  final downloading = current.any(
-                                    (t) => dl.isDownloading(t.id),
-                                  );
-                                  return _FavouriteCircle(
-                                    icon: allDownloaded
-                                        ? CupertinoIcons
-                                              .checkmark_alt_circle_fill
-                                        : CupertinoIcons.arrow_down,
-                                    busy: downloading,
-                                    onTap:
-                                        current.isEmpty ||
-                                            allDownloaded ||
-                                            downloading
-                                        ? null
-                                        : () => _download(current),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                          SizedBox(height: releaseUnit(ctx, 14)),
-                        ],
+                                SizedBox(width: releaseUnit(ctx, 10.5)),
+                                ListenableBuilder(
+                                  listenable: dl,
+                                  builder: (_, _) {
+                                    final allDownloaded =
+                                        current.isNotEmpty &&
+                                        current.every(
+                                          (t) => dl.isDownloaded(t.id),
+                                        );
+                                    final downloading = current.any(
+                                      (t) => dl.isDownloading(t.id),
+                                    );
+                                    return _FavouriteCircle(
+                                      icon: allDownloaded
+                                          ? CupertinoIcons
+                                                .checkmark_alt_circle_fill
+                                          : CupertinoIcons.arrow_down,
+                                      busy: downloading,
+                                      onTap:
+                                          current.isEmpty ||
+                                              allDownloaded ||
+                                              downloading
+                                          ? null
+                                          : () => _download(current),
+                                    );
+                                  },
+                                ),
+                              ],
+                            ),
+                            SizedBox(height: releaseUnit(ctx, 14)),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  if (videos.isNotEmpty)
-                    SliverToBoxAdapter(
-                      child: _MediaTabSwitch(
-                        selectedIndex: tab,
-                        onChanged: (i) => setState(() {
-                          _tabIndex = i;
-                          _q.clear();
-                        }),
-                        songsCount: audio.length,
-                        videosCount: videos.length,
+                    if (videos.isNotEmpty)
+                      SliverToBoxAdapter(
+                        child: _MediaTabSwitch(
+                          selectedIndex: tab,
+                          onChanged: (i) => setState(() {
+                            _tabIndex = i;
+                            _q.clear();
+                          }),
+                          songsCount: audio.length,
+                          videosCount: videos.length,
+                        ),
                       ),
+                    ZenSearchSliver(
+                      controller: _q,
+                      hint: 'Find in $title',
+                      onChanged: (_) => setState(() {}),
                     ),
-                  if (_searching)
-                    SliverToBoxAdapter(
-                      child: _Search(
-                        controller: _q,
-                        hint: 'Find in $title',
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ),
-                  ..._songSlivers(
-                    ctx,
-                    tracks,
-                    sort: _sort,
-                    showControls: false,
-                    compact: true,
-                    onSort: () => _sortSheet(
+                    ..._songSlivers(
                       ctx,
-                      _sort,
-                      (v) => setState(() => _sort = v),
+                      tracks,
+                      sort: _sort,
+                      showControls: false,
+                      compact: true,
+                      onSort: () => _sortSheet(
+                        ctx,
+                        _sort,
+                        (v) => setState(() => _sort = v),
+                      ),
+                      onRemoveTrack: (t) => LibraryStore.instance.toggleLove(t),
+                      removeLabel: 'Unlike',
+                      empty: _Empty(
+                        icon: CupertinoIcons.star,
+                        title: current.isEmpty ? 'No $title Yet' : 'No Results',
+                        message: current.isEmpty
+                            ? 'Add music to your favourites to find it here.'
+                            : 'Try another search.',
+                      ),
                     ),
-                    onRemoveTrack: (t) => LibraryStore.instance.toggleLove(t),
-                    removeLabel: 'Unlike',
-                    empty: _Empty(
-                      icon: CupertinoIcons.star,
-                      title: current.isEmpty ? 'No $title Yet' : 'No Results',
-                      message: current.isEmpty
-                          ? 'Add music to your favourites to find it here.'
-                          : 'Try another search.',
-                    ),
-                  ),
-                  if (current.isNotEmpty)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          releaseUnit(ctx, 20),
-                          releaseUnit(ctx, 16),
-                          releaseUnit(ctx, 20),
-                          8,
-                        ),
-                        child: Text(
-                          summary,
-                          style: TextStyle(
-                            fontFamily: 'SF Pro',
-                            color: Colors.white60,
-                            fontSize: releaseUnit(ctx, 12.5),
-                            fontWeight: FontWeight.w400,
-                            height: 1.5,
+                    if (current.isNotEmpty)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            releaseUnit(ctx, 20),
+                            releaseUnit(ctx, 16),
+                            releaseUnit(ctx, 20),
+                            8,
+                          ),
+                          child: Text(
+                            summary,
+                            style: TextStyle(
+                              fontFamily: 'SF Pro',
+                              color: Colors.white60,
+                              fontSize: releaseUnit(ctx, 12.5),
+                              fontWeight: FontWeight.w400,
+                              height: 1.5,
+                            ),
                           ),
                         ),
                       ),
+                    SliverToBoxAdapter(
+                      child: SizedBox(
+                        height: 180 + MediaQuery.paddingOf(ctx).bottom,
+                      ),
                     ),
-                  SliverToBoxAdapter(
-                    child: SizedBox(
-                      height: 180 + MediaQuery.paddingOf(ctx).bottom,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               Positioned(
                 top: 0,
@@ -3424,6 +3356,8 @@ class _LikedPageState extends State<_LikedPage> {
                     onMore: () => ZenDropdown.show<void>(
                       context: ctx,
                       title: title,
+                      showHeader: false,
+                      autoFloating: true,
                       subtitle: summary,
                       items: [
                         if (current.isNotEmpty)
@@ -3440,14 +3374,6 @@ class _LikedPageState extends State<_LikedPage> {
                             _sort,
                             (v) => setState(() => _sort = v),
                           ),
-                        ),
-                        ZenDropdownItem(
-                          title: _searching ? 'Hide Search' : 'Find in $title',
-                          icon: CupertinoIcons.search,
-                          onTap: () => setState(() {
-                            _searching = !_searching;
-                            if (!_searching) _q.clear();
-                          }),
                         ),
                         if (current.isNotEmpty &&
                             current.any((t) => !dl.isDownloaded(t.id)))
@@ -3534,6 +3460,8 @@ class _DownloadedPageState extends State<_DownloadedPage> {
     ZenDropdown.show<void>(
       context: ctx,
       title: 'Downloaded Music',
+      showHeader: false,
+      autoFloating: true,
       subtitle: '${dl.downloadedCount} songs · ${dl.formattedTotalSize} total',
       items: [
         if (dl.downloadedCount > 0)
@@ -3655,14 +3583,12 @@ class _DownloadedPageState extends State<_DownloadedPage> {
             ),
           ),
           if (!empty)
-            SliverToBoxAdapter(
-              child: _Search(
-                controller: _q,
-                hint: _tabIndex == 0
-                    ? 'Find in Downloads'
-                    : 'Find in Downloaded Videos',
-                onChanged: (_) => setState(() {}),
-              ),
+            ZenSearchSliver(
+              controller: _q,
+              hint: _tabIndex == 0
+                  ? 'Find in Downloads'
+                  : 'Find in Downloaded Videos',
+              onChanged: (_) => setState(() {}),
             ),
           ..._downloadedSongSlivers(
             ctx,
@@ -3827,7 +3753,9 @@ List<Widget> _downloadedSongSlivers(
               track: t,
               onTap: () => _play(ctx, songs, i),
               onLong: () => _trackActions(ctx, t),
-              trailing: _MoreBtn(() => _trackActions(ctx, t)),
+              trailing: _MoreBtn(
+                (anchor) => _trackActions(ctx, t, anchor: anchor),
+              ),
             ),
           );
         },
@@ -3861,7 +3789,7 @@ class _DownloadedSongRow extends StatelessWidget {
       final active = s.id == track.id;
       final isVid =
           track.isVideo || Track.detectIsVideo(track.title, track.album);
-      final artW = isVid ? 74.0 : 48.0;
+      final artW = isVid ? 48.0 * 16 / 9 : 48.0;
       return RepaintBoundary(
         child: PressableScale(
           scale: 0.985,
@@ -3923,6 +3851,7 @@ class _DownloadedSongRow extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                   style: _t(
                                     15,
+                                    w: FontWeight.w600,
                                     c: active ? _rose : Colors.white,
                                   ),
                                 ),
@@ -4058,7 +3987,7 @@ class _SongRow extends StatelessWidget {
           final isVid =
               track.isVideo || Track.detectIsVideo(track.title, track.album);
           final artW = isVid
-              ? (compact ? releaseUnit(context, 72) : 74.0)
+              ? (compact ? releaseUnit(context, 40) * 16 / 9 : 48.0 * 16 / 9)
               : (compact ? releaseUnit(context, 40) : 48.0);
           final artH = compact ? releaseUnit(context, 40) : 48.0;
           final rowH = compact
@@ -4142,7 +4071,7 @@ class _SongRow extends StatelessWidget {
                                       overflow: TextOverflow.ellipsis,
                                       style: _t(
                                         compact ? releaseUnit(context, 14) : 15,
-                                        w: FontWeight.w400,
+                                        w: FontWeight.w600,
                                         c: active ? _rose : Colors.white,
                                       ),
                                     ),
@@ -4186,12 +4115,12 @@ class _SongRow extends StatelessWidget {
 
 class _MoreBtn extends StatelessWidget {
   const _MoreBtn(this.onTap);
-  final VoidCallback onTap;
+  final ValueChanged<Offset?> onTap;
 
   @override
   Widget build(BuildContext context) => PressableScale(
     scale: 0.85,
-    onTap: onTap,
+    onTap: () => onTap(ZenDropdown.anchorOf(context)),
     child: const SizedBox(
       width: 44,
       height: 44,
@@ -4260,31 +4189,6 @@ class _PlayShuffle extends StatelessWidget {
   );
 }
 
-class _Search extends StatelessWidget {
-  const _Search({
-    required this.controller,
-    required this.hint,
-    required this.onChanged,
-  });
-  final TextEditingController controller;
-  final String hint;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-    child: CupertinoSearchTextField(
-      controller: controller,
-      placeholder: hint,
-      onChanged: onChanged,
-      style: _t(17),
-      placeholderStyle: _t(17, c: _sub),
-      backgroundColor: _fill,
-      itemColor: _sub,
-    ),
-  );
-}
-
 class _Empty extends StatelessWidget {
   const _Empty({
     required this.icon,
@@ -4342,7 +4246,7 @@ class _Frame extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     foregroundDecoration: BoxDecoration(
       borderRadius: BorderRadius.circular(radius),
-      border: Border.all(color: _hair, width: 0.5),
+      border: Border.all(color: Colors.white12, width: 0.5),
     ),
     child: ClipRRect(borderRadius: BorderRadius.circular(radius), child: child),
   );
@@ -4352,17 +4256,7 @@ class _LikedCover extends StatelessWidget {
   const _LikedCover();
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (_, c) => Container(
-      color: _tile,
-      alignment: Alignment.center,
-      child: Icon(
-        CupertinoIcons.star_fill,
-        color: _rose,
-        size: c.maxWidth * 0.54,
-      ),
-    ),
-  );
+  Widget build(BuildContext context) => const FavouriteSongsArtwork();
 }
 
 class _Cover extends StatelessWidget {

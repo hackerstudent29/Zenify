@@ -150,11 +150,16 @@ class _LineTileState extends State<_LineTile> {
         warmWave: synced && !item.backing && widget.dist >= 0 && widget.dist <= 2,
         plain: !synced, backing: item.backing,
         right: right, center: center),
-      if (sub != null) Padding(padding: const EdgeInsets.only(top: 5), child: Align(
+      if (sub != null) Padding(padding: const EdgeInsets.only(top: 4), child: Align(
         alignment: alignment, child: Text(sub, textAlign: textAlign,
           textDirection: _isRtl(sub) ? TextDirection.rtl : TextDirection.ltr,
-          style: _sfStyle(size: 17, weight: FontWeight.w700,
-            color: Colors.white.withValues(alpha: current ? .82 : .42))))),
+          style: _sfStyle(
+            size: 15,
+            weight: FontWeight.w500,
+            height: 1.24,
+            letterSpacing: 0.15,
+            color: Colors.white.withValues(alpha: current ? .76 : .48),
+          )))),
     ]);
 
     final focusScale = synced && current && !item.backing && !reduce ? 1.025 : 1.0;
@@ -189,7 +194,7 @@ class _LineTileState extends State<_LineTile> {
             duration: Duration(milliseconds: reduce ? 0 : (_pressed ? 90 : 320)),
             curve: Curves.easeOutCubic,
             padding: EdgeInsets.fromLTRB(16, item.backing ? 0 : 5, 16,
-              item.backing ? 10 : (followedByBacking ? 6 : 24)),
+              item.backing ? 12 : (followedByBacking ? 8 : (sub != null ? 28 : 24))),
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: _pressed && interactive ? .14 : 0),
               borderRadius: BorderRadius.circular(18),

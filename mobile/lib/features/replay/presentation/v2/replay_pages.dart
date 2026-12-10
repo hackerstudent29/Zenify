@@ -1,3 +1,4 @@
+import '../../../../design_system/widgets/zen_dropdown.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -27,11 +28,8 @@ import '../../domain/replay_period.dart';
 import 'replay_apple_kit.dart';
 import 'package:flutter/cupertino.dart'
     show
-        CupertinoActionSheet,
-        CupertinoActionSheetAction,
         CupertinoIcons,
-        CupertinoPageRoute,
-        showCupertinoModalPopup;
+        CupertinoPageRoute;
 import 'replay_controller.dart';
 import 'replay_host.dart';
 import 'replay_widgets.dart';
@@ -146,39 +144,18 @@ class _ReplayHubPageState extends State<ReplayHubPage> {
     context,
   ).push(CupertinoPageRoute<void>(builder: (_) => page));
 
-  void _menu(ReplayController c) => showCupertinoModalPopup<void>(
-    context: context,
-    useRootNavigator: true,
-    builder: (ctx) => CupertinoActionSheet(
-      actions: [
-        CupertinoActionSheetAction(
-          onPressed: () {
-            Navigator.pop(ctx);
-            _go(HistoryPage(c: c));
-          },
-          child: const Text('History'),
-        ),
-        CupertinoActionSheetAction(
-          onPressed: () {
-            Navigator.pop(ctx);
-            showArchiveSheet(context, c);
-          },
-          child: const Text('Archive'),
-        ),
-        CupertinoActionSheetAction(
-          onPressed: () {
-            Navigator.pop(ctx);
-            showPrivacySheet(context, c);
-          },
-          child: const Text('Private Listening'),
-        ),
-      ],
-      cancelButton: CupertinoActionSheetAction(
-        onPressed: () => Navigator.pop(ctx),
-        child: const Text('Cancel'),
-      ),
-    ),
-  );
+  Future<void> _menu(ReplayController c) async {
+    final value = await ZenDropdown.showCompact<String>(context: context, options: const [
+      (value: 'history', label: 'History'), (value: 'archive', label: 'Archive'), (value: 'privacy', label: 'Private Listening'),
+    ]);
+    if (!mounted) return;
+    switch (value) {
+      case 'history': _go(HistoryPage(c: c)); break;
+      case 'archive': showArchiveSheet(context, c); break;
+      case 'privacy': showPrivacySheet(context, c); break;
+      default: break;
+    }
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(

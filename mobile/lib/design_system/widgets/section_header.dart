@@ -40,9 +40,8 @@ class SectionHeader extends StatelessWidget {
                   if (actionTitle != null)
                     Text(
                       actionTitle!,
-                      style: AppTypography.subhead.copyWith(
+                      style: AppTypography.rowTitle.copyWith(
                         color: AppColors.accent,
-                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   const SizedBox(width: 4),

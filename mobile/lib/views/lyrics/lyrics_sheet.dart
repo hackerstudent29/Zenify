@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'dart:ui'
@@ -13,8 +14,10 @@ import 'package:flutter/rendering.dart'
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../design_system/tokens/app_colors.dart';
+import '../../design_system/widgets/zen_dropdown.dart';
 import '../../features/story_sharing/story_sharing.dart';
 import '../../models/track.dart';
 import '../../services/crossfade_controller.dart';
@@ -57,6 +60,9 @@ class LyricsSheet extends StatefulWidget {
     this.open = true,
     this.revealAnimation,
     this.lockTrackId,
+    this.bottomControlsInset = 12.0,
+    this.horizontalControlsInset,
+    this.lyricsFadeBuilder,
   });
 
   final ValueChanged<bool>? onImmersiveChanged;
@@ -64,6 +70,9 @@ class LyricsSheet extends StatefulWidget {
   final bool open;
   final Animation<double>? revealAnimation;
   final String? lockTrackId;
+  final double bottomControlsInset;
+  final double? horizontalControlsInset;
+  final Widget Function(Widget child)? lyricsFadeBuilder;
 
   static Duration _ms(dynamic v) =>
       Duration(milliseconds: (v is num ? v : 0).toInt());
@@ -181,10 +190,60 @@ class LyricsSheet extends StatefulWidget {
 }
 
 class _LyricsSheetState extends State<LyricsSheet> {
+  static const _kLangPrefsKey = 'zenify_lyrics_song_langs_v1';
+  static final Map<String, LyricsLang> _songLangs = {};
+  static bool _langHydrated = false;
+
   @override
   void initState() {
     super.initState();
     LyricsSyncService.instance.addListener(_onSavedOffset);
+    if (!_langHydrated) {
+      _langHydrated = true;
+      unawaited(
+        SharedPreferences.getInstance().then((prefs) {
+          final raw = prefs.getString(_kLangPrefsKey);
+          if (raw == null || raw.isEmpty) return;
+          final decoded = jsonDecode(raw);
+          if (decoded is! Map) return;
+          var changed = false;
+          for (final entry in decoded.entries) {
+            final key = entry.key.toString();
+            final val = entry.value?.toString();
+            final parsed = LyricsLang.values.where((e) => e.name == val).firstOrNull;
+            if (key.isNotEmpty && parsed != null && _songLangs[key] != parsed) {
+              _songLangs[key] = parsed;
+              changed = true;
+            }
+          }
+          if (changed && mounted) setState(() {});
+        }).catchError((_) {}),
+      );
+    }
+  }
+
+  static LyricsLang _langForTrack(String? trackId) {
+    final id = trackId?.trim() ?? '';
+    if (id.isEmpty) return LyricsLang.both;
+    return _songLangs[id] ?? LyricsLang.both;
+  }
+
+  static void _saveLangForTrack(String? trackId, LyricsLang lang) {
+    final id = trackId?.trim() ?? '';
+    if (id.isEmpty) return;
+    _songLangs.remove(id);
+    _songLangs[id] = lang;
+    if (_songLangs.length > 500) {
+      _songLangs.remove(_songLangs.keys.first);
+    }
+    final encoded = jsonEncode({
+      for (final e in _songLangs.entries) e.key: e.value.name,
+    });
+    unawaited(
+      SharedPreferences.getInstance()
+          .then((prefs) => prefs.setString(_kLangPrefsKey, encoded))
+          .catchError((_) => false),
+    );
   }
 
   void _onSavedOffset() {
@@ -340,9 +399,16 @@ class _LyricsSheetState extends State<LyricsSheet> {
           );
         }
 
-        final lines = exitingOldTrack
+        final rawLinesList = exitingOldTrack
             ? (_frozenLines ?? _parseLines(rawLines))
             : (_frozenLines ??= _parseLines(rawLines));
+        final extracted = _LyricsCreditsExtractor.extract(
+          rawLinesList,
+          isSynced: isSynced,
+          track: track,
+          providerCredits: exitingOldTrack ? const [] : player.lyricsCredits,
+        );
+        final lines = extracted.lines;
 
         void openShareLyrics() {
           final t = track ?? player.currentTrack;
@@ -372,6 +438,7 @@ class _LyricsSheetState extends State<LyricsSheet> {
 
         return LyricsView(
           lines: lines,
+          credits: extracted.credits,
           isDuetTrack: isDuetTrack,
           nextLyrics: !exitingOldTrack && xfSession != null
               ? player.crossfadeLyricsPreview
@@ -400,7 +467,13 @@ class _LyricsSheetState extends State<LyricsSheet> {
           immersiveListenable: widget.immersiveListenable,
           onShareLyrics: openShareLyrics,
           open: widget.open,
+          trackId: track?.id,
+          initialLang: _langForTrack(track?.id),
+          onLangChanged: (l) => _saveLangForTrack(track?.id, l),
           revealAnimation: widget.revealAnimation,
+          bottomControlsInset: widget.bottomControlsInset,
+          horizontalControlsInset: widget.horizontalControlsInset,
+          lyricsFadeBuilder: widget.lyricsFadeBuilder,
         );
       },
     );
@@ -416,6 +489,7 @@ class LyricsView extends StatefulWidget {
     super.key,
     required this.lines,
     required this.position,
+    this.credits = const [],
     this.isDuetTrack = false,
     this.nextLyrics = const [],
     this.nextTitle,
@@ -425,16 +499,22 @@ class LyricsView extends StatefulWidget {
     this.onPlay,
     this.initialOffsetMs = 0,
     this.onOffsetChanged,
-    this.initialLang = LyricsLang.original,
+    this.trackId,
+    this.initialLang = LyricsLang.both,
+    this.onLangChanged,
     this.isSynced = true,
     this.onImmersiveChanged,
     this.immersiveListenable,
     this.onShareLyrics,
     this.open = true,
     this.revealAnimation,
+    this.bottomControlsInset = 12.0,
+    this.horizontalControlsInset,
+    this.lyricsFadeBuilder,
   });
 
   final List<LyricLine> lines;
+  final List<String> credits;
   final bool isDuetTrack;
   final List<Map<String, dynamic>> nextLyrics;
   final String? nextTitle;
@@ -445,13 +525,18 @@ class LyricsView extends StatefulWidget {
   final VoidCallback? onPlay;
   final int initialOffsetMs;
   final ValueChanged<int>? onOffsetChanged;
+  final String? trackId;
   final LyricsLang initialLang;
+  final ValueChanged<LyricsLang>? onLangChanged;
   final bool isSynced;
   final ValueChanged<bool>? onImmersiveChanged;
   final ValueListenable<bool>? immersiveListenable;
   final VoidCallback? onShareLyrics;
   final bool open;
   final Animation<double>? revealAnimation;
+  final double bottomControlsInset;
+  final double? horizontalControlsInset;
+  final Widget Function(Widget child)? lyricsFadeBuilder;
 
   @override
   State<LyricsView> createState() => _LyricsViewState();
@@ -631,6 +716,10 @@ class _LyricsViewState extends State<LyricsView>
       );
       _publish(_posSeconds());
       _queueFollow(force: true);
+    }
+    if ((old.trackId != widget.trackId || old.initialLang != widget.initialLang) &&
+        _lang != widget.initialLang) {
+      _lang = widget.initialLang;
     }
     if (old.initialOffsetMs != widget.initialOffsetMs &&
         _offsetMs != widget.initialOffsetMs) {
@@ -844,13 +933,13 @@ class _LyricsViewState extends State<LyricsView>
         }
       }
       final known = knownEnd(L[i]);
+      final fallbackEnd = math.max(
+        start + (flags[i] ? 0.8 : 0.4),
+        math.min(nextDistinct, start + 7),
+      );
       final end = math.max(
-        start + 0.05,
-        known ??
-            math.max(
-              start + (flags[i] ? 0.8 : 0.4),
-              math.min(nextDistinct, start + 7),
-            ),
+        start + 0.25,
+        (known != null && known > start + 0.15) ? known : fallbackEnd,
       );
 
       if (_isInstrumentalOrDots(L[i].text)) {
@@ -1795,49 +1884,34 @@ class _LyricsViewState extends State<LyricsView>
   @override
   Widget build(BuildContext context) {
     final h = MediaQuery.sizeOf(context).height;
-    final showControls = _hasTranslation || widget.isSynced;
 
-    return Material(
-      type: MaterialType.transparency,
-      child: Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerDown: (_) => _pointerDown(),
-        onPointerUp: (_) => _pointerUp(),
-        onPointerCancel: (_) => _pointerUp(),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            _LyricsViewportMask(
-              enabled: widget.isSynced,
-              shaderCallback: (r) => LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  widget.immersiveListenable == null
-                      ? Colors.transparent
-                      : const Color(0xFFFFFFFF),
-                  const Color(0xFFFFFFFF),
-                  const Color(0xFFFFFFFF),
-                  const Color(0xE0000000),
-                  const Color(0xB5000000),
-                  const Color(0x80000000),
-                  const Color(0x52000000),
-                  const Color(0x30000000),
-                  const Color(0x14000000),
-                  Colors.transparent,
-                ],
-                stops: const [
-                  0.00,
-                  0.025,
-                  0.28,
-                  0.38,
-                  0.48,
-                  0.60,
-                  0.72,
-                  0.81,
-                  0.91,
-                  1.00,
-                ],
+    final viewport = _LyricsViewportMask(
+      enabled: widget.isSynced,
+      shaderCallback: (r) => LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          widget.immersiveListenable == null
+              ? Colors.transparent
+              : const Color(0xFFFFFFFF),
+          const Color(0xFFFFFFFF),
+          const Color(0xFFFFFFFF),
+          const Color(0xE8000000),
+          const Color(0xB8000000),
+          const Color(0x66000000),
+          const Color(0x22000000),
+          Colors.transparent,
+        ],
+        stops: const [
+          0.00,
+          0.025,
+          0.68,
+          0.78,
+          0.86,
+          0.92,
+          0.97,
+          1.00,
+        ],
               ).createShader(r),
               child: NotificationListener<ScrollNotification>(
                 onNotification: (n) {
@@ -1903,6 +1977,8 @@ class _LyricsViewState extends State<LyricsView>
                             ),
                           ),
                         ),
+                      if (widget.credits.isNotEmpty)
+                        _LyricsCreditsFooter(credits: widget.credits),
                       if (widget.nextLyrics.isNotEmpty)
                         _NextSongLyrics(
                           title: widget.nextTitle,
@@ -1914,11 +1990,22 @@ class _LyricsViewState extends State<LyricsView>
                   ),
                 ),
               ),
-            ),
-            if (showControls)
+    );
+
+    return Material(
+      type: MaterialType.transparency,
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => _pointerDown(),
+        onPointerUp: (_) => _pointerUp(),
+        onPointerCancel: (_) => _pointerUp(),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            widget.lyricsFadeBuilder?.call(viewport) ?? viewport,
+            if (widget.isSynced)
               Positioned(
                 top: 2,
-                left: _hasTranslation ? 0 : null,
                 right: 0,
                 child: AnimatedBuilder(
                   animation: _reveal,
@@ -1941,23 +2028,53 @@ class _LyricsViewState extends State<LyricsView>
                     child: IgnorePointer(
                       ignoring: _immersive,
                       child: _Controls(
-                        lang: _lang,
-                        showLang: _hasTranslation,
                         showOffset: widget.isSynced,
                         offsetLabel: _offsetLabel,
                         offsetIsZero: _offsetMs == 0,
+                        onMinus: () => _changeOffset(-_step),
+                        onPlus: () => _changeOffset(_step),
+                        onReset: _resetOffset,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (_hasTranslation)
+              Positioned(
+                left: widget.horizontalControlsInset ??
+                    math.max(24.0, MediaQuery.paddingOf(context).left + 16.0),
+                bottom: widget.bottomControlsInset,
+                child: AnimatedBuilder(
+                  animation: _reveal,
+                  builder: (context, child) {
+                    final v = Curves.easeOut.transform(
+                      _reveal.value.clamp(0.0, 1.0),
+                    );
+                    return Opacity(
+                      opacity: v,
+                      child: Transform.translate(
+                        offset: Offset(0, (1 - v) * 10),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: AnimatedOpacity(
+                    opacity: _immersive ? 0.0 : 1.0,
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeOutCubic,
+                    child: IgnorePointer(
+                      ignoring: _immersive,
+                      child: _LyricsTranslationButton(
+                        lang: _lang,
                         onLang: (l) {
                           HapticFeedback.selectionClick();
                           _clearPendingSeek(clearTap: true);
                           setState(() => _lang = l);
+                          widget.onLangChanged?.call(l);
                           _manual = false;
                           _snapNextFollow = true;
                           _queueFollow(force: true);
                         },
-                        onMinus: () => _changeOffset(-_step),
-                        onPlus: () => _changeOffset(_step),
-                        onReset: _resetOffset,
-                        onShareLyrics: widget.onShareLyrics,
                       ),
                     ),
                   ),
@@ -2146,6 +2263,199 @@ class _NextSongLyricsState extends State<_NextSongLyrics>
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Extracts inline credit/header lines from lyrics and formats them for the
+/// subtle bottom-of-lyrics footer (matching Apple Music).
+class _LyricsCreditsExtractor {
+  static final RegExp _explicitCreditRe = RegExp(
+    r'^(written\s+by|lyrics\s+by|words\s+by|music\s+by|composed\s+by|produced\s+by|arranged\s+by|mixed\s+by|mastered\s+by|recorded\s+by|performed\s+by|vocals|writers?|songwriters?|lyricists?|composers?|producers?|arrangers?|credits?|作词|作詞|作曲|编曲|編曲|制作人|製作人|词曲|詞曲|词|曲|和声|和聲|混音|母带|母帶|录音|錄音|监制|監製|演唱|出品|发行|發行|작사|작곡|편곡)\s*[:：]\s*(.+)$',
+    caseSensitive: false,
+  );
+
+  static String _normalizeLabel(String rawLabel) {
+    final key = rawLabel.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    switch (key) {
+      case 'written by':
+      case 'lyrics by':
+      case 'words by':
+      case 'lyricist':
+      case 'lyricists':
+      case 'writer':
+      case 'writers':
+      case 'songwriter':
+      case 'songwriters':
+      case '作词':
+      case '作詞':
+      case '词':
+      case '작사':
+        return 'Written by';
+      case 'composed by':
+      case 'music by':
+      case 'composer':
+      case 'composers':
+      case '作曲':
+      case '曲':
+      case '작곡':
+        return 'Composed by';
+      case 'arranged by':
+      case 'arranger':
+      case 'arrangers':
+      case '编曲':
+      case '編曲':
+      case '편곡':
+        return 'Arranged by';
+      case 'produced by':
+      case 'producer':
+      case 'producers':
+      case '制作人':
+      case '製作人':
+        return 'Produced by';
+      case '词曲':
+      case '詞曲':
+        return 'Written & Composed by';
+      default:
+        return key.isEmpty
+            ? 'Credits'
+            : '${key[0].toUpperCase()}${key.substring(1)}';
+    }
+  }
+
+  static String _formatNames(String raw) {
+    if (!raw.contains('/')) return raw.trim();
+    final parts = raw
+        .split('/')
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toList();
+    return parts.length >= 2 ? parts.join(', ') : raw.trim();
+  }
+
+  static bool _looksLikeSlashCredits(String text) {
+    if (text.contains('?') || text.contains('!')) return false;
+    final slashCount = '/'.allMatches(text).length;
+    if (slashCount < 1) return false;
+    final parts = text
+        .split('/')
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.length < 2) return false;
+    if (slashCount == 1 && !parts.every((p) => p.contains(' '))) return false;
+    return parts.every((p) => p.length >= 2 && p.length <= 55);
+  }
+
+  static String _normMeta(String s) => s
+      .toLowerCase()
+      .replaceAll(RegExp(r'\([^)]*\)|\[[^\]]*\]'), ' ')
+      .replaceAll(RegExp(r'[^\p{L}\p{M}\p{N}]+', unicode: true), ' ')
+      .trim();
+
+  static bool _isTitleArtistHeader(String text, Track? track) {
+    if (track == null || !text.contains(' - ')) return false;
+    final title = _normMeta(track.title);
+    final artist = _normMeta(track.artist);
+    if (title.isEmpty || artist.isEmpty) return false;
+    final normLine = _normMeta(text);
+    return normLine == '$title $artist' || normLine == '$artist $title';
+  }
+
+  static ({List<LyricLine> lines, List<String> credits}) extract(
+    List<LyricLine> rawLines, {
+    required bool isSynced,
+    Track? track,
+    List<String> providerCredits = const [],
+  }) {
+    if (rawLines.isEmpty) {
+      return (lines: rawLines, credits: providerCredits);
+    }
+
+    final kept = <LyricLine>[];
+    final extractedCredits = <String>[];
+    final seenCredits = <String>{};
+
+    void addCredit(String credit) {
+      final clean = credit.trim();
+      if (clean.isEmpty) return;
+      final key = clean.toLowerCase();
+      if (seenCredits.add(key)) {
+        extractedCredits.add(clean);
+      }
+    }
+
+    for (var i = 0; i < rawLines.length; i++) {
+      final line = rawLines[i];
+      final text = line.text.trim();
+      final nearStart = i < 6 && (!isSynced || line.start <= const Duration(seconds: 20));
+      final nearEnd = i >= rawLines.length - 4;
+
+      if (i < 2 &&
+          (!isSynced || line.start <= const Duration(seconds: 5)) &&
+          _isTitleArtistHeader(text, track)) {
+        continue;
+      }
+
+      final explicit = _explicitCreditRe.firstMatch(text);
+      if (explicit != null && (nearStart || nearEnd || RegExp(r'[\u4e00-\u9fff\uac00-\ud7af]').hasMatch(explicit.group(1)!))) {
+        final label = _normalizeLabel(explicit.group(1)!);
+        final names = _formatNames(explicit.group(2)!);
+        if (names.isNotEmpty) {
+          addCredit('$label: $names');
+        }
+        continue;
+      }
+
+      if ((i < 4 && (!isSynced || line.start <= const Duration(seconds: 20)) || i >= rawLines.length - 3) &&
+          _looksLikeSlashCredits(text)) {
+        addCredit('Written by: ${_formatNames(text)}');
+        continue;
+      }
+
+      kept.add(line);
+    }
+
+    for (final c in providerCredits) {
+      addCredit(c);
+    }
+
+    if (kept.isEmpty) {
+      return (lines: rawLines, credits: providerCredits);
+    }
+    return (lines: kept, credits: extractedCredits);
+  }
+}
+
+class _LyricsCreditsFooter extends StatelessWidget {
+  const _LyricsCreditsFooter({required this.credits});
+
+  final List<String> credits;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(32, 8, 32, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < credits.length; i++)
+            Padding(
+              padding: EdgeInsets.only(bottom: i + 1 < credits.length ? 4 : 0),
+              child: Text(
+                credits[i],
+                style: TextStyle(
+                  fontFamily: 'SF Pro',
+                  fontFamilyFallback: _kFontFamilyFallback,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  height: 1.45,
+                  color: Colors.white.withValues(alpha: 0.55),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

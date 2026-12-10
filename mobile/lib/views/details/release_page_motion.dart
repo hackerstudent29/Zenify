@@ -3,12 +3,12 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import '../../design_system/widgets/apple_glass.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_sficon/flutter_sficon.dart';
+import '../../design_system/widgets/pressable_scale.dart';
 import '../../design_system/widgets/zen_cached_artwork.dart';
-import '../player/artmesh_background.dart';
 import '../player/bleed_artwork.dart';
 
 /// Shared artist/release geometry, normalized to the 360-unit reference.
@@ -300,6 +300,137 @@ class ReleaseHeroGlassCircle extends StatelessWidget {
   }
 }
 
+/// Shared hero Shuffle + Play + Add action row used by Album, Category, and Editorial pages.
+class ReleaseHeroActionRow extends StatelessWidget {
+  const ReleaseHeroActionRow({
+    super.key,
+    required this.accentColor,
+    required this.onShuffle,
+    required this.onPlay,
+    required this.onAdd,
+    this.enabled = true,
+    this.added = false,
+    this.addLabel = 'Add to Queue',
+  });
+
+  final Color accentColor;
+  final VoidCallback onShuffle;
+  final VoidCallback onPlay;
+  final VoidCallback onAdd;
+  final bool enabled;
+  final bool added;
+  final String addLabel;
+
+  Widget _circleButton({
+    required BuildContext context,
+    required String label,
+    required VoidCallback onTap,
+    required Widget child,
+    bool active = false,
+  }) {
+    final d = releaseUnit(context, 41);
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        label: label,
+        child: PressableScale(
+          scale: .95,
+          onTap: enabled ? onTap : null,
+          child: SizedBox.square(
+            dimension: math.max(44.0, d),
+            child: Center(
+              child: ReleaseHeroGlassCircle(
+                diameter: d,
+                active: active,
+                child: child,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final iconSize = releaseUnit(context, 17);
+    final playHeight = releaseUnit(context, 41);
+    final playRadius = BorderRadius.circular(releaseUnit(context, 21));
+    final playFontSize = releaseUnit(context, 14);
+    final gap = releaseUnit(context, 10.5);
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        _circleButton(
+          context: context,
+          label: 'Shuffle',
+          onTap: onShuffle,
+          child: SFIcon(
+            SFIcons.sf_shuffle,
+            color: Colors.white,
+            fontSize: iconSize,
+          ),
+        ),
+        SizedBox(width: gap),
+        SizedBox(
+          width: releaseUnit(context, 136),
+          child: PressableScale(
+            scale: 0.95,
+            onTap: enabled ? onPlay : null,
+            child: AppleGlass(
+              borderRadius: playRadius,
+              shadow: false,
+              overrideBaseColor: 'white',
+              child: Container(
+                height: playHeight,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: .9),
+                  borderRadius: playRadius,
+                ),
+                alignment: Alignment.center,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SFIcon(
+                      SFIcons.sf_play_fill,
+                      color: accentColor,
+                      fontSize: playFontSize,
+                    ),
+                    const SizedBox(width: 7),
+                    Text(
+                      'Play',
+                      style: TextStyle(
+                        fontFamily: 'SF Pro',
+                        color: accentColor,
+                        fontSize: playFontSize,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        SizedBox(width: gap),
+        _circleButton(
+          context: context,
+          label: addLabel,
+          active: added,
+          onTap: onAdd,
+          child: SFIcon(
+            added ? SFIcons.sf_checkmark : SFIcons.sf_plus,
+            color: Colors.white,
+            fontSize: iconSize,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Same continuous surface and late darkening used by the artist page.
 class ReleasePageBackdrop extends StatelessWidget {
   const ReleasePageBackdrop({
@@ -341,7 +472,7 @@ class ReleasePageBackdrop extends StatelessWidget {
 
 /// Fixed, slow-moving ArtMesh backdrop derived from the main release artwork,
 /// preserving the same late scroll-down darkening used by [ReleasePageBackdrop].
-class ReleaseArtMeshBackdrop extends StatefulWidget {
+class ReleaseArtMeshBackdrop extends StatelessWidget {
   const ReleaseArtMeshBackdrop({
     super.key,
     required this.scroll,
@@ -360,167 +491,24 @@ class ReleaseArtMeshBackdrop extends StatefulWidget {
   final double maxDarken;
 
   @override
-  State<ReleaseArtMeshBackdrop> createState() => _ReleaseArtMeshBackdropState();
-}
-
-class _ReleaseArtMeshBackdropState extends State<ReleaseArtMeshBackdrop>
-    with TickerProviderStateMixin {
-  final ArtMeshMotion _motion = ArtMeshMotion();
-  late final AnimationController _fade = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 360),
-    value: 1,
-  );
-  late final Ticker _ticker;
-  Duration? _lastTick;
-  double _accumDt = 0;
-
-  late List<ArtMeshWeight> _from;
-  late ArtMeshLayer _to;
-  String _loadedUrl = '';
-  int _loadGen = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _to = _tintLayer(widget.color);
-    _from = [ArtMeshWeight(_to, 1.0)];
-    _ticker = createTicker(_onTick);
-    _initMesh();
-  }
-
-  ArtMeshLayer _tintLayer(Color c) =>
-      ArtMeshLayer('tint:${c.toARGB32()}', colors: [c], paletteIsToned: true);
-
-  void _onTick(Duration elapsed) {
-    final prev = _lastTick;
-    _lastTick = elapsed;
-    if (prev == null) return;
-    final dt = (elapsed - prev).inMicroseconds / 1e6;
-    if (dt <= 0 || dt >= 0.25) return;
-    // Throttle repaints to ~30fps for low battery impact at slow drift speed.
-    _accumDt += dt;
-    if (_accumDt >= (1.0 / 30.0)) {
-      _motion.advance(_accumDt * 0.45);
-      _accumDt = 0;
-    }
-  }
-
-  void _syncTicker() {
-    final disable = MediaQuery.disableAnimationsOf(context);
-    final shouldRun = widget.animate && !disable;
-    if (shouldRun && !_ticker.isActive) {
-      _lastTick = null;
-      _ticker.start();
-    } else if (!shouldRun && _ticker.isActive) {
-      _ticker.stop();
-      _lastTick = null;
-    }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _syncTicker();
-  }
-
-  @override
-  void didUpdateWidget(ReleaseArtMeshBackdrop old) {
-    super.didUpdateWidget(old);
-    if (old.animate != widget.animate) {
-      _syncTicker();
-    }
-    if (old.coverUrl.trim() != widget.coverUrl.trim()) {
-      _initMesh();
-    } else if (_to.image == null && old.color != widget.color) {
-      _from = artMeshBlend(_from, _to, _fade.value);
-      _to = _tintLayer(widget.color);
-      _fade.forward(from: 0);
-    }
-  }
-
-  void _initMesh() {
-    final url = widget.coverUrl.trim();
-    if (url.isEmpty) {
-      _loadedUrl = '';
-      return;
-    }
-    if (url == _loadedUrl && _to.image != null) return;
-
-    final early = BleedArtworkService.instance.peekMesh(url);
-    if (early != null) {
-      _loadedUrl = url;
-      final next = ArtMeshLayer(
-        url,
-        image: early.image,
-        colors: early.colors,
-        paletteIsToned: true,
-      );
-      if (_to.image == null) {
-        _to = next;
-        _from = [ArtMeshWeight(next, 1.0)];
-        _fade.value = 1;
-      } else {
-        _from = artMeshBlend(_from, _to, _fade.value);
-        _to = next;
-        _fade.forward(from: 0);
-      }
-      return;
-    }
-
-    final provider = BleedArtworkService.providerForUrl(url);
-    if (provider == null) return;
-    final gen = ++_loadGen;
-    BleedArtworkService.instance.load(url, provider).then((art) {
-      if (!mounted || gen != _loadGen) return;
-      if (widget.coverUrl.trim() != url) return;
-      final img = art?.backdrop;
-      if (img == null) return;
-      setState(() {
-        _loadedUrl = url;
-        _from = artMeshBlend(_from, _to, _fade.value);
-        _to = ArtMeshLayer(
-          url,
-          image: img,
-          colors: art!.colors,
-          paletteIsToned: true,
-        );
-        _fade.forward(from: 0);
-      });
-    });
-  }
-
-  @override
-  void dispose() {
-    _ticker.dispose();
-    _fade.dispose();
-    _motion.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     return Stack(
       fit: StackFit.expand,
       children: [
-        RepaintBoundary(
-          child: CustomPaint(
-            painter: ArtMeshPainter(
-              motion: _motion,
-              transition: _fade,
-              from: _from,
-              to: _to,
-            ),
-          ),
+        BleedBackdrop(
+          coverUrl: coverUrl,
+          art: null,
+          fallbackColors: [color],
+          flowEnabled: animate,
         ),
         AnimatedBuilder(
-          animation: widget.scroll,
+          animation: scroll,
           builder: (_, _) {
-            final o = widget.scroll.hasClients ? widget.scroll.offset : 0.0;
-            final p = ((o - widget.distance * .82) / (widget.distance * .65))
+            final o = scroll.hasClients ? scroll.offset : 0.0;
+            final p = ((o - distance * .82) / (distance * .65))
                 .clamp(0.0, 1.0)
                 .toDouble();
-            final alpha = Curves.easeInOut.transform(p) * widget.maxDarken;
+            final alpha = Curves.easeInOut.transform(p) * maxDarken;
             if (alpha <= 0.001) return const SizedBox.shrink();
             return ColoredBox(color: Colors.black.withValues(alpha: alpha));
           },

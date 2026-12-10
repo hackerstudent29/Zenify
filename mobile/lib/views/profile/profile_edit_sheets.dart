@@ -58,8 +58,8 @@ class _ChipPicker extends StatelessWidget {
 
 // ───────────────────────── 1. Identity ─────────────────────────
 
-Future<void> showIdentityEditSheet(BuildContext context) =>
-    showAMSheet<void>(context, (_) => const _IdentitySheet());
+Future<void> showIdentityEditSheet(BuildContext context, {Offset? anchor}) =>
+    showAMSheet<void>(context, (_) => const _IdentitySheet(), anchor: anchor);
 
 class _IdentitySheet extends StatefulWidget {
   const _IdentitySheet();
@@ -189,10 +189,13 @@ class _IdentitySheetState extends State<_IdentitySheet> {
 
 // ───────────────────────── 2. Region ─────────────────────────
 
-Future<void> showRegionPickerSheet(BuildContext context) async {
+Future<void> showRegionPickerSheet(BuildContext context, {Offset? anchor}) async {
   final current = CountryService.instance.currentCountry;
   await ZenDropdown.show(
     context: context,
+    compact: true,
+    anchor: anchor,
+    autoFloating: false,
     title: 'Music Region',
     subtitle: 'Sets charts, new releases and regional discovery.',
     items: [
@@ -218,8 +221,8 @@ Future<void> showRegionPickerSheet(BuildContext context) async {
 
 // ───────────────────────── 3. Languages ─────────────────────────
 
-Future<void> showLanguagesPickerSheet(BuildContext context) =>
-    showAMSheet<void>(context, (_) => const _LanguagesSheet());
+Future<void> showLanguagesPickerSheet(BuildContext context, {Offset? anchor}) =>
+    showAMSheet<void>(context, (_) => const _LanguagesSheet(), anchor: anchor);
 
 class _LanguagesSheet extends StatefulWidget {
   const _LanguagesSheet();
@@ -274,8 +277,8 @@ class _LanguagesSheetState extends State<_LanguagesSheet> {
 
 // ───────────────────────── 4. Genres ─────────────────────────
 
-Future<void> showGenresPickerSheet(BuildContext context) =>
-    showAMSheet<void>(context, (_) => const _GenresSheet());
+Future<void> showGenresPickerSheet(BuildContext context, {Offset? anchor}) =>
+    showAMSheet<void>(context, (_) => const _GenresSheet(), anchor: anchor);
 
 class _GenresSheet extends StatefulWidget {
   const _GenresSheet();
@@ -332,8 +335,8 @@ class _GenresSheetState extends State<_GenresSheet> {
 
 // ───────────────────────── 5. Favorite artists ─────────────────────────
 
-Future<void> showArtistsPickerSheet(BuildContext context) =>
-    showAMSheet<void>(context, (_) => const _ArtistsSheet());
+Future<void> showArtistsPickerSheet(BuildContext context, {Offset? anchor}) =>
+    showAMSheet<void>(context, (_) => const _ArtistsSheet(), anchor: anchor);
 
 class _ArtistsSheet extends StatefulWidget {
   const _ArtistsSheet();

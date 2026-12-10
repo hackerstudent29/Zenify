@@ -128,9 +128,10 @@ class _ZenTextFieldState extends State<ZenTextField> {
 
 /// Switch whose thumb travels on a real spring.
 class ZenSwitch extends StatefulWidget {
-  const ZenSwitch({super.key, required this.value, required this.onChanged});
+  const ZenSwitch({super.key, required this.value, required this.onChanged, this.activeColor = ZenColors.accent});
   final bool value;
-  final ValueChanged<bool> onChanged;
+  final Color activeColor;
+  final ValueChanged<bool>? onChanged;
   @override
   State<ZenSwitch> createState() => _ZenSwitchState();
 }
@@ -153,10 +154,11 @@ class _ZenSwitchState extends State<ZenSwitch> with SingleTickerProviderStateMix
   @override
   Widget build(BuildContext context) => Semantics(
         toggled: widget.value,
+        enabled: widget.onChanged != null,
         child: GestureDetector(
-          onTap: () {
+          onTap: widget.onChanged == null ? null : () {
             ZenHaptics.tick();
-            widget.onChanged(!widget.value);
+            widget.onChanged?.call(!widget.value);
           },
           child: AnimatedBuilder(
             animation: _t.animation,
@@ -168,7 +170,7 @@ class _ZenSwitchState extends State<ZenSwitch> with SingleTickerProviderStateMix
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(15),
-                  color: Color.lerp(ZenColors.surfaceTop, ZenColors.accent, v),
+                  color: Color.lerp(ZenColors.surfaceTop, widget.activeColor, v),
                 ),
                 child: Align(
                   alignment: Alignment(-1 + 2 * _t.value, 0),

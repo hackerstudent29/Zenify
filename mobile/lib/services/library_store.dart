@@ -544,7 +544,7 @@ class LibraryStore extends ChangeNotifier {
   }
 
   void registerTrack(Track t) {
-    if (t.id.isEmpty) return;
+    if (t.id.isEmpty || t.isLocal) return;
     _seen[_key(t)] = t;
     _save();
   }
@@ -579,6 +579,7 @@ class LibraryStore extends ChangeNotifier {
   }
 
   void toggleLike(Track t) {
+    if (t.isLocal) return;
     final k = _key(t);
     _seen[k] = t;
     final cleanId = t.id.replaceFirst('yt-', '').trim();

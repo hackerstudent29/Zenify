@@ -661,6 +661,7 @@ class QueueState extends ChangeNotifier {
 
   /// "Play Next": pins directly after current song.
   QueueEntry? playNext(Track track, {bool allowDuplicate = true}) {
+    if (_current != null && _current!.isLocal != track.isLocal) return null;
     if (!allowDuplicate && isQueued(track)) return null;
     final e = _wrap(track, pin: true);
     _upNext.insert(0, e);
@@ -670,6 +671,7 @@ class QueueState extends ChangeNotifier {
 
   /// "Add to Queue": pins after last manual entry.
   QueueEntry? addToQueue(Track track, {bool allowDuplicate = true}) {
+    if (_current != null && _current!.isLocal != track.isLocal) return null;
     if (!allowDuplicate && isQueued(track)) return null;
     final e = _wrap(track, pin: true);
     _upNext.insert(_manualEnd, e);
@@ -678,12 +680,14 @@ class QueueState extends ChangeNotifier {
   }
 
   void addAll(List<Track> tracks) {
+    if (_current != null && tracks.any((t) => t.isLocal != _current!.isLocal)) return;
     if (tracks.isEmpty) return;
     _upNext.insertAll(_manualEnd, tracks.map((t) => _wrap(t, pin: true)));
     notifyListeners();
   }
 
   void playNextAll(List<Track> tracks) {
+    if (_current != null && tracks.any((t) => t.isLocal != _current!.isLocal)) return;
     if (tracks.isEmpty) return;
     _upNext.insertAll(0, tracks.map((t) => _wrap(t, pin: true)));
     notifyListeners();
@@ -862,6 +866,7 @@ class QueueState extends ChangeNotifier {
   // ─────────────────────────────── Autoplay ─────────────────────────────
 
   void toggleAutoplay({bool refreshIfOn = false}) {
+    if (_current?.isLocal == true) return;
     if (_autoplay && refreshIfOn) {
       // User tapped infinite pill again while enabled: clear stale mix tracks
       // synchronously before fetching a fresh, varied set matching vibe & language.
@@ -898,7 +903,7 @@ class QueueState extends ChangeNotifier {
     if (!_autoplay || provider == null || seed == null || _autoplayLoading) return;
 
     // Do NOT trigger online autoplay when listening to offline/downloaded songs
-    final isOffline = DownloadService.instance.isDownloaded(seed.id) ||
+    final isOffline = seed.isLocal || DownloadService.instance.isDownloaded(seed.id) ||
         DownloadService.instance.getLocalAudioPath(seed.id) != null ||
         _context?.type == PlaybackContextType.library;
     if (isOffline) return;
@@ -937,7 +942,7 @@ class QueueState extends ChangeNotifier {
       }..remove('');
 
       final results = await provider(seed, excludeIds, excludeSignatures);
-      if (!_autoplay || _collectionLocked) return;
+      if (!_autoplay || _collectionLocked || _current?.isLocal == true || _current?.id != seed.id) return;
 
       final fresh = <Track>[];
       for (final t in results) {

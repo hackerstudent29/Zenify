@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +9,8 @@ import '../../design_system/apple/apple_music_kit.dart';
 import '../../design_system/widgets/pressable_scale.dart';
 import '../../design_system/widgets/sleep_timer_sheet.dart';
 import '../../design_system/widgets/zen_dropdown.dart';
+import '../../design_system/widgets/zen_menu_route.dart';
+import '../../design_system/widgets/media_action_surface.dart';
 import '../../services/auth_state.dart';
 import '../../services/cache_service.dart';
 import '../../services/country_service.dart';
@@ -293,7 +293,7 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
     final info = await UpdateService.instance.checkForUpdate(silent: false);
     if (!mounted) return;
     if (info != null && info.hasUpdate) {
-      UpdateService.instance.showUpdateSheet(context, info);
+      UpdateService.instance.showUpdateSheet(context, info, configuredMenu: true);
       return;
     }
     await ZenDropdown.show(
@@ -361,6 +361,7 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
   void _showQualityInfoPopup(
     BuildContext context,
     _QualityOption opt, {
+    Offset? anchor,
     bool isAudio = false,
     bool isVideo = false,
   }) {
@@ -374,208 +375,8 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
       iconData = CupertinoIcons.photo;
     }
 
-    showGeneralDialog(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Quality Info',
-      barrierColor: Colors.black.withValues(alpha: 0.65),
-      transitionDuration: const Duration(milliseconds: 200),
-      pageBuilder: (ctx, anim1, anim2) {
-        return Center(
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-            child: Container(
-              width: math.min(MediaQuery.sizeOf(ctx).width - 48, 330),
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
-              decoration: BoxDecoration(
-                color: const Color(0xF21C1C1E),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.14),
-                  width: 0.8,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.50),
-                    blurRadius: 30,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: Material(
-                color: Colors.transparent,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: AM.rose.withValues(alpha: 0.14),
-                            border: Border.all(
-                              color: AM.rose.withValues(alpha: 0.35),
-                              width: 1,
-                            ),
-                          ),
-                          alignment: Alignment.center,
-                          child: Icon(iconData, size: 17, color: AM.rose),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      opt.title,
-                                      style: const TextStyle(
-                                        fontFamily: 'SF Pro',
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.w700,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                  if (opt.isRecommended) ...[
-                                    const SizedBox(width: 6),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 5,
-                                        vertical: 1.5,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AM.rose.withValues(alpha: 0.16),
-                                        borderRadius: BorderRadius.circular(5),
-                                        border: Border.all(
-                                          color: AM.rose.withValues(
-                                            alpha: 0.40,
-                                          ),
-                                          width: 0.8,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        'RECOMMENDED',
-                                        style: TextStyle(
-                                          fontFamily: 'SF Pro',
-                                          fontSize: 8,
-                                          fontWeight: FontWeight.w700,
-                                          letterSpacing: 0.3,
-                                          color: AM.rose,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                              Text(
-                                opt.badge,
-                                style: TextStyle(
-                                  fontFamily: 'SF Pro',
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                  color: Colors.white.withValues(alpha: 0.55),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.05),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.08),
-                          width: 0.6,
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          for (int i = 0; i < opt.points.length; i++) ...[
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '• ',
-                                  style: TextStyle(
-                                    color: AM.rose,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                Expanded(
-                                  child: Text(
-                                    opt.points[i],
-                                    style: const TextStyle(
-                                      fontFamily: 'SF Pro',
-                                      fontSize: 13,
-                                      height: 1.35,
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w400,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            if (i < opt.points.length - 1)
-                              const SizedBox(height: 8),
-                          ],
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 42,
-                      child: CupertinoButton(
-                        padding: EdgeInsets.zero,
-                        color: const Color(0xFF2C2C2E),
-                        borderRadius: BorderRadius.circular(14),
-                        onPressed: () {
-                          HapticFeedback.selectionClick();
-                          Navigator.of(ctx).pop();
-                        },
-                        child: const Text(
-                          'Got It',
-                          style: TextStyle(
-                            fontFamily: 'SF Pro',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-      transitionBuilder: (ctx, anim1, anim2, child) {
-        return FadeTransition(
-          opacity: CurvedAnimation(parent: anim1, curve: Curves.easeOutCubic),
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.94, end: 1.0).animate(
-              CurvedAnimation(parent: anim1, curve: Curves.easeOutCubic),
-            ),
-            child: child,
-          ),
-        );
-      },
-    );
+    ZenMenuRoute.show<void>(context: context, anchor: anchor, autoFloating: true,
+      builder: (ctx) => _QualityInfoMenu(option: opt, icon: iconData));
   }
 
   Widget _buildQualityOptionRow({
@@ -586,6 +387,7 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
     bool isVideo = false,
     required VoidCallback onTap,
   }) {
+    final fg = MediaActionSurface.foregroundOf(context);
     return PressableScale(
       onTap: onTap,
       child: Padding(
@@ -619,7 +421,7 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
                             fontWeight: isSelected
                                 ? FontWeight.w700
                                 : FontWeight.w500,
-                            color: isSelected ? AM.rose : Colors.white,
+                            color: isSelected ? AM.rose : fg,
                           ),
                         ),
                       ),
@@ -655,33 +457,29 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
                   const SizedBox(height: 2),
                   Text(
                     option.subtitle,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'SF Pro',
                       fontSize: 12.5,
                       fontWeight: FontWeight.w400,
-                      color: Color(0xFFA1A1A6),
+                      color: fg.withValues(alpha: .65),
                     ),
                   ),
                 ],
               ),
             ),
             const SizedBox(width: 8),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => _showQualityInfoPopup(
-                context,
-                option,
-                isAudio: isAudio,
-                isVideo: isVideo,
-              ),
-              child: Container(
-                width: 32,
-                height: 32,
-                alignment: Alignment.center,
-                child: const Icon(
-                  CupertinoIcons.info_circle,
-                  size: 20,
-                  color: Color(0xFFA1A1A6),
+            Builder(
+              builder: (anchorContext) => IconButton(
+                tooltip: 'About ${option.title}',
+                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                icon: Icon(CupertinoIcons.info_circle, size: 20,
+                    color: fg.withValues(alpha: .65)),
+                onPressed: () => _showQualityInfoPopup(
+                  context,
+                  option,
+                  anchor: ZenDropdown.anchorOf(anchorContext),
+                  isAudio: isAudio,
+                  isVideo: isVideo,
                 ),
               ),
             ),
@@ -697,140 +495,36 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
     required String subtitle,
     required List<_QualityOption> options,
     required String currentCode,
+    Offset? anchor,
     bool isAudio = false,
     bool isVideo = false,
     required ValueChanged<String> onSelected,
   }) {
     HapticFeedback.lightImpact();
-    return DockVisibility.runModal(
-      () => showModalBottomSheet<void>(
-        context: context,
-        useRootNavigator: true,
-        backgroundColor: Colors.transparent,
-        barrierColor: Colors.black.withValues(alpha: 0.50),
-        isScrollControlled: true,
-        enableDrag: true,
-        builder: (ctx) {
-          final safeBottom = MediaQuery.paddingOf(ctx).bottom;
-          return BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 25, sigmaY: 25),
-            child: Container(
-              decoration: BoxDecoration(
-                color: const Color(0xF21C1C1E),
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(30),
-                ),
-                border: Border(
-                  top: BorderSide(
-                    color: Colors.white.withValues(alpha: 0.12),
-                    width: 0.6,
-                  ),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.5),
-                    blurRadius: 36,
-                    offset: const Offset(0, -6),
-                  ),
-                ],
-              ),
-              child: SafeArea(
-                top: false,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Grabber handle
-                    Center(
-                      child: Container(
-                        width: 36,
-                        height: 4.5,
-                        margin: const EdgeInsets.only(top: 10, bottom: 10),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.22),
-                          borderRadius: BorderRadius.circular(2.5),
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontFamily: 'SF Pro Display',
-                              fontSize: 16.5,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                              letterSpacing: -0.3,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            subtitle,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontFamily: 'SF Pro',
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                              color: Color(0xFFA1A1A6),
-                              letterSpacing: -0.1,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Divider(
-                      height: 0.5,
-                      thickness: 0.5,
-                      color: Color(0xFF38383A),
-                    ),
-                    Flexible(
-                      child: SingleChildScrollView(
-                        physics: const BouncingScrollPhysics(),
-                        padding: EdgeInsets.only(
-                          bottom: math.max(16, safeBottom + 8),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (int i = 0; i < options.length; i++) ...[
-                              _buildQualityOptionRow(
-                                context: ctx,
-                                option: options[i],
-                                isSelected: options[i].code == currentCode,
-                                isAudio: isAudio,
-                                isVideo: isVideo,
-                                onTap: () {
-                                  AM.impact();
-                                  onSelected(options[i].code);
-                                  Navigator.pop(ctx);
-                                },
-                              ),
-                              if (i < options.length - 1)
-                                const Divider(
-                                  height: 0.5,
-                                  thickness: 0.5,
-                                  indent: 56,
-                                  color: Color(0xFF38383A),
-                                ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
+    return ZenMenuRoute.show<void>(
+      context: context,
+      anchor: anchor,
+      autoFloating: false,
+      builder: (ctx) => AMSheetFrame(
+        title: title,
+        subtitle: subtitle,
+        heightFactor: .64,
+        body: ListView.separated(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          itemCount: options.length,
+          separatorBuilder: (_, _) => const Divider(height: .5, indent: 20),
+          itemBuilder: (_, i) => _buildQualityOptionRow(
+            context: ctx,
+            option: options[i],
+            isSelected: options[i].code == currentCode,
+            isAudio: isAudio,
+            isVideo: isVideo,
+            onTap: () {
+              Navigator.of(ctx).pop();
+              onSelected(options[i].code);
+            },
+          ),
+        ),
       ),
     );
   }
@@ -839,6 +533,7 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
     SettingsState s, {
     bool cellular = false,
     bool wifi = false,
+    Offset? anchor,
   }) async {
     final title = cellular
         ? 'Metered Audio Quality'
@@ -852,6 +547,7 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
         : s.audioQuality;
     await _showQualityPickerSheet(
       context: context,
+      anchor: anchor,
       title: title,
       subtitle: cellular
           ? 'Maximum quality on mobile data and metered Wi-Fi'
@@ -878,9 +574,10 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
     );
   }
 
-  Future<void> _pickVideoQuality(SettingsState s) async {
+  Future<void> _pickVideoQuality(SettingsState s, {Offset? anchor}) async {
     await _showQualityPickerSheet(
       context: context,
+      anchor: anchor,
       title: 'Video Streaming Quality',
       subtitle: 'Playback resolution and data usage for music videos',
       options: _videoQualityOptions,
@@ -898,9 +595,10 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
     );
   }
 
-  Future<void> _pickImageQuality(SettingsState s) async {
+  Future<void> _pickImageQuality(SettingsState s, {Offset? anchor}) async {
     await _showQualityPickerSheet(
       context: context,
+      anchor: anchor,
       title: 'Artwork Quality',
       subtitle: 'Cover art resolution and cache usage',
       options: _imageQualityOptions,
@@ -917,9 +615,10 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
     );
   }
 
-  Future<void> _pickDownloadAudioQuality(SettingsState s) async {
+  Future<void> _pickDownloadAudioQuality(SettingsState s, {Offset? anchor}) async {
     await _showQualityPickerSheet(
       context: context,
+      anchor: anchor,
       title: 'Download Audio Quality',
       subtitle: 'Audio fidelity for offline downloads',
       options: _audioQualityOptions,
@@ -936,9 +635,10 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
     );
   }
 
-  Future<void> _pickDownloadVideoQuality(SettingsState s) async {
+  Future<void> _pickDownloadVideoQuality(SettingsState s, {Offset? anchor}) async {
     await _showQualityPickerSheet(
       context: context,
+      anchor: anchor,
       title: 'Download Video Quality',
       subtitle: 'Video fidelity and storage size for offline videos',
       options: _videoQualityOptions,
@@ -956,9 +656,10 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
     );
   }
 
-  Future<void> _pickDownloadImageQuality(SettingsState s) async {
+  Future<void> _pickDownloadImageQuality(SettingsState s, {Offset? anchor}) async {
     await _showQualityPickerSheet(
       context: context,
+      anchor: anchor,
       title: 'Download Artwork Quality',
       subtitle: 'Cover art resolution for offline downloads',
       options: _imageQualityOptions,
@@ -1074,7 +775,7 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
         AMSection(
           children: [
             AMRow(
-              leading: Avatar(name: name, size: 46),
+              leading: Avatar(name: name, size: 40),
               title: name,
               subtitle: auth.isLoggedIn
                   ? (user?.email ?? 'Signed in')
@@ -1088,7 +789,7 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
                         fontFamily: 'SF Pro',
                         color: AM.rose,
                         fontSize: 16,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
               onTap: () => Navigator.of(context, rootNavigator: true).push(
@@ -1118,7 +819,7 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
               title: 'Audio Quality',
               value: _audioQualityLabel(s.audioQuality),
               chevron: true,
-              onTap: () => _pickAudioQuality(s),
+              onMenuTap: (anchor) => _pickAudioQuality(s, anchor: anchor),
             ),
             AMRow(
               title: 'Wi-Fi Audio Quality',
@@ -1126,25 +827,25 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
                 s.wifiQuality == 'lossless' ? 'high' : s.wifiQuality,
               ),
               chevron: true,
-              onTap: () => _pickAudioQuality(s, wifi: true),
+              onMenuTap: (anchor) => _pickAudioQuality(s, wifi: true, anchor: anchor),
             ),
             AMRow(
               title: 'Metered Audio Quality',
               value: _audioQualityLabel(s.cellularQuality),
               chevron: true,
-              onTap: () => _pickAudioQuality(s, cellular: true),
+              onMenuTap: (anchor) => _pickAudioQuality(s, cellular: true, anchor: anchor),
             ),
             AMRow(
               title: 'Video Streaming Quality',
               value: _videoQualityLabel(s.videoQuality),
               chevron: true,
-              onTap: () => _pickVideoQuality(s),
+              onMenuTap: (anchor) => _pickVideoQuality(s, anchor: anchor),
             ),
             AMRow(
               title: 'Studio FX & Spatial Audio',
               subtitle: '8D rotation, parametric EQ and reverb',
               chevron: true,
-              onTap: () => showStudioFxSheet(context),
+              onMenuTap: (anchor) => showStudioFxSheet(context, anchor: anchor, configuredMenu: true),
             ),
             AMSwitchRow(
               title: 'Volume Normalization',
@@ -1209,7 +910,7 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
                   subtitle: 'Stop playback after 10 min – 6 hrs',
                   value: valueText,
                   chevron: true,
-                  onTap: () => SleepTimerSheet.show(ctx),
+                  onMenuTap: (anchor) => SleepTimerSheet.show(ctx, configuredMenu: true, anchor: anchor),
                 );
               },
             ),
@@ -1230,7 +931,7 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
               title: 'Artwork Quality',
               value: _imageQualityLabel(s.imageQuality),
               chevron: true,
-              onTap: () => _pickImageQuality(s),
+              onMenuTap: (anchor) => _pickImageQuality(s, anchor: anchor),
             ),
             ListenableBuilder(
               listenable: LiquidGlassController.instance,
@@ -1253,16 +954,24 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
                 subtitle: 'Choose your preferred layout',
                 value: music ? 'Music Glass' : 'Zenify Classic',
                 chevron: true,
-                onTap: () => showDockAppearance(context),
+                onMenuTap: (anchor) => showDockAppearance(context, anchor: anchor),
               ),
+            ),
+            AMSwitchRow(
+              title: 'Dock Slider Pill',
+              subtitle: 'Fluid sliding glass pill on active dock tab',
+              value: s.dockSliderPill,
+              onChanged: s.setDockSliderPill,
             ),
             AMRow(
               title: 'Album & Playlist Cards',
               value: s.classicAlbumPlaylistCards ? 'Apple Music Classic' : 'Zenify Current',
               chevron: true,
-              onTap: () => ZenDropdown.show<void>(
+              onMenuTap: (anchor) => ZenDropdown.show<void>(
                 context: context,
+                anchor: anchor,
                 title: 'Album & Playlist Cards',
+                compact: true,
                 items: [
                   ZenDropdownItem(
                     title: 'Zenify Current',
@@ -1304,7 +1013,7 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
         AMSection(
           header: 'Page Backgrounds',
           footer:
-              'Apply one style across all detail pages or customize Albums & Singles, Artist Pages, and Playlists individually.',
+              'Choose a shared style or set each page separately.',
           children: [
             _BackdropModeRow(
               title: 'Apply to All Pages',
@@ -1349,13 +1058,13 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
                       title: 'Country / Region',
                       value: '${country.flag}  ${country.name}',
                       chevron: true,
-                      onTap: () => showRegionPickerSheet(context),
+                      onMenuTap: (anchor) => showRegionPickerSheet(context, anchor: anchor),
                     ),
                     AMRow(
                       title: 'Languages',
                       value: langs.isNotEmpty ? langs.join(', ') : 'All',
                       chevron: true,
-                      onTap: () => showLanguagesPickerSheet(context),
+                      onMenuTap: (anchor) => showLanguagesPickerSheet(context, anchor: anchor),
                     ),
                     AMRow(
                       title: 'Genres & Vibes',
@@ -1363,7 +1072,7 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
                           ? genres.take(3).join(', ')
                           : 'All',
                       chevron: true,
-                      onTap: () => showGenresPickerSheet(context),
+                      onMenuTap: (anchor) => showGenresPickerSheet(context, anchor: anchor),
                     ),
                     AMRow(
                       title: 'Favorite Artists',
@@ -1371,7 +1080,7 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
                           ? '${artists.length} selected'
                           : 'None',
                       chevron: true,
-                      onTap: () => showArtistsPickerSheet(context),
+                      onMenuTap: (anchor) => showArtistsPickerSheet(context, anchor: anchor),
                     ),
                     AnimatedBuilder(
                       animation: SuggestLessService.instance,
@@ -1382,7 +1091,7 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
                           subtitle: 'Songs hidden from suggestions',
                           value: count > 0 ? '$count hidden' : 'None',
                           chevron: true,
-                          onTap: () => showSuggestLessManagerSheet(context),
+                          onMenuTap: (anchor) => showSuggestLessManagerSheet(context, anchor: anchor),
                         );
                       },
                     ),
@@ -1423,25 +1132,25 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
         AMSection(
           header: 'Downloads',
           footer:
-              'Choose audio, video and artwork fidelity for offline media. High quality downloads provide crystal clear playback with lightweight storage.',
+              'Set quality for new downloads.',
           children: [
             AMRow(
               title: 'Download Audio Quality',
               subtitle: _audioQualityLabel(s.downloadAudioQuality),
               chevron: true,
-              onTap: () => _pickDownloadAudioQuality(s),
+              onMenuTap: (anchor) => _pickDownloadAudioQuality(s, anchor: anchor),
             ),
             AMRow(
               title: 'Download Video Quality',
               subtitle: _videoQualityLabel(s.downloadVideoQuality),
               chevron: true,
-              onTap: () => _pickDownloadVideoQuality(s),
+              onMenuTap: (anchor) => _pickDownloadVideoQuality(s, anchor: anchor),
             ),
             AMRow(
               title: 'Download Artwork Quality',
               subtitle: _imageQualityLabel(s.downloadImageQuality),
               chevron: true,
-              onTap: () => _pickDownloadImageQuality(s),
+              onMenuTap: (anchor) => _pickDownloadImageQuality(s, anchor: anchor),
             ),
             AMSwitchRow(
               title: 'Download on Wi-Fi Only',
@@ -1537,7 +1246,7 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
               title: 'My Submitted Reports',
               subtitle: 'Complaints, suggested fixes & screenshots',
               chevron: true,
-              onTap: () => showMyReportsSheet(context),
+              onMenuTap: (anchor) => showMyReportsSheet(context, anchor: anchor),
             ),
             AMRow(title: 'Version', value: _version, onTap: _onVersionTap),
             AMRow(
@@ -1578,82 +1287,40 @@ class _BackdropModeRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-              if (subtitle != null)
-                Text(
-                  subtitle!,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.45),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.06),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              children: [
-                for (final (value, label) in _options)
-                  Expanded(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        onSelect(value);
-                      },
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        curve: Curves.easeOutCubic,
-                        padding: const EdgeInsets.symmetric(vertical: 7),
-                        decoration: BoxDecoration(
-                          color: selected == value
-                              ? const Color(0xFFE11D48)
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          label,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: selected == value
-                                ? Colors.white
-                                : Colors.white.withValues(alpha: 0.68),
-                            fontSize: 12.5,
-                            fontWeight: selected == value
-                                ? FontWeight.w600
-                                : FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    return AMRow(
+      title: title,
+      subtitle: subtitle,
+      value: _options.where((option) => option.$1 == selected).firstOrNull?.$2,
+      chevron: true,
+      onMenuTap: (anchor) async {
+        final value = await ZenDropdown.showCompact<String>(
+          context: context,
+          anchor: anchor,
+          options: [for (final (value, label) in _options) (value: value, label: label)],
+          selected: selected,
+        );
+        if (value != null && context.mounted && value != selected) onSelect(value);
+      },
     );
+  }
+}
+
+class _QualityInfoMenu extends StatelessWidget {
+  const _QualityInfoMenu({required this.option, required this.icon});
+  final _QualityOption option;
+  final IconData icon;
+  @override
+  Widget build(BuildContext context) {
+    final fg = MediaActionSurface.foregroundOf(context);
+    return SingleChildScrollView(padding: const EdgeInsets.all(14), child: Column(
+      mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [Icon(icon, color: fg, size: 22), const SizedBox(width: 12), Expanded(child: Text(option.title,
+          style: TextStyle(fontFamily: 'SF Pro', fontSize: 16, fontWeight: FontWeight.w600, color: fg)))]),
+        Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text('${option.badge}${option.isRecommended ? ' · Recommended' : ''}',
+          style: TextStyle(fontFamily: 'SF Pro', fontSize: 13, color: fg.withValues(alpha: .7)))),
+        for (final point in option.points) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text(point,
+          style: TextStyle(fontFamily: 'SF Pro', fontSize: 14, color: fg))),
+        Align(alignment: Alignment.centerRight, child: TextButton(onPressed: () => Navigator.of(context).pop(), child: Text('Done', style: TextStyle(color: fg)))),
+      ]));
   }
 }

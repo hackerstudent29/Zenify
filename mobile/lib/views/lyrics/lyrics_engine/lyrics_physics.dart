@@ -115,11 +115,6 @@ final Curve _revealSpring = _SpringCurve(
   settle: 0.7,
 );
 final Curve _popSpring = _SpringCurve(stiffness: 240, ratio: 0.58, settle: 0.5);
-final Curve _thumbSpring = _SpringCurve(
-  stiffness: 220,
-  ratio: 0.7,
-  settle: 0.6,
-);
 
 
 /// Backing vocals / dots opening: a small, lively overshoot.

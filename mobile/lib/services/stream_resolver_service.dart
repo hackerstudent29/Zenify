@@ -150,10 +150,14 @@ class StreamResolverService {
         if (direct != null && direct.url.isNotEmpty) return direct;
       }
 
-      // Prefer YouTube Music song filter first (pure official music tracks, no videos/trailers)
-      List<Track> songs = await InnerTubeService.instance
-          .searchSongsNative(q)
-          .timeout(const Duration(milliseconds: 1800));
+      // Prefer YouTube Music song filter first (or video search for music videos)
+      List<Track> songs = track.isVideo
+          ? await InnerTubeService.instance
+              .searchVideos(q)
+              .timeout(const Duration(milliseconds: 2200))
+          : await InnerTubeService.instance
+              .searchSongsNative(q)
+              .timeout(const Duration(milliseconds: 1800));
       if (songs.isEmpty) {
         songs = await InnerTubeService.instance
             .search(q)

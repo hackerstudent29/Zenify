@@ -48,8 +48,8 @@ const double kLyricWeightAxis = _kLyricWeightAxis;
 /// Catamaran (clean geometric Tamil sans) on Android, while English/Latin stays SF Pro.
 const List<String> _kFontFamilyFallback = [
   'Tamil Sangam MN',
-  'Catamaran',
   'Noto Sans Tamil',
+  'Catamaran',
   'Noto Sans Devanagari',
   'Noto Sans Telugu',
   'Noto Sans Malayalam',
@@ -59,6 +59,7 @@ const List<String> _kFontFamilyFallback = [
   'Noto Sans Gujarati',
   'Noto Sans Oriya',
   'Noto Sans Hebrew',
+  'SF Arabic',
   'Noto Sans Arabic',
   'Noto Sans JP',
   'Noto Sans KR',
@@ -81,6 +82,54 @@ final RegExp _complexScriptRe = RegExp(
 );
 
 bool _hasComplexScript(String s) => _complexScriptRe.hasMatch(s);
+
+final RegExp _indicScriptRe = RegExp(r'[\u0900-\u0DFF]');
+final RegExp _indicRunRe = RegExp(r'[\u0900-\u0DFF]+');
+
+/// Indic scripts (Tamil, Hindi, Telugu, Malayalam, etc.) have wider glyph
+/// footprints than Latin, so they use a slightly more compact display size.
+bool _hasIndicScript(String s) => _indicScriptRe.hasMatch(s);
+
+/// Builds a [TextSpan] that keeps English/Latin runs in their full SF Pro style
+/// while giving Indic/Tamil runs their own compact size and clean Tamil boldness.
+TextSpan _buildMixedLyricSpan({
+  required String text,
+  required TextStyle baseStyle,
+  required Color color,
+  required bool backing,
+  required double lineHeight,
+}) {
+  if (!_hasIndicScript(text)) {
+    return TextSpan(text: text, style: baseStyle.copyWith(color: color));
+  }
+  final latinStyle = _sfStyle(
+    size: backing ? kBracketedLyricFontSize : _kPhraseMainFontSize,
+    color: color,
+    weight: backing ? FontWeight.w700 : _kLyricWeight,
+    height: lineHeight,
+    letterSpacing: -0.55,
+  );
+  final indicBase = _sfStyle(
+    size: backing ? 17.0 : 27.5,
+    color: color,
+    weight: backing ? FontWeight.w700 : _kLyricWeight,
+    height: lineHeight,
+    letterSpacing: 0.0,
+  );
+  final spans = <InlineSpan>[];
+  var cursor = 0;
+  for (final m in _indicRunRe.allMatches(text)) {
+    if (m.start > cursor) {
+      spans.add(TextSpan(text: text.substring(cursor, m.start), style: latinStyle));
+    }
+    spans.add(TextSpan(text: m.group(0)!, style: indicBase));
+    cursor = m.end;
+  }
+  if (cursor < text.length) {
+    spans.add(TextSpan(text: text.substring(cursor), style: latinStyle));
+  }
+  return TextSpan(style: latinStyle, children: spans);
+}
 
 /// Regular expression to match instrumental line tags, dots, or solo markers.
 final RegExp _instrumentalOrDotsRe = RegExp(

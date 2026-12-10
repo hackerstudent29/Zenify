@@ -1,15 +1,17 @@
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../design/zen/zen_inputs.dart';
 import '../../services/dock_visibility.dart';
 import '../../services/settings_service.dart';
 import '../widgets/dynamic_island_header.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/zen_dropdown.dart';
+import '../widgets/zen_menu_route.dart';
+import '../widgets/media_action_surface.dart';
 
 export '../widgets/dynamic_island_header.dart' show DynamicIslandActionButton, IslandTitleFade;
 
@@ -20,7 +22,7 @@ abstract final class AM {
   static const bg = Color(0xFF000000);
   static const card = Color(0xFF1C1C1E);
   static const cardHi = Color(0xFF2C2C2E);
-  static const sep = Color(0xFF38383A);
+  static const sep = Color(0xFF414143);
   static const label = Colors.white;
   static const label2 = Color(0x99EBEBF5);
   static const label3 = Color(0x4DEBEBF5);
@@ -28,22 +30,22 @@ abstract final class AM {
   /// The one accent used for every button, switch, slider and link.
   static const rose = Color(0xFFFA2D48);
 
-  static const radius = 18.0;
+  static const radius = 15.0;
 
   static const font = 'SF Pro';
   static const fontDisplay = 'SF Pro Display';
 
   static const navTitle = TextStyle(fontFamily: font, color: label, fontSize: 17, fontWeight: FontWeight.w600);
-  static const rowTitle = TextStyle(fontFamily: font, color: label, fontSize: 17, fontWeight: FontWeight.w500, height: 1.2);
-  static const sub = TextStyle(fontFamily: font, color: label2, fontSize: 13, height: 1.3);
+  static const rowTitle = TextStyle(fontFamily: font, color: label, fontSize: 17, fontWeight: FontWeight.w400, letterSpacing: -0.41, height: 1.2);
+  static const sub = TextStyle(fontFamily: font, color: Color(0xFF9A999E), fontSize: 14, letterSpacing: -0.15, height: 1.29);
   static const value = TextStyle(
     fontFamily: font,
     color: label2,
     fontSize: 15,
     fontFeatures: [FontFeature.tabularFigures()],
   );
-  static const header = TextStyle(fontFamily: font, color: label2, fontSize: 13.5, letterSpacing: 0.3);
-  static const footer = TextStyle(fontFamily: font, color: label2, fontSize: 13, height: 1.35);
+  static const header = TextStyle(fontFamily: font, color: Color(0xFF8F8E94), fontSize: 14, fontWeight: FontWeight.w400, letterSpacing: 0.25);
+  static const footer = TextStyle(fontFamily: font, color: Color(0xFF8F8E93), fontSize: 14, height: 1.3);
 
   static bool get reduceMotion => SettingsState.instance.reduceMotion;
   static Duration dur(int ms) => reduceMotion ? Duration.zero : Duration(milliseconds: ms);
@@ -171,7 +173,14 @@ class _AMPageState extends State<AMPage> with HideDocksMixin<AMPage> {
           ListView(
             controller: _scroll,
             physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-            padding: EdgeInsets.fromLTRB(16, pad.top + 58, 16, pad.bottom + 48),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              math.max(pad.top + 4, rootPageUnit(context, 51)) +
+                  rootPageUnit(context, 32) +
+                  12,
+              20,
+              pad.bottom + 32,
+            ),
             children: [
               for (var i = 0; i < widget.children.length; i++)
                 AMReveal(index: i, child: widget.children[i]),
@@ -187,6 +196,11 @@ class _AMPageState extends State<AMPage> with HideDocksMixin<AMPage> {
               isDockPage: false,
               showProfile: false,
               alwaysShowTitle: true,
+              height: rootPageUnit(context, 32),
+              horizontalMargin: rootPageUnit(context, 8.5),
+              topPadding: math.max(pad.top + 4, rootPageUnit(context, 51)),
+              backIcon: Icons.arrow_back_rounded,
+              backIconSize: rootPageUnit(context, 17),
               scrollController: _scroll,
               onBack: widget.onBack ?? () => Navigator.of(context).maybePop(),
               trailing: widget.trailing,
@@ -257,17 +271,18 @@ class AMNavButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final d = rootPageUnit(context, 32);
     return AMTap(
       onTap: () {
         AM.impact();
         onTap();
       },
       child: GlassSurface(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(d / 2),
         child: SizedBox(
-          width: 44,
-          height: 44,
-          child: Icon(icon, size: 20, color: Colors.white),
+          width: d,
+          height: d,
+          child: Icon(icon, size: rootPageUnit(context, 17), color: Colors.white),
         ),
       ),
     );
@@ -281,7 +296,7 @@ class _Hairline extends StatelessWidget {
   const _Hairline();
   @override
   Widget build(BuildContext context) =>
-      Container(height: 0.5, margin: const EdgeInsets.only(left: 16), color: AM.sep);
+      Container(height: 0.5, margin: const EdgeInsets.only(left: 20), color: AM.sep);
 }
 
 /// Rounded dark card with inset dividers, a small header above and an
@@ -315,13 +330,13 @@ class AMSection extends StatelessWidget {
           ];
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.only(bottom: header == null ? 16 : 22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (header != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
               child: Text(header!.toUpperCase(), style: AM.header),
             ),
           if (bare)
@@ -336,7 +351,7 @@ class AMSection extends StatelessWidget {
             ),
           if (footer != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              padding: const EdgeInsets.fromLTRB(16, 9, 16, 0),
               child: Text(footer!, style: AM.footer),
             ),
         ],
@@ -384,6 +399,8 @@ class AMRow extends StatelessWidget {
     this.trailing,
     this.chevron = false,
     this.onTap,
+    this.onMenuTap,
+    this.minHeight,
     this.titleColor,
   });
 
@@ -394,15 +411,21 @@ class AMRow extends StatelessWidget {
   final Widget? trailing;
   final bool chevron;
   final VoidCallback? onTap;
+  final ValueChanged<Offset?>? onMenuTap;
+  final double? minHeight;
   final Color? titleColor;
 
   @override
   Widget build(BuildContext context) {
-    final row = Padding(
-      padding: EdgeInsets.symmetric(horizontal: 16, vertical: subtitle == null ? 14 : 12),
+    final row = ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: minHeight ?? (subtitle == null ? 62 : 70),
+      ),
+      child: Padding(
+      padding: EdgeInsets.symmetric(horizontal: 20, vertical: subtitle == null ? 12 : 10),
       child: Row(
         children: [
-          if (leading != null) ...[leading!, const SizedBox(width: 14)],
+          if (leading != null) ...[leading!, const SizedBox(width: 16)],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -431,13 +454,18 @@ class AMRow extends StatelessWidget {
           ],
         ],
       ),
+      ),
     );
     return _Highlight(
-      onTap: onTap == null
+      onTap: onTap == null && onMenuTap == null
           ? null
           : () {
               AM.tick();
-              onTap!();
+              if (onMenuTap != null) {
+                onMenuTap!(ZenDropdown.anchorOf(context));
+              } else {
+                onTap?.call();
+              }
             },
       child: row,
     );
@@ -456,35 +484,15 @@ class AMSwitchRow extends StatelessWidget {
   final String title;
   final String? subtitle;
   final bool value;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: AM.rowTitle),
-                if (subtitle != null)
-                  Padding(padding: const EdgeInsets.only(top: 3), child: Text(subtitle!, style: AM.sub)),
-              ],
-            ),
-          ),
-          const SizedBox(width: 14),
-          CupertinoSwitch(
-            value: value,
-            activeTrackColor: AM.rose,
-            onChanged: (v) {
-              AM.tick();
-              onChanged(v);
-            },
-          ),
-        ],
-      ),
+    return AMRow(
+      title: title,
+      subtitle: subtitle,
+      minHeight: 72,
+      trailing: ZenSwitch(value: value, onChanged: onChanged, activeColor: AM.rose),
     );
   }
 }
@@ -679,23 +687,18 @@ class AMChip extends StatelessWidget {
 // ═════════════════════════════════════════════════════════════════════════════
 // SHEETS & PICKERS
 // ═════════════════════════════════════════════════════════════════════════════
-Future<T?> showAMSheet<T>(BuildContext context, WidgetBuilder builder) {
+Future<T?> showAMSheet<T>(
+  BuildContext context,
+  WidgetBuilder builder, {
+  Offset? anchor,
+}) {
   AM.impact();
-  return DockVisibility.runModal(
-    () => showModalBottomSheet<T>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.6),
-      sheetAnimationStyle: AnimationStyle(
-        duration: const Duration(milliseconds: 460),
-        curve: Curves.easeOutQuart,
-        reverseDuration: const Duration(milliseconds: 280),
-        reverseCurve: Curves.easeInCubic,
-      ),
-      builder: builder,
-    ),
+  return ZenMenuRoute.show<T>(
+    context: context,
+    builder: builder,
+    anchor: anchor,
+    width: 360,
+    autoFloating: false,
   );
 }
 
@@ -734,119 +737,55 @@ class _AMSheetFrameState extends State<AMSheetFrame> with HideDocksMixin {
 
   @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final inset = media.viewInsets.bottom;
-    final maxAvail = math.max(
-      160.0,
-      media.size.height - inset - media.padding.top - 16,
-    );
-    final h = ((media.size.height - inset) * widget.heightFactor)
-        .clamp(math.min(320.0, maxAvail), math.min(780.0, maxAvail))
-        .toDouble();
-    void close() => Navigator.of(context, rootNavigator: true).pop();
-
-    return AnimatedPadding(
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
-      padding: EdgeInsets.only(bottom: inset),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 25, sigmaY: 25),
-        child: Material(
-          color: Colors.transparent,
-          child: Container(
-            height: h,
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: const Color(0xF21C1C1E),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-              border: Border(
-                top: BorderSide(
-                  color: Colors.white.withValues(alpha: 0.12),
-                  width: 0.6,
-                ),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.5),
-                  blurRadius: 36,
-                  offset: const Offset(0, -6),
-                ),
-              ],
-            ),
-            child: Column(
+    final height = MediaQuery.sizeOf(context).height * widget.heightFactor;
+    final foreground = MediaActionSurface.foregroundOf(context);
+    void close() => Navigator.of(context).pop();
+    return SizedBox(
+      height: height,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Row(
               children: [
-                const SizedBox(height: 10),
-                Container(
-                  width: 36,
-                  height: 4.5,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.22),
-                    borderRadius: BorderRadius.circular(2.5),
+                if (widget.leadingLabel != null)
+                  CupertinoButton(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    onPressed: close,
+                    child: Text(widget.leadingLabel!, style: AM.rowTitle.copyWith(color: foreground)),
                   ),
-                ),
-                SizedBox(
-                  height: 52,
-                  child: Stack(
-                    alignment: Alignment.center,
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (widget.leadingLabel != null)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: CupertinoButton(
-                            padding: const EdgeInsets.symmetric(horizontal: 18),
-                            onPressed: close,
-                            child: Text(
-                              widget.leadingLabel!,
-                              style: const TextStyle(
-                                fontFamily: AM.font,
-                                color: AM.rose,
-                                fontSize: 17,
-                              ),
-                            ),
-                          ),
-                        ),
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(widget.title, style: AM.navTitle),
-                          if (widget.subtitle != null)
-                            Text(widget.subtitle!, style: AM.sub.copyWith(fontSize: 12)),
-                        ],
-                      ),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: widget.actionLoading
-                            ? const Padding(
-                                padding: EdgeInsets.only(right: 20),
-                                child: CupertinoActivityIndicator(),
-                              )
-                            : CupertinoButton(
-                                padding: const EdgeInsets.symmetric(horizontal: 18),
-                                onPressed: widget.actionEnabled ? (widget.onAction ?? close) : null,
-                                child: Text(
-                                  widget.actionLabel,
-                                  style: TextStyle(
-                                    fontFamily: AM.font,
-                                    color: widget.actionEnabled ? AM.rose : AM.label3,
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                      ),
+                      Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: AM.navTitle.copyWith(color: foreground)),
+                      if (widget.subtitle != null)
+                        Text(widget.subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: AM.sub.copyWith(color: foreground.withValues(alpha: .65))),
                     ],
                   ),
                 ),
-                const Divider(
-                  height: 0.5,
-                  thickness: 0.5,
-                  color: Color(0xFF38383A),
-                ),
-                Expanded(child: widget.body),
+                if (widget.actionLoading)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 14),
+                    child: CupertinoActivityIndicator(),
+                  )
+                else
+                  CupertinoButton(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    onPressed: widget.actionEnabled ? (widget.onAction ?? close) : null,
+                    child: Text(widget.actionLabel,
+                        style: AM.rowTitle.copyWith(color: foreground.withValues(
+                          alpha: widget.actionEnabled ? 1 : .38,
+                        ))),
+                  ),
               ],
             ),
           ),
-        ),
+          const _Hairline(),
+          Expanded(child: widget.body),
+        ],
       ),
     );
   }

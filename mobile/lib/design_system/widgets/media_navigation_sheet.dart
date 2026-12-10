@@ -6,16 +6,16 @@ import '../../models/artist_ref.dart';
 import '../../models/track.dart';
 import '../../services/album_resolver.dart';
 import '../../services/artist_service.dart';
-import '../../services/dock_visibility.dart';
+import '../../services/library_store.dart';
 import '../../services/media_router.dart';
 import '../../utils/media_normalizer.dart';
 import '../../views/details/artist_screen.dart';
+import '../../views/device/device_screen.dart';
 import '../../views/shell_screen.dart' show ShellNavigationScope;
 import '../zen.dart';
 import 'monogram_avatar.dart';
 import 'media_action_surface.dart';
-import 'pressable_scale.dart';
-import 'zen_dropdown.dart';
+import 'zen_menu_route.dart';
 
 /// Apple Music-style navigation sheet displaying "Go to Artist" (one row per artist)
 /// and validated "Go to Album" with high-res artwork, overriding the miniplayer, bottom dock,
@@ -70,7 +70,13 @@ class MediaNavigationSheet extends StatefulWidget {
     VoidCallback? onOpenAlbum,
     VoidCallback? onBeforeNavigate,
     bool landscape = false,
+    Offset? anchor,
   }) async {
+    final local = track ?? initialTracks?.firstOrNull;
+    if (local != null && local.isLocal) {
+      await DeviceScreen.showLocalNavigation(context, local, showAlbum: showAlbum, beforeOpen: onBeforeNavigate, fromPlayer: onBeforeNavigate != null);
+      return;
+    }
     HapticFeedback.lightImpact();
     // Dismiss any active dynamic island notification so it does not distract
     IslandNotifier.instance.dismiss();
@@ -134,8 +140,6 @@ class MediaNavigationSheet extends StatefulWidget {
     final effectiveAlbumArtist = albumArtist ??
         (track?.artist ?? (effectiveArtists.isNotEmpty ? effectiveArtists.first.name : ''));
 
-    final token = DockVisibility.acquire(hideNav: true, hideMini: true);
-
     final isLandscape = landscape;
 
     Widget buildSheet(BuildContext sheetContext) => MediaNavigationSheet(
@@ -155,7 +159,6 @@ class MediaNavigationSheet extends StatefulWidget {
       isVideo: isVidTrack,
       isLandscape: isLandscape,
       onOpenArtist: (a) {
-        DockVisibility.release(token);
         Navigator.of(sheetContext).pop();
         onBeforeNavigate?.call();
         if (onOpenArtist != null) {
@@ -178,7 +181,6 @@ class MediaNavigationSheet extends StatefulWidget {
       },
       onOpenValidatedAlbum: (showAlbum && !isVidTrack)
           ? (validated) {
-              DockVisibility.release(token);
               Navigator.of(sheetContext).pop();
               onBeforeNavigate?.call();
               MediaRouter.openRelease(
@@ -195,7 +197,6 @@ class MediaNavigationSheet extends StatefulWidget {
           : null,
       onOpenAlbum: effectiveAlbum != null && !isVidTrack
           ? () {
-              DockVisibility.release(token);
               Navigator.of(sheetContext).pop();
               onBeforeNavigate?.call();
               if (onOpenAlbum != null) {
@@ -217,26 +218,9 @@ class MediaNavigationSheet extends StatefulWidget {
           : null,
     );
 
-    try {
-      if (isLandscape) {
-        await ZenDropdown.showLandscapePanel<void>(
-          context,
-          builder: buildSheet,
-        );
-      } else {
-        await showModalBottomSheet<void>(
-          context: context,
-          useRootNavigator: true,
-          backgroundColor: Colors.transparent,
-          barrierColor: Colors.black.withValues(alpha: 0.65),
-          isScrollControlled: true,
-          enableDrag: true,
-          builder: buildSheet,
-        );
-      }
-    } finally {
-      DockVisibility.release(token);
-    }
+    await ZenMenuRoute.show<void>(context: context, anchor: anchor,
+      autoFloating: anchor != null || landscape,
+      maxHeightFraction: .75, width: 330, builder: buildSheet);
   }
 
   @override
@@ -246,6 +230,7 @@ class MediaNavigationSheet extends StatefulWidget {
 class _MediaNavigationSheetState extends State<MediaNavigationSheet> {
   final Map<String, String> _photos = {};
   final Map<String, String> _browseIds = {};
+  final Map<String, String> _audience = {};
   ValidatedAlbumResult? _resolvedParentAlbum;
 
   @override
@@ -283,12 +268,13 @@ class _MediaNavigationSheetState extends State<MediaNavigationSheet> {
   void _resolveMissingArtistImages() {
     for (final a in widget.artists) {
       final key = a.name.toLowerCase();
-      if (_photos[key] == null || _photos[key]!.isEmpty) {
+      if (_photos[key] == null || _photos[key]!.isEmpty || _audience[key] == null) {
         final browseId = a.id.isNotEmpty && !a.id.contains('_') ? a.id : null;
         ArtistService.instance.getArtist(a.name, browseId: browseId).then((profile) {
           if (mounted && profile != null) {
             setState(() {
-              if (profile.imageUrl.isNotEmpty) {
+              _audience[key] = profile.monthlyAudience ?? profile.subscriberCount;
+              if (profile.imageUrl.isNotEmpty && (_photos[key]?.isNotEmpty != true)) {
                 _photos[key] = profile.imageUrl;
               }
             });
@@ -300,269 +286,67 @@ class _MediaNavigationSheetState extends State<MediaNavigationSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomPad = MediaQuery.of(context).padding.bottom;
-    final hasExplicitAlbum =
-        !widget.isVideo &&
-        widget.albumTitle != null &&
-        widget.albumTitle!.trim().isNotEmpty &&
-        widget.onOpenAlbum != null;
-    final validatedAlbum = !widget.isVideo ? _resolvedParentAlbum : null;
-
-    final content = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Artists rows (one row per artist, list style)
-        for (final artist in widget.artists) ...[
-          _buildArtistRow(artist),
-          const SizedBox(height: 10),
-        ],
-
-        // Validated Album row (if available and not a video song)
-        if (hasExplicitAlbum) ...[
-          _buildAlbumRow(
-            title: widget.albumTitle!,
-            coverUrl: widget.albumCoverUrl ?? '',
-            onTap: widget.onOpenAlbum!,
-          ),
-        ] else if (validatedAlbum != null &&
-            widget.onOpenValidatedAlbum != null) ...[
-          _buildAlbumRow(
-            title: validatedAlbum.title,
-            coverUrl: validatedAlbum.coverUrl,
-            onTap: () => widget.onOpenValidatedAlbum!(validatedAlbum),
-          ),
-        ],
-      ],
-    );
-
-    if (widget.isLandscape) {
-      return SafeArea(
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: content,
-        ),
-      );
-    }
-
-    return MediaActionSurface(
-      maxHeight: MediaQuery.sizeOf(context).height * .8,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(18, 6, 18, 14 + bottomPad),
-          child: SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Grabber Handle
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 5,
-                    margin: const EdgeInsets.only(top: 8, bottom: 14),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.25),
-                      borderRadius: BorderRadius.circular(2.5),
-                    ),
-                  ),
-                ),
-                content,
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
+    final explicit = !widget.isVideo && widget.albumTitle?.trim().isNotEmpty == true && widget.onOpenAlbum != null;
+    final validated = !widget.isVideo ? _resolvedParentAlbum : null;
+    return SingleChildScrollView(physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final artist in widget.artists) _buildArtistRow(artist),
+          if (explicit || (validated != null && widget.onOpenValidatedAlbum != null)) const Divider(height: .5, thickness: .5),
+          if (explicit) _buildAlbumRow(title: widget.albumTitle!, coverUrl: widget.albumCoverUrl ?? '', onTap: widget.onOpenAlbum!)
+          else if (validated != null && widget.onOpenValidatedAlbum != null)
+            _buildAlbumRow(title: validated.title, coverUrl: validated.coverUrl, onTap: () => widget.onOpenValidatedAlbum!(validated)),
+        ]));
   }
 
   Widget _buildArtistRow(ArtistRef artist) {
     final key = artist.name.toLowerCase();
     final photo = _photos[key] ?? artist.imageUrl ?? '';
-    final browseId = _browseIds[key] ?? artist.id;
-    final resolvedRef = ArtistRef(
-      id: browseId,
-      name: artist.name,
-      imageUrl: photo,
-    );
-
-    return PressableScale(
-      scale: 0.98,
-      onTap: () {
-        HapticFeedback.lightImpact();
-        widget.onOpenArtist(resolvedRef);
-      },
-      child: Container(
-        color: Colors.transparent,
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-        child: Row(
-          children: [
-            // Circular Avatar (48x48)
-            SizedBox(
-              width: 48,
-              height: 48,
-              child: ClipOval(
-                child: photo.isNotEmpty
-                    ? CachedNetworkImage(
-                        imageUrl: photo,
-                        fit: BoxFit.cover,
-                        fadeInDuration: const Duration(milliseconds: 200),
-                        placeholder: (_, _) => MonogramAvatar(
-                          name: artist.name,
-                          size: 48,
-                          isCircle: true,
-                        ),
-                        errorWidget: (_, _, _) => MonogramAvatar(
-                          name: artist.name,
-                          size: 48,
-                          isCircle: true,
-                        ),
-                      )
-                    : MonogramAvatar(
-                        name: artist.name,
-                        size: 48,
-                        isCircle: true,
-                      ),
-              ),
-            ),
-            const SizedBox(width: 14),
-
-            // Text column
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'Go to Artist',
-                    style: TextStyle(
-                      fontFamily: 'SF Pro Display',
-                      fontSize: 16.5,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -0.2,
-                      color: Colors.white,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    artist.name,
-                    style: TextStyle(
-                      fontFamily: 'SF Pro',
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w400,
-                      color: Colors.white.withValues(alpha: 0.60),
-                      letterSpacing: -0.1,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+    final resolved = ArtistRef(id: _browseIds[key] ?? artist.id, name: artist.name, imageUrl: photo);
+    final followed = LibraryStore.instance.isFollowing(artist.name);
+    final fg = MediaActionSurface.foregroundOf(context);
+    return Padding(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      child: Row(children: [
+        Expanded(child: InkWell(onTap: () => widget.onOpenArtist(resolved),
+          child: Row(children: [
+            _art(artist.name, photo, circular: true), const SizedBox(width: 12),
+            Expanded(child: _labels(artist.name, _audience[key]?.isNotEmpty == true ? _audience[key]! : 'Artist')),
+          ]))),
+        const SizedBox(width: 8),
+        Semantics(button: true, selected: followed, child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () { HapticFeedback.selectionClick(); LibraryStore.instance.toggleFollow(artist.name, photo); setState(() {}); },
+          child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), color: (followed ? Zen.rose : fg).withValues(alpha: .14)),
+            child: Text(followed ? 'Following' : 'Follow', style: TextStyle(fontFamily: 'SF Pro', fontSize: 12, fontWeight: FontWeight.w600, color: followed ? Zen.rose : fg))),
+        )),
+        const SizedBox(width: 4),
+        InkWell(onTap: () => widget.onOpenArtist(resolved), child: Padding(padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 3), child: Icon(Icons.chevron_right, size: 18, color: fg.withValues(alpha: .6)))),
+      ]));
   }
 
-  Widget _buildAlbumRow({
-    required String title,
-    required String coverUrl,
-    required VoidCallback onTap,
-  }) {
-    return PressableScale(
-      scale: 0.98,
-      onTap: () {
-        HapticFeedback.lightImpact();
-        onTap();
-      },
-      child: Container(
-        color: Colors.transparent,
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-        child: Row(
-          children: [
-            // Rounded Square Cover (48x48)
-            SizedBox(
-              width: 48,
-              height: 48,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: coverUrl.isNotEmpty
-                    ? CachedNetworkImage(
-                        imageUrl: coverUrl,
-                        fit: BoxFit.cover,
-                        fadeInDuration: const Duration(milliseconds: 200),
-                        placeholder: (_, _) => Container(
-                          color: const Color(0xFF2C2C2E),
-                          child: const Icon(
-                            Icons.album_rounded,
-                            color: Colors.white30,
-                            size: 24,
-                          ),
-                        ),
-                        errorWidget: (_, _, _) => Container(
-                          color: const Color(0xFF2C2C2E),
-                          child: const Icon(
-                            Icons.album_rounded,
-                            color: Colors.white30,
-                            size: 24,
-                          ),
-                        ),
-                      )
-                    : Container(
-                        color: const Color(0xFF2C2C2E),
-                        child: const Icon(
-                          Icons.album_rounded,
-                          color: Colors.white30,
-                          size: 24,
-                        ),
-                      ),
-              ),
-            ),
-            const SizedBox(width: 14),
-
-            // Text column
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'Go to Album',
-                    style: TextStyle(
-                      fontFamily: 'SF Pro Display',
-                      fontSize: 16.5,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -0.2,
-                      color: Colors.white,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontFamily: 'SF Pro',
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w400,
-                      color: Colors.white.withValues(alpha: 0.60),
-                      letterSpacing: -0.1,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+  Widget _art(String title, String url, {bool circular = false}) {
+    final fg = MediaActionSurface.foregroundOf(context);
+    final fallback = circular ? MonogramAvatar(name: title, size: 48, isCircle: true)
+      : ColoredBox(color: fg.withValues(alpha: .10), child: Icon(Icons.album_outlined, color: fg.withValues(alpha: .6)));
+    return ClipRRect(borderRadius: BorderRadius.circular(circular ? 24 : 6), child: SizedBox(width: 48, height: 48,
+      child: url.isEmpty ? fallback : CachedNetworkImage(imageUrl: url, fit: BoxFit.cover,
+        memCacheWidth: (48 * MediaQuery.devicePixelRatioOf(context)).ceil(),
+        fadeInDuration: const Duration(milliseconds: 100), placeholder: (_, _) => fallback, errorWidget: (_, _, _) => fallback)));
   }
+
+  Widget _labels(String title, String sub) {
+    final fg = MediaActionSurface.foregroundOf(context);
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'SF Pro', fontSize: 15, fontWeight: FontWeight.w600, color: fg)),
+      Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'SF Pro', fontSize: 12.5, color: fg.withValues(alpha: .65))),
+    ]);
+  }
+
+  Widget _buildAlbumRow({required String title, required String coverUrl, required VoidCallback onTap}) =>
+      InkWell(onTap: onTap, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), child: Row(children: [
+        _art(title, coverUrl), const SizedBox(width: 12), Expanded(child: _labels(title, 'Album')),
+        Icon(Icons.chevron_right, size: 18, color: MediaActionSurface.foregroundOf(context).withValues(alpha: .65)),
+      ])));
 }

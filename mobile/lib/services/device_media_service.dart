@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/track.dart';
+import '../models/artist_ref.dart';
 
 class DeviceMediaItem {
   const DeviceMediaItem({
@@ -16,6 +17,8 @@ class DeviceMediaItem {
     required this.dateAddedSec,
     required this.sizeBytes,
     this.folder = '',
+    this.albumId = '',
+    this.trackNumber = 0,
   });
 
   final Track track;
@@ -23,6 +26,8 @@ class DeviceMediaItem {
   final int dateAddedSec;
   final int sizeBytes;
   final String folder;
+  final String albumId;
+  final int trackNumber;
 }
 
 class DevicePlaylist {
@@ -64,12 +69,24 @@ class DevicePlaylist {
       );
 }
 
+/// A collection assembled solely from the device's own media tags.
+class DeviceCollection {
+  const DeviceCollection(this.key, this.name, this.items, {this.subtitle = ''});
+  final String key, name, subtitle;
+  final List<DeviceMediaItem> items;
+  int get songCount => items.where((i) => !i.track.isVideo).length;
+  int get videoCount => items.length - songCount;
+  List<Track> get tracks => items.map((i) => i.track).toList(growable: false);
+  DeviceMediaItem? get artworkItem => items.where((i) => i.track.coverUrl.isNotEmpty).firstOrNull ?? items.firstOrNull;
+}
+
 /// Scans local audio and video files stored on the user's phone via Android MediaStore,
 /// and manages 100% isolated offline playlists, filters, and smart queues.
 class DeviceMediaService extends ChangeNotifier {
   DeviceMediaService._() {
-    unawaited(_loadPrefs());
+    _prefsReady = _loadPrefs();
   }
+  late final Future<void> _prefsReady;
   static final DeviceMediaService instance = DeviceMediaService._();
 
   static const MethodChannel _appCh = MethodChannel('com.zenify.mobile/app');
@@ -96,25 +113,110 @@ class DeviceMediaService extends ChangeNotifier {
   List<DevicePlaylist> get playlists => _playlists;
   List<String> get favoriteIds => _favoriteIds;
   bool isFavorite(String trackId) => _favoriteIds.contains(trackId);
-  List<Track> get favoriteTracks {
-    final byId = <String, Track>{
-      for (final s in _songs) s.track.id: s.track,
-      for (final v in _videos) v.track.id: v.track,
-    };
-    return [
-      for (final id in _favoriteIds)
-        if (byId.containsKey(id)) byId[id]!,
-    ];
-  }
+  Map<String, DeviceMediaItem> _byId = {};
+  List<DeviceCollection> _artists = const [], _albums = const [], _folders = const [];
+  Map<String, String> _searchKeys = {};
+  final Map<String, int> _plays = {}, _lastPlayed = {};
+  final Map<String, Future<String>> _thumbnailJobs = {};
+  Future<void> _thumbnailTail = Future<void>.value();
+  List<DeviceCollection> get artists => _artists;
+  List<DeviceCollection> get albums => _albums;
+  List<DeviceCollection> get folders => _folders;
+  List<DeviceMediaItem> get items => _byId.values.toList(growable: false);
+  List<Track> get favoriteTracks => [for (final id in _favoriteIds) if (_byId.containsKey(id)) _byId[id]!.track];
   int get favoriteCount => favoriteTracks.length;
-  DeviceMediaItem? findItemById(String trackId) {
-    for (final s in _songs) {
-      if (s.track.id == trackId) return s;
+  DeviceMediaItem? findItemById(String trackId) => _byId[trackId];
+  static String keyOf(String s) => s.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+  static List<String> artistNames(Track t) {
+    final raw = t.artist.trim();
+    if (['', '<unknown>', 'unknown artist', 'device video', 'various artists'].contains(keyOf(raw))) return const [];
+    final seen = <String>{};
+    return ArtistRef.splitFromName(raw).map((a) => a.name.trim()).where((n) => n.isNotEmpty && keyOf(n) != 'unknown artist' && seen.add(keyOf(n))).toList();
+  }
+  static bool hasAlbum(Track t) => !t.isVideo && !['', '<unknown>', 'unknown album', 'device music', 'device video'].contains(keyOf(t.album));
+  String albumKey(DeviceMediaItem i) => i.albumId.isNotEmpty && i.albumId != '0'
+      ? 'album:${i.albumId}' : 'album:${keyOf(i.track.album)}|${keyOf(i.track.artist)}';
+  DeviceCollection? albumFor(Track t) {
+    final item = _byId[t.id];
+    if (item == null || !hasAlbum(t)) return null;
+    final key = albumKey(item);
+    return _albums.where((a) => a.key == key).firstOrNull;
+  }
+  List<DeviceCollection> artistsFor(Track t) {
+    final keys = artistNames(t).map((n) => 'artist:${keyOf(n)}').toSet();
+    return _artists.where((a) => keys.contains(a.key)).toList();
+  }
+  List<DeviceCollection> albumsFor(DeviceCollection artist) {
+    final keys = artist.items.where((i) => hasAlbum(i.track)).map(albumKey).toSet();
+    return _albums.where((a) => keys.contains(a.key)).toList();
+  }
+  void _index() {
+    _byId = {for (final i in [..._songs, ..._videos]) i.track.id: i};
+    _searchKeys = {for (final i in _byId.values) i.track.id: keyOf('${i.track.title} ${i.track.artist} ${i.track.album} ${i.folder}')};
+    final names = <String, String>{}, subtitles = <String, String>{};
+    final groups = <String, List<DeviceMediaItem>>{};
+    void add(String k, String n, DeviceMediaItem i, [String sub = '']) {
+      names.putIfAbsent(k, () => n); subtitles.putIfAbsent(k, () => sub);
+      groups.putIfAbsent(k, () => []).add(i);
     }
-    for (final v in _videos) {
-      if (v.track.id == trackId) return v;
+    for (final i in _byId.values) {
+      for (final n in artistNames(i.track)) { add('artist:${keyOf(n)}', n, i); }
+      if (hasAlbum(i.track)) add(albumKey(i), i.track.album, i, i.track.artist);
+      if (i.folder.trim().isNotEmpty) add('folder:${i.folder}', i.folder, i);
     }
-    return null;
+    List<DeviceCollection> collect(String prefix) {
+      final result = <DeviceCollection>[];
+      for (final entry in groups.entries.where((e) => e.key.startsWith(prefix))) {
+        final list = entry.value;
+        if (prefix == 'album:') list.sort((a,b) {
+          final x = a.trackNumber > 0 ? a.trackNumber : 999999;
+          final y = b.trackNumber > 0 ? b.trackNumber : 999999;
+          final order = x.compareTo(y);
+          return order != 0 ? order : keyOf(a.track.title).compareTo(keyOf(b.track.title));
+        });
+        result.add(DeviceCollection(entry.key, names[entry.key]!, List.unmodifiable(list), subtitle: subtitles[entry.key]!));
+      }
+      result.sort((a,b) => keyOf(a.name).compareTo(keyOf(b.name)));
+      return List.unmodifiable(result);
+    }
+    _artists = collect('artist:'); _albums = collect('album:'); _folders = collect('folder:');
+  }
+  bool matches(DeviceMediaItem i, String q) => (_searchKeys[i.track.id] ?? '').contains(keyOf(q));
+  List<DeviceMediaItem> get eligibleSongs => _songs.where((i) => i.track.durationSeconds >= _minDurationSec).toList();
+  List<DeviceMediaItem> get recentItems => items..sort((a,b) => b.dateAddedSec.compareTo(a.dateAddedSec));
+  List<DeviceMediaItem> get recentlyPlayed => items.where((i) => _lastPlayed.containsKey(i.track.id)).toList()..sort((a,b) => _lastPlayed[b.track.id]!.compareTo(_lastPlayed[a.track.id]!));
+  int playCount(String id) => _plays[id] ?? 0;
+  List<DeviceMediaItem> get onRepeat => eligibleSongs.where((i) => playCount(i.track.id) > 0).toList()..sort((a,b) => playCount(b.track.id).compareTo(playCount(a.track.id)));
+  List<DeviceMediaItem> get rediscover => eligibleSongs..sort((a,b) => (_lastPlayed[a.track.id] ?? 0).compareTo(_lastPlayed[b.track.id] ?? 0));
+  List<DeviceMediaItem> get personalMix {
+    final list = eligibleSongs;
+    final rng = math.Random(DateTime.now().year * 1000 + DateTime.now().month * 40 + DateTime.now().day);
+    list.shuffle(rng);
+    return list;
+  }
+  Future<void> recordLocalPlay(Track track) async {
+    if (!track.isLocal) return;
+    await _prefsReady;
+    _plays[track.id] = playCount(track.id) + 1;
+    _lastPlayed[track.id] = DateTime.now().millisecondsSinceEpoch;
+    notifyListeners();
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setString('zen_device_history_v1', jsonEncode({'plays': _plays, 'last': _lastPlayed}));
+    } catch (_) {}
+  }
+  Future<String> thumbnail(DeviceMediaItem item) {
+    if (item.track.coverUrl.startsWith('file://')) return Future.value(item.track.coverUrl);
+    return _thumbnailJobs.putIfAbsent(item.track.id, () {
+      final job = _thumbnailTail.then((_) async {
+        try {
+          final path = await _mediaCh.invokeMethod<String>('thumbnail', {'uri': item.uri, 'video': item.track.isVideo});
+          return path == null || path.isEmpty ? '' : Uri.file(path).toString();
+        } catch (_) { return ''; }
+      });
+      _thumbnailTail = job.then<void>((_) {});
+      return job;
+    });
   }
   int get minDurationSec => _minDurationSec;
   bool get loading => _loading;
@@ -128,6 +230,14 @@ class DeviceMediaService extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       _minDurationSec = prefs.getInt(_minDurationPrefKey) ?? 0;
+      final history = prefs.getString('zen_device_history_v1');
+      if (history != null) {
+        try {
+          final h = jsonDecode(history) as Map;
+          for (final e in (h['plays'] as Map).entries) { if (e.value is num) _plays[e.key.toString()] = (e.value as num).toInt(); }
+          for (final e in (h['last'] as Map).entries) { if (e.value is num) _lastPlayed[e.key.toString()] = (e.value as num).toInt(); }
+        } catch (_) {}
+      }
       final rawPl = prefs.getString(_playlistsPrefKey);
       if (rawPl != null && rawPl.isNotEmpty) {
         final decoded = jsonDecode(rawPl);
@@ -155,7 +265,8 @@ class DeviceMediaService extends ChangeNotifier {
   }
 
   Future<void> toggleFavorite(String trackId) async {
-    if (trackId.isEmpty) return;
+    await _prefsReady;
+    if (trackId.isEmpty || !_byId.containsKey(trackId)) return;
     if (_favoriteIds.contains(trackId)) {
       _favoriteIds = _favoriteIds.where((id) => id != trackId).toList();
     } else {
@@ -259,6 +370,8 @@ class DeviceMediaService extends ChangeNotifier {
     if (_loading) return;
     if (!force && (_songs.isNotEmpty || _videos.isNotEmpty)) return;
     if (!Platform.isAndroid) return;
+    await _prefsReady;
+    if (_loading) return;
 
     _loading = true;
     _error = null;
@@ -267,6 +380,7 @@ class DeviceMediaService extends ChangeNotifier {
     try {
       final ok = await checkPermission();
       if (!ok) {
+        _songs = const []; _videos = const []; _index();
         _loading = false;
         notifyListeners();
         return;
@@ -293,7 +407,8 @@ class DeviceMediaService extends ChangeNotifier {
           .whereType<DeviceMediaItem>()
           .toList();
 
-      _syncPlaylistsWithAvailableMedia();
+      _thumbnailJobs.clear();
+      _index();
     } catch (e) {
       _error = 'Failed to scan device media: $e';
       if (kDebugMode) debugPrint('[DeviceMediaService] scan error: $e');
@@ -303,48 +418,11 @@ class DeviceMediaService extends ChangeNotifier {
     }
   }
 
-  void _syncPlaylistsWithAvailableMedia() {
-    final availableIds = <String>{
-      for (final s in _songs) s.track.id,
-      for (final v in _videos) v.track.id,
-    };
-    if (_favoriteIds.isNotEmpty) {
-      final keptFavs = _favoriteIds.where(availableIds.contains).toList();
-      if (keptFavs.length != _favoriteIds.length) {
-        _favoriteIds = keptFavs;
-        unawaited(_saveFavorites());
-      }
-    }
-    if (_playlists.isEmpty) return;
-    var changed = false;
-    final synced = <DevicePlaylist>[];
-    for (final pl in _playlists) {
-      final kept = pl.trackIds.where(availableIds.contains).toList();
-      if (kept.length != pl.trackIds.length) {
-        changed = true;
-        synced.add(pl.copyWith(trackIds: kept));
-      } else {
-        synced.add(pl);
-      }
-    }
-    if (changed) {
-      _playlists = synced;
-      unawaited(_savePlaylists());
-    }
-  }
-
-  List<Track> resolvePlaylistTracks(DevicePlaylist playlist) {
-    final byId = <String, Track>{
-      for (final s in _songs) s.track.id: s.track,
-      for (final v in _videos) v.track.id: v.track,
-    };
-    return [
-      for (final id in playlist.trackIds)
-        if (byId.containsKey(id)) byId[id]!,
-    ];
-  }
+  // Missing or temporarily inaccessible files remain in saved playlists/favourites.
+  List<Track> resolvePlaylistTracks(DevicePlaylist playlist) => [for (final id in playlist.trackIds) if (_byId.containsKey(id)) _byId[id]!.track];
 
   Future<DevicePlaylist> createPlaylist(String name, List<String> trackIds) async {
+    await _prefsReady;
     final clean = name.trim().isEmpty ? 'Offline Playlist' : name.trim();
     final pl = DevicePlaylist(
       id: 'dev_pl_${DateTime.now().millisecondsSinceEpoch}',
@@ -359,12 +437,14 @@ class DeviceMediaService extends ChangeNotifier {
   }
 
   Future<void> deletePlaylist(String playlistId) async {
+    await _prefsReady;
     _playlists = _playlists.where((p) => p.id != playlistId).toList();
     notifyListeners();
     await _savePlaylists();
   }
 
   Future<void> addTrackToPlaylist(String playlistId, String trackId) async {
+    await _prefsReady;
     _playlists = _playlists.map((p) {
       if (p.id != playlistId || p.trackIds.contains(trackId)) return p;
       return p.copyWith(trackIds: [...p.trackIds, trackId]);
@@ -374,6 +454,7 @@ class DeviceMediaService extends ChangeNotifier {
   }
 
   Future<void> removeTrackFromPlaylist(String playlistId, String trackId) async {
+    await _prefsReady;
     _playlists = _playlists.map((p) {
       if (p.id != playlistId) return p;
       return p.copyWith(
@@ -427,7 +508,7 @@ class DeviceMediaService extends ChangeNotifier {
     final m = Map<String, dynamic>.from(raw);
     final id = (m['id'] ?? '').toString().trim();
     final uri = (m['uri'] ?? '').toString().trim();
-    if (id.isEmpty || uri.isEmpty) return null;
+    if (id.isEmpty || !(uri.startsWith('content://') || uri.startsWith('file://'))) return null;
 
     final title =
         (m['title'] ?? (isVideo ? 'Device Video' : 'Unknown Track')).toString();
@@ -436,7 +517,7 @@ class DeviceMediaService extends ChangeNotifier {
             .toString();
     final album =
         (m['album'] ?? (isVideo ? 'Device Video' : 'Device Music')).toString();
-    final folder = (m['folder'] ?? album).toString();
+    final folder = (m['folder'] ?? '').toString();
     final durationMs = (m['durationMs'] as num?)?.toInt() ?? 0;
     final dateAdded = (m['dateAdded'] as num?)?.toInt() ?? 0;
     final sizeBytes = (m['sizeBytes'] as num?)?.toInt() ?? 0;
@@ -453,7 +534,7 @@ class DeviceMediaService extends ChangeNotifier {
       title: title,
       artist: artist,
       album: album,
-      coverUrl: artPath,
+      coverUrl: artPath.startsWith('file://') ? artPath : '',
       streamUrl: uri,
       durationSeconds: (durationMs / 1000).round().clamp(1, 86400),
       hasLyrics: false,
@@ -467,6 +548,8 @@ class DeviceMediaService extends ChangeNotifier {
       dateAddedSec: dateAdded,
       sizeBytes: sizeBytes,
       folder: folder,
+      albumId: (m['albumId'] ?? '').toString(),
+      trackNumber: (m['trackNumber'] as num?)?.toInt() ?? 0,
     );
   }
 }

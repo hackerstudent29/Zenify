@@ -3,6 +3,9 @@ package com.zenify.mobile.device
 import android.content.ContentUris
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.util.Size
@@ -60,8 +63,47 @@ class ZenLocalMediaPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     }
                 }
             }
+            "thumbnail" -> {
+                val raw = call.argument<String>("uri")
+                val video = call.argument<Boolean>("video") == true
+                scope.launch {
+                    val path = try {
+                        val uri = Uri.parse(raw.orEmpty())
+                        if (uri.scheme != "content" || uri.authority != "media") null
+                        else {
+                            val file = File(artCacheDir(), "lazy_${if (video) "v" else "a"}_${uri.toString().hashCode()}.jpg")
+                            saveThumbnailIfNeeded(file) {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                    try { context.contentResolver.loadThumbnail(uri, Size(480, 480), null) }
+                                    catch (_: Exception) { embeddedThumbnail(uri, video) }
+                                } else embeddedThumbnail(uri, video)
+                            }
+                        }
+                    } catch (_: Exception) { null }
+                    withContext(Dispatchers.Main) { result.success(path) }
+                }
+            }
             else -> result.notImplemented()
         }
+    }
+
+    private fun embeddedThumbnail(uri: Uri, video: Boolean): Bitmap? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(context, uri)
+            val bitmap = if (video) retriever.getFrameAtTime(0) else {
+                val bytes = retriever.embeddedPicture ?: return null
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                var sample = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 960) sample *= 2
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            }
+            if (bitmap == null) null else {
+                val scale = minOf(1f, 480f / maxOf(bitmap.width, bitmap.height))
+                if (scale == 1f) bitmap else Bitmap.createScaledBitmap(bitmap, maxOf(1, (bitmap.width * scale).toInt()), maxOf(1, (bitmap.height * scale).toInt()), true).also { if (it !== bitmap) bitmap.recycle() }
+            }
+        } finally { retriever.release() }
     }
 
     private fun artCacheDir(): File {
@@ -108,6 +150,7 @@ class ZenLocalMediaPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.ALBUM_ID,
+            MediaStore.Audio.Media.TRACK,
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.DATE_ADDED,
             MediaStore.Audio.Media.SIZE,
@@ -130,6 +173,7 @@ class ZenLocalMediaPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
             val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
             val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+            val trackCol = cursor.getColumnIndex(MediaStore.Audio.Media.TRACK)
             val durCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
             val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
             val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
@@ -173,7 +217,9 @@ class ZenLocalMediaPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                         "title" to title,
                         "artist" to artist,
                         "album" to album,
-                        "folder" to (folder ?: album),
+                        "folder" to (folder ?: ""),
+                        "albumId" to albumId.toString(),
+                        "trackNumber" to (if (trackCol >= 0) cursor.getInt(trackCol) else 0),
                         "durationMs" to durationMs,
                         "dateAdded" to cursor.getLong(dateCol),
                         "sizeBytes" to cursor.getLong(sizeCol),
@@ -239,7 +285,7 @@ class ZenLocalMediaPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 val artist = if (!rawArtist.isNullOrBlank() && rawArtist != "<unknown>") {
                     rawArtist
                 } else {
-                    bucket?.takeIf { it.isNotBlank() } ?: "Device Video"
+                    "Unknown Artist"
                 }
 
                 val artFile = File(artDir, "vid_$id.jpg")
@@ -267,8 +313,8 @@ class ZenLocalMediaPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                         "id" to id.toString(),
                         "title" to title,
                         "artist" to artist,
-                        "album" to (bucket ?: "Device Video"),
-                        "folder" to (bucket ?: "Device Video"),
+                        "album" to "Device Video",
+                        "folder" to (bucket ?: ""),
                         "durationMs" to durationMs,
                         "dateAdded" to (if (dateCol >= 0) cursor.getLong(dateCol) else 0L),
                         "sizeBytes" to sizeBytes,

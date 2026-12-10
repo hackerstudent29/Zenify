@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
@@ -23,20 +22,21 @@ import '../../design_system/widgets/section_header.dart';
 import '../../design_system/widgets/spring_kit.dart';
 import '../../design_system/widgets/zen_dropdown.dart';
 import '../../design_system/widgets/zen_search_field.dart';
+import '../../design_system/widgets/apple_glass.dart';
 import '../../design_system/zen.dart';
 import '../../models/artist_ref.dart';
 import '../../models/playback_context.dart';
 import '../../models/track.dart';
 import '../../services/album_resolver.dart';
 import '../../services/artist_service.dart';
-import '../../services/auth_state.dart';
+import '../../services/country_service.dart';
 import '../../services/innertube_transport.dart';
 import '../../services/library_store.dart';
 import '../../services/media_router.dart';
 import '../../services/player_state.dart';
-import '../../services/zen_player.dart' show AudioPlayer;
 import '../../services/search_nav.dart';
-import '../../services/stream_resolver_service.dart';
+import '../../services/dock_visibility.dart';
+import '../../services/settings_service.dart';
 import '../details/album_screen.dart';
 import '../details/artist_screen.dart';
 import '../details/category_screen.dart';
@@ -52,9 +52,13 @@ const Color _kBlue = Color(0xFF0A84FF);
 const Color _kRed = Color(0xFFFF453A);
 
 /// Grey text appended after the typed query, e.g. "anirudh in Zenify".
-const String _kSearchScope = ' in Zenify';
+const double _kSearchFieldHeight = ZenSearchField.height;
+const double _kResultArt = 56.0;
+const double _kResultRow = 75.0;
+const double _kResultTitle = 17.0;
+const double _kResultSubtitle = 13.5;
 
-const double _kTabsH = 44.0; // pinned tab strip height
+const double _kTabsH = 48.0; // pinned tab strip height
 
 // ── Typography ───────────────────────────────────────────────────────────────
 
@@ -66,7 +70,7 @@ TextStyle _displayStyle({
   double? height,
 }) {
   return TextStyle(
-    fontFamily: 'SF Pro Display',
+    fontFamily: 'SF Pro',
     fontSize: fontSize,
     fontWeight: fontWeight,
     color: color,
@@ -241,7 +245,7 @@ String _typeLabel(SearchItem it) => switch (it) {
         ? 'Single'
         : (a.albumType.toLowerCase() == 'ep' ? 'EP' : 'Album'),
   SearchPlaylistItem _ => 'Playlist',
-  SearchVideoItem _ => 'Video',
+  SearchVideoItem _ => 'Music Video',
   _ => '',
 };
 
@@ -308,6 +312,7 @@ class _TopCand {
 // ── Text controller that renders a grey " in Zenify" after the query ─────────
 
 class _SuffixController extends TextEditingController {
+  String suffix = '';
   @override
   TextSpan buildTextSpan({
     required BuildContext context,
@@ -320,7 +325,9 @@ class _SuffixController extends TextEditingController {
       withComposing: withComposing,
     );
     final composing = value.composing;
-    if (text.isEmpty || (composing.isValid && !composing.isCollapsed)) {
+    if (suffix.isEmpty ||
+        text.isEmpty ||
+        (composing.isValid && !composing.isCollapsed)) {
       return base;
     }
     return TextSpan(
@@ -328,7 +335,7 @@ class _SuffixController extends TextEditingController {
       children: [
         base,
         TextSpan(
-          text: _kSearchScope,
+          text: suffix,
           style: style?.copyWith(color: AppColors.textTertiary),
         ),
       ],
@@ -611,7 +618,7 @@ const List<({SearchFilter filter, String label})> _kResultFilters = [
   (filter: SearchFilter.albums, label: 'Albums'),
   (filter: SearchFilter.songs, label: 'Songs'),
   (filter: SearchFilter.featuredPlaylists, label: 'Playlists'),
-  (filter: SearchFilter.videos, label: 'Videos'),
+  (filter: SearchFilter.videos, label: 'Music Videos'),
 ];
 
 enum _SearchViewPhase {
@@ -623,7 +630,7 @@ enum _SearchViewPhase {
   category,
 }
 
-const double _kEdge = 20.0;
+const double _kEdge = 18.0;
 const double _kGap = 14.0;
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -697,6 +704,16 @@ class _SearchScreenState extends State<SearchScreen>
   void _openMeta(_RecentMeta m, String q) {
     _dismissKeyboard();
     HapticFeedback.lightImpact();
+    if ((m.kind == 'song' || m.kind == 'video') && m.id != null) {
+      final local = LibraryStore.instance.allLibraryTracks
+          .where((t) => t.id == m.id)
+          .firstOrNull;
+      if (local != null) {
+        _playSong([local], 0);
+        if (local.isVideo) PlayerShell.requestOpen();
+        return;
+      }
+    }
     switch (m.kind) {
       case 'artist':
         Navigator.push(
@@ -723,6 +740,12 @@ class _SearchScreenState extends State<SearchScreen>
           browseId: m.browseId,
           isSingle: isSingMeta,
         );
+        return;
+      case 'local_playlist':
+        final playlist = LibraryStore.instance.playlists
+            .where((p) => p.id == m.id)
+            .firstOrNull;
+        if (playlist != null) _openLibraryPlaylist(playlist);
         return;
       case 'playlist':
         Navigator.push(
@@ -783,22 +806,92 @@ class _SearchScreenState extends State<SearchScreen>
 
   // Suggestions
   Timer? _suggestTimer;
-  Timer? _debounceTimer;
   int _suggestId = 0;
   int _searchRequestId = 0;
   String _lastTyped = '';
   List<String> _liveSuggestions = [];
   List<SearchItem> _liveSuggestedEntities = [];
+  String _liveMediaQuery = '';
+  bool _liveMediaLoading = false;
+  bool _tabActive = false;
+  List<Track>? _coverSource;
+  List<String> _cachedCovers = const [];
+  SearchResult? _overviewSource;
+  String _overviewQuery = '';
+  List<SearchItem> _overviewCache = const [];
+  final Map<String, ({List<SearchItem> items, DateTime expires})> _liveCache =
+      {};
+  List<SearchItem>? _readLiveCache(String query) {
+    final key = '${CountryService.instance.currentCode}|${query.toLowerCase()}';
+    final entry = _liveCache.remove(key);
+    if (entry == null || !DateTime.now().isBefore(entry.expires)) return null;
+    _liveCache[key] = entry;
+    return entry.items;
+  }
+
+  bool get _reduceSearchMotion =>
+      SettingsState.instance.reduceMotion ||
+      MediaQuery.disableAnimationsOf(context);
+
+  void _invalidateLive() {
+    _suggestTimer?.cancel();
+    _suggestId++;
+    _liveMediaLoading = false;
+  }
+
+  bool _validLive(int id, String query) =>
+      mounted &&
+      _tabActive &&
+      id == _suggestId &&
+      !_libraryScope &&
+      _submittedQuery.isEmpty &&
+      _textCtrl.text.trim() == query;
+
+  void _rememberLive(String query, List<SearchItem> items) {
+    if (items.isEmpty) return;
+    final key = '${CountryService.instance.currentCode}|${query.toLowerCase()}';
+    _liveCache.remove(key);
+    _liveCache[key] = (
+      items: items,
+      expires: DateTime.now().add(const Duration(minutes: 3)),
+    );
+    if (_liveCache.length > 32) _liveCache.remove(_liveCache.keys.first);
+    _liveMediaQuery = query;
+    _liveSuggestedEntities = items;
+  }
 
   // Search results (keyed by query+filter so stale/duplicate requests are safe)
   String _submittedQuery = '';
   String _wantedKey = '';
   String _resultsKey = '';
-  final Map<String, SearchResult> _tabResultCache = {};
+  final Map<String, ({SearchResult result, DateTime expires})> _tabResultCache =
+      {};
+  SearchResult? _readTabCache(String key) {
+    final entry = _tabResultCache.remove(key);
+    if (entry == null || !DateTime.now().isBefore(entry.expires)) return null;
+    _tabResultCache[key] = entry;
+    return entry.result;
+  }
+
+  void _writeTabCache(String key, SearchResult result) {
+    _tabResultCache.remove(key);
+    _tabResultCache[key] = (
+      result: result,
+      expires: DateTime.now().add(const Duration(minutes: 5)),
+    );
+    if (_tabResultCache.length > 40)
+      _tabResultCache.remove(_tabResultCache.keys.first);
+  }
+
   bool _isLoading = false;
   bool _isLoadingMore = false;
+  String? _lastPageAttempt;
+  int? _pendingResultId;
+  bool _ignorePhaseClear = false;
   SearchResult _searchResults = _emptyResult();
   SearchFilter _selectedFilter = SearchFilter.all;
+  bool _libraryScope = false;
+  bool _pinLanding = false;
   int _tabDir = 1; // 1 = moving right, -1 = moving left
 
   // Category page
@@ -814,48 +907,63 @@ class _SearchScreenState extends State<SearchScreen>
   @override
   void initState() {
     super.initState();
-    InnerTubeTransport.instance.prewarm();
-    _dataService.initRecents();
-    _loadMeta();
-    _resolveCategoryArtists();
-    if (CatalogDataSource.allTracks.isEmpty) {
-      CatalogDataSource.initialize();
-    }
+    // The shell keeps this tab mounted even when it is not visible.
+    // Defer search-specific startup until its first visible frame.
     _textCtrl.addListener(_onTextChanged);
     _focusNode.addListener(_onFocusChanged);
     _scrollCtrl.addListener(_onScroll);
     SearchNav.phase.addListener(_onPhase);
+    LibraryStore.instance.addListener(_invalidateLibraryIndex);
   }
 
-  final Map<String, String> _categoryArtistImages = {};
-
-  void _resolveCategoryArtists() {
-    for (final cat in _kSearchCategories) {
-      final artist = cat.artist;
-      if (artist == null || artist.isEmpty) continue;
-      final cached = ArtistService.getCachedAvatar(artist);
-      if (cached != null && cached.isNotEmpty) {
-        _categoryArtistImages[cat.title] = cached;
-      } else {
-        ArtistService.resolveArtistAvatar(artist).then((url) {
-          if (!mounted || url.isEmpty) return;
-          if (_categoryArtistImages[cat.title] != url) {
-            setState(() => _categoryArtistImages[cat.title] = url);
-          }
-        });
-      }
+  bool _startedSearch = false;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final active = DockActiveTabScope.isActiveOf(context);
+    if (_tabActive && !active) {
+      _invalidateLive();
+      _invalidateLibraryIndex();
+      _searchRequestId++;
+      // An already-submitted search has phase=off; the shell cannot emit
+      // another phase notification when leaving it. Clear after this build.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _tabActive) return;
+        if (_textCtrl.text.isNotEmpty || _submittedQuery.isNotEmpty)
+          _clearSearch();
+      });
     }
+    _tabActive = active;
+    if (!active || _startedSearch) return;
+    _startedSearch = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      InnerTubeTransport.instance.prewarm();
+      _dataService.initRecents();
+      _loadMeta();
+      // The existing catalog owner already initialises the shared catalog.
+      // Only use its notifier here; do not start another catalog fetch.
+    });
+  }
+
+  List<String> _landingCovers(List<Track> catalog) {
+    final source = catalog.isNotEmpty ? catalog : CatalogDataSource.allTracks;
+    if (!identical(_coverSource, source)) {
+      _coverSource = source;
+      _cachedCovers = _catalogCovers(source);
+    }
+    return _cachedCovers;
   }
 
   @override
   void dispose() {
     _suggestTimer?.cancel();
-    _debounceTimer?.cancel();
     _saveTimer?.cancel();
     _textCtrl.removeListener(_onTextChanged);
     _focusNode.removeListener(_onFocusChanged);
     _scrollCtrl.removeListener(_onScroll);
     SearchNav.phase.removeListener(_onPhase);
+    LibraryStore.instance.removeListener(_invalidateLibraryIndex);
     _textCtrl.dispose();
     _focusNode.dispose();
     _scrollCtrl.dispose();
@@ -865,6 +973,20 @@ class _SearchScreenState extends State<SearchScreen>
   // ── Listeners ──────────────────────────────────────────────────────────────
 
   void _onFocusChanged() {
+    if (_focusNode.hasFocus && _submittedQuery.isNotEmpty) {
+      _submittedQuery = '';
+      _textCtrl.suffix = '';
+      _lastTyped = '';
+      _selectedFilter = SearchFilter.all;
+      final previous = _searchResults;
+      if (!previous.isEmpty) {
+        final items = _overviewItems(previous).take(15).toList();
+        _rememberLive(_textCtrl.text.trim(), items);
+      }
+      _isLoading = false;
+      _onTextChanged();
+      _scrollTop();
+    }
     if (!_focusNode.hasFocus && mounted) {
       if (SearchNav.phase.value == SearchPhase.typing &&
           _textCtrl.text.trim().isEmpty &&
@@ -880,49 +1002,78 @@ class _SearchScreenState extends State<SearchScreen>
     final p = SearchNav.phase.value;
     if (p == SearchPhase.typing) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _focusNode.requestFocus();
+        if (mounted &&
+            _tabActive &&
+            SearchNav.phase.value == SearchPhase.typing)
+          _focusNode.requestFocus();
       });
     } else {
       _focusNode.unfocus();
-      if (_submittedQuery.isNotEmpty || _textCtrl.text.isNotEmpty) {
-        _clearSearch();
-      }
-      if (_activeCategory != null) {
-        _closeCategory();
+      if (!_ignorePhaseClear) {
+        if (_submittedQuery.isNotEmpty || _textCtrl.text.isNotEmpty) {
+          _clearSearch();
+        }
+        if (_activeCategory != null) {
+          _closeCategory();
+        }
       }
     }
     setState(() {});
   }
 
   void _onScroll() {
+    final landing =
+        _activeCategory == null &&
+        !_isTyping &&
+        _textCtrl.text.trim().isEmpty &&
+        _submittedQuery.isEmpty;
+    final pin = landing && _scrollCtrl.hasClients && _scrollCtrl.offset >= 58;
+    if (pin != _pinLanding && mounted) setState(() => _pinLanding = pin);
+    if (_libraryScope || _submittedQuery.isEmpty || !_tabActive) return;
     if (_selectedFilter == SearchFilter.all) return;
-    if (_isLoading || _isLoadingMore) return;
+    if (_isLoading ||
+        _isLoadingMore ||
+        _pendingResultId == _searchRequestId ||
+        _resultsKey != _wantedKey)
+      return;
     final token = _searchResults.continuation;
     if (token == null || token.isEmpty) return;
-    if (_scrollCtrl.hasClients &&
-        _scrollCtrl.position.pixels >=
-            _scrollCtrl.position.maxScrollExtent - 380) {
-      _loadMore();
+    if (!_scrollCtrl.hasClients) return;
+    final attempt = '$_wantedKey|$token';
+    if (_scrollCtrl.position.pixels <
+        _scrollCtrl.position.maxScrollExtent - 380) {
+      _lastPageAttempt = null;
+      return;
     }
+    if (_lastPageAttempt == attempt) return;
+    _lastPageAttempt = attempt;
+    _loadMore();
   }
 
   Future<void> _loadMore() async {
     if (_isLoadingMore) return;
     final key = _wantedKey;
+    final requestId = _searchRequestId;
     setState(() => _isLoadingMore = true);
     try {
       final updated = await _dataService.loadMore(
         currentResult: _searchResults,
         filter: _selectedFilter,
+        isCurrent: () =>
+            mounted &&
+            _tabActive &&
+            requestId == _searchRequestId &&
+            key == _wantedKey,
       );
-      if (mounted && key == _wantedKey) {
+      if (mounted && requestId == _searchRequestId && key == _wantedKey) {
         setState(() {
           _searchResults = updated;
+          if (!updated.isEmpty) _writeTabCache(key, updated);
           _isLoadingMore = false;
         });
       }
     } catch (_) {
-      if (mounted && key == _wantedKey) {
+      if (mounted && requestId == _searchRequestId && key == _wantedKey) {
         setState(() => _isLoadingMore = false);
       }
     }
@@ -934,73 +1085,111 @@ class _SearchScreenState extends State<SearchScreen>
     final q = _textCtrl.text.trim();
     if (q == _lastTyped) return;
     _lastTyped = q;
-    _suggestTimer?.cancel();
-    _debounceTimer?.cancel();
-    final suggestId = ++_suggestId;
-
-    if (q.isEmpty) {
-      _wantedKey = '';
-      setState(() {
-        _liveSuggestions = [];
-        _liveSuggestedEntities = [];
-        if (_submittedQuery.isNotEmpty || !_searchResults.isEmpty) {
-          _submittedQuery = '';
-          _searchResults = _emptyResult();
-          _resultsKey = '';
-          _isLoading = false;
-          _selectedFilter = SearchFilter.all;
-        }
-      });
-      return;
-    }
-
-    final searchId = ++_searchRequestId;
-    final queryChangedFromSubmitted =
-        q.toLowerCase() != _submittedQuery.toLowerCase();
-
-    // Show live YTM suggestions + entities while typing instead of polluting with Home Feed tracks.
+    _invalidateLive();
+    final suggestId = _suggestId;
+    ++_searchRequestId;
+    _textCtrl.suffix = '';
+    final cached = _readLiveCache(q);
     setState(() {
-      _liveSuggestions = _dataService.getInstantLocalSuggestions(q);
-      if (queryChangedFromSubmitted) {
-        _submittedQuery = '';
-        _searchResults = _emptyResult();
-        _resultsKey = '';
-        _wantedKey = '';
+      _submittedQuery = '';
+      _selectedFilter = SearchFilter.all;
+      _wantedKey = '';
+      _resultsKey = '';
+      _searchResults = _emptyResult();
+      _isLoading = false;
+      _isLoadingMore = false;
+      _liveSuggestions = q.isEmpty || _libraryScope
+          ? []
+          : _dataService.getInstantLocalSuggestions(q);
+      if (q.isEmpty || _libraryScope) {
+        _liveMediaQuery = '';
         _liveSuggestedEntities = [];
-        _isLoading = false;
+      } else if (cached != null && cached.isNotEmpty) {
+        _liveMediaQuery = q;
+        _liveSuggestedEntities = cached;
+      } else {
+        // Retain only relevant preview cards while a related query is edited.
+        // An empty suggestions response must not remove useful media.
+        final lower = q.toLowerCase();
+        final previous = _liveMediaQuery.toLowerCase();
+        if (previous.isEmpty ||
+            !(lower.startsWith(previous) || previous.startsWith(lower))) {
+          _liveSuggestedEntities = [];
+          _liveMediaQuery = '';
+        } else {
+          _liveSuggestedEntities = _liveSuggestedEntities
+              .where(
+                (item) => '${item.title} ${item.subtitle}'
+                    .toLowerCase()
+                    .contains(lower),
+              )
+              .toList();
+        }
+        _liveMediaLoading = q.length >= 2;
       }
     });
+    if (q.isEmpty || _libraryScope || !_tabActive) return;
 
-    // 1. Live suggestions + recommended entities (40ms)
-    _suggestTimer = Timer(const Duration(milliseconds: 40), () async {
-      try {
-        final bundle = await _dataService.getSuggestionBundle(q);
-        if (mounted && suggestId == _suggestId) {
+    // Autocomplete and media have independent outputs. Give rich suggestions
+    // a short head start, then hedge with media only if still needed.
+    _suggestTimer = Timer(const Duration(milliseconds: 220), () async {
+      if (!_validLive(suggestId, q)) return;
+      var richArrived = false;
+      var mediaArrived = false;
+      final suggestions = () async {
+        try {
+          final bundle = await _dataService.getSuggestionBundle(q);
+          if (!_validLive(suggestId, q)) return;
+          final recommended = bundle.recommendedItems
+              .where(_isSupportedMedia)
+              .take(15)
+              .toList();
+          richArrived = recommended.isNotEmpty;
+          if (bundle.queries.isEmpty && !richArrived) return;
           setState(() {
-            _liveSuggestions = bundle.queries;
-            _liveSuggestedEntities = bundle.recommendedItems;
+            if (bundle.queries.isNotEmpty) _liveSuggestions = bundle.queries;
+            // A late autocomplete reply must not replace full media results.
+            if (richArrived && !mediaArrived && cached == null) {
+              _rememberLive(q, recommended);
+              _liveMediaLoading = false;
+            }
           });
+        } catch (_) {
+          /* Keep the current preview on network errors. */
         }
-      } catch (_) {}
+      }();
+      final media = () async {
+        if (q.length < 2 || cached != null) return;
+        await Future<void>.delayed(const Duration(milliseconds: 140));
+        if (!_validLive(suggestId, q) || richArrived) return;
+        try {
+          final cards = await _dataService.getTypeaheadMedia(
+            q,
+            limit: 15,
+            skipSuggestions: true,
+            isCurrent: () => _validLive(suggestId, q),
+          );
+          if (!_validLive(suggestId, q) || cards.isEmpty) return;
+          mediaArrived = true;
+          setState(() {
+            _rememberLive(q, cards);
+            _liveMediaLoading = false;
+          });
+        } catch (_) {
+          /* Keep the current preview. */
+        }
+      }();
+      await Future.wait<void>([suggestions, media]);
+      if (_validLive(suggestId, q) && _liveMediaLoading) {
+        setState(() => _liveMediaLoading = false);
+      }
     });
-
-    // 2. Instant cache hit (0ms) or fast debounced search (80ms) after typing pauses
-    final instantKey = _keyOf(q, _selectedFilter);
-    final instantCached = _tabResultCache[instantKey];
-    if (instantCached != null && !instantCached.isEmpty) {
-      _executeSearch(q, searchId, filter: _selectedFilter);
-    } else {
-      _debounceTimer = Timer(const Duration(milliseconds: 80), () {
-        if (mounted && _lastTyped == q) {
-          _executeSearch(q, searchId, filter: _selectedFilter);
-        }
-      });
-    }
   }
 
   // ── Search execution ───────────────────────────────────────────────────────
 
-  String _keyOf(String q, SearchFilter f) => '${f.name}|${q.toLowerCase()}';
+  String _keyOf(String q, SearchFilter f) =>
+      '${CountryService.instance.currentCode}|${f.name}|${q.toLowerCase()}';
 
   Future<void> _executeSearch(
     String query,
@@ -1008,9 +1197,10 @@ class _SearchScreenState extends State<SearchScreen>
     SearchFilter filter = SearchFilter.all,
   }) async {
     final key = _keyOf(query, filter);
+    if (!mounted || id != _searchRequestId || !_tabActive) return;
     _wantedKey = key;
 
-    final cachedTab = _tabResultCache[key];
+    final cachedTab = _readTabCache(key);
     if (cachedTab != null && !cachedTab.isEmpty) {
       if (mounted) {
         setState(() {
@@ -1023,66 +1213,63 @@ class _SearchScreenState extends State<SearchScreen>
       return;
     }
 
-    if (!_isLoading) {
+    // BitChord-style prefixMatch: show closest cached prefix immediately
+    // while the exact query fetches in the background.
+    final prefixHit = _dataService.findPrefixCached(query, filter: filter);
+    if (prefixHit != null && !prefixHit.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _searchResults = prefixHit;
+          _resultsKey = '';
+          _submittedQuery = query;
+          _isLoading = false;
+        });
+      }
+    } else if (!_isLoading) {
       setState(() => _isLoading = true);
     }
 
-    // Safety failsafe: never allow _isLoading to remain true for more than 5 seconds
-    Timer(const Duration(seconds: 5), () {
-      if (mounted && _isLoading && id == _searchRequestId) {
-        setState(() => _isLoading = false);
-      }
-    });
-
+    _pendingResultId = id;
     try {
-      void applySearchResults(SearchResult results) {
-        if (!mounted) return;
-        if (!results.isEmpty) {
-          if (_tabResultCache.length >= 40) {
-            _tabResultCache.remove(_tabResultCache.keys.first);
-          }
-          _tabResultCache[key] = results;
+      bool isCurrent() =>
+          mounted &&
+          _tabActive &&
+          id == _searchRequestId &&
+          _wantedKey == key &&
+          !_libraryScope;
+      void applySearchResults(
+        SearchResult results, {
+        bool finalResult = false,
+      }) {
+        if (!isCurrent()) return;
+        // Only completed, non-empty results are cached. Preliminary results
+        // should not prevent later refreshes from retrieving the full set.
+        if (finalResult && !results.isEmpty) _writeTabCache(key, results);
+        if (results.isEmpty && !_searchResults.isEmpty) {
+          if (_isLoading) setState(() => _isLoading = false);
+          return;
         }
-        if (id == _searchRequestId || _wantedKey == key) {
-          // Prewarm top playable search results so tapping a song starts playback immediately.
-          final prewarmIds = <String>[
-            if (results.topResult != null &&
-                (results.topResult!.item.type == SearchItemType.song ||
-                    results.topResult!.item.type == SearchItemType.video))
-              results.topResult!.item.id,
-            ...results.songs.take(2).map((s) => s.id),
-          ];
-          if (prewarmIds.isNotEmpty) {
-            unawaited(() async {
-              if (await AudioPlayer.isMeteredConnection() || !mounted ||
-                  id != _searchRequestId) return;
-              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-                context.read<PlayerState>().prefetchTracks(prewarmIds.take(2).toList());
-              } else {
-                StreamResolverService.instance.prewarmTrackIds(prewarmIds, limit: 2);
-              }
-            }());
-          }
-          setState(() {
-            _searchResults = results;
-            _resultsKey = key;
-            _submittedQuery = query;
-            _isLoading = false;
-          });
-        }
+        if (identical(_searchResults, results) &&
+            !_isLoading &&
+            (!finalResult || _resultsKey == key))
+          return;
+        setState(() {
+          _searchResults = results;
+          _resultsKey = finalResult ? key : '';
+          _submittedQuery = query;
+          _isLoading = false;
+        });
       }
 
-      final results = await _dataService
-          .search(
-            query: query,
-            filter: filter,
-            onPreliminary: applySearchResults,
-          )
-          .timeout(
-            const Duration(seconds: 5),
-            onTimeout: () => _tabResultCache[key] ?? _emptyResult(),
-          );
-      applySearchResults(results);
+      // The service bounds individual network stages. Do not truncate a
+      // legitimate native/offline fallback with an unrelated UI deadline.
+      final results = await _dataService.search(
+        query: query,
+        filter: filter,
+        isCurrent: isCurrent,
+        onPreliminary: (result) => applySearchResults(result),
+      );
+      applySearchResults(results, finalResult: true);
     } catch (e, st) {
       if (kDebugMode) {
         debugPrint(
@@ -1093,6 +1280,7 @@ class _SearchScreenState extends State<SearchScreen>
         setState(() => _isLoading = false);
       }
     } finally {
+      if (_pendingResultId == id) _pendingResultId = null;
       if (mounted && id == _searchRequestId && _isLoading) {
         setState(() => _isLoading = false);
       }
@@ -1102,12 +1290,12 @@ class _SearchScreenState extends State<SearchScreen>
   void _submitSearch(String query, {SearchFilter filter = SearchFilter.all}) {
     final clean = query.trim();
     if (clean.isEmpty) return;
-    _suggestTimer?.cancel();
-    _debounceTimer?.cancel();
-    _suggestId++;
+    _invalidateLive();
     _dismissKeyboard();
     if (SearchNav.phase.value == SearchPhase.typing) {
+      _ignorePhaseClear = true;
       SearchNav.phase.value = SearchPhase.off;
+      _ignorePhaseClear = false;
     }
     _lastTyped = clean;
     if (_textCtrl.text.trim() != clean) {
@@ -1117,15 +1305,33 @@ class _SearchScreenState extends State<SearchScreen>
       );
     }
     _dataService.addRecent(clean);
+    _textCtrl.suffix = _libraryScope ? ' in Your Library' : ' in Zenify Music';
+    if (_libraryScope) {
+      setState(() {
+        _submittedQuery = clean;
+        _selectedFilter = filter;
+        _activeCategory = null;
+        _isLoading = false;
+        _isLoadingMore = false;
+      });
+      _scrollTop();
+      return;
+    }
 
     final key = _keyOf(clean, filter);
-    final cached = _resultsKey == key && !_searchResults.isEmpty;
+    final cached =
+        _resultsKey == key &&
+        _readTabCache(key) != null &&
+        !_searchResults.isEmpty;
     final id = ++_searchRequestId;
+    _lastPageAttempt = null;
     setState(() {
       _submittedQuery = clean;
+      _wantedKey = key;
       _activeCategory = null;
       _liveSuggestions = [];
       _selectedFilter = filter;
+      _isLoadingMore = false;
       _isLoading = !cached;
       if (!cached) {
         _searchResults = _emptyResult();
@@ -1144,16 +1350,28 @@ class _SearchScreenState extends State<SearchScreen>
         : _textCtrl.text.trim();
     if (_selectedFilter == filter || currentQ.isEmpty) return;
     HapticFeedback.selectionClick();
+    if (_libraryScope) {
+      setState(() {
+        _tabDir = _filterIndex(filter) >= _filterIndex(_selectedFilter)
+            ? 1
+            : -1;
+        _selectedFilter = filter;
+      });
+      _scrollTop();
+      return;
+    }
     final key = _keyOf(currentQ, filter);
-    final cachedTab = _tabResultCache[key];
+    final cachedTab = _readTabCache(key);
     final hasCachedForFilter = cachedTab != null && !cachedTab.isEmpty;
     final oldIdx = _filterIndex(_selectedFilter);
     final newIdx = _filterIndex(filter);
     final id = ++_searchRequestId;
+    _lastPageAttempt = null;
     setState(() {
       _tabDir = newIdx >= oldIdx ? 1 : -1;
       _selectedFilter = filter;
       _wantedKey = key;
+      _isLoadingMore = false;
       if (hasCachedForFilter) {
         _searchResults = cachedTab;
         _resultsKey = key;
@@ -1183,12 +1401,15 @@ class _SearchScreenState extends State<SearchScreen>
 
   void _clearSearch() {
     _suggestTimer?.cancel();
-    _debounceTimer?.cancel();
     _suggestId++;
     _searchRequestId++;
+    _lastPageAttempt = null;
+    _liveMediaLoading = false;
+    _liveMediaQuery = '';
     _wantedKey = '';
     _resultsKey = '';
     _submittedQuery = '';
+    _textCtrl.suffix = '';
     _lastTyped = '';
     _textCtrl.clear();
     setState(() {
@@ -1205,7 +1426,9 @@ class _SearchScreenState extends State<SearchScreen>
     _suggestTimer?.cancel();
     _dismissKeyboard();
     SearchNav.phase.value = SearchPhase.off;
-    _clearSearch();
+    if (_textCtrl.text.isNotEmpty || _submittedQuery.isNotEmpty) _clearSearch();
+    setState(() => _libraryScope = false);
+    _scrollTop();
   }
 
   bool get _isTyping =>
@@ -1214,8 +1437,9 @@ class _SearchScreenState extends State<SearchScreen>
   void _goBack() {
     if (_isTyping) {
       _cancelSearch();
-    } else if (_submittedQuery.isNotEmpty) {
+    } else if (_submittedQuery.isNotEmpty || _textCtrl.text.trim().isNotEmpty) {
       _clearSearch();
+      _scrollTop();
     } else if (_activeCategory != null) {
       _closeCategory();
     } else {
@@ -1226,10 +1450,14 @@ class _SearchScreenState extends State<SearchScreen>
   /// Tapping the big search bar on the landing page.
   void _activateSearch() {
     HapticFeedback.selectionClick();
+    _scrollTop();
     if (SearchNav.phase.value == SearchPhase.typing) {
       setState(() {});
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _focusNode.requestFocus();
+        if (mounted &&
+            _tabActive &&
+            SearchNav.phase.value == SearchPhase.typing)
+          _focusNode.requestFocus();
       });
     } else {
       SearchNav.phase.value = SearchPhase.typing;
@@ -1238,11 +1466,7 @@ class _SearchScreenState extends State<SearchScreen>
 
   void _scrollTop() {
     if (_scrollCtrl.hasClients && _scrollCtrl.offset > 0) {
-      _scrollCtrl.animateTo(
-        0,
-        duration: const Duration(milliseconds: 340),
-        curve: const _SpringCurve(Springs.smooth),
-      );
+      _scrollCtrl.jumpTo(0);
     }
   }
 
@@ -1250,6 +1474,77 @@ class _SearchScreenState extends State<SearchScreen>
     if (item.title.trim().isEmpty) return;
     _dataService.addRecent(item.title);
     _stash(_norm(item.title), item);
+  }
+
+  void _rememberLibraryTrack(Track track) {
+    final key = _norm(track.title);
+    if (key.isEmpty) return;
+    _recentItems.remove(key);
+    _recentMeta[key] = _RecentMeta(
+      kind: track.isVideo ? 'video' : 'song',
+      title: track.title,
+      sub: '${track.isVideo ? 'Music Video' : 'Song'} · ${track.artist}',
+      rawSub: track.artist,
+      image: track.coverUrl,
+      id: track.id,
+      durationSeconds: track.durationSeconds,
+    );
+    _dataService.addRecent(track.title);
+    _saveMeta();
+  }
+
+  void _openLibraryPlaylist(UserPlaylist playlist) {
+    final tracks = LibraryStore.instance.playlistTracks(playlist);
+    final key = _norm(playlist.name);
+    _recentItems.remove(key);
+    _recentMeta[key] = _RecentMeta(
+      kind: 'local_playlist',
+      title: playlist.name,
+      sub: 'Playlist · ${tracks.length} songs',
+      rawSub: '',
+      image: tracks.isEmpty ? '' : tracks.first.coverUrl,
+      id: playlist.id,
+    );
+    _dataService.addRecent(playlist.name);
+    _saveMeta();
+    _dismissKeyboard();
+    Navigator.of(context).push(
+      ZenPageRoute(
+        builder: (routeContext) => Scaffold(
+          backgroundColor: Colors.black,
+          appBar: AppBar(
+            backgroundColor: Colors.black,
+            foregroundColor: Colors.white,
+            title: Text(playlist.name),
+          ),
+          body: SafeArea(
+            top: false,
+            child: ListView(
+              padding: const EdgeInsets.only(bottom: 180),
+              children: [
+                for (var i = 0; i < tracks.length; i++)
+                  _searchRow(
+                    title: tracks[i].title,
+                    subtitle: tracks[i].artist,
+                    image: tracks[i].coverUrl,
+                    video: tracks[i].isVideo,
+                    onTap: () {
+                      _rememberLibraryTrack(tracks[i]);
+                      _playSong(tracks, i, title: playlist.name);
+                      if (tracks[i].isVideo) PlayerShell.requestOpen();
+                    },
+                    onMore: (anchor) => ZenDropdown.showTrackMenu(
+                      context: routeContext,
+                      track: tracks[i],
+                      anchor: anchor,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   void _removeRecent(String q) {
@@ -1419,14 +1714,22 @@ class _SearchScreenState extends State<SearchScreen>
         track.id == 'yt-$activeTrackId';
   }
 
-  void _showMore(SearchItem item) {
+  void _showMore(SearchItem item, {Offset? anchor}) {
     HapticFeedback.mediumImpact();
     if (item is SearchSongItem) {
-      ZenDropdown.showTrackMenu(context: context, track: item.toTrack());
+      ZenDropdown.showTrackMenu(
+        context: context,
+        track: item.toTrack(),
+        anchor: anchor,
+      );
       return;
     }
     if (item is SearchVideoItem) {
-      ZenDropdown.showTrackMenu(context: context, track: item.toTrack());
+      ZenDropdown.showTrackMenu(
+        context: context,
+        track: item.toTrack(),
+        anchor: anchor,
+      );
       return;
     }
     final store = LibraryStore.instance;
@@ -1472,6 +1775,7 @@ class _SearchScreenState extends State<SearchScreen>
     final shareKind = item is SearchArtistItem ? 'artist' : 'album';
     ZenDropdown.show(
       context: context,
+      anchor: anchor,
       title: item.title,
       subtitle: sub.isNotEmpty ? sub : null,
       coverUrl: img,
@@ -1498,44 +1802,33 @@ class _SearchScreenState extends State<SearchScreen>
     final hasQuery = effectiveQuery.isNotEmpty;
     final category = _activeCategory;
 
-    final showSuggestions =
-        typing &&
-        !_isLoading &&
-        _searchResults.isEmpty &&
-        (_submittedQuery.isEmpty ||
-            _liveSuggestions.isNotEmpty ||
-            _liveSuggestedEntities.isNotEmpty);
-
     final _SearchViewPhase phase;
-    if (_submittedQuery.isNotEmpty && !_searchResults.isEmpty) {
-      phase = _SearchViewPhase.results;
-    } else if (typing && !hasQuery) {
-      phase = _SearchViewPhase.recents;
-    } else if (category != null) {
+    if (category != null) {
       phase = _SearchViewPhase.category;
-    } else if (!hasQuery) {
-      phase = _SearchViewPhase.landing;
-    } else if (!_searchResults.isEmpty) {
-      // Live answers while typing
-      phase = _SearchViewPhase.results;
-    } else if (_isLoading && _searchResults.isEmpty) {
-      phase = _SearchViewPhase.loading;
-    } else if (showSuggestions) {
+    } else if (_submittedQuery.isNotEmpty) {
+      phase = _isLoading && _searchResults.isEmpty && !_libraryScope
+          ? _SearchViewPhase.loading
+          : _SearchViewPhase.results;
+    } else if (hasQuery) {
       phase = _SearchViewPhase.suggestions;
+    } else if (typing) {
+      phase = _SearchViewPhase.recents;
     } else {
-      phase = _isLoading ? _SearchViewPhase.loading : _SearchViewPhase.results;
+      phase = _SearchViewPhase.landing;
     }
 
     final showBack = typing || hasQuery || category != null;
     final useSearchBar = typing || hasQuery;
     final showTabs =
         phase == _SearchViewPhase.results || phase == _SearchViewPhase.loading;
-    final barBlock = topPad + 14 + ZenSearchField.height + 10;
+    final showScope = phase == _SearchViewPhase.suggestions;
+    final barBlock = topPad + 8 + _kSearchFieldHeight + 6;
 
     final double spacer = switch (phase) {
       _SearchViewPhase.landing => topPad + 10,
       _SearchViewPhase.category => 0,
-      _SearchViewPhase.recents || _SearchViewPhase.suggestions => barBlock + 6,
+      _SearchViewPhase.recents => barBlock + 6,
+      _SearchViewPhase.suggestions => barBlock + _kTabsH + 4,
       _SearchViewPhase.loading ||
       _SearchViewPhase.results => barBlock + _kTabsH + 4,
     };
@@ -1547,82 +1840,41 @@ class _SearchScreenState extends State<SearchScreen>
         _goBack();
       },
       child: Scaffold(
-        backgroundColor: AppColors.bg,
+        backgroundColor: Colors.black,
         body: Stack(
           children: [
-            CustomScrollView(
-              controller: _scrollCtrl,
-              key: const PageStorageKey<String>('search_scroll_view'),
-              keyboardDismissBehavior: hasQuery
-                  ? ScrollViewKeyboardDismissBehavior.onDrag
-                  : ScrollViewKeyboardDismissBehavior.manual,
-              physics: const ClampingScrollPhysics(
-                parent: AlwaysScrollableScrollPhysics(),
-              ),
-              slivers: [
-                SliverToBoxAdapter(
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 380),
-                    curve: Curves.easeOutCubic,
-                    height: spacer,
-                  ),
+            GestureDetector(
+              onHorizontalDragEnd: showTabs && !_libraryScope
+                  ? (d) {
+                      final v = d.primaryVelocity ?? 0;
+                      if (v < -450) _swipeTab(1);
+                      if (v > 450) _swipeTab(-1);
+                    }
+                  : null,
+              child: CustomScrollView(
+                controller: _scrollCtrl,
+                key: const PageStorageKey<String>('search_scroll_view'),
+                keyboardDismissBehavior: hasQuery
+                    ? ScrollViewKeyboardDismissBehavior.onDrag
+                    : ScrollViewKeyboardDismissBehavior.manual,
+                physics: const ClampingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
                 ),
-                SliverToBoxAdapter(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 340),
-                    switchInCurve: const _SpringCurve(Springs.smooth),
-                    switchOutCurve: Curves.easeInCubic,
-                    layoutBuilder: (currentChild, previousChildren) {
-                      return Stack(
-                        alignment: Alignment.topCenter,
-                        children: [...previousChildren, ?currentChild],
-                      );
-                    },
-                    transitionBuilder: (child, anim) {
-                      final slide = Tween<Offset>(
-                        begin: const Offset(0, 0.025),
-                        end: Offset.zero,
-                      ).animate(anim);
-                      return FadeTransition(
-                        opacity: anim,
-                        child: SlideTransition(position: slide, child: child),
-                      );
-                    },
-                    child: switch (phase) {
-                      _SearchViewPhase.landing => _buildLanding(
-                        key: const ValueKey('phase_landing'),
-                      ),
-                      _SearchViewPhase.recents => _buildRecents(
-                        key: const ValueKey('phase_recents'),
-                      ),
-                      _SearchViewPhase.suggestions => _buildSuggestions(
-                        key: const ValueKey('phase_suggestions'),
-                      ),
-                      _SearchViewPhase.loading => const _SearchShimmerView(
-                        key: ValueKey('phase_loading'),
-                      ),
-                      _SearchViewPhase.results => _buildResults(
-                        key: ValueKey('phase_results_$_submittedQuery'),
-                      ),
-                      _SearchViewPhase.category => _buildCategoryPage(
-                        category!,
-                        topPad,
-                        key: ValueKey('phase_category_${category.title}'),
-                      ),
-                    },
-                  ),
-                ),
-                if (_isLoadingMore)
-                  const SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(vertical: 20),
-                      child: Center(
-                        child: CupertinoActivityIndicator(radius: 12),
+                slivers: [
+                  SliverToBoxAdapter(child: SizedBox(height: spacer)),
+                  ..._phaseSlivers(phase, category, topPad, barBlock),
+                  if (_isLoadingMore)
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 20),
+                        child: Center(
+                          child: CupertinoActivityIndicator(radius: 12),
+                        ),
                       ),
                     ),
-                  ),
-                SliverToBoxAdapter(child: SizedBox(height: 180 + bottomPad)),
-              ],
+                  SliverToBoxAdapter(child: SizedBox(height: 180 + bottomPad)),
+                ],
+              ),
             ),
 
             // Pinned tab strip (Top Results · Artists · Albums · Songs …)
@@ -1631,8 +1883,12 @@ class _SearchScreenState extends State<SearchScreen>
               left: 0,
               right: 0,
               child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 320),
-                reverseDuration: const Duration(milliseconds: 180),
+                duration: _reduceSearchMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 210),
+                reverseDuration: _reduceSearchMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 140),
                 transitionBuilder: (child, anim) => FadeTransition(
                   opacity: anim,
                   child: SlideTransition(
@@ -1645,19 +1901,23 @@ class _SearchScreenState extends State<SearchScreen>
                     child: child,
                   ),
                 ),
-                child: showTabs
-                    ? ClipRect(
-                        key: const ValueKey('tabs_on'),
-                        child: BackdropFilter(
-                          filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                          child: Container(
-                            color: AppColors.bg.withValues(alpha: 0.86),
-                            child: _SearchFilterBar(
-                              selectedFilter: _selectedFilter,
-                              onSelected: _onFilterSelected,
-                            ),
-                          ),
-                        ),
+                layoutBuilder: (current, previous) => Stack(
+                  alignment: Alignment.topCenter,
+                  children: [
+                    for (final old in previous) IgnorePointer(child: old),
+                    ?current,
+                  ],
+                ),
+                child: (showTabs || showScope)
+                    ? ColoredBox(
+                        key: ValueKey(showScope ? 'scope_on' : 'tabs_on'),
+                        color: const Color(0xFF101012),
+                        child: showScope
+                            ? _scopeBar()
+                            : _SearchFilterBar(
+                                selectedFilter: _selectedFilter,
+                                onSelected: _onFilterSelected,
+                              ),
                       )
                     : const SizedBox.shrink(key: ValueKey('tabs_off')),
               ),
@@ -1670,8 +1930,12 @@ class _SearchScreenState extends State<SearchScreen>
               left: 0,
               right: 0,
               child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 340),
-                reverseDuration: const Duration(milliseconds: 200),
+                duration: _reduceSearchMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 220),
+                reverseDuration: _reduceSearchMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 150),
                 transitionBuilder: (child, anim) => FadeTransition(
                   opacity: anim,
                   child: SlideTransition(
@@ -1679,21 +1943,29 @@ class _SearchScreenState extends State<SearchScreen>
                       Tween<Offset>(
                         begin: const Offset(0, -0.12),
                         end: Offset.zero,
-                      ).chain(CurveTween(curve: const _SpringCurve())),
+                      ).chain(CurveTween(curve: Curves.easeOutCubic)),
                     ),
                     child: child,
                   ),
                 ),
                 layoutBuilder: (current, previous) => Stack(
                   alignment: Alignment.topCenter,
-                  children: [...previous, ?current],
+                  children: [
+                    for (final old in previous) IgnorePointer(child: old),
+                    ?current,
+                  ],
                 ),
                 child: useSearchBar
                     ? KeyedSubtree(
                         key: const ValueKey('top_search_bar'),
                         child: _buildTopBar(topPad),
                       )
-                    : (category != null
+                    : (phase == _SearchViewPhase.landing && _pinLanding
+                          ? KeyedSubtree(
+                              key: const ValueKey('pinned_landing'),
+                              child: _buildTopBar(topPad, launcher: true),
+                            )
+                          : category != null
                           ? KeyedSubtree(
                               key: const ValueKey('top_header_cat'),
                               child: DynamicIslandHeader(
@@ -1719,24 +1991,105 @@ class _SearchScreenState extends State<SearchScreen>
   }
 
   /// Apple Music style field: ← [ query in Zenify        ✕ ]
-  Widget _buildTopBar(double topPad) {
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-        child: Container(
-          color: AppColors.bg.withValues(alpha: 0.86),
-          padding: EdgeInsets.fromLTRB(16, topPad + 14, 16, 10),
-          child: ZenSearchField(
-            controller: _textCtrl,
-            focusNode: _focusNode,
-            onSubmitted: _submitSearch,
-            onClear: _clearSearch,
-            onBack: _goBack,
-          ),
-        ),
-      ),
+  Widget _buildTopBar(double topPad, {bool launcher = false}) {
+    return Container(
+      color: const Color(0xFF101012),
+      padding: EdgeInsets.fromLTRB(_kEdge, topPad + 8, _kEdge, 6),
+      child: _searchField(launcher: launcher),
     );
   }
+
+  Widget _searchField({bool launcher = false}) {
+    if (launcher) {
+      return ZenSearchField.launcher(onActivate: _activateSearch);
+    }
+    return ZenSearchField(
+      controller: _textCtrl,
+      focusNode: _focusNode,
+      onSubmitted: _submitSearch,
+      onBack: _goBack,
+      onClear: () {
+        _clearSearch();
+        _activateSearch();
+      },
+    );
+  }
+
+  void _setScope(bool library) {
+    if (_libraryScope == library) return;
+    _suggestTimer?.cancel();
+    ++_suggestId;
+    ++_searchRequestId;
+    setState(() {
+      _libraryScope = library;
+      _lastTyped = '';
+      _submittedQuery = '';
+      _wantedKey = '';
+      _selectedFilter = SearchFilter.all;
+      _searchResults = _emptyResult();
+      _liveSuggestions = [];
+      _liveSuggestedEntities = [];
+      _liveMediaQuery = '';
+      _liveMediaLoading = false;
+      _isLoading = false;
+      _isLoadingMore = false;
+    });
+    _onTextChanged();
+    _scrollTop();
+  }
+
+  Widget _scopeBar() => LayoutBuilder(
+    builder: (context, constraints) {
+      final half = constraints.maxWidth / 2;
+      return SizedBox(
+        height: _kTabsH,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: Row(
+                children: [
+                  for (final library in [false, true])
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => _setScope(library),
+                        child: Center(
+                          child: Text(
+                            library ? 'YOUR LIBRARY' : 'ZENIFY MUSIC',
+                            style: _bodyStyle(
+                              fontSize: 13,
+                              color: _libraryScope == library
+                                  ? _kBlue
+                                  : const Color(0xFF8E8E93),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              child: Divider(height: 1, color: Color(0xFF292929)),
+            ),
+            AnimatedPositioned(
+              duration: _reduceSearchMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              bottom: 0,
+              left: _libraryScope ? half : 0,
+              width: half,
+              height: 2,
+              child: const ColoredBox(color: _kBlue),
+            ),
+          ],
+        ),
+      );
+    },
+  );
 
   List<String> _catalogCovers(List<Track> src) {
     final seen = <String>{};
@@ -1973,33 +2326,29 @@ class _SearchScreenState extends State<SearchScreen>
             final s = songs[i];
             final track = s.toTrack();
             final isActive = _isTrackActive(track, active.id);
-            return SpringIn(
-              delayMs: i < 10 ? i * 22 : 0,
-              rise: 12,
-              child: Column(
-                children: [
-                  _SongRow(
-                    item: s,
-                    rank: ranked ? i + 1 : null,
-                    typeLabel: typeLabel,
-                    isActive: isActive,
-                    isPlaying: isActive && active.playing,
-                    onTap: () {
-                      HapticFeedback.lightImpact();
-                      _rememberItem(s);
-                      final activeQ = _textCtrl.text.trim().isNotEmpty
-                          ? _textCtrl.text.trim()
-                          : _submittedQuery;
-                      if (activeQ.isNotEmpty) {
-                        _dataService.recordQueryAffinity(activeQ, s);
-                      }
-                      _playSong([track], 0);
-                    },
-                    onMore: () => _showMore(s),
-                  ),
-                  if (i < songs.length - 1) _divider(ranked ? 117 : 87),
-                ],
-              ),
+            return Column(
+              children: [
+                _SongRow(
+                  item: s,
+                  rank: ranked ? i + 1 : null,
+                  typeLabel: typeLabel,
+                  isActive: isActive,
+                  isPlaying: isActive && active.playing,
+                  onTap: () {
+                    HapticFeedback.lightImpact();
+                    _rememberItem(s);
+                    final activeQ = _textCtrl.text.trim().isNotEmpty
+                        ? _textCtrl.text.trim()
+                        : _submittedQuery;
+                    if (activeQ.isNotEmpty) {
+                      _dataService.recordQueryAffinity(activeQ, s);
+                    }
+                    _playSong([track], 0);
+                  },
+                  onMore: (anchor) => _showMore(s, anchor: anchor),
+                ),
+                if (i < songs.length - 1) _divider(ranked ? 117 : 87),
+              ],
             );
           }),
         );
@@ -2007,33 +2356,18 @@ class _SearchScreenState extends State<SearchScreen>
     );
   }
 
-  Widget _likeCircle(Track track) {
-    final store = LibraryStore.instance;
-    return AnimatedBuilder(
-      animation: store,
-      builder: (context, _) {
-        final liked = store.isLiked(track);
-        return ZenActionCircle(
-          size: 44,
-          iconSize: 20,
-          active: liked,
-          icon: liked ? CupertinoIcons.star_fill : CupertinoIcons.star,
-          onTap: () => store.toggleLike(track),
-        );
-      },
-    );
-  }
-
-  Widget _moreButton(VoidCallback onTap) {
-    return PressableScale(
-      scale: 0.88,
-      onTap: onTap,
-      child: const Padding(
-        padding: EdgeInsets.all(8),
-        child: Icon(
-          Icons.more_vert_rounded,
-          size: 22,
-          color: AppColors.textSecondary,
+  Widget _moreButton(ValueChanged<Offset?> onTap) {
+    return Builder(
+      builder: (context) => PressableScale(
+        scale: 0.88,
+        onTap: () => onTap(ZenDropdown.anchorOf(context)),
+        child: const Padding(
+          padding: EdgeInsets.all(8),
+          child: Icon(
+            Icons.more_vert_rounded,
+            size: 22,
+            color: AppColors.textSecondary,
+          ),
         ),
       ),
     );
@@ -2044,126 +2378,251 @@ class _SearchScreenState extends State<SearchScreen>
   // ═══════════════════════════════════════════════════════════════════════════
 
   Widget _buildProfileAvatar(BuildContext context) {
-    return Consumer<AuthState>(
-      builder: (context, auth, _) {
-        final avatar = auth.user?.avatarUrl;
-        return PressableScale(
-          scale: 0.88,
-          onTap: () {
-            HapticFeedback.lightImpact();
-            Navigator.of(context, rootNavigator: true).push(
-              CupertinoPageRoute<void>(builder: (_) => const ProfileScreen()),
+    return Builder(
+      builder: (buttonContext) => Tooltip(
+        message: 'Search options',
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () async {
+            final selection = await ZenDropdown.showCompact<String>(
+              context: buttonContext,
+              anchor: ZenDropdown.anchorOf(buttonContext),
+              options: const [(value: 'profile', label: 'Profile')],
             );
+            if (selection == 'profile' && context.mounted) {
+              Navigator.of(context, rootNavigator: true).push(
+                CupertinoPageRoute<void>(builder: (_) => const ProfileScreen()),
+              );
+            }
           },
-          child: Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: const Color(0xFF2C2C2E),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.14),
-                width: 0.8,
-              ),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: ZenCachedArtwork(
-              url: avatar,
-              targetSize: 120,
-              memCacheWidth: 120,
-              isArtistAvatar: true,
-              fit: BoxFit.cover,
-              errorWidget: const Icon(
-                CupertinoIcons.person_crop_circle_fill,
-                size: 32,
-                color: Colors.white60,
+          child: AppleGlass(
+            borderRadius: BorderRadius.circular(17),
+            shadow: false,
+            child: SizedBox(
+              width: 34,
+              height: 34,
+              child: Center(
+                child: ListenableBuilder(
+                  listenable: LiquidGlassController.instance,
+                  builder: (_, _) => Icon(
+                    Icons.more_vert_rounded,
+                    size: 21,
+                    color: LiquidGlassController.instance.headerForeground,
+                  ),
+                ),
               ),
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 
-  Widget _buildLanding({Key? key}) {
-    return Column(
-      key: key,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(_kEdge, 4, _kEdge, 14),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Text(
-                'Search',
-                style: _displayStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.3,
-                ),
+  List<Widget> _phaseSlivers(
+    _SearchViewPhase phase,
+    _SearchCategorySpec? category,
+    double topPad,
+    double barBlock,
+  ) {
+    switch (phase) {
+      case _SearchViewPhase.landing:
+        return [
+          SliverToBoxAdapter(child: _landingHeader()),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(_kEdge, 0, _kEdge, 26),
+            sliver: SliverGrid(
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 12,
+                childAspectRatio: 16 / 9,
               ),
-              _buildProfileAvatar(context),
-            ],
-          ),
-        ),
-        SpringIn(
-          delayMs: 0,
-          rise: 8,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: _kEdge),
-            child: ZenSearchField.launcher(onActivate: _activateSearch),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: _kEdge),
-          child: Text(
-            'Browse Categories',
-            style: _displayStyle(fontSize: 21, letterSpacing: -0.2),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(_kEdge, 0, _kEdge, 26),
-          child: GridView.builder(
-            padding: EdgeInsets.zero,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: _kSearchCategories.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              childAspectRatio: 1.72,
-            ),
-            itemBuilder: (context, i) {
-              final cat = _kSearchCategories[i];
-              return SpringIn(
-                delayMs: (i % 8) * 28,
-                rise: 16,
-                child: ValueListenableBuilder<List<Track>>(
+              delegate: SliverChildBuilderDelegate((context, i) {
+                final cat = _kSearchCategories[i];
+                return ValueListenableBuilder<List<Track>>(
                   valueListenable: CatalogDataSource.tracksNotifier,
-                  builder: (context, catalog, _) => _BrowseCategoryTile(
+                  builder: (_, catalog, _) => _LazyBrowseTile(
+                    key: ValueKey(cat.title),
                     spec: cat,
                     index: i,
-                    coverOverride: _categoryArtistImages[cat.title],
-                    covers: _catalogCovers(
-                      catalog.isNotEmpty
-                          ? catalog
-                          : CatalogDataSource.allTracks,
-                    ),
+                    covers: _landingCovers(catalog),
                     onTap: () => _openCategory(cat),
                   ),
-                ),
-              );
-            },
+                );
+              }, childCount: _kSearchCategories.length),
+            ),
           ),
-        ),
-      ],
+        ];
+      case _SearchViewPhase.recents:
+        return [SliverToBoxAdapter(child: _buildRecents())];
+      case _SearchViewPhase.suggestions:
+        if (_libraryScope) return [_buildLibraryResults(submitted: false)];
+        final typed = _textCtrl.text.trim();
+        final suggestions = <String>{
+          ..._liveSuggestions,
+          if (typed.isNotEmpty) typed,
+        }.take(4).toList();
+        final media = _liveSuggestedEntities.where(_isSupportedMedia).toList();
+        return [
+          SliverList(
+            delegate: SliverChildBuilderDelegate((context, i) {
+              final suggestion = suggestions[i];
+              return Column(
+                children: [
+                  InkWell(
+                    onTap: () => _submitSearch(suggestion),
+                    child: SizedBox(
+                      height: 46,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: _kEdge),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              CupertinoIcons.search,
+                              size: 19,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _highlighted(
+                                suggestion,
+                                typed.toLowerCase(),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  _divider(_kEdge),
+                ],
+              );
+            }, childCount: suggestions.length),
+          ),
+          _mediaSliver(media, mixed: true, animationKey: 'live'),
+          if (_liveMediaLoading && media.isEmpty)
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CupertinoActivityIndicator(radius: 10)),
+              ),
+            ),
+        ];
+      case _SearchViewPhase.loading:
+        return [
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: math.max(
+                120.0,
+                (MediaQuery.sizeOf(context).height - barBlock - _kTabsH - 180) *
+                    .65,
+              ),
+              child: const Center(
+                child: CupertinoActivityIndicator(radius: 12),
+              ),
+            ),
+          ),
+        ];
+      case _SearchViewPhase.results:
+        if (_libraryScope) return [_buildLibraryResults(submitted: true)];
+        final r = _searchResults;
+        final items = switch (_selectedFilter) {
+          SearchFilter.all => _overviewItems(r),
+          SearchFilter.songs => r.songs,
+          SearchFilter.artists => r.artists,
+          SearchFilter.albums => r.albums,
+          SearchFilter.featuredPlaylists ||
+          SearchFilter.communityPlaylists => r.playlists,
+          SearchFilter.videos => r.videos,
+        };
+        return [
+          if (r.correctedQuery?.isNotEmpty ?? false)
+            SliverToBoxAdapter(child: _buildDidYouMean(r.correctedQuery!)),
+          if (items.isEmpty)
+            SliverToBoxAdapter(child: _buildEmptyResults())
+          else
+            _mediaSliver(
+              items,
+              mixed: _selectedFilter == SearchFilter.all,
+              animationKey: '${_selectedFilter.name}|$_submittedQuery',
+            ),
+        ];
+      case _SearchViewPhase.category:
+        return [
+          SliverToBoxAdapter(
+            child: _buildCategoryPage(
+              category!,
+              topPad,
+              key: ValueKey('phase_category_${category.title}'),
+            ),
+          ),
+        ];
+    }
+  }
+
+  bool _isSupportedMedia(SearchItem item) =>
+      item is SearchSongItem ||
+      item is SearchArtistItem ||
+      item is SearchAlbumItem ||
+      item is SearchPlaylistItem ||
+      item is SearchVideoItem;
+
+  Widget _mediaSliver(
+    List<SearchItem> items, {
+    required bool mixed,
+    required String animationKey,
+  }) {
+    // A single bounded entrance for the visible rows; never animate the full list.
+    final reduce = _reduceSearchMotion;
+    final direction = _tabDir;
+    return SliverList(
+      key: ValueKey('media_$animationKey'),
+      delegate: SliverChildBuilderDelegate((context, i) {
+        final item = items[i];
+        final row = _compactRow(item, mixed: mixed);
+        if (reduce || animationKey == 'live' || i >= 6)
+          return KeyedSubtree(
+            key: ValueKey('${item.type.name}|${item.id}'),
+            child: row,
+          );
+        return TweenAnimationBuilder<double>(
+          key: ValueKey('${item.type.name}|${item.id}'),
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          child: row,
+          builder: (_, t, child) => Transform.translate(
+            offset: Offset((1 - t) * 8 * direction, 0),
+            child: child,
+          ),
+        );
+      }, childCount: items.length),
     );
   }
+
+  Widget _landingHeader() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(_kEdge, 4, _kEdge, 14),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Search',
+              style: _displayStyle(fontSize: 32, fontWeight: FontWeight.w700),
+            ),
+            _buildProfileAvatar(context),
+          ],
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: _kEdge),
+        child: _searchField(launcher: true),
+      ),
+      const SizedBox(height: 14),
+    ],
+  );
 
   // ═══════════════════════════════════════════════════════════════════════════
   // Phase: Recents  ("Recently Searched" – field focused, nothing typed)
@@ -2214,7 +2673,7 @@ class _SearchScreenState extends State<SearchScreen>
           Expanded(
             child: Text(
               'Recently Searched',
-              style: _displayStyle(fontSize: 21, letterSpacing: -0.4),
+              style: _displayStyle(fontSize: 20, letterSpacing: -0.2),
             ),
           ),
           PressableScale(
@@ -2231,7 +2690,7 @@ class _SearchScreenState extends State<SearchScreen>
               child: Text(
                 'Clear',
                 style: _bodyStyle(
-                  fontSize: 16,
+                  fontSize: 14,
                   fontWeight: FontWeight.w500,
                   color: _kRed,
                 ),
@@ -2247,7 +2706,7 @@ class _SearchScreenState extends State<SearchScreen>
     final key = _norm(q);
     final live = _recentItems[key];
     final meta = _recentMeta[key];
-    final isArtist = meta?.kind == 'artist';
+    final isArtist = meta?.kind == 'artist' || live is SearchArtistItem;
     final isVideo = meta?.kind == 'video' || live is SearchVideoItem;
     final isPlayable =
         live is SearchSongItem ||
@@ -2263,20 +2722,20 @@ class _SearchScreenState extends State<SearchScreen>
               ? _Artwork(
                   url: artUrl,
                   title: artTitle,
-                  size: 44,
-                  width: 76,
-                  radius: 6,
+                  size: _kResultArt,
+                  width: _kResultArt * 16 / 9,
+                  radius: 4,
                 )
               : _Artwork(
                   url: artUrl,
                   title: artTitle,
-                  size: 56,
+                  size: _kResultArt,
                   circle: isArtist,
-                  radius: 6,
+                  radius: 4,
                 ))
         : Container(
-            width: 56,
-            height: 56,
+            width: _kResultArt,
+            height: _kResultArt,
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.07),
               shape: BoxShape.circle,
@@ -2288,127 +2747,153 @@ class _SearchScreenState extends State<SearchScreen>
             ),
           );
 
-    return SpringIn(
-      delayMs: i < 8 ? i * 22 : 0,
-      rise: 12,
-      child: Dismissible(
-        key: ValueKey('recent_$q'),
-        direction: DismissDirection.endToStart,
-        onDismissed: (_) {
-          HapticFeedback.selectionClick();
-          _removeRecent(q);
-        },
-        background: Container(
-          color: _kRed,
-          alignment: Alignment.centerRight,
-          padding: const EdgeInsets.only(right: 26),
-          child: const Icon(CupertinoIcons.delete, color: Colors.white),
-        ),
-        child: Container(
-          color: AppColors.bg,
-          child: Column(
-            children: [
-              PressableScale(
-                scale: 0.985,
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  if (live != null) {
-                    _handleItemTap(live);
-                  } else if (meta != null) {
-                    _openMeta(meta, q);
-                  } else {
-                    _submitSearch(q);
-                  }
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: _kEdge,
-                    vertical: 9,
-                  ),
-                  child: Row(
-                    children: [
-                      leading,
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
+    return Dismissible(
+      key: ValueKey('recent_$q'),
+      direction: DismissDirection.endToStart,
+      onDismissed: (_) {
+        HapticFeedback.selectionClick();
+        _removeRecent(q);
+      },
+      background: Container(
+        color: _kRed,
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 26),
+        child: const Icon(CupertinoIcons.delete, color: Colors.white),
+      ),
+      child: Material(
+        color: Colors.black,
+        child: Column(
+          children: [
+            InkWell(
+              onTap: () {
+                HapticFeedback.selectionClick();
+                if (live != null) {
+                  _handleItemTap(live);
+                } else if (meta != null) {
+                  _openMeta(meta, q);
+                } else {
+                  _submitSearch(q);
+                }
+              },
+              child: Padding(
+                padding: const EdgeInsets.only(
+                  left: 3,
+                  right: 8,
+                  top: 8,
+                  bottom: 8,
+                ),
+                child: Row(
+                  children: [
+                    AnimatedBuilder(
+                      animation: LibraryStore.instance,
+                      builder: (context, _) {
+                        final store = LibraryStore.instance;
+                        final id = meta?.id ?? live?.id;
+                        final favourite = isArtist
+                            ? store.isFollowing(artTitle)
+                            : isPlayable && store.isLikedId(id);
+                        return SizedBox(
+                          width: 14,
+                          child: favourite
+                              ? const Icon(
+                                  CupertinoIcons.star_fill,
+                                  color: Color(0xFFFFD60A),
+                                  size: 10,
+                                )
+                              : null,
+                        );
+                      },
+                    ),
+                    leading,
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            meta?.title ?? (live?.title ?? q),
+                            style: _bodyStyle(
+                              fontSize: _kResultTitle,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                              letterSpacing: -0.2,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if ((meta != null && meta.sub.isNotEmpty) ||
+                              (live != null && _typeSub(live).isNotEmpty)) ...[
+                            const SizedBox(height: 2),
                             Text(
-                              meta?.title ?? (live?.title ?? q),
+                              meta?.sub ?? (live != null ? _typeSub(live) : ''),
                               style: _bodyStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w500,
-                                color: AppColors.textPrimary,
-                                letterSpacing: -0.2,
+                                fontSize: _kResultSubtitle,
+                                fontWeight: FontWeight.w400,
+                                color: const Color(0xFF8E8E93),
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            if ((meta != null && meta.sub.isNotEmpty) ||
-                                (live != null &&
-                                    _typeSub(live).isNotEmpty)) ...[
-                              const SizedBox(height: 2),
-                              Text(
-                                meta?.sub ??
-                                    (live != null ? _typeSub(live) : ''),
-                                style: _bodyStyle(fontSize: 14),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
                           ],
-                        ),
+                        ],
                       ),
-                      if (isPlayable)
-                        _moreButton(() {
-                          if (live != null) {
-                            _showMore(live);
-                          } else if (meta != null) {
-                            final rawId =
-                                (meta.id != null && meta.id!.isNotEmpty)
-                                ? meta.id!
-                                : 'yt-${_norm(meta.title)}';
-                            final isVid = meta.kind == 'video';
-                            final track = Track(
-                              id: isVid && !rawId.startsWith('yt-')
-                                  ? 'yt-$rawId'
-                                  : rawId,
-                              title: meta.title,
-                              artist: _cleanSub(meta.rawSub).split(' · ').first,
-                              album: isVid ? 'Music Video' : 'Single',
-                              coverUrl: meta.image,
-                              durationSeconds: meta.durationSeconds ?? 210,
-                              isVideo: isVid,
-                            );
-                            ZenDropdown.showTrackMenu(
-                              context: context,
-                              track: track,
-                            );
-                          }
-                        })
-                      else if (meta == null && live == null)
-                        PressableScale(
-                          scale: 0.88,
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            _removeRecent(q);
-                          },
-                          child: const Padding(
-                            padding: EdgeInsets.all(8),
-                            child: Icon(
-                              CupertinoIcons.xmark,
-                              size: 15,
-                              color: AppColors.textTertiary,
-                            ),
+                    ),
+                    if (isPlayable)
+                      _moreButton((anchor) {
+                        if (live != null) {
+                          _showMore(live, anchor: anchor);
+                        } else if (meta != null) {
+                          final rawId = (meta.id != null && meta.id!.isNotEmpty)
+                              ? meta.id!
+                              : 'yt-${_norm(meta.title)}';
+                          final isVid = meta.kind == 'video';
+                          final stored = LibraryStore.instance.allLibraryTracks
+                              .where((t) => t.id == rawId)
+                              .firstOrNull;
+                          final track =
+                              stored ??
+                              Track(
+                                id: isVid && !rawId.startsWith('yt-')
+                                    ? 'yt-$rawId'
+                                    : rawId,
+                                title: meta.title,
+                                artist: _cleanSub(
+                                  meta.rawSub,
+                                ).split(' · ').first,
+                                album: isVid ? 'Music Video' : 'Single',
+                                coverUrl: meta.image,
+                                durationSeconds: meta.durationSeconds ?? 210,
+                                isVideo: isVid,
+                              );
+                          ZenDropdown.showTrackMenu(
+                            context: context,
+                            track: track,
+                            anchor: anchor,
+                          );
+                        }
+                      })
+                    else if (meta == null && live == null)
+                      PressableScale(
+                        scale: 0.88,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          _removeRecent(q);
+                        },
+                        child: const Padding(
+                          padding: EdgeInsets.all(8),
+                          child: Icon(
+                            CupertinoIcons.xmark,
+                            size: 15,
+                            color: AppColors.textTertiary,
                           ),
                         ),
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
               ),
-              _divider(90),
-            ],
-          ),
+            ),
+            _divider(_kEdge),
+          ],
         ),
       ),
     );
@@ -2418,161 +2903,171 @@ class _SearchScreenState extends State<SearchScreen>
   // Phase: Suggestions
   // ═══════════════════════════════════════════════════════════════════════════
 
-  Widget _buildSuggestions({Key? key}) {
-    final typed = _textCtrl.text.trim();
-    final List<String> list;
-    if (typed.isEmpty) {
-      list = _liveSuggestions;
-    } else {
-      final norm = typed.toLowerCase();
-      final filtered = _liveSuggestions
-          .where((s) => s.toLowerCase() != norm)
-          .toList();
-      list = [typed, ...filtered];
-    }
-    final recEntities = typed.isNotEmpty
-        ? _liveSuggestedEntities.take(3).toList()
-        : const <SearchItem>[];
-    return Column(
-      key: key,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (recEntities.isNotEmpty) ...[
-          for (int i = 0; i < recEntities.length; i++)
-            SpringIn(
-              delayMs: i * 18,
-              rise: 10,
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTapDown: (_) {
-                  if (typed.isNotEmpty) {
-                    _dataService.recordQueryAffinity(typed, recEntities[i]);
-                  }
-                },
-                child: _compactRow(recEntities[i]),
-              ),
-            ),
-          const SizedBox(height: 4),
-        ],
-        ...List.generate(list.length, (i) {
-          final s = list[i];
-          final isDirectTyped =
-              typed.isNotEmpty && s.toLowerCase() == typed.toLowerCase();
-          return SpringIn(
-            delayMs: i * 18,
-            rise: 12,
-            child: PressableScale(
-              scale: 0.985,
-              onTap: () => _submitSearch(s),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: _kEdge,
-                  vertical: 13,
-                ),
-                decoration: BoxDecoration(
-                  border: Border(
-                    bottom: BorderSide(
-                      color: Colors.white.withValues(alpha: 0.06),
-                      width: 0.5,
-                    ),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      CupertinoIcons.search,
-                      size: 17,
-                      color: isDirectTyped ? _kBlue : AppColors.textTertiary,
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: isDirectTyped
-                          ? RichText(
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              text: TextSpan(
-                                style: _bodyStyle(
-                                  fontSize: 16,
-                                  color: AppColors.textPrimary,
-                                ),
-                                children: [
-                                  const TextSpan(
-                                    text: 'Search for ',
-                                    style: TextStyle(
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                  TextSpan(
-                                    text: '"$typed"',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.textPrimary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            )
-                          : _highlighted(s, typed.toLowerCase()),
-                    ),
-                    PressableScale(
-                      scale: 0.90,
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        _textCtrl.value = TextEditingValue(
-                          text: s,
-                          selection: TextSelection.collapsed(offset: s.length),
-                        );
-                      },
-                      child: const Padding(
-                        padding: EdgeInsets.all(6),
-                        child: Icon(
-                          CupertinoIcons.arrow_up_left,
-                          size: 16,
-                          color: AppColors.textTertiary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }),
-      ],
-    );
-  }
-
   Widget _highlighted(String text, String queryLower) {
     final idx = queryLower.isEmpty
         ? -1
         : text.toLowerCase().indexOf(queryLower);
-    if (idx < 0) {
+    final style = _bodyStyle(
+      fontSize: 16,
+      fontWeight: FontWeight.w400,
+      color: const Color(0xFF8E8E93),
+    );
+    if (idx < 0 || idx + queryLower.length > text.length)
       return Text(
         text,
-        style: _bodyStyle(fontSize: 16, color: AppColors.textPrimary),
+        style: style,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       );
-    }
     final end = idx + queryLower.length;
-    return RichText(
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      text: TextSpan(
-        style: _bodyStyle(fontSize: 16),
+    return Text.rich(
+      TextSpan(
+        style: style,
         children: [
-          if (idx > 0) TextSpan(text: text.substring(0, idx)),
+          TextSpan(text: text.substring(0, idx)),
           TextSpan(
             text: text.substring(idx, end),
-            style: _bodyStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
-            ),
+            style: const TextStyle(color: Colors.white),
           ),
-          if (end < text.length) TextSpan(text: text.substring(end)),
+          TextSpan(text: text.substring(end)),
         ],
       ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+
+  List<({Track track, String searchable})>? _libraryTrackIndex;
+  String? _libraryRowsKey;
+  List<Widget Function(BuildContext)> _libraryRows = const [];
+
+  void _invalidateLibraryIndex() {
+    _libraryTrackIndex = null;
+    _libraryRowsKey = null;
+    _libraryRows = const [];
+  }
+
+  Widget _buildLibraryResults({required bool submitted}) {
+    final store = LibraryStore.instance;
+    final q = _textCtrl.text.trim().toLowerCase();
+    bool matches(String value) => value.toLowerCase().contains(q);
+    final filter = submitted ? _selectedFilter : SearchFilter.all;
+    final mixed = filter == SearchFilter.all;
+    return AnimatedBuilder(
+      animation: store,
+      builder: (context, _) {
+        final cacheKey = '${filter.name}|$q';
+        if (_libraryRowsKey != cacheKey) {
+          final rows = <Widget Function(BuildContext)>[];
+          if (mixed ||
+              filter == SearchFilter.songs ||
+              filter == SearchFilter.videos) {
+            final index = _libraryTrackIndex ??= store.allLibraryTracks
+                .map(
+                  (track) => (
+                    track: track,
+                    searchable: '${track.title} ${track.artist} ${track.album}'
+                        .toLowerCase(),
+                  ),
+                )
+                .toList(growable: false);
+            for (final entry in index) {
+              final track = entry.track;
+              if (!(mixed ||
+                  (track.isVideo
+                      ? filter == SearchFilter.videos
+                      : filter == SearchFilter.songs)))
+                continue;
+              if (!entry.searchable.contains(q)) continue;
+              rows.add(
+                (context) => _searchRow(
+                  title: track.title,
+                  subtitle: mixed
+                      ? '${track.isVideo ? 'Music Video' : 'Song'} · ${track.artist}'
+                      : track.artist,
+                  image: track.coverUrl,
+                  video: track.isVideo,
+                  favourite: store.isLiked(track),
+                  onTap: () {
+                    _rememberLibraryTrack(track);
+                    _playSong([track], 0);
+                    if (track.isVideo) PlayerShell.requestOpen();
+                  },
+                  onMore: (anchor) => ZenDropdown.showTrackMenu(
+                    context: context,
+                    track: track,
+                    anchor: anchor,
+                  ),
+                ),
+              );
+            }
+          }
+          if (mixed || filter == SearchFilter.artists) {
+            for (final artist in store.followedArtists) {
+              if (!matches(artist.name)) continue;
+              rows.add(
+                (context) => _compactRow(
+                  SearchArtistItem(
+                    id: artist.name,
+                    title: artist.name,
+                    subtitle: 'Artist',
+                    thumbnailUrl: artist.cover,
+                    thumbnailUrlHiRes: artist.cover,
+                  ),
+                  mixed: mixed,
+                ),
+              );
+            }
+          }
+          if (mixed || filter == SearchFilter.albums) {
+            for (final album in store.savedAlbums) {
+              if (!matches('${album.title} ${album.artist}')) continue;
+              rows.add(
+                (context) => _compactRow(
+                  SearchAlbumItem(
+                    id: '${album.title}|${album.artist}',
+                    title: album.title,
+                    subtitle: album.artist,
+                    thumbnailUrl: album.cover,
+                    thumbnailUrlHiRes: album.cover,
+                  ),
+                  mixed: mixed,
+                ),
+              );
+            }
+          }
+          if (mixed ||
+              filter == SearchFilter.featuredPlaylists ||
+              filter == SearchFilter.communityPlaylists) {
+            for (final playlist in store.playlists) {
+              if (!matches(playlist.name)) continue;
+              final tracks = store.playlistTracks(playlist);
+              rows.add(
+                (context) => _searchRow(
+                  title: playlist.name,
+                  subtitle:
+                      '${mixed ? 'Playlist · ' : ''}${tracks.length} songs',
+                  image: tracks.isEmpty ? '' : tracks.first.coverUrl,
+                  onTap: () => _openLibraryPlaylist(playlist),
+                ),
+              );
+            }
+          }
+          _libraryRows = rows;
+          _libraryRowsKey = cacheKey;
+        }
+        final visibleRows = _libraryRows;
+        return visibleRows.isEmpty
+            ? SliverToBoxAdapter(
+                child: _buildEmptyNotice('No results in Your Library.'),
+              )
+            : SliverList(
+                delegate: SliverChildBuilderDelegate(
+                  (context, i) => visibleRows[i](context),
+                  childCount: visibleRows.length,
+                ),
+              );
+      },
     );
   }
 
@@ -2661,84 +3156,6 @@ class _SearchScreenState extends State<SearchScreen>
   // Phase: Results
   // ═══════════════════════════════════════════════════════════════════════════
 
-  Widget _buildResults({Key? key}) {
-    final r = _searchResults;
-    final hasAny = !r.isEmpty;
-
-    return GestureDetector(
-      key: key,
-      behavior: HitTestBehavior.translucent,
-      onHorizontalDragEnd: (d) {
-        final v = d.primaryVelocity ?? 0;
-        if (v < -450) {
-          _swipeTab(1);
-        } else if (v > 450) {
-          _swipeTab(-1);
-        }
-      },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (r.correctedQuery != null && r.correctedQuery!.isNotEmpty)
-            _buildDidYouMean(r.correctedQuery!),
-          if (_isLoading && hasAny)
-            const Padding(
-              padding: EdgeInsets.only(top: 4),
-              child: LinearProgressIndicator(
-                minHeight: 2,
-                backgroundColor: Colors.transparent,
-                color: _kBlue,
-              ),
-            ),
-          if (!hasAny)
-            if (_isLoading)
-              const Padding(
-                padding: EdgeInsets.fromLTRB(32, 80, 32, 48),
-                child: Center(child: CupertinoActivityIndicator(radius: 13)),
-              )
-            else
-              _buildEmptyResults()
-          else
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 320),
-              switchInCurve: const _SpringCurve(Springs.snappy),
-              switchOutCurve: Curves.easeInCubic,
-              layoutBuilder: (currentChild, previousChildren) {
-                return Stack(
-                  alignment: Alignment.topCenter,
-                  children: [...previousChildren, ?currentChild],
-                );
-              },
-              transitionBuilder: (child, anim) {
-                final slide = Tween<Offset>(
-                  begin: Offset(0.07 * _tabDir, 0),
-                  end: Offset.zero,
-                ).animate(anim);
-                return FadeTransition(
-                  opacity: anim,
-                  child: SlideTransition(position: slide, child: child),
-                );
-              },
-              child: KeyedSubtree(
-                key: ValueKey('filter_${_selectedFilter.name}'),
-                child: switch (_selectedFilter) {
-                  SearchFilter.all => _buildOverview(r),
-                  SearchFilter.songs => _buildFilteredSongs(r.songs),
-                  SearchFilter.artists => _buildFilteredArtists(r.artists),
-                  SearchFilter.albums => _buildFilteredAlbums(r.albums),
-                  SearchFilter.featuredPlaylists ||
-                  SearchFilter.communityPlaylists => _buildFilteredPlaylists(
-                    r.playlists,
-                  ),
-                  SearchFilter.videos => _buildFilteredVideos(r.videos),
-                },
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildDidYouMean(String correction) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(_kEdge, 10, _kEdge, 4),
@@ -2821,112 +3238,35 @@ class _SearchScreenState extends State<SearchScreen>
 
   // ── Overview ("Top Results" tab) ───────────────────────────────────────────
 
-  Widget _buildOverview(SearchResult r) {
-    final rawQ = _submittedQuery.isNotEmpty
-        ? _submittedQuery
-        : _textCtrl.text.trim();
+  List<SearchItem> _overviewItems(SearchResult r) {
+    if (identical(_overviewSource, r) && _overviewQuery == _submittedQuery)
+      return _overviewCache;
     final queries = <String>{
-      _norm(rawQ),
+      _norm(_submittedQuery),
       _norm(r.originalQuery),
       if (r.correctedQuery != null) _norm(r.correctedQuery!),
-    }..removeWhere((e) => e.isEmpty);
-    var tops = _rankTopResults(r, queries.toList());
-    if (tops.isEmpty && r.topResult?.item != null) {
-      tops = [_TopCand(r.topResult!.item, 1.0)];
-    }
-
-    final topSec = tops.isEmpty ? null : _buildTopResults(tops);
-    final songsSec = r.songs.isEmpty
-        ? null
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _sectionHeader(
-                'Songs',
-                actionTitle: r.songs.length > 10 ? 'See All' : null,
-                onTap: () => _onFilterSelected(SearchFilter.songs),
-              ),
-              _songRows(r.songs.take(12).toList()),
-              const SizedBox(height: 14),
-            ],
-          );
-    final albumsList = r.albums
+    }..removeWhere((q) => q.isEmpty);
+    final ranked = _rankTopResults(r, queries.toList());
+    final items = <SearchItem>[
+      ...ranked.map((e) => e.item),
+      if (r.topResult != null) r.topResult!.item,
+      ...r.sections.values.expand((items) => items),
+    ];
+    final seen = <String>{};
+    final visible = items
         .where(
-          (a) =>
-              a.albumType.toLowerCase() != 'single' &&
-              !AlbumResolver.isSingleReleaseTitle(a.title),
+          (item) =>
+              (item is SearchSongItem ||
+                  item is SearchArtistItem ||
+                  item is SearchAlbumItem ||
+                  item is SearchPlaylistItem ||
+                  item is SearchVideoItem) &&
+              seen.add('${item.type.name}|${item.id}'),
         )
         .toList();
-    final singlesList = r.albums
-        .where(
-          (a) =>
-              a.albumType.toLowerCase() == 'single' ||
-              AlbumResolver.isSingleReleaseTitle(a.title),
-        )
-        .toList();
-    final albumsSec = albumsList.isEmpty
-        ? null
-        : _albumsCarousel(
-            albumsList,
-            seeAll: () => _onFilterSelected(SearchFilter.albums),
-          );
-    final singlesSec = singlesList.isEmpty
-        ? null
-        : _albumsCarousel(
-            singlesList,
-            title: 'Singles',
-            seeAll: () => _onFilterSelected(SearchFilter.albums),
-          );
-    final artistsSec = r.artists.isEmpty
-        ? null
-        : _artistsCarousel(
-            r.artists,
-            seeAll: () => _onFilterSelected(SearchFilter.artists),
-          );
-    final playlistsSec = r.playlists.isEmpty
-        ? null
-        : _playlistsCarousel(
-            r.playlists,
-            seeAll: () => _onFilterSelected(SearchFilter.featuredPlaylists),
-          );
-    final videosSec = r.videos.isEmpty
-        ? null
-        : _videosCarousel(
-            r.videos,
-            seeAll: () => _onFilterSelected(SearchFilter.videos),
-          );
-
-    final ordered = switch (r.intent.layoutMode) {
-      SearchLayoutMode.exactArtist || SearchLayoutMode.artistType => [
-        songsSec,
-        albumsSec,
-        singlesSec,
-        artistsSec,
-        playlistsSec,
-        videosSec,
-      ],
-      SearchLayoutMode.albumOrPlaylist => [
-        albumsSec,
-        singlesSec,
-        playlistsSec,
-        songsSec,
-        artistsSec,
-        videosSec,
-      ],
-      SearchLayoutMode.songTitle || SearchLayoutMode.generic => [
-        songsSec,
-        albumsSec,
-        singlesSec,
-        artistsSec,
-        playlistsSec,
-        videosSec,
-      ],
-    };
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [?topSec, for (final w in ordered) ?w],
-    );
+    _overviewSource = r;
+    _overviewQuery = _submittedQuery;
+    return _overviewCache = visible;
   }
 
   // ── Top-result ranking ─────────────────────────────────────────────────────
@@ -3160,631 +3500,152 @@ class _SearchScreenState extends State<SearchScreen>
     return out;
   }
 
-  // ── Top results UI: hero + Apple-style typed rows ──────────────────────────
-
-  Widget _buildTopResults(List<_TopCand> tops) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _sectionHeader(tops.length > 1 ? 'Top Results' : 'Top Result'),
-        SpringIn(
-          delayMs: 20,
-          rise: 20,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(_kEdge, 4, _kEdge, 8),
-            child: _buildHero(tops.first.item),
-          ),
-        ),
-        for (var i = 1; i < tops.length; i++)
-          SpringIn(
-            delayMs: 40 + i * 30,
-            rise: 14,
-            child: _compactRow(tops[i].item),
-          ),
-        const SizedBox(height: 18),
-      ],
-    );
-  }
-
-  Widget _buildHero(SearchItem item) {
-    return switch (item) {
-      SearchSongItem s => _songHero(s),
-      SearchArtistItem a => _artistHero(a),
-      SearchAlbumItem a => _albumHero(a),
-      SearchPlaylistItem p => _playlistHero(p),
-      SearchVideoItem v => _videoHero(v),
-      _ => const SizedBox.shrink(),
-    };
-  }
-
-  Widget _heroLayout({
-    required Widget art,
-    required String title,
-    String subtitle = '',
-    bool verified = false,
-    required VoidCallback onTap,
-    required VoidCallback onMore,
-    required Widget actions,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        PressableScale(
-          scale: 0.985,
-          onTap: onTap,
-          child: Row(
-            children: [
-              art,
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            title,
-                            style: _displayStyle(
-                              fontSize: 22,
-                              letterSpacing: -0.5,
-                              height: 1.15,
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (verified) ...[
-                          const SizedBox(width: 6),
-                          const Icon(
-                            CupertinoIcons.checkmark_seal_fill,
-                            size: 16,
-                            color: AppColors.accent,
-                          ),
-                        ],
-                      ],
-                    ),
-                    if (subtitle.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        subtitle,
-                        style: _bodyStyle(fontSize: 14.5, height: 1.25),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              _moreButton(onMore),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        actions,
-      ],
-    );
-  }
-
-  Widget _songHero(SearchSongItem s) {
-    final track = s.toTrack();
-    return Selector<PlayerState, ({String? id, bool playing})>(
-      selector: (_, p) => (id: p.currentTrack?.id, playing: p.isPlaying),
-      builder: (context, active, _) {
-        final isCurrent = _isTrackActive(track, active.id);
-        final playing = isCurrent && active.playing;
-        return _heroLayout(
-          art: _Artwork(
-            url: _hiResUrl(s),
-            title: s.title,
-            size: 108,
-            radius: 12,
-            active: isCurrent,
-            playing: playing,
-          ),
-          title: s.title,
-          subtitle: _typeSub(s),
-          onTap: () => _handleItemTap(s),
-          onMore: () => _showMore(s),
-          actions: Row(
-            children: [
-              Expanded(
-                child: ZenPlayButton(
-                  height: 44,
-                  fontSize: 15,
-                  iconSize: 18,
-                  isPlaying: playing,
-                  label: playing ? 'Pause' : 'Play',
-                  expanded: true,
-                  onTap: () {
-                    if (isCurrent) {
-                      context.read<PlayerState>().togglePlay();
-                    } else {
-                      _handleItemTap(s);
-                    }
-                  },
-                ),
-              ),
-              const SizedBox(width: 10),
-              _likeCircle(track),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _artistHero(SearchArtistItem a) {
-    final store = LibraryStore.instance;
-    return _heroLayout(
-      art: _Artwork(url: _hiResUrl(a), title: a.title, size: 108, circle: true),
-      title: a.title,
-      subtitle: 'Artist',
-      verified: a.isVerified,
-      onTap: () => _handleItemTap(a),
-      onMore: () => _showMore(a),
-      actions: Row(
-        children: [
-          Expanded(
-            child: ZenPlayButton(
-              height: 44,
-              fontSize: 15,
-              iconSize: 18,
-              isPlaying: false,
-              label: 'Play',
-              expanded: true,
-              onTap: () => _playCollection(a),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: ZenShuffleButton(
-              height: 44,
-              fontSize: 15,
-              iconSize: 17,
-              expanded: true,
-              label: 'Shuffle',
-              onTap: () => _playCollection(a, shuffle: true),
-            ),
-          ),
-          const SizedBox(width: 10),
-          AnimatedBuilder(
-            animation: store,
-            builder: (context, _) {
-              final followed = store.isFollowing(a.title);
-              return ZenActionCircle(
-                size: 44,
-                iconSize: 20,
-                active: followed,
-                icon: followed ? CupertinoIcons.star_fill : CupertinoIcons.star,
-                onTap: () => store.toggleFollow(a.title, _hiResUrl(a)),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _albumHero(SearchAlbumItem a) {
-    final store = LibraryStore.instance;
-    return _heroLayout(
-      art: _Artwork(url: _hiResUrl(a), title: a.title, size: 128, radius: 6.0),
-      title: a.title,
-      subtitle: _typeSub(a),
-      onTap: () => _handleItemTap(a),
-      onMore: () => _showMore(a),
-      actions: Row(
-        children: [
-          Expanded(
-            child: ZenPlayButton(
-              height: 44,
-              fontSize: 15,
-              iconSize: 18,
-              isPlaying: false,
-              label: 'Play',
-              expanded: true,
-              onTap: () => _playCollection(a),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: ZenShuffleButton(
-              height: 44,
-              fontSize: 15,
-              iconSize: 17,
-              expanded: true,
-              label: 'Shuffle',
-              onTap: () => _playCollection(a, shuffle: true),
-            ),
-          ),
-          const SizedBox(width: 10),
-          AnimatedBuilder(
-            animation: store,
-            builder: (context, _) {
-              final saved = store.isAlbumSaved(a.title, a.subtitle);
-              return ZenActionCircle(
-                size: 44,
-                iconSize: 20,
-                active: saved,
-                icon: saved ? CupertinoIcons.checkmark : CupertinoIcons.plus,
-                onTap: () =>
-                    store.toggleAlbum(a.title, a.subtitle, _hiResUrl(a)),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _playlistHero(SearchPlaylistItem p) {
-    return _heroLayout(
-      art: _Artwork(url: _hiResUrl(p), title: p.title, size: 128, radius: 6.0),
-      title: p.title,
-      subtitle: _typeSub(p),
-      onTap: () => _handleItemTap(p),
-      onMore: () => _showMore(p),
-      actions: Row(
-        children: [
-          Expanded(
-            child: ZenPlayButton(
-              height: 44,
-              fontSize: 15,
-              iconSize: 18,
-              isPlaying: false,
-              label: 'Open',
-              expanded: true,
-              onTap: () => _handleItemTap(p),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _videoHero(SearchVideoItem v) {
-    final track = v.toTrack();
-    final meta = _videoMeta(v);
-    return Selector<PlayerState, ({String? id, bool playing})>(
-      selector: (_, p) => (id: p.currentTrack?.id, playing: p.isPlaying),
-      builder: (context, active, _) {
-        final isCurrent = _isTrackActive(track, active.id);
-        final playing = isCurrent && active.playing;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            PressableScale(
-              scale: 0.985,
-              onTap: () => _handleItemTap(v),
-              child: _VideoThumb(
-                video: v,
-                imageUrl: _hiResUrl(v),
-                radius: 14,
-                bigPlay: true,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        v.title,
-                        style: _displayStyle(
-                          fontSize: 19,
-                          letterSpacing: -0.4,
-                          height: 1.2,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      if (meta.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          'Video • $meta',
-                          style: _bodyStyle(fontSize: 14),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                _moreButton(() => _showMore(v)),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: ZenPlayButton(
-                    height: 44,
-                    fontSize: 15,
-                    iconSize: 18,
-                    isPlaying: playing,
-                    label: playing ? 'Pause' : 'Play',
-                    expanded: true,
-                    onTap: () {
-                      if (isCurrent) {
-                        context.read<PlayerState>().togglePlay();
-                      } else {
-                        _handleItemTap(v);
-                      }
-                    },
-                  ),
-                ),
-                const SizedBox(width: 10),
-                _likeCircle(track),
-              ],
-            ),
-          ],
-        );
-      },
-    );
-  }
-
   /// Secondary top results: Apple Music rows → "Song • Artist", "Album • …"
-  Widget _compactRow(SearchItem item) {
-    switch (item) {
-      case SearchSongItem s:
-        return Column(
-          children: [
-            _songRows([s], typeLabel: 'Song'),
-            _divider(87),
-          ],
-        );
-      case SearchArtistItem a:
-        return Column(
-          children: [
-            _ListRow(
-              leading: _Artwork(
-                url: _hiResUrl(a),
-                title: a.title,
-                size: 56,
-                circle: true,
-              ),
-              title: a.title,
-              subtitle: 'Artist',
-              verified: a.isVerified,
-              onTap: () => _handleItemTap(a),
-            ),
-            _divider(90),
-          ],
-        );
-      case SearchAlbumItem a:
-        return Column(
-          children: [
-            _ListRow(
-              leading: _Artwork(
-                url: _hiResUrl(a),
-                title: a.title,
-                size: 56,
-                radius: 8,
-              ),
-              title: a.title,
-              subtitle: _typeSub(a),
-              onTap: () => _handleItemTap(a),
-            ),
-            _divider(90),
-          ],
-        );
-      case SearchPlaylistItem p:
-        return Column(
-          children: [
-            _ListRow(
-              leading: _Artwork(
-                url: _hiResUrl(p),
-                title: p.title,
-                size: 56,
-                radius: 8,
-              ),
-              title: p.title,
-              subtitle: _typeSub(p),
-              onTap: () => _handleItemTap(p),
-            ),
-            _divider(90),
-          ],
-        );
-      case SearchVideoItem v:
-        return Column(
-          children: [
-            _ListRow(
-              leading: SizedBox(
-                width: 112,
-                child: _VideoThumb(
-                  video: v,
-                  imageUrl: _hiResUrl(v),
-                  radius: 8,
-                  small: true,
-                ),
-              ),
-              title: v.title,
-              subtitle: _typeSub(v),
-              onTap: () => _handleItemTap(v),
-            ),
-            _divider(146),
-          ],
-        );
-      default:
-        return const SizedBox.shrink();
-    }
-  }
-
-  // ── Filtered full views ────────────────────────────────────────────────────
-
-  Widget _buildFilteredSongs(List<SearchSongItem> songs) {
-    if (songs.isEmpty) return _buildEmptyNotice('No songs found.');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [_sectionHeader('Songs'), _songRows(songs)],
-    );
-  }
-
-  Widget _buildFilteredArtists(List<SearchArtistItem> artists) {
-    if (artists.isEmpty) return _buildEmptyNotice('No artists found.');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _sectionHeader('Artists'),
-        ...List.generate(artists.length, (i) {
-          final a = artists[i];
-          return SpringIn(
-            delayMs: i < 10 ? i * 24 : 0,
-            rise: 14,
-            child: Column(
-              children: [
-                _ListRow(
-                  leading: _Artwork(
-                    url: _hiResUrl(a),
-                    title: a.title,
-                    size: 58,
-                    circle: true,
-                  ),
-                  title: a.title,
-                  subtitle: 'Artist',
-                  verified: a.isVerified,
-                  onTap: () => _handleItemTap(a),
-                ),
-                if (i < artists.length - 1) _divider(92),
-              ],
-            ),
-          );
-        }),
-      ],
-    );
-  }
-
-  Widget _grid({
+  Widget _searchRow({
     required String title,
-    required int count,
-    required Widget Function(int i, double cardWidth, bool classic) item,
+    required String subtitle,
+    required String image,
+    bool artist = false,
+    bool video = false,
+    bool favourite = false,
+    bool active = false,
+    bool playing = false,
+    required VoidCallback onTap,
+    ValueChanged<Offset?>? onMore,
   }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _sectionHeader(title),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final classic = AlbumPlaylistCards.classic(context);
-            final grid = AlbumPlaylistCards.grid(constraints.maxWidth);
-            final cardWidth =
-                classic ? grid.width : (constraints.maxWidth - 40 - 14) / 2;
-            return GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              padding: EdgeInsets.symmetric(horizontal: classic ? grid.inset : _kEdge),
-              itemCount: count,
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: classic ? grid.columns : 2,
-                crossAxisSpacing: classic ? AlbumPlaylistCards.gap : 14,
-                mainAxisSpacing: 18,
-                mainAxisExtent: cardWidth + 74,
-              ),
-              itemBuilder: (context, i) => SpringIn(
-                delayMs: i < 8 ? i * 26 : 0,
-                rise: 16,
-                child: item(i, cardWidth, classic),
-              ),
-            );
-          },
-        ),
-      ],
-    );
-  }
-
-  Widget _buildFilteredAlbums(List<SearchAlbumItem> albums) {
-    if (albums.isEmpty) return _buildEmptyNotice('No albums found.');
-    return _grid(
-      title: 'Albums',
-      count: albums.length,
-      item: (i, w, classic) {
-        final a = albums[i];
-        return MediaCard(
-          width: w,
-          classicArtwork: classic,
-          twoLineTitle: true,
-          title: a.title,
-          subtitle: _albumSub(a),
-          imageUrl: _hiResUrl(a),
-          onTap: () => _handleItemTap(a),
-        );
-      },
-    );
-  }
-
-  Widget _buildFilteredPlaylists(List<SearchPlaylistItem> playlists) {
-    if (playlists.isEmpty) return _buildEmptyNotice('No playlists found.');
-    return _grid(
-      title: 'Playlists',
-      count: playlists.length,
-      item: (i, w, classic) {
-        final p = playlists[i];
-        return MediaCard(
-          width: w,
-          classicArtwork: classic,
-          twoLineTitle: true,
-          title: p.title,
-          subtitle: _playlistSub(p),
-          imageUrl: _hiResUrl(p),
-          onTap: () => _handleItemTap(p),
-        );
-      },
-    );
-  }
-
-  Widget _buildFilteredVideos(List<SearchVideoItem> videos) {
-    if (videos.isEmpty) return _buildEmptyNotice('No videos found.');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _sectionHeader('Videos'),
-        ...List.generate(videos.length, (i) {
-          final v = videos[i];
-          final meta = _videoMeta(v);
-          return SpringIn(
-            delayMs: i < 6 ? i * 28 : 0,
-            rise: 14,
-            child: PressableScale(
-              scale: 0.985,
-              onTap: () => _handleItemTap(v),
+    return Material(
+      color: Colors.black,
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          children: [
+            SizedBox(
+              height: _kResultRow,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(_kEdge, 0, _kEdge, 22),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                padding: const EdgeInsets.only(left: 3, right: 8),
+                child: Row(
                   children: [
-                    _VideoThumb(video: v, imageUrl: _hiResUrl(v), radius: 6.0),
-                    const SizedBox(height: 10),
-                    Text(
-                      v.title,
-                      style: _displayStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        height: 1.2,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                    SizedBox(
+                      width: 14,
+                      child: favourite
+                          ? const Icon(
+                              CupertinoIcons.star_fill,
+                              size: 10,
+                              color: Color(0xFFFFD60A),
+                            )
+                          : null,
                     ),
-                    if (meta.isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        meta,
-                        style: _bodyStyle(fontSize: 13.5),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                    _Artwork(
+                      url: image,
+                      title: title,
+                      size: _kResultArt,
+                      width: video ? _kResultArt * 16 / 9 : _kResultArt,
+                      radius: 4,
+                      circle: artist,
+                      active: active,
+                      playing: playing,
+                    ),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: _bodyStyle(
+                              fontSize: _kResultTitle,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white,
+                              letterSpacing: 0,
+                            ),
+                          ),
+                          if (subtitle.isNotEmpty) ...[
+                            const SizedBox(height: 3),
+                            Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: _bodyStyle(
+                                fontSize: _kResultSubtitle,
+                                fontWeight: FontWeight.w400,
+                                color: const Color(0xFF8E8E93),
+                                letterSpacing: 0,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                    ],
+                    ),
+                    if (onMore != null) _moreButton(onMore),
                   ],
                 ),
               ),
             ),
+            const Divider(
+              height: 1,
+              thickness: .5,
+              indent: 17,
+              color: Color(0xFF292929),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _compactRow(SearchItem item, {bool mixed = true}) {
+    final track = switch (item) {
+      SearchSongItem s => s.toTrack(),
+      SearchVideoItem v => v.toTrack(),
+      _ => null,
+    };
+    final sub = switch (item) {
+      SearchSongItem s =>
+        s.artists.isNotEmpty
+            ? ArtistRef.formatList(s.artists)
+            : _cleanSub(s.subtitle),
+      SearchArtistItem _ => '',
+      SearchAlbumItem a => _albumSub(a),
+      SearchPlaylistItem p => _playlistSub(p),
+      SearchVideoItem v => v.channel ?? _cleanSub(v.subtitle),
+      _ => _cleanSub(item.subtitle),
+    };
+    final label = _typeLabel(item);
+    final subtitle = mixed && label.isNotEmpty
+        ? (sub.isEmpty ? label : '$label · $sub')
+        : sub;
+    final store = LibraryStore.instance;
+    return Selector<PlayerState, ({bool active, bool playing})>(
+      selector: (_, p) {
+        final active =
+            track != null && _isTrackActive(track, p.currentTrack?.id);
+        return (active: active, playing: active && p.isPlaying);
+      },
+      builder: (context, playback, _) => AnimatedBuilder(
+        animation: store,
+        builder: (context, _) {
+          final active = playback.active;
+          return _searchRow(
+            title: item.title,
+            subtitle: subtitle,
+            image: _hiResUrl(item),
+            artist: item is SearchArtistItem,
+            video: item is SearchVideoItem,
+            active: active,
+            playing: active && playback.playing,
+            favourite: track != null
+                ? store.isLiked(track)
+                : item is SearchArtistItem && store.isFollowing(item.title),
+            onTap: () => _handleItemTap(item),
+            onMore: track == null
+                ? null
+                : (anchor) => _showMore(item, anchor: anchor),
           );
-        }),
-      ],
+        },
+      ),
     );
   }
 }
@@ -3819,6 +3680,10 @@ class _Artwork extends StatelessWidget {
     final w = width ?? size;
     final br = BorderRadius.circular(circle ? size / 2 : radius);
     final fallback = MonogramAvatar(name: title, size: size, isCircle: circle);
+    final decodeWidth = (w * MediaQuery.devicePixelRatioOf(context))
+        .round()
+        .clamp(96, 480)
+        .toInt();
     return SizedBox(
       width: w,
       height: size,
@@ -3829,8 +3694,9 @@ class _Artwork extends StatelessWidget {
           children: [
             ZenCachedArtwork(
               url: url,
-              targetSize: (size * 2).round().clamp(140, 480),
-              memCacheWidth: (size * 2).round().clamp(140, 480),
+              targetSize: decodeWidth,
+              memCacheWidth: decodeWidth,
+              fadeInDuration: const Duration(milliseconds: 100),
               isArtistAvatar: circle,
               fit: BoxFit.cover,
               errorWidget: fallback,
@@ -3868,7 +3734,7 @@ class _SongRow extends StatelessWidget {
   final bool isActive;
   final bool isPlaying;
   final VoidCallback onTap;
-  final VoidCallback onMore;
+  final ValueChanged<Offset?> onMore;
   final int? rank;
   final String? typeLabel;
 
@@ -3878,8 +3744,7 @@ class _SongRow extends StatelessWidget {
     final sub = typeLabel == null
         ? cleaned
         : (cleaned.isEmpty ? typeLabel! : '$typeLabel • $cleaned');
-    return PressableScale(
-      scale: 0.985,
+    return InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: _kEdge, vertical: 8),
@@ -3965,89 +3830,18 @@ class _SongRow extends StatelessWidget {
                 ],
               ),
             ),
-            PressableScale(
-              scale: 0.88,
-              onTap: onMore,
-              child: const Padding(
-                padding: EdgeInsets.all(8),
-                child: Icon(
-                  Icons.more_vert_rounded,
-                  size: 22,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ListRow extends StatelessWidget {
-  const _ListRow({
-    required this.leading,
-    required this.title,
-    required this.onTap,
-    this.subtitle = '',
-    this.verified = false,
-  });
-
-  final Widget leading;
-  final String title;
-  final String subtitle;
-  final bool verified;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return PressableScale(
-      scale: 0.985,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: _kEdge, vertical: 8),
-        child: Row(
-          children: [
-            leading,
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          title,
-                          style: _displayStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: -0.2,
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      if (verified) ...[
-                        const SizedBox(width: 5),
-                        const Icon(
-                          CupertinoIcons.checkmark_seal_fill,
-                          size: 14,
-                          color: AppColors.accent,
-                        ),
-                      ],
-                    ],
+            Builder(
+              builder: (context) => PressableScale(
+                scale: 0.88,
+                onTap: () => onMore(ZenDropdown.anchorOf(context)),
+                child: const Padding(
+                  padding: EdgeInsets.all(8),
+                  child: Icon(
+                    Icons.more_vert_rounded,
+                    size: 22,
+                    color: AppColors.textSecondary,
                   ),
-                  if (subtitle.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: _bodyStyle(fontSize: 13.5),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ],
+                ),
               ),
             ),
           ],
@@ -4059,19 +3853,10 @@ class _ListRow extends StatelessWidget {
 
 /// Full 16:9 video thumbnail (never cropped to 1:1).
 class _VideoThumb extends StatelessWidget {
-  const _VideoThumb({
-    required this.video,
-    required this.imageUrl,
-    this.radius = 12,
-    this.bigPlay = false,
-    this.small = false,
-  });
+  const _VideoThumb({required this.video, required this.imageUrl});
 
   final SearchVideoItem video;
   final String imageUrl;
-  final double radius;
-  final bool bigPlay;
-  final bool small;
 
   @override
   Widget build(BuildContext context) {
@@ -4087,15 +3872,15 @@ class _VideoThumb extends StatelessWidget {
         return AspectRatio(
           aspectRatio: 16 / 9,
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(radius),
+            borderRadius: BorderRadius.circular(12),
             child: Stack(
               fit: StackFit.expand,
               children: [
                 ZenCachedArtwork(
                   url: imageUrl,
                   fallbackVideoId: clean,
-                  targetSize: small ? 240 : 400,
-                  memCacheWidth: small ? 240 : 480,
+                  targetSize: 400,
+                  memCacheWidth: 480,
                   fit: BoxFit.cover,
                   errorWidget: const ColoredBox(color: AppColors.surface),
                 ),
@@ -4108,44 +3893,24 @@ class _VideoThumb extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (bigPlay && !isActive)
-                  Center(
-                    child: Container(
-                      width: 52,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.42),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.35),
-                          width: 0.8,
-                        ),
-                      ),
-                      child: const Icon(
-                        CupertinoIcons.play_fill,
-                        size: 22,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
                 if (isActive)
                   ColoredBox(
                     color: Colors.black.withValues(alpha: 0.45),
                     child: Center(
                       child: EqualizerBars(
                         color: Colors.white,
-                        size: small ? 16 : 30,
+                        size: 30,
                         isPlaying: active.playing,
                       ),
                     ),
                   ),
                 if (video.durationText.isNotEmpty)
                   Positioned(
-                    right: small ? 4 : 8,
-                    bottom: small ? 4 : 8,
+                    right: 8,
+                    bottom: 8,
                     child: Container(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: small ? 4 : 6,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
@@ -4155,7 +3920,7 @@ class _VideoThumb extends StatelessWidget {
                       child: Text(
                         video.durationText,
                         style: _bodyStyle(
-                          fontSize: small ? 9.5 : 11,
+                          fontSize: 11,
                           fontWeight: FontWeight.w600,
                           color: Colors.white,
                         ),
@@ -4296,7 +4061,8 @@ class _MiniCard extends StatelessWidget {
               CachedNetworkImage(
                 imageUrl: url,
                 fit: BoxFit.cover,
-                fadeInDuration: const Duration(milliseconds: 220),
+                memCacheWidth: (size * 3).round().clamp(96, 360).toInt(),
+                fadeInDuration: const Duration(milliseconds: 140),
                 errorWidget: (_, _, _) => const SizedBox.shrink(),
               ),
             if (circle)
@@ -4330,6 +4096,7 @@ class _CategoryArt extends StatefulWidget {
     required this.covers,
     this.areaFrac = 0.82,
     this.topInset = 0,
+    this.animate = true,
   });
 
   final _SearchCategorySpec spec;
@@ -4337,6 +4104,7 @@ class _CategoryArt extends StatefulWidget {
   final List<String> covers;
   final double areaFrac;
   final double topInset;
+  final bool animate;
 
   @override
   State<_CategoryArt> createState() => _CategoryArtState();
@@ -4359,13 +4127,11 @@ class _CategoryArtState extends State<_CategoryArt>
       _hue(a, -35, l: 0.08),
       _hue(b, 28, l: 0.10),
     ];
-    _ctrl =
-        AnimationController(
-            vsync: this,
-            duration: Duration(seconds: 10 + (widget.index % 3) * 3),
-          )
-          ..value = (widget.index * 0.17) % 1.0
-          ..repeat();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: Duration(seconds: 10 + (widget.index % 3) * 3),
+    )..value = (widget.index * 0.17) % 1.0;
+    if (widget.animate) _ctrl.repeat();
   }
 
   @override
@@ -4580,6 +4346,72 @@ class _CategoryHero extends StatelessWidget {
 
 /// Browse grid tile. Dispatches to the original animated mesh card or one of
 /// the Apple Music style poster tiles.
+class _LazyBrowseTile extends StatefulWidget {
+  const _LazyBrowseTile({
+    super.key,
+    required this.spec,
+    required this.index,
+    required this.covers,
+    required this.onTap,
+  });
+  final _SearchCategorySpec spec;
+  final int index;
+  final List<String> covers;
+  final VoidCallback onTap;
+  @override
+  State<_LazyBrowseTile> createState() => _LazyBrowseTileState();
+}
+
+class _LazyBrowseTileState extends State<_LazyBrowseTile> {
+  String? _cover;
+  Timer? _timer;
+  bool _requested = false;
+  bool _active = false;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _active = DockActiveTabScope.isActiveOf(context);
+    if (!_active) {
+      _timer?.cancel();
+      return;
+    }
+    final artist = widget.spec.artist;
+    if (artist == null || artist.isEmpty || _requested) return;
+    _cover = ArtistService.getCachedAvatar(artist);
+    if (_cover?.isNotEmpty ?? false) {
+      _requested = true;
+      return;
+    }
+    _timer?.cancel();
+    _timer = Timer(
+      Duration(milliseconds: 240 + (widget.index % 6) * 100),
+      () async {
+        if (!mounted || !_active) return;
+        _requested = true;
+        try {
+          final url = await ArtistService.resolveArtistAvatar(artist);
+          if (mounted && url.isNotEmpty) setState(() => _cover = url);
+        } catch (_) {}
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _BrowseCategoryTile(
+    spec: widget.spec,
+    index: widget.index,
+    covers: widget.covers,
+    coverOverride: _cover,
+    onTap: widget.onTap,
+  );
+}
+
 class _BrowseCategoryTile extends StatelessWidget {
   const _BrowseCategoryTile({
     required this.spec,
@@ -4600,23 +4432,20 @@ class _BrowseCategoryTile extends StatelessWidget {
     right: 0,
     bottom: 0,
     child: Container(
-      padding: const EdgeInsets.fromLTRB(14, 20, 14, 12),
+      padding: const EdgeInsets.fromLTRB(9, 16, 9, 9),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [
-            Colors.transparent,
-            Colors.black.withValues(alpha: 0.38),
-          ],
+          colors: [Colors.transparent, Colors.black.withValues(alpha: 0.38)],
         ),
       ),
       child: Text(
         spec.title,
         style:
             _displayStyle(
-              fontSize: 16.5,
-              fontWeight: FontWeight.w700,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
               color: Colors.white,
               letterSpacing: -0.3,
               height: 1.12,
@@ -4638,17 +4467,14 @@ class _BrowseCategoryTile extends StatelessWidget {
     child: DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(r),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.14),
-          width: 0.75,
-        ),
+        border: Border.all(color: Colors.transparent, width: 0),
       ),
     ),
   );
 
   @override
   Widget build(BuildContext context) {
-    const radius = 12.0;
+    const radius = 6.0;
     if (spec.kind == _TileKind.mesh) {
       return PressableScale(
         scale: 0.96,
@@ -4658,7 +4484,12 @@ class _BrowseCategoryTile extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              _CategoryArt(spec: spec, index: index, covers: covers),
+              _CategoryArt(
+                spec: spec,
+                index: index,
+                covers: covers,
+                animate: false,
+              ),
               _border(radius),
               _title(),
             ],
@@ -4699,6 +4530,7 @@ class _BrowseCategoryTile extends StatelessWidget {
                       ]),
                       child: CachedNetworkImage(
                         imageUrl: cover,
+                        memCacheWidth: 420,
                         fit: BoxFit.cover,
                         alignment: Alignment.topCenter,
                         fadeInDuration: const Duration(milliseconds: 260),
@@ -4905,7 +4737,11 @@ class _SearchFilterBarState extends State<_SearchFilterBar>
       ..addListener(() {
         if (!mounted || _fromRect == null || _toRect == null) return;
         setState(() {
-          _currentRect = Rect.lerp(_fromRect, _toRect, _slideCtrl.value);
+          _currentRect = Rect.lerp(
+            _fromRect,
+            _toRect,
+            _slideCtrl.value.clamp(0.0, 1.0).toDouble(),
+          );
         });
       });
     WidgetsBinding.instance.addPostFrameCallback(
@@ -4949,6 +4785,7 @@ class _SearchFilterBarState extends State<_SearchFilterBar>
   }
 
   void _measureAndAnimate({required bool snap}) {
+    if (!mounted) return;
     final rowBox = _rowKey.currentContext?.findRenderObject() as RenderBox?;
     final pillBox =
         _pillKeys[_selectedIndex].currentContext?.findRenderObject()
@@ -4962,7 +4799,10 @@ class _SearchFilterBarState extends State<_SearchFilterBar>
     final origin = pillBox.localToGlobal(Offset.zero, ancestor: rowBox);
     final nextRect = origin & pillBox.size;
 
-    if (snap || _currentRect == null) {
+    if (snap ||
+        _currentRect == null ||
+        SettingsState.instance.reduceMotion ||
+        MediaQuery.disableAnimationsOf(context)) {
       setState(() {
         _fromRect = nextRect;
         _toRect = nextRect;
@@ -5005,19 +4845,19 @@ class _SearchFilterBarState extends State<_SearchFilterBar>
                         key: _pillKeys[i],
                         height: _kTabsH - 0.5,
                         alignment: Alignment.center,
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        padding: const EdgeInsets.symmetric(horizontal: 11),
                         decoration: fallbackUnderline
                             ? const BoxDecoration(
                                 border: Border(
-                                  bottom: BorderSide(color: _kBlue, width: 2.5),
+                                  bottom: BorderSide(color: _kBlue, width: 2),
                                 ),
                               )
                             : null,
                         child: AnimatedDefaultTextStyle(
                           duration: const Duration(milliseconds: 200),
                           style: _bodyStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
                             letterSpacing: 0.2,
                             color: selected ? _kBlue : AppColors.textSecondary,
                           ),
@@ -5029,10 +4869,10 @@ class _SearchFilterBarState extends State<_SearchFilterBar>
                 ),
                 if (indicator != null)
                   Positioned(
-                    left: indicator.left + 14,
-                    top: indicator.bottom - 2.5,
-                    width: math.max(0, indicator.width - 28),
-                    height: 2.5,
+                    left: indicator.left,
+                    top: indicator.bottom - 2,
+                    width: indicator.width,
+                    height: 2,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: _kBlue,
@@ -5055,7 +4895,7 @@ class _SearchFilterBarState extends State<_SearchFilterBar>
 // ═════════════════════════════════════════════════════════════════════════════
 
 class _SearchShimmerView extends StatefulWidget {
-  const _SearchShimmerView({super.key});
+  const _SearchShimmerView();
 
   @override
   State<_SearchShimmerView> createState() => _SearchShimmerViewState();

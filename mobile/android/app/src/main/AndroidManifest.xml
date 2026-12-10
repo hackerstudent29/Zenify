@@ -39,10 +39,10 @@
         android:supportsRtl="true"
         android:hasFragileUserData="true"
         android:usesCleartextTraffic="true">
-        <!-- Disable experimental Impeller on Android to prevent CanAcceptOpacity validation breaks and pipeline stalls -->
+        <!-- Impeller enables the dock and mini-player backdrop lens. -->
         <meta-data
             android:name="io.flutter.embedding.android.EnableImpeller"
-            android:value="false" />
+            android:value="true" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_sficon/flutter_sficon.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
@@ -17,6 +18,7 @@ import '../../design_system/widgets/interactive_artists_text.dart';
 import '../../design_system/widgets/media_action_surface.dart';
 import '../../design_system/widgets/media_navigation_sheet.dart';
 import '../../design_system/widgets/zen_dropdown.dart';
+import '../../design_system/widgets/zen_search_field.dart';
 import '../../design_system/zen.dart';
 import '../../features/story_sharing/story_sharing.dart';
 import '../../models/artist_ref.dart';
@@ -24,6 +26,7 @@ import '../../models/playback_context.dart';
 import '../../models/track.dart';
 import '../../services/album_resolver.dart';
 import '../../services/artist_service.dart';
+import '../../services/motion_artwork_service.dart';
 import '../../services/download_service.dart';
 import '../../services/innertube_service.dart';
 import '../../services/library_store.dart';
@@ -225,7 +228,7 @@ class _SecHeader extends StatelessWidget {
               title,
               style: TextStyle(
                 color: Colors.white,
-                fontSize: releaseUnit(context, 18),
+                fontSize: releaseUnit(context, 20),
                 fontWeight: FontWeight.w700,
                 letterSpacing: -0.4,
               ),
@@ -441,19 +444,22 @@ class _AlbumScreenState extends State<AlbumScreen>
       _routeActive &&
       (ModalRoute.of(context)?.isCurrent ?? true);
 
-  Future<void> _loadAppleMusicMotionVideo() async {
+  Future<void> _loadReleaseMotion() async {
     _motionLookupStarted = true;
+    final release = widget;
     final url =
-        widget.motionUrl ??
-        ArtistService.getCachedAlbumMotionVideo(
-          widget.albumTitle,
-          artist: widget.artistName,
-        ) ??
-        await ArtistService.instance.fetchAppleMusicAlbumMotionVideo(
-          widget.albumTitle,
-          artist: widget.artistName,
+        release.motionUrl ??
+        await MotionArtworkService.instance.resolveRelease(
+          release.albumTitle,
+          release.artistName,
+          isSingle: release.isSingle,
         );
-    if (!mounted || url == null || url.isEmpty) return;
+    if (!mounted ||
+        widget.albumTitle != release.albumTitle ||
+        widget.artistName != release.artistName ||
+        url == null ||
+        url.isEmpty)
+      return;
     _decorativeVideoUrl = url;
     _syncMotion();
   }
@@ -536,7 +542,7 @@ class _AlbumScreenState extends State<AlbumScreen>
     if (_video == null && url != null) {
       unawaited(_initVideo(url));
     } else if (!_motionLookupStarted) {
-      unawaited(_loadAppleMusicMotionVideo());
+      unawaited(_loadReleaseMotion());
     }
   }
 
@@ -553,12 +559,15 @@ class _AlbumScreenState extends State<AlbumScreen>
     if (mounted) setState(() {});
   }
 
+  final _albumQuery = TextEditingController();
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     LibraryStore.instance.removeListener(_onLibrary);
     _sc.removeListener(_onScroll);
     _video?.dispose();
+    _albumQuery.dispose();
     _sc.dispose();
     super.dispose();
   }
@@ -622,7 +631,7 @@ class _AlbumScreenState extends State<AlbumScreen>
       // A song belongs to its original album, not a user-created or curated playlist.
       final bool isExplicitPlaylist =
           firstTrack == null &&
-          (bId.startsWith('VLPL') ||
+          (bId.startsWith('VL') ||
               bId.startsWith('PL') ||
               bId.startsWith('RD'));
 
@@ -1158,7 +1167,7 @@ class _AlbumScreenState extends State<AlbumScreen>
     );
   }
 
-  void _showMore(bool saved, String cover) {
+  void _showMore(bool saved, String cover, {Offset? anchor}) {
     HapticFeedback.selectionClick();
     final dl = DownloadService.instance;
     final allDownloaded =
@@ -1167,6 +1176,9 @@ class _AlbumScreenState extends State<AlbumScreen>
 
     ZenDropdown.show<void>(
       context: context,
+      showHeader: false,
+      autoFloating: true,
+      anchor: anchor,
       title: _displayAlbumTitle,
       subtitle: '$_displayArtistName · $_metaLine',
       coverUrl: cover,
@@ -1423,7 +1435,9 @@ class _AlbumScreenState extends State<AlbumScreen>
 
     final reduce =
         MediaQuery.disableAnimationsOf(context) ||
-        context.select<SettingsState, bool>((settings) => settings.reduceMotion);
+        context.select<SettingsState, bool>(
+          (settings) => settings.reduceMotion,
+        );
     final active =
         TickerMode.valuesOf(context).enabled &&
         (ModalRoute.of(context)?.isCurrent ?? true);
@@ -1462,6 +1476,18 @@ class _AlbumScreenState extends State<AlbumScreen>
     final heroSpace = fullBleedMotion
         ? heroH - releaseUnit(context, 88)
         : artTop + insetH + releaseUnit(context, 18);
+    final searchHeaderBottom =
+        math.max(top + 4, releaseUnit(context, 51)) +
+        releaseUnit(context, 32) +
+        6;
+    final query = _albumQuery.text.trim().toLowerCase();
+    final visibleTrackIndices = <int>[
+      for (var i = 0; i < _tracks.length; i++)
+        if (query.isEmpty ||
+            _tracks[i].title.toLowerCase().contains(query) ||
+            _tracks[i].artist.toLowerCase().contains(query))
+          i,
+    ];
 
     final isPlaylist = _isPlaylistView;
     final backdropMode = context.select<SettingsState, String>(
@@ -1488,30 +1514,51 @@ class _AlbumScreenState extends State<AlbumScreen>
           ),
           NotificationListener<ScrollNotification>(
             onNotification: _onScrollNote,
-            child: CustomScrollView(
-              controller: _sc,
-              physics: const ClampingScrollPhysics(
-                parent: AlwaysScrollableScrollPhysics(),
-              ),
-              slivers: [
-                // ---------------- Hero text + actions ----------------
-                SliverToBoxAdapter(
-                  child: Column(
-                    children: [
-                      SizedBox(height: heroSpace),
-                      _Reveal(
-                        delay: const Duration(milliseconds: 120),
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: releaseUnit(context, 17),
-                          ),
-                          child: Column(
-                            children: [
-                              if (_isSingleReleaseView && !_isVideoAlbum)
-                                _Press(
-                                  scale: 0.98,
-                                  onTap: () => _openArtist(),
-                                  child: Text(
+            child: Padding(
+              padding: EdgeInsets.only(top: searchHeaderBottom),
+              child: CustomScrollView(
+                controller: _sc,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                physics: const ClampingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                ),
+                slivers: [
+                  // ---------------- Hero text + actions ----------------
+                  SliverToBoxAdapter(
+                    child: Column(
+                      children: [
+                        SizedBox(
+                          height: math.max(0.0, heroSpace - searchHeaderBottom),
+                        ),
+                        _Reveal(
+                          delay: const Duration(milliseconds: 120),
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: releaseUnit(context, 17),
+                            ),
+                            child: Column(
+                              children: [
+                                if (_isSingleReleaseView && !_isVideoAlbum)
+                                  _Press(
+                                    scale: 0.98,
+                                    onTap: () => _openArtist(),
+                                    child: Text(
+                                      title,
+                                      textAlign: TextAlign.center,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: releaseUnit(context, 19),
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: -0.35,
+                                        height: 1.23,
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  Text(
                                     title,
                                     textAlign: TextAlign.center,
                                     maxLines: 2,
@@ -1524,474 +1571,408 @@ class _AlbumScreenState extends State<AlbumScreen>
                                       height: 1.23,
                                     ),
                                   ),
-                                )
-                              else
-                                Text(
-                                  title,
-                                  textAlign: TextAlign.center,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: releaseUnit(context, 19),
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: -0.35,
-                                    height: 1.23,
+                                SizedBox(height: releaseUnit(context, 3)),
+                                _Press(
+                                  scale: 0.95,
+                                  onTap: () => _openArtist(),
+                                  child: InteractiveArtistsText(
+                                    artists: artists,
+                                    maxLines: 3,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.88,
+                                      ),
+                                      fontSize: releaseUnit(
+                                        context,
+                                        artists.length > 3 ? 14.5 : 16,
+                                      ),
+                                      height: 1.25,
+                                      fontWeight: FontWeight.w400,
+                                      letterSpacing: -0.2,
+                                    ),
+                                    onTapArtist: (artist) =>
+                                        _openArtist(artist),
                                   ),
                                 ),
-                              SizedBox(height: releaseUnit(context, 3)),
-                              _Press(
-                                scale: 0.95,
-                                onTap: () => _openArtist(),
-                                child: InteractiveArtistsText(
-                                  artists: artists,
-                                  maxLines: 3,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.88),
-                                    fontSize: releaseUnit(
-                                      context,
-                                      artists.length > 3 ? 14.5 : 16,
-                                    ),
-                                    height: 1.25,
-                                    fontWeight: FontWeight.w400,
-                                    letterSpacing: -0.2,
+                                SizedBox(height: releaseUnit(context, 3)),
+                                AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 400),
+                                  child: KeyedSubtree(
+                                    key: ValueKey('$_loading-$_metaLine'),
+                                    child: _loading || _isVideoAlbum
+                                        ? Text(
+                                            _loading
+                                                ? (_isVideoAlbum
+                                                      ? 'Music Video'
+                                                      : (widget.isSingle
+                                                            ? 'Single'
+                                                            : 'Album'))
+                                                : _metaLine,
+                                            textAlign: TextAlign.center,
+                                            style: const TextStyle(
+                                              fontFamily: 'SF Pro',
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: Color(0xFF8E8E93),
+                                            ),
+                                          )
+                                        : Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Flexible(
+                                                child: Text(
+                                                  _metaLine,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontFamily: 'SF Pro',
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: Color(0xFF8E8E93),
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 6),
+                                              const SFIcon(
+                                                SFIcons.sf_waveform,
+                                                fontSize: 11.5,
+                                                color: Color(0xFF8E8E93),
+                                              ),
+                                              const SizedBox(width: 3),
+                                              const Text(
+                                                'Lossless',
+                                                style: TextStyle(
+                                                  fontFamily: 'SF Pro',
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: Color(0xFF8E8E93),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                   ),
-                                  onTapArtist: (artist) => _openArtist(artist),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        SizedBox(height: releaseUnit(context, 12)),
+
+                        // Shuffle · Play · Add
+                        _Reveal(
+                          delay: const Duration(milliseconds: 220),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              _ActionCircle(
+                                onTap: () => _play(0, shuffle: true),
+                                child: SFIcon(
+                                  SFIcons.sf_shuffle,
+                                  color: Colors.white,
+                                  fontSize: releaseUnit(context, 17),
                                 ),
                               ),
-                              SizedBox(height: releaseUnit(context, 3)),
-                              AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 400),
-                                child: Text(
-                                  _loading
-                                      ? (_isVideoAlbum
-                                            ? 'Music Video'
-                                            : (widget.isSingle
-                                                  ? 'Single'
-                                                  : 'Album'))
-                                      : _metaLine,
-                                  key: ValueKey('$_loading-$_metaLine'),
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: releaseUnit(context, 10.5),
-                                    fontWeight: FontWeight.w500,
-                                    color: Colors.white.withValues(alpha: 0.6),
+                              SizedBox(width: releaseUnit(context, 10.5)),
+                              SizedBox(
+                                width: releaseUnit(context, 136),
+                                child: _Press(
+                                  scale: 0.95,
+                                  onTap: () => _play(0),
+                                  child: AppleGlass(
+                                    borderRadius: BorderRadius.circular(
+                                      releaseUnit(context, 21),
+                                    ),
+                                    shadow: false,
+                                    overrideBaseColor: 'white',
+                                    child: Container(
+                                      height: releaseUnit(context, 41),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withValues(
+                                          alpha: .9,
+                                        ),
+                                        borderRadius: BorderRadius.circular(
+                                          releaseUnit(context, 21),
+                                        ),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          SFIcon(
+                                            SFIcons.sf_play_fill,
+                                            color: _tint,
+                                            fontSize: releaseUnit(context, 14),
+                                          ),
+                                          const SizedBox(width: 7),
+                                          Text(
+                                            'Play',
+                                            style: TextStyle(
+                                              color: _tint,
+                                              fontSize: releaseUnit(
+                                                context,
+                                                14,
+                                              ),
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              SizedBox(width: releaseUnit(context, 10.5)),
+                              _ActionCircle(
+                                active: saved,
+                                onTap: () => _toggleSaved(cover),
+                                child: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 450),
+                                  switchInCurve: _spring,
+                                  transitionBuilder: (c, a) =>
+                                      ScaleTransition(scale: a, child: c),
+                                  child: SFIcon(
+                                    saved
+                                        ? SFIcons.sf_checkmark
+                                        : SFIcons.sf_plus,
+                                    key: ValueKey(saved),
+                                    fontSize: releaseUnit(context, 17),
+                                    color: Colors.white,
                                   ),
                                 ),
                               ),
                             ],
                           ),
                         ),
-                      ),
-                      SizedBox(height: releaseUnit(context, 12)),
 
-                      // Shuffle · Play · Add
-                      _Reveal(
-                        delay: const Duration(milliseconds: 220),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            _ActionCircle(
-                              onTap: () => _play(0, shuffle: true),
-                              child: Icon(
-                                CupertinoIcons.shuffle,
-                                color: Colors.white,
-                                size: releaseUnit(context, 17),
-                              ),
-                            ),
-                            SizedBox(width: releaseUnit(context, 10.5)),
-                            SizedBox(
-                              width: releaseUnit(context, 136),
-                              child: _Press(
-                                scale: 0.95,
-                                onTap: () => _play(0),
-                                child: AppleGlass(
-                                  borderRadius: BorderRadius.circular(
-                                    releaseUnit(context, 21),
-                                  ),
-                                  shadow: false,
-                                  overrideBaseColor: 'white',
-                                  child: Container(
-                                    height: releaseUnit(context, 41),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withValues(alpha: .9),
-                                      borderRadius: BorderRadius.circular(
-                                        releaseUnit(context, 21),
-                                      ),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          CupertinoIcons.play_fill,
-                                          color: _tint,
-                                          size: releaseUnit(context, 14),
-                                        ),
-                                        const SizedBox(width: 7),
-                                        Text(
-                                          'Play',
-                                          style: TextStyle(
-                                            color: _tint,
-                                            fontSize: releaseUnit(context, 14),
-                                            fontWeight: FontWeight.w600,
+                        // Editorial note (only when the album has one)
+                        if (_description != null && _description!.isNotEmpty)
+                          _Reveal(
+                            delay: const Duration(milliseconds: 300),
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  setState(() => _expanded = !_expanded);
+                                },
+                                child: AnimatedSize(
+                                  duration: const Duration(milliseconds: 450),
+                                  curve: Curves.easeOutCubic,
+                                  alignment: Alignment.topCenter,
+                                  child: _expanded
+                                      ? Align(
+                                          alignment: Alignment.centerLeft,
+                                          child: Text.rich(
+                                            TextSpan(
+                                              children: [
+                                                TextSpan(
+                                                  text: '$_description ',
+                                                ),
+                                                const TextSpan(
+                                                  text: 'LESS',
+                                                  style: TextStyle(
+                                                    fontFamily: 'SF Pro',
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.w600,
+                                                    fontStyle: FontStyle.normal,
+                                                    color: Colors.white,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            style: const TextStyle(
+                                              fontFamily: 'SF Pro',
+                                              color: Color(0xFF8E8E93),
+                                              fontSize: 15,
+                                              fontStyle: FontStyle.italic,
+                                              height: 1.33,
+                                            ),
                                           ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            SizedBox(width: releaseUnit(context, 10.5)),
-                            _ActionCircle(
-                              active: saved,
-                              onTap: () => _toggleSaved(cover),
-                              child: AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 450),
-                                switchInCurve: _spring,
-                                transitionBuilder: (c, a) =>
-                                    ScaleTransition(scale: a, child: c),
-                                child: Icon(
-                                  saved
-                                      ? CupertinoIcons.checkmark
-                                      : CupertinoIcons.plus,
-                                  key: ValueKey(saved),
-                                  size: releaseUnit(context, 17),
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      // Editorial note (only when the album has one)
-                      if (_description != null && _description!.isNotEmpty)
-                        _Reveal(
-                          delay: const Duration(milliseconds: 300),
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () {
-                                HapticFeedback.selectionClick();
-                                setState(() => _expanded = !_expanded);
-                              },
-                              child: AnimatedSize(
-                                duration: const Duration(milliseconds: 450),
-                                curve: Curves.easeOutCubic,
-                                alignment: Alignment.topCenter,
-                                child: _expanded
-                                    ? Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: Text.rich(
-                                          TextSpan(
-                                            children: [
-                                              TextSpan(text: '$_description '),
-                                              const TextSpan(
-                                                text: 'LESS',
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.w700,
-                                                  color: Colors.white,
+                                        )
+                                      : Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.end,
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                _description!,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontFamily: 'SF Pro',
+                                                  color: Color(0xFF8E8E93),
+                                                  fontSize: 15,
+                                                  fontStyle: FontStyle.italic,
+                                                  height: 1.33,
                                                 ),
                                               ),
-                                            ],
-                                          ),
-                                          style: TextStyle(
-                                            color: Colors.white.withValues(
-                                              alpha: 0.75,
                                             ),
-                                            fontSize: 14,
-                                            height: 1.35,
-                                          ),
-                                        ),
-                                      )
-                                    : Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.end,
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              _description!,
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
+                                            const SizedBox(width: 10),
+                                            const Text(
+                                              'MORE',
                                               style: TextStyle(
-                                                color: Colors.white.withValues(
-                                                  alpha: 0.75,
-                                                ),
-                                                fontSize: 14,
-                                                height: 1.35,
+                                                fontFamily: 'SF Pro',
+                                                color: Colors.white,
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w600,
                                               ),
                                             ),
-                                          ),
-                                          const SizedBox(width: 10),
-                                          const Text(
-                                            'MORE',
-                                            style: TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                                          ],
+                                        ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        const SizedBox(height: 14),
+                      ],
+                    ),
+                  ),
+
+                  // Independent lazy slivers: no offscreen track animation controllers.
+                  if (_tracks.isNotEmpty)
+                    ZenSearchSliver(
+                      controller: _albumQuery,
+                      hint: 'Find in ${_isVideoAlbum ? "Videos" : "Album"}',
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        left: releaseUnit(context, 17) + 31,
+                        right: releaseUnit(context, 17),
+                      ),
+                      child: const Divider(
+                        height: 1,
+                        thickness: 0.5,
+                        color: Color(0x30FFFFFF),
+                      ),
+                    ),
+                  ),
+                  if (_loading && _tracks.isEmpty)
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.all(40),
+                        child: Center(
+                          child: CupertinoActivityIndicator(
+                            color: Colors.white70,
+                          ),
+                        ),
+                      ),
+                    )
+                  else if (_tracks.isEmpty)
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.all(32),
+                        child: Center(
+                          child: Text(
+                            'No tracks found for this release.',
+                            style: TextStyle(color: Colors.white70),
+                          ),
+                        ),
+                      ),
+                    )
+                  else ...[
+                    if (query.isNotEmpty && visibleTrackIndices.isEmpty)
+                      const SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Center(
+                            child: Text(
+                              'No matching tracks.',
+                              style: TextStyle(
+                                fontFamily: 'SF Pro',
+                                fontSize: 14,
+                                color: Colors.white60,
                               ),
                             ),
                           ),
                         ),
-                      const SizedBox(height: 14),
-                    ],
-                  ),
-                ),
-
-                // Independent lazy slivers: no offscreen track animation controllers.
-                const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 17),
-                    child: Divider(
-                      height: 1,
-                      thickness: 0.5,
-                      color: Color(0x30FFFFFF),
-                    ),
-                  ),
-                ),
-                if (_loading && _tracks.isEmpty)
-                  const SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.all(40),
-                      child: Center(
-                        child: CupertinoActivityIndicator(
-                          color: Colors.white70,
-                        ),
                       ),
-                    ),
-                  )
-                else if (_tracks.isEmpty)
-                  const SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.all(32),
-                      child: Center(
-                        child: Text(
-                          'No tracks found for this release.',
-                          style: TextStyle(color: Colors.white70),
-                        ),
-                      ),
-                    ),
-                  )
-                else ...[
-                  SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (context, i) {
-                        final track = _tracks[i];
-                        return Dismissible(
-                          key: ValueKey('album_trk_${track.id}_$i'),
-                          direction: DismissDirection.startToEnd,
-                          background: Container(
-                            alignment: Alignment.centerLeft,
-                            padding: const EdgeInsets.only(left: 20),
-                            color: const Color(0xFF007AFF),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  CupertinoIcons.text_badge_plus,
-                                  color: Colors.white,
-                                  size: 20,
-                                ),
-                                SizedBox(width: 8),
-                                Text(
-                                  'Play Next',
-                                  style: TextStyle(
+                    SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (context, i) {
+                          final originalIndex = visibleTrackIndices[i];
+                          final track = _tracks[originalIndex];
+                          return Dismissible(
+                            key: ValueKey(
+                              'album_trk_${track.id}_$originalIndex',
+                            ),
+                            direction: DismissDirection.startToEnd,
+                            background: Container(
+                              alignment: Alignment.centerLeft,
+                              padding: const EdgeInsets.only(left: 20),
+                              color: const Color(0xFF007AFF),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    CupertinoIcons.text_badge_plus,
                                     color: Colors.white,
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 13,
+                                    size: 20,
                                   ),
-                                ),
-                              ],
+                                  SizedBox(width: 8),
+                                  Text(
+                                    'Play Next',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          confirmDismiss: (direction) async {
-                            if (direction == DismissDirection.startToEnd) {
-                              context
-                                  .read<PlayerState>()
-                                  .enqueuePlayNextSequential(track);
+                            confirmDismiss: (direction) async {
+                              if (direction == DismissDirection.startToEnd) {
+                                context
+                                    .read<PlayerState>()
+                                    .enqueuePlayNextSequential(track);
+                                return false;
+                              }
                               return false;
-                            }
-                            return false;
-                          },
-                          child: _TrackRow(
-                            index: i,
-                            track: track,
-                            showArtist:
-                                !_isSingleReleaseView &&
-                                (artists.length > 1 ||
-                                    !track.artist.toLowerCase().contains(
-                                      lower,
-                                    )),
-                            current: activeId == track.id,
-                            playing: activeId == track.id && playing,
-                            onTap: () => _play(i),
-                          ),
-                        );
-                      },
-                      childCount: _tracks.length,
-                      addAutomaticKeepAlives: false,
-                    ),
-                  ),
-                  if (!_loading)
-                    SliverToBoxAdapter(
-                      child: _Footer(
-                        songsCount: _tracks.length,
-                        duration: _tracks.every((t) => t.durationSeconds > 0)
-                            ? _footerDuration
-                            : '',
-                        year: _releaseYear,
-                        label: _isVideoAlbum ? null : _recordLabel,
-                        customCountLabel: _isVideoAlbum
-                            ? '${_tracks.length} music ${_tracks.length == 1 ? 'video' : 'videos'}'
-                            : null,
-                      ),
-                    ),
-                ],
-                SliverList(
-                  delegate: SliverChildListDelegate([
-                    if (_isVideoAlbum && _artistPool.isNotEmpty) ...[
-                      _Reveal(
-                        child: _SecHeader(
-                          'More Music Videos by $_displayArtistName',
-                        ),
-                      ),
-                      _Reveal(
-                        child: _VideoShelf(
-                          videos: _artistPool,
-                          onTap: _openVideo,
-                        ),
-                      ),
-                    ],
-
-                    if (_isVideoAlbum && _similarVideoPool.isNotEmpty) ...[
-                      const _Reveal(child: _SecHeader('You Might Also Like')),
-                      _Reveal(
-                        child: _VideoShelf(
-                          videos: _similarVideoPool,
-                          onTap: _openVideo,
-                        ),
-                      ),
-                    ],
-
-                    if (_isVideoAlbum && artists.isNotEmpty) ...[
-                      const _Reveal(child: _SecHeader('Artists')),
-                      _Reveal(
-                        child: SizedBox(
-                          height: releaseShelfHeight(
-                            context,
-                            releaseUnit(context, 94),
-                            people: true,
-                          ),
-                          child: ListView.builder(
-                            scrollDirection: Axis.horizontal,
-                            padding: EdgeInsets.symmetric(
-                              horizontal: releaseUnit(context, 17),
-                            ),
-                            physics: ReleaseSnapPhysics(
-                              parent: const BouncingScrollPhysics(),
-                              itemExtent: releaseUnit(context, 104),
-                            ),
-                            itemExtent: releaseUnit(context, 104),
-                            itemCount: artists.length,
-                            itemBuilder: (ctx, i) {
-                              final rawA = artists[i];
-                              final cleanA = MediaNormalizer.cleanArtistName(
-                                rawA,
-                              );
-                              final dispA = cleanA.isNotEmpty ? cleanA : rawA;
-                              final avatar =
-                                  _videoArtistImages[dispA.toLowerCase()] ?? '';
-                              return Container(
-                                width: releaseUnit(context, 94),
-                                margin: EdgeInsets.only(
-                                  right: releaseUnit(context, 10),
-                                ),
-                                child: _Press(
-                                  onTap: () {
-                                    Navigator.push(
-                                      context,
-                                      ZenPageRoute(
-                                        builder: (_) => ArtistScreen(
-                                          artistName: dispA,
-                                          imageUrl: avatar.isNotEmpty
-                                              ? avatar
-                                              : null,
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      SizedBox(
-                                        width: releaseUnit(context, 94),
-                                        height: releaseUnit(context, 94),
-                                        child: ClipOval(
-                                          child: avatar.isNotEmpty
-                                              ? _Img(
-                                                  avatar,
-                                                  radius: 0,
-                                                  targetSize: 256,
-                                                )
-                                              : DecoratedBox(
-                                                  decoration: BoxDecoration(
-                                                    color: Colors.white
-                                                        .withValues(alpha: 0.1),
-                                                    shape: BoxShape.circle,
-                                                  ),
-                                                  child: const Center(
-                                                    child: Icon(
-                                                      CupertinoIcons
-                                                          .person_fill,
-                                                      color: Colors.white70,
-                                                      size: 30,
-                                                    ),
-                                                  ),
-                                                ),
-                                        ),
-                                      ),
-                                      SizedBox(height: releaseUnit(context, 6)),
-                                      Text(
-                                        dispA,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: releaseUnit(context, 12),
-                                          fontWeight: FontWeight.w400,
-                                          letterSpacing: -0.1,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
                             },
-                          ),
+                            child: _TrackRow(
+                              index: originalIndex,
+                              track: track,
+                              showArtist:
+                                  !_isSingleReleaseView &&
+                                  (artists.length > 1 ||
+                                      !track.artist.toLowerCase().contains(
+                                        lower,
+                                      )),
+                              current: activeId == track.id,
+                              playing: activeId == track.id && playing,
+                              onTap: () => _play(originalIndex),
+                            ),
+                          );
+                        },
+                        childCount: visibleTrackIndices.length,
+                        addAutomaticKeepAlives: false,
+                      ),
+                    ),
+                    if (!_loading)
+                      SliverToBoxAdapter(
+                        child: _Footer(
+                          songsCount: _tracks.length,
+                          duration: _tracks.every((t) => t.durationSeconds > 0)
+                              ? _footerDuration
+                              : '',
+                          year: _releaseYear,
+                          label: _isVideoAlbum ? null : _recordLabel,
+                          customCountLabel: _isVideoAlbum
+                              ? '${_tracks.length} music ${_tracks.length == 1 ? 'video' : 'videos'}'
+                              : null,
                         ),
                       ),
-                    ],
-
-                    if (!_isVideoAlbum) ...[
-                      if (_albumMusicVideos.isNotEmpty) ...[
-                        const _Reveal(child: _SecHeader('Music Videos')),
-                        _Reveal(
-                          child: _VideoShelf(
-                            videos: _albumMusicVideos,
-                            onTap: _openVideo,
-                          ),
-                        ),
-                      ],
-                      if (_moreArtistVideos.isNotEmpty) ...[
+                  ],
+                  SliverList(
+                    delegate: SliverChildListDelegate([
+                      if (_isVideoAlbum && _artistPool.isNotEmpty) ...[
                         _Reveal(
                           child: _SecHeader(
                             'More Music Videos by $_displayArtistName',
@@ -1999,109 +1980,23 @@ class _AlbumScreenState extends State<AlbumScreen>
                         ),
                         _Reveal(
                           child: _VideoShelf(
-                            videos: _moreArtistVideos,
+                            videos: _artistPool,
                             onTap: _openVideo,
                           ),
                         ),
                       ],
-                      if (_otherVersions.isNotEmpty) ...[
+
+                      if (_isVideoAlbum && _similarVideoPool.isNotEmpty) ...[
+                        const _Reveal(child: _SecHeader('You Might Also Like')),
                         _Reveal(
-                          child: _SecHeader(
-                            'Other Versions',
-                            onTap: () => _openReleaseGrid(
-                              'Other Versions',
-                              _otherVersions,
-                            ),
-                          ),
-                        ),
-                        _Reveal(
-                          child: _ReleaseShelf(
-                            items: _otherVersions,
-                            onTap: _openAlbum,
-                            label: 'Album',
+                          child: _VideoShelf(
+                            videos: _similarVideoPool,
+                            onTap: _openVideo,
                           ),
                         ),
                       ],
-                      for (final cleanMoreBy in [
-                        moreBy
-                            .where(
-                              (r) =>
-                                  AlbumResolver.isValidAlbumTitle(r.title) &&
-                                  !AlbumResolver.isVariantConflict(
-                                    title,
-                                    r.title,
-                                  ),
-                            )
-                            .toList(),
-                      ])
-                        if (cleanMoreBy.isNotEmpty) ...[
-                          _Reveal(
-                            child: _SecHeader(
-                              'More by $_displayArtistName',
-                              onTap: () => _openReleaseGrid(
-                                'More by $_displayArtistName',
-                                cleanMoreBy,
-                              ),
-                            ),
-                          ),
-                          _Reveal(
-                            child: _ReleaseShelf(
-                              items: cleanMoreBy,
-                              onTap: _openAlbum,
-                              label: 'Album',
-                            ),
-                          ),
-                        ],
-                      if (_featuredPlaylists.isNotEmpty) ...[
-                        _Reveal(
-                          child: _SecHeader(
-                            'Featured On',
-                            onTap: () => _openReleaseGrid(
-                              'Featured On',
-                              _featuredPlaylists,
-                            ),
-                          ),
-                        ),
-                        _Reveal(
-                          child: _ReleaseShelf(
-                            items: _featuredPlaylists,
-                            onTap: _openAlbum,
-                            showArtist: true,
-                            label: 'Playlist',
-                          ),
-                        ),
-                      ],
-                      for (final cleanSimilar in [
-                        similar
-                            .where(
-                              (r) =>
-                                  AlbumResolver.isValidAlbumTitle(r.title) &&
-                                  !AlbumResolver.isVariantConflict(
-                                    title,
-                                    r.title,
-                                  ),
-                            )
-                            .toList(),
-                      ])
-                        if (cleanSimilar.isNotEmpty) ...[
-                          _Reveal(
-                            child: _SecHeader(
-                              'You Might Also Like',
-                              onTap: () => _openReleaseGrid(
-                                'You Might Also Like',
-                                cleanSimilar,
-                              ),
-                            ),
-                          ),
-                          _Reveal(
-                            child: _ReleaseShelf(
-                              items: cleanSimilar,
-                              onTap: _openAlbum,
-                              showArtist: true,
-                            ),
-                          ),
-                        ],
-                      if (_albumArtistRefs.isNotEmpty) ...[
+
+                      if (_isVideoAlbum && artists.isNotEmpty) ...[
                         const _Reveal(child: _SecHeader('Artists')),
                         _Reveal(
                           child: SizedBox(
@@ -2120,23 +2015,35 @@ class _AlbumScreenState extends State<AlbumScreen>
                                 itemExtent: releaseUnit(context, 104),
                               ),
                               itemExtent: releaseUnit(context, 104),
-                              itemCount: _albumArtistRefs.length,
+                              itemCount: artists.length,
                               itemBuilder: (ctx, i) {
-                                final ar = _albumArtistRefs[i];
+                                final rawA = artists[i];
+                                final cleanA = MediaNormalizer.cleanArtistName(
+                                  rawA,
+                                );
+                                final dispA = cleanA.isNotEmpty ? cleanA : rawA;
+                                final avatar =
+                                    _videoArtistImages[dispA.toLowerCase()] ??
+                                    '';
                                 return Container(
                                   width: releaseUnit(context, 94),
                                   margin: EdgeInsets.only(
                                     right: releaseUnit(context, 10),
                                   ),
                                   child: _Press(
-                                    onTap: () => MediaRouter.openArtist(
-                                      context,
-                                      artistName: ar.name,
-                                      browseId: ar.browseId,
-                                      imageUrl: ar.imageUrl.isNotEmpty
-                                          ? ar.imageUrl
-                                          : null,
-                                    ),
+                                    onTap: () {
+                                      Navigator.push(
+                                        context,
+                                        ZenPageRoute(
+                                          builder: (_) => ArtistScreen(
+                                            artistName: dispA,
+                                            imageUrl: avatar.isNotEmpty
+                                                ? avatar
+                                                : null,
+                                          ),
+                                        ),
+                                      );
+                                    },
                                     child: Column(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
@@ -2144,9 +2051,9 @@ class _AlbumScreenState extends State<AlbumScreen>
                                           width: releaseUnit(context, 94),
                                           height: releaseUnit(context, 94),
                                           child: ClipOval(
-                                            child: ar.imageUrl.isNotEmpty
+                                            child: avatar.isNotEmpty
                                                 ? _Img(
-                                                    ar.imageUrl,
+                                                    avatar,
                                                     radius: 0,
                                                     targetSize: 256,
                                                   )
@@ -2173,7 +2080,7 @@ class _AlbumScreenState extends State<AlbumScreen>
                                           height: releaseUnit(context, 6),
                                         ),
                                         Text(
-                                          ar.name,
+                                          dispA,
                                           maxLines: 2,
                                           overflow: TextOverflow.ellipsis,
                                           textAlign: TextAlign.center,
@@ -2193,14 +2100,231 @@ class _AlbumScreenState extends State<AlbumScreen>
                           ),
                         ),
                       ],
-                    ],
 
-                    SizedBox(
-                      height: 180 + MediaQuery.paddingOf(context).bottom,
-                    ),
-                  ], addAutomaticKeepAlives: false),
-                ),
-              ],
+                      if (!_isVideoAlbum) ...[
+                        if (_albumMusicVideos.isNotEmpty) ...[
+                          const _Reveal(child: _SecHeader('Music Videos')),
+                          _Reveal(
+                            child: _VideoShelf(
+                              videos: _albumMusicVideos,
+                              onTap: _openVideo,
+                            ),
+                          ),
+                        ],
+                        if (_moreArtistVideos.isNotEmpty) ...[
+                          _Reveal(
+                            child: _SecHeader(
+                              'More Music Videos by $_displayArtistName',
+                            ),
+                          ),
+                          _Reveal(
+                            child: _VideoShelf(
+                              videos: _moreArtistVideos,
+                              onTap: _openVideo,
+                            ),
+                          ),
+                        ],
+                        if (_otherVersions.isNotEmpty) ...[
+                          _Reveal(
+                            child: _SecHeader(
+                              'Other Versions',
+                              onTap: () => _openReleaseGrid(
+                                'Other Versions',
+                                _otherVersions,
+                              ),
+                            ),
+                          ),
+                          _Reveal(
+                            child: _ReleaseShelf(
+                              items: _otherVersions,
+                              onTap: _openAlbum,
+                              label: 'Album',
+                            ),
+                          ),
+                        ],
+                        for (final cleanMoreBy in [
+                          moreBy
+                              .where(
+                                (r) =>
+                                    AlbumResolver.isValidAlbumTitle(r.title) &&
+                                    !AlbumResolver.isVariantConflict(
+                                      title,
+                                      r.title,
+                                    ),
+                              )
+                              .toList(),
+                        ])
+                          if (cleanMoreBy.isNotEmpty) ...[
+                            _Reveal(
+                              child: _SecHeader(
+                                'More by $_displayArtistName',
+                                onTap: () => _openReleaseGrid(
+                                  'More by $_displayArtistName',
+                                  cleanMoreBy,
+                                ),
+                              ),
+                            ),
+                            _Reveal(
+                              child: _ReleaseShelf(
+                                items: cleanMoreBy,
+                                onTap: _openAlbum,
+                                label: 'Album',
+                              ),
+                            ),
+                          ],
+                        if (_featuredPlaylists.isNotEmpty) ...[
+                          _Reveal(
+                            child: _SecHeader(
+                              'Featured On',
+                              onTap: () => _openReleaseGrid(
+                                'Featured On',
+                                _featuredPlaylists,
+                              ),
+                            ),
+                          ),
+                          _Reveal(
+                            child: _ReleaseShelf(
+                              items: _featuredPlaylists,
+                              onTap: _openAlbum,
+                              showArtist: true,
+                              label: 'Playlist',
+                            ),
+                          ),
+                        ],
+                        for (final cleanSimilar in [
+                          similar
+                              .where(
+                                (r) =>
+                                    AlbumResolver.isValidAlbumTitle(r.title) &&
+                                    !AlbumResolver.isVariantConflict(
+                                      title,
+                                      r.title,
+                                    ),
+                              )
+                              .toList(),
+                        ])
+                          if (cleanSimilar.isNotEmpty) ...[
+                            _Reveal(
+                              child: _SecHeader(
+                                'You Might Also Like',
+                                onTap: () => _openReleaseGrid(
+                                  'You Might Also Like',
+                                  cleanSimilar,
+                                ),
+                              ),
+                            ),
+                            _Reveal(
+                              child: _ReleaseShelf(
+                                items: cleanSimilar,
+                                onTap: _openAlbum,
+                                showArtist: true,
+                              ),
+                            ),
+                          ],
+                        if (_albumArtistRefs.isNotEmpty) ...[
+                          const _Reveal(child: _SecHeader('Artists')),
+                          _Reveal(
+                            child: SizedBox(
+                              height: releaseShelfHeight(
+                                context,
+                                releaseUnit(context, 94),
+                                people: true,
+                              ),
+                              child: ListView.builder(
+                                scrollDirection: Axis.horizontal,
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: releaseUnit(context, 17),
+                                ),
+                                physics: ReleaseSnapPhysics(
+                                  parent: const BouncingScrollPhysics(),
+                                  itemExtent: releaseUnit(context, 104),
+                                ),
+                                itemExtent: releaseUnit(context, 104),
+                                itemCount: _albumArtistRefs.length,
+                                itemBuilder: (ctx, i) {
+                                  final ar = _albumArtistRefs[i];
+                                  return Container(
+                                    width: releaseUnit(context, 94),
+                                    margin: EdgeInsets.only(
+                                      right: releaseUnit(context, 10),
+                                    ),
+                                    child: _Press(
+                                      onTap: () => MediaRouter.openArtist(
+                                        context,
+                                        artistName: ar.name,
+                                        browseId: ar.browseId,
+                                        imageUrl: ar.imageUrl.isNotEmpty
+                                            ? ar.imageUrl
+                                            : null,
+                                      ),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          SizedBox(
+                                            width: releaseUnit(context, 94),
+                                            height: releaseUnit(context, 94),
+                                            child: ClipOval(
+                                              child: ar.imageUrl.isNotEmpty
+                                                  ? _Img(
+                                                      ar.imageUrl,
+                                                      radius: 0,
+                                                      targetSize: 256,
+                                                    )
+                                                  : DecoratedBox(
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.white
+                                                            .withValues(
+                                                              alpha: 0.1,
+                                                            ),
+                                                        shape: BoxShape.circle,
+                                                      ),
+                                                      child: const Center(
+                                                        child: Icon(
+                                                          CupertinoIcons
+                                                              .person_fill,
+                                                          color: Colors.white70,
+                                                          size: 30,
+                                                        ),
+                                                      ),
+                                                    ),
+                                            ),
+                                          ),
+                                          SizedBox(
+                                            height: releaseUnit(context, 6),
+                                          ),
+                                          Text(
+                                            ar.name,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: releaseUnit(
+                                                context,
+                                                12,
+                                              ),
+                                              fontWeight: FontWeight.w400,
+                                              letterSpacing: -0.1,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+
+                      SizedBox(
+                        height: 180 + MediaQuery.paddingOf(context).bottom,
+                      ),
+                    ], addAutomaticKeepAlives: false),
+                  ),
+                ],
+              ),
             ),
           ),
           Positioned(
@@ -2228,7 +2352,7 @@ class _AlbumScreenState extends State<AlbumScreen>
                 gap: releaseUnit(context, 10),
                 glyphSize: releaseUnit(context, 17),
                 verticalMenu: true,
-                onMore: () => _showMore(saved, cover),
+                onMoreAt: (anchor) => _showMore(saved, cover, anchor: anchor),
                 onShare: () => SharePlus.instance.share(
                   ShareParams(text: '$title – $_displayArtistName'),
                 ),
@@ -2282,9 +2406,7 @@ class _AlbumScreenState extends State<AlbumScreen>
                 borderRadius: BorderRadius.circular(radius),
                 child: FittedBox(
                   fit: fullBleed ? BoxFit.fitWidth : BoxFit.cover,
-                  alignment: fullBleed
-                      ? Alignment.topCenter
-                      : Alignment.center,
+                  alignment: fullBleed ? Alignment.topCenter : Alignment.center,
                   clipBehavior: Clip.hardEdge,
                   child: SizedBox(
                     width: v.value.size.width,
@@ -2323,11 +2445,7 @@ class _AlbumScreenState extends State<AlbumScreen>
                   shaderCallback: (bounds) => const LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.white,
-                      Colors.white,
-                      Colors.transparent,
-                    ],
+                    colors: [Colors.white, Colors.white, Colors.transparent],
                     stops: [0.0, 0.56, 1.0],
                   ).createShader(bounds),
                   child: _cover(url, 0, fullBleed: true),
@@ -2388,7 +2506,7 @@ class _TrackRow extends StatelessWidget {
     child: SizedBox(
       height: math.max(
         releaseUnit(context, showArtist ? 52 : 41),
-        releaseTextRoom(context, 14, 1) +
+        releaseTextRoom(context, 17, 1) +
             (showArtist ? releaseTextRoom(context, 11.5, 1) : 0) +
             8,
       ),
@@ -2397,12 +2515,12 @@ class _TrackRow extends StatelessWidget {
           Padding(
             padding: EdgeInsets.only(
               left: releaseUnit(context, 17),
-              right: releaseUnit(context, 8),
+              right: releaseUnit(context, 13),
             ),
             child: Row(
               children: [
                 SizedBox(
-                  width: releaseUnit(context, 26),
+                  width: 22,
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 350),
                     switchInCurve: _spring,
@@ -2411,26 +2529,27 @@ class _TrackRow extends StatelessWidget {
                     child: current
                         ? Align(
                             key: const ValueKey('eq'),
-                            alignment: Alignment.centerLeft,
+                            alignment: Alignment.center,
                             child: _Eq(playing: playing),
                           )
                         : Align(
                             key: const ValueKey('n'),
-                            alignment: Alignment.centerLeft,
+                            alignment: Alignment.center,
                             child: track.isVideo
                                 ? const Icon(
                                     CupertinoIcons.play_rectangle_fill,
-                                    color: AppColors.textSecondary,
+                                    color: Color(0xFF8E8E93),
                                     size: 15,
                                   )
                                 : Text(
                                     '${index + 1}',
-                                    style: TextStyle(
+                                    style: const TextStyle(
                                       fontFamily: 'SF Pro',
-                                      color: AppColors.textSecondary,
-                                      fontSize: releaseUnit(context, 14),
+                                      color: Color(0xFF8E8E93),
+                                      fontSize: 17,
                                       fontWeight: FontWeight.w400,
-                                      fontFeatures: const [
+                                      letterSpacing: -0.41,
+                                      fontFeatures: [
                                         FontFeature.tabularFigures(),
                                       ],
                                     ),
@@ -2438,6 +2557,7 @@ class _TrackRow extends StatelessWidget {
                           ),
                   ),
                 ),
+                const SizedBox(width: 9),
                 Expanded(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -2448,9 +2568,9 @@ class _TrackRow extends StatelessWidget {
                         style: TextStyle(
                           fontFamily: 'SF Pro',
                           color: current ? AppColors.accent : Colors.white,
-                          fontSize: releaseUnit(context, 14),
+                          fontSize: 17,
                           fontWeight: FontWeight.w400,
-                          letterSpacing: -0.2,
+                          letterSpacing: -0.41,
                         ),
                         child: Text(
                           MediaNormalizer.cleanCompactTitle(track.title),
@@ -2490,10 +2610,21 @@ class _TrackRow extends StatelessWidget {
                   },
                   child: Padding(
                     padding: const EdgeInsets.all(8),
-                    child: Icon(
-                      Icons.more_vert_rounded,
-                      color: Colors.white.withValues(alpha: 0.6),
-                      size: releaseUnit(context, 16),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var i = 0; i < 3; i++) ...[
+                          if (i > 0) const SizedBox(height: 1.6),
+                          Container(
+                            width: 4.3,
+                            height: 4.3,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.6),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ),
@@ -2501,7 +2632,7 @@ class _TrackRow extends StatelessWidget {
             ),
           ),
           Positioned(
-            left: releaseUnit(context, 17),
+            left: releaseUnit(context, 17) + 31,
             right: releaseUnit(context, 17),
             bottom: 0,
             child: Container(
@@ -2633,7 +2764,7 @@ class _AlbumVideoCard extends StatelessWidget {
             style: TextStyle(
               color: Colors.white,
               fontSize: releaseUnit(context, 12.5),
-              fontWeight: FontWeight.w400,
+              fontWeight: FontWeight.w600,
               letterSpacing: -0.15,
             ),
           ),
@@ -2704,7 +2835,9 @@ class _ReleaseShelf extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.only(
           left: classic ? AlbumPlaylistCards.gutter : releaseUnit(context, 17),
-          right: classic ? AlbumPlaylistCards.gutter - gap : releaseUnit(context, 7),
+          right: classic
+              ? AlbumPlaylistCards.gutter - gap
+              : releaseUnit(context, 7),
         ),
         physics: ReleaseSnapPhysics(
           parent: const BouncingScrollPhysics(),
@@ -2847,11 +2980,15 @@ class _ReleaseGridPageState extends State<_ReleaseGridPage> {
             ),
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: classic ? grid.columns : 2,
-              crossAxisSpacing: classic ? AlbumPlaylistCards.gap : releaseUnit(context, 10),
+              crossAxisSpacing: classic
+                  ? AlbumPlaylistCards.gap
+                  : releaseUnit(context, 10),
               mainAxisSpacing: releaseUnit(context, 14),
               mainAxisExtent: releaseShelfHeight(
                 context,
-                classic ? grid.width : (viewport - releaseUnit(context, 44)) / 2,
+                classic
+                    ? grid.width
+                    : (viewport - releaseUnit(context, 44)) / 2,
               ),
             ),
             itemCount: widget.items.length,

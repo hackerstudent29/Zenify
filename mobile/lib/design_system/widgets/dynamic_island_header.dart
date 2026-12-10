@@ -6,11 +6,14 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons, CupertinoPageRoute;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_sficon/flutter_sficon.dart';
 import 'package:provider/provider.dart';
 
 import '../../services/auth_state.dart';
 import '../../utils/media_normalizer.dart';
 import '../../views/profile/profile_screen.dart';
+import '../../views/settings/settings_screen.dart';
+import 'zen_dropdown.dart';
 import 'apple_glass.dart';
 import 'monogram_avatar.dart';
 import 'pressable_scale.dart';
@@ -502,6 +505,7 @@ class DynamicIslandHeader extends StatefulWidget {
     this.backIcon = CupertinoIcons.chevron_back,
     this.backIconSize = 20,
     this.brandedRoot = false,
+    this.showRootMenu = false,
   });
 
   final String title;
@@ -532,6 +536,7 @@ class DynamicIslandHeader extends StatefulWidget {
   final IconData backIcon;
   final double backIconSize;
   final bool brandedRoot;
+  final bool showRootMenu;
 
   /// Root page in the persistent navbar dock (shows the Zenify logo on left).
   final bool? isDockPage;
@@ -884,11 +889,17 @@ class _DynamicIslandHeaderState extends State<DynamicIslandHeader> {
         width: lw,
         height: h,
         child: Center(
-          child: Icon(
-            widget.backIcon,
-            color: LiquidGlassController.instance.headerForeground,
-            size: widget.backIconSize,
-          ),
+          child: widget.backIcon.fontFamilyFallback?.firstOrNull == 'sf2'
+              ? SFIcon(
+                  widget.backIcon,
+                  color: LiquidGlassController.instance.headerForeground,
+                  fontSize: widget.backIconSize,
+                )
+              : Icon(
+                  widget.backIcon,
+                  color: LiquidGlassController.instance.headerForeground,
+                  size: widget.backIconSize,
+                ),
         ),
       ),
     );
@@ -909,10 +920,10 @@ class _DynamicIslandHeaderState extends State<DynamicIslandHeader> {
           width: h,
           height: h,
           child: Center(
-            child: Icon(
-              CupertinoIcons.ellipsis_vertical,
+            child: SFIcon(
+              SFIcons.sf_ellipsis,
               color: LiquidGlassController.instance.headerForeground,
-              size: 20,
+              fontSize: rootPageUnit(context, 17),
             ),
           ),
         ),
@@ -920,6 +931,26 @@ class _DynamicIslandHeaderState extends State<DynamicIslandHeader> {
     }
 
     if (!widget.showProfile) return SizedBox(width: h);
+
+    if (widget.showRootMenu) {
+      return Builder(builder: (buttonContext) => PressableScale(
+        scale: .88,
+        onTap: () async {
+          final nav = Navigator.of(context, rootNavigator: true);
+          final option = await ZenDropdown.showCompact<String>(context: buttonContext,
+            anchor: ZenDropdown.anchorOf(buttonContext), options: const [
+              (value: 'settings', label: 'Settings'), (value: 'account', label: 'Account'),
+            ]);
+          if (!mounted || option == null) return;
+          if (option == 'account' && widget.onProfileTap != null) { widget.onProfileTap!(); return; }
+          nav.push(CupertinoPageRoute<void>(
+            builder: (_) => option == 'settings' ? const SettingsScreen() : const ProfileScreen()));
+        },
+        child: SizedBox(width: h, height: h, child: Center(child: Icon(
+          CupertinoIcons.ellipsis_vertical, size: rootPageUnit(context, 18),
+          color: LiquidGlassController.instance.headerForeground))),
+      ));
+    }
 
     final av = widget.brandedRoot ? rootPageUnit(context, 26) : 28.0;
     return PressableScale(
@@ -1004,11 +1035,17 @@ class DynamicIslandActionButton extends StatelessWidget {
           child: Center(
             child: ListenableBuilder(
               listenable: LiquidGlassController.instance,
-              builder: (_, _) => Icon(
-                icon,
-                color: LiquidGlassController.instance.headerForeground,
-                size: iconSize,
-              ),
+              builder: (_, _) => icon.fontFamilyFallback?.firstOrNull == 'sf2'
+                  ? SFIcon(
+                      icon,
+                      color: LiquidGlassController.instance.headerForeground,
+                      fontSize: iconSize,
+                    )
+                  : Icon(
+                      icon,
+                      color: LiquidGlassController.instance.headerForeground,
+                      size: iconSize,
+                    ),
             ),
           ),
         ),

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:flutter_sficon/flutter_sficon.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:sensors_plus/sensors_plus.dart';
@@ -347,8 +348,8 @@ class _ArtistSheetEntry {
   final bool isVideo;
 }
 
-class _SecHeader extends StatelessWidget {
-  const _SecHeader(this.title, {this.onSeeAll});
+class ArtistSectionHeader extends StatelessWidget {
+  const ArtistSectionHeader(this.title, {super.key, this.onSeeAll});
   final String title;
   final VoidCallback? onSeeAll;
 
@@ -359,7 +360,7 @@ class _SecHeader extends StatelessWidget {
         _artistUnit(context, 17),
         _artistUnit(context, 25),
         _artistUnit(context, 17),
-        _artistUnit(context, 12),
+        _artistUnit(context, 6),
       ),
       child: Row(
         children: [
@@ -370,20 +371,20 @@ class _SecHeader extends StatelessWidget {
                 Flexible(
                   child: Text(
                     title,
-                    style: TextStyle(
+                    style: const TextStyle(
                       color: Colors.white,
-                      fontSize: _artistUnit(context, 18),
+                      fontSize: 22,
                       fontWeight: FontWeight.w700,
-                      letterSpacing: -0.4,
+                      letterSpacing: -0.26,
                     ),
                   ),
                 ),
                 if (onSeeAll != null)
                   Padding(
                     padding: EdgeInsets.only(left: _artistUnit(context, 4)),
-                    child: Icon(
-                      CupertinoIcons.chevron_right,
-                      size: _artistUnit(context, 14),
+                    child: SFIcon(
+                      SFIcons.sf_chevron_right,
+                      fontSize: _artistUnit(context, 14),
                       color: Colors.white.withValues(alpha: .75),
                     ),
                   ),
@@ -410,6 +411,7 @@ class _HeroGlassCircle extends StatelessWidget {
     this.diameter = 40,
     this.iconSize = 20,
     this.iconColor,
+    this.filledWhite = false,
     this.enabled = true,
   });
   final IconData icon;
@@ -417,6 +419,7 @@ class _HeroGlassCircle extends StatelessWidget {
   final VoidCallback onTap;
   final double diameter, iconSize;
   final Color? iconColor;
+  final bool filledWhite;
   final bool enabled;
 
   @override
@@ -454,19 +457,11 @@ class _HeroGlassCircle extends StatelessWidget {
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: Colors.black.withValues(alpha: 0.18),
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            Colors.white.withValues(alpha: 0.13),
-                            Colors.white.withValues(alpha: 0.04),
-                          ],
-                        ),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.17),
-                          width: 0.65,
-                        ),
+                        color: filledWhite
+                            ? (enabled
+                                  ? Colors.white
+                                  : Colors.white.withValues(alpha: 0.45))
+                            : Colors.white.withValues(alpha: 0.22),
                       ),
                       child: Center(
                         child: AnimatedSwitcher(
@@ -487,10 +482,12 @@ class _HeroGlassCircle extends StatelessWidget {
                                 )
                               : Builder(
                                   builder: (_) {
+                                    final baseColor = filledWhite
+                                        ? const Color(0xFF111113)
+                                        : (iconColor ?? Colors.white);
                                     final c = enabled
-                                        ? (iconColor ?? Colors.white)
-                                        : (iconColor ?? Colors.white)
-                                              .withValues(alpha: 0.45);
+                                        ? baseColor
+                                        : baseColor.withValues(alpha: 0.45);
                                     if (icon == CupertinoIcons.add) {
                                       final len = glyph * 0.72;
                                       final thick = _artistUnit(context, 2.3);
@@ -520,6 +517,15 @@ class _HeroGlassCircle extends StatelessWidget {
                                             ),
                                           ],
                                         ),
+                                      );
+                                    }
+                                    if (icon.fontFamilyFallback?.firstOrNull ==
+                                        'sf2') {
+                                      return SFIcon(
+                                        icon,
+                                        key: ValueKey(icon),
+                                        fontSize: glyph,
+                                        color: c,
                                       );
                                     }
                                     return Icon(
@@ -567,9 +573,9 @@ class _FollowCircle extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => _HeroGlassCircle(
-    icon: following ? Icons.star_rounded : Icons.star_outline_rounded,
+    icon: following ? SFIcons.sf_star_fill : SFIcons.sf_star,
     label: following ? 'Remove favourite artist' : 'Favourite artist',
-    iconSize: 22,
+    iconSize: 20,
     iconColor: following ? const Color(0xFFE11D48) : Colors.white,
     onTap: onTap,
   );
@@ -581,10 +587,11 @@ class _PlayPill extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => _HeroGlassCircle(
-    icon: Icons.play_arrow_rounded,
+    icon: SFIcons.sf_play_fill,
     label: 'Play artist',
     diameter: 61,
-    iconSize: 40,
+    iconSize: 28,
+    filledWhite: true,
     enabled: enabled,
     onTap: onTap,
   );
@@ -626,7 +633,7 @@ class _Cover extends StatelessWidget {
             aspectRatio: 1,
             child: classic ? AlbumPlaylistCards.outline(cover) : cover,
           ),
-          SizedBox(height: _artistUnit(context, circular ? 6 : 5)),
+          SizedBox(height: _artistUnit(context, circular ? 6 : 3.5)),
           Text(
             title,
             maxLines: circular ? 2 : 1,
@@ -634,10 +641,10 @@ class _Cover extends StatelessWidget {
             textAlign: align,
             style: TextStyle(
               color: Colors.white,
-              fontSize: _artistUnit(context, circular ? 12 : 12.5),
-              height: 1.25,
+              fontSize: circular ? _artistUnit(context, 12) : 14,
+              height: 1.2,
               fontWeight: FontWeight.w400,
-              letterSpacing: -.1,
+              letterSpacing: circular ? -.1 : -0.15,
             ),
           ),
           if (!circular && subtitle.trim().isNotEmpty)
@@ -645,10 +652,12 @@ class _Cover extends StatelessWidget {
               subtitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: .70),
-                fontSize: _artistUnit(context, 11.5),
-                height: 1.25,
+              style: const TextStyle(
+                color: Color(0xB8FFFFFF),
+                fontSize: 14,
+                fontWeight: FontWeight.w400,
+                letterSpacing: -0.15,
+                height: 1.2,
               ),
             ),
         ],
@@ -706,15 +715,18 @@ class _Shelf extends StatelessWidget {
   }
 }
 
-class _VideoCard extends StatelessWidget {
-  const _VideoCard({
+class ArtistVideoCard extends StatelessWidget {
+  const ArtistVideoCard({
+    super.key,
     required this.track,
     required this.onTap,
     this.fallbackYear,
+    this.showArtist = false,
   });
   final Track track;
   final VoidCallback onTap;
   final String? fallbackYear;
+  final bool showArtist;
 
   @override
   Widget build(BuildContext context) {
@@ -722,6 +734,7 @@ class _VideoCard extends StatelessWidget {
         MediaNormalizer.cleanYear(track.year) ??
         MediaNormalizer.cleanYear(fallbackYear) ??
         '';
+    final detail = showArtist ? track.displayArtists : displayYear;
 
     final cleanTitle = MediaNormalizer.cleanVideoTitle(
       track.title,
@@ -752,14 +765,14 @@ class _VideoCard extends StatelessWidget {
               color: Colors.white,
               fontSize: _artistUnit(context, 12.5),
               height: 1.25,
-              fontWeight: FontWeight.w400,
+              fontWeight: FontWeight.w600,
               letterSpacing: -0.15,
             ),
           ),
-          if (displayYear.isNotEmpty) ...[
+          if (detail.isNotEmpty) ...[
             SizedBox(height: _artistUnit(context, 1)),
             Text(
-              displayYear,
+              detail,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -776,8 +789,8 @@ class _VideoCard extends StatelessWidget {
   }
 }
 
-class _VideoShelf extends StatelessWidget {
-  const _VideoShelf({super.key, required this.count, required this.builder});
+class ArtistVideoShelf extends StatelessWidget {
+  const ArtistVideoShelf({super.key, required this.count, required this.builder});
   final int count;
   final Widget Function(int) builder;
 
@@ -896,9 +909,10 @@ class _SongRow extends StatelessWidget {
                           style: TextStyle(
                             fontFamily: 'SF Pro',
                             color: current ? _kRose : Colors.white,
-                            fontSize: _artistUnit(context, 14),
+                            fontSize: 16,
                             fontWeight: FontWeight.w400,
-                            letterSpacing: -0.2,
+                            letterSpacing: -0.32,
+                            height: 1.25,
                           ),
                           child: Text(
                             MediaNormalizer.cleanCompactTitle(track.title),
@@ -906,20 +920,20 @@ class _SongRow extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        if (metadata.isNotEmpty) ...[
-                          const SizedBox(height: 1),
+                        if (metadata.isNotEmpty)
                           Text(
                             metadata,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
+                            style: const TextStyle(
                               fontFamily: 'SF Pro',
-                              color: Colors.white.withValues(alpha: .78),
-                              fontSize: _artistUnit(context, 11.5),
+                              color: Color(0xB8FFFFFF),
+                              fontSize: 14,
                               fontWeight: FontWeight.w400,
+                              letterSpacing: -0.15,
+                              height: 1.25,
                             ),
                           ),
-                        ],
                       ],
                     ),
                   ),
@@ -1057,32 +1071,34 @@ class _LatestRelease extends StatelessWidget {
                               release.year,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: _artistUnit(context, 10),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w400,
                                 height: 1.2,
-                                color: Colors.white.withValues(alpha: .78),
+                                color: Color(0xB8FFFFFF),
                               ),
                             ),
                           Text(
                             release.title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
+                            style: const TextStyle(
                               color: Colors.white,
-                              fontSize: _artistUnit(context, 13),
+                              fontSize: 16,
                               height: 1.24,
                               fontWeight: FontWeight.w600,
-                              letterSpacing: -.15,
+                              letterSpacing: -0.25,
                             ),
                           ),
                           Text(
                             release.type,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: _artistUnit(context, 11.5),
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w400,
                               height: 1.25,
-                              color: Colors.white.withValues(alpha: .78),
+                              color: Color(0xB8FFFFFF),
                             ),
                           ),
                         ],
@@ -1605,6 +1621,8 @@ class _ArtistScreenState extends State<ArtistScreen>
             cachedProfile.singles.isNotEmpty ||
             cachedProfile.musicVideos.isNotEmpty ||
             cachedProfile.featuredPlaylists.isNotEmpty ||
+            cachedProfile.artistPlaylists.isNotEmpty ||
+            cachedProfile.appearsOn.isNotEmpty ||
             cachedProfile.relatedArtists.isNotEmpty ||
             cachedProfile.bio.isNotEmpty ||
             cachedProfile.imageUrl.isNotEmpty ||
@@ -2253,7 +2271,7 @@ class _ArtistScreenState extends State<ArtistScreen>
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: _artistUnit(context, 12.5),
-                                  fontWeight: FontWeight.w400,
+                                  fontWeight: FontWeight.w600,
                                   color: Colors.white,
                                 ),
                               ),
@@ -2280,12 +2298,15 @@ class _ArtistScreenState extends State<ArtistScreen>
     );
   }
 
-  void _menu(String name, List<Track> songs, String img) {
+  void _menu(String name, List<Track> songs, String img, {Offset? anchor}) {
     HapticFeedback.selectionClick();
     final following = LibraryStore.instance.isFollowing(name);
     final audience = _audienceLine;
     ZenDropdown.show<void>(
       context: context,
+      showHeader: false,
+      autoFloating: true,
+      anchor: anchor,
       title: name,
       subtitle: audience.isNotEmpty ? audience : 'Artist',
       coverUrl: img,
@@ -2743,10 +2764,10 @@ class _ArtistScreenState extends State<ArtistScreen>
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         color: Colors.white,
-                                        fontSize: _nameSize(name),
+                                        fontSize: name.length <= 32 ? 35 : 28,
                                         height: 1.06,
                                         fontWeight: FontWeight.w700,
-                                        letterSpacing: -0.7,
+                                        letterSpacing: 0.4,
                                       ),
                                     ),
                                   ],
@@ -2895,7 +2916,7 @@ class _ArtistScreenState extends State<ArtistScreen>
                             ],
 
                             if (stackSongs.isNotEmpty) ...[
-                              _SecHeader(
+                              ArtistSectionHeader(
                                 'Top Songs',
                                 onSeeAll: () => _showAllSongs(songs, name),
                               ),
@@ -2908,7 +2929,7 @@ class _ArtistScreenState extends State<ArtistScreen>
                             ],
 
                             if (inYourLibrary.isNotEmpty) ...[
-                              _SecHeader(
+                              ArtistSectionHeader(
                                 'In Your Library',
                                 onSeeAll: inYourLibrary.length > _kStackSongs
                                     ? () => _showAllSongs(inYourLibrary, name)
@@ -2925,7 +2946,7 @@ class _ArtistScreenState extends State<ArtistScreen>
                             ],
 
                             if (albums.isNotEmpty) ...[
-                              _SecHeader(
+                              ArtistSectionHeader(
                                 'Albums',
                                 onSeeAll: () => _showAllSection(
                                   title: 'Albums',
@@ -2963,7 +2984,7 @@ class _ArtistScreenState extends State<ArtistScreen>
                             ],
 
                             if (singles.isNotEmpty) ...[
-                              _SecHeader(
+                              ArtistSectionHeader(
                                 'Singles & EPs',
                                 onSeeAll: () => _showAllSection(
                                   title: 'Singles & EPs',
@@ -3006,7 +3027,7 @@ class _ArtistScreenState extends State<ArtistScreen>
                             ],
 
                             if (musicVideos.isNotEmpty) ...[
-                              _SecHeader(
+                              ArtistSectionHeader(
                                 'Music Videos',
                                 onSeeAll: musicVideos.length > 2
                                     ? () => _showAllSection(
@@ -3039,10 +3060,10 @@ class _ArtistScreenState extends State<ArtistScreen>
                                       )
                                     : null,
                               ),
-                              _VideoShelf(
+                              ArtistVideoShelf(
                                 key: const PageStorageKey('artist-videos'),
                                 count: videoTracks.length,
-                                builder: (i) => _VideoCard(
+                                builder: (i) => ArtistVideoCard(
                                   track: videoTracks[i],
                                   fallbackYear: resolveVideoYear(
                                     videoTracks[i],
@@ -3053,7 +3074,7 @@ class _ArtistScreenState extends State<ArtistScreen>
                             ],
 
                             if (featuredPlaylists.isNotEmpty) ...[
-                              _SecHeader(
+                              ArtistSectionHeader(
                                 artistPlaylists.isNotEmpty
                                     ? 'Featured On'
                                     : 'Featured Playlists',
@@ -3110,7 +3131,7 @@ class _ArtistScreenState extends State<ArtistScreen>
                             ],
 
                             if (artistPlaylists.isNotEmpty) ...[
-                              _SecHeader(
+                              ArtistSectionHeader(
                                 'Artist Playlists',
                                 onSeeAll: () => _showAllSection(
                                   title: 'Artist Playlists',
@@ -3160,7 +3181,7 @@ class _ArtistScreenState extends State<ArtistScreen>
                             ],
 
                             if (liveVideos.isNotEmpty) ...[
-                              _SecHeader(
+                              ArtistSectionHeader(
                                 'Live Performances',
                                 onSeeAll: liveVideos.length > 2
                                     ? () => _showAllSection(
@@ -3188,10 +3209,10 @@ class _ArtistScreenState extends State<ArtistScreen>
                                       )
                                     : null,
                               ),
-                              _VideoShelf(
+                              ArtistVideoShelf(
                                 key: const PageStorageKey('artist-live-videos'),
                                 count: liveVideos.length,
-                                builder: (i) => _VideoCard(
+                                builder: (i) => ArtistVideoCard(
                                   track: liveVideos[i],
                                   fallbackYear: resolveVideoYear(liveVideos[i]),
                                   onTap: () => _play(liveVideos, i),
@@ -3200,7 +3221,7 @@ class _ArtistScreenState extends State<ArtistScreen>
                             ],
 
                             if (liveReleases.isNotEmpty) ...[
-                              _SecHeader(
+                              ArtistSectionHeader(
                                 'Live Releases',
                                 onSeeAll: () => _showAllSection(
                                   title: 'Live Releases',
@@ -3255,7 +3276,7 @@ class _ArtistScreenState extends State<ArtistScreen>
                             ],
 
                             if (appearsOn.isNotEmpty) ...[
-                              _SecHeader(
+                              ArtistSectionHeader(
                                 'Appears On',
                                 onSeeAll: () => _showAllSection(
                                   title: 'Appears On',
@@ -3308,7 +3329,7 @@ class _ArtistScreenState extends State<ArtistScreen>
                             ],
 
                             if (podcasts.isNotEmpty) ...[
-                              _SecHeader(
+                              ArtistSectionHeader(
                                 'Podcasts & Episodes',
                                 onSeeAll: () => _showAllSection(
                                   title: 'Podcasts & Episodes',
@@ -3360,7 +3381,7 @@ class _ArtistScreenState extends State<ArtistScreen>
                             ],
 
                             if (related.isNotEmpty) ...[
-                              _SecHeader(
+                              ArtistSectionHeader(
                                 'Similar Artists',
                                 onSeeAll: () => _showAllSection(
                                   title: 'Similar Artists',
@@ -3510,7 +3531,7 @@ class _ArtistScreenState extends State<ArtistScreen>
                                 '$name on Zenify\nhttps://zenify.app/artist/${Uri.encodeComponent(name)}',
                           ),
                         ),
-                        onMore: () => _menu(name, songs, img),
+                        onMoreAt: (anchor) => _menu(name, songs, img, anchor: anchor),
                       ),
               ),
             ),
@@ -3669,31 +3690,77 @@ class _ArtistScreenState extends State<ArtistScreen>
       footerH,
       fadeToMesh: fadeToMesh,
     );
-    final masked = fadeToMesh
-        ? ShaderMask(
-            blendMode: BlendMode.dstIn,
-            shaderCallback: (bounds) => const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Colors.white, Colors.white, Colors.transparent],
-              stops: [0.0, 0.62, 1.0],
-            ).createShader(bounds),
-            child: full,
-          )
-        : full;
+
+    const portraitGradient = LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [
+        Colors.white,
+        Colors.white,
+        Color(0x99FFFFFF),
+        Colors.transparent,
+      ],
+      stops: [0.0, 0.50, 0.78, 0.98],
+      tileMode: TileMode.clamp,
+    );
+
     return Positioned(
       top: 0,
       left: 0,
       right: 0,
       height: heroH,
       child: ClipRect(
-        child: AnimatedBuilder(
-          animation: _sc,
-          child: RepaintBoundary(child: masked),
-          builder: (_, child) {
-            return _artistScrollPortrait(child!, _offset, heroH, _reduceMotion);
-          },
-        ),
+        child: fadeToMesh
+            ? AnimatedBuilder(
+                animation: _sc,
+                child: RepaintBoundary(child: full),
+                builder: (_, child) {
+                  final offset = _offset;
+                  final positiveOffset = math.max(0.0, offset);
+                  if (positiveOffset >= heroH * .82) {
+                    return const SizedBox.shrink();
+                  }
+                  return ShaderMask(
+                    blendMode: BlendMode.dstIn,
+                    shaderCallback: (bounds) {
+                      final visibleHeight = math.max(
+                        1.0,
+                        bounds.height - positiveOffset,
+                      );
+                      final fadeBounds = Rect.fromLTWH(
+                        bounds.left,
+                        bounds.top,
+                        bounds.width,
+                        visibleHeight,
+                      );
+                      return portraitGradient.createShader(fadeBounds);
+                    },
+                    child: _artistScrollPortrait(
+                      child!,
+                      offset,
+                      heroH,
+                      _reduceMotion,
+                    ),
+                  );
+                },
+              )
+            : ShaderMask(
+                blendMode: BlendMode.dstIn,
+                shaderCallback: (bounds) =>
+                    portraitGradient.createShader(bounds),
+                child: AnimatedBuilder(
+                  animation: _sc,
+                  child: RepaintBoundary(child: full),
+                  builder: (_, child) {
+                    return _artistScrollPortrait(
+                      child!,
+                      _offset,
+                      heroH,
+                      _reduceMotion,
+                    );
+                  },
+                ),
+              ),
       ),
     );
   }
@@ -3836,15 +3903,17 @@ Widget _artistScrollPortrait(
 }
 
 /// Nested pages keep the original AppShell and Dynamic Island.
-class _ArtistSectionPage extends StatefulWidget {
-  const _ArtistSectionPage({required this.title, required this.slivers});
+typedef _ArtistSectionPage = ArtistSectionPage;
+
+class ArtistSectionPage extends StatefulWidget {
+  const ArtistSectionPage({super.key, required this.title, required this.slivers});
   final String title;
   final List<Widget> slivers;
   @override
-  State<_ArtistSectionPage> createState() => _ArtistSectionPageState();
+  State<ArtistSectionPage> createState() => _ArtistSectionPageState();
 }
 
-class _ArtistSectionPageState extends State<_ArtistSectionPage> {
+class _ArtistSectionPageState extends State<ArtistSectionPage> {
   final _scroll = ScrollController();
   @override
   void dispose() {
@@ -3965,21 +4034,22 @@ class _ArtistInfoPage extends StatelessWidget {
               height: heroHeight,
               child: IgnorePointer(
                 child: ClipRect(
-                  child: AnimatedBuilder(
-                    animation: scroll,
-                    child: RepaintBoundary(
-                      child: ShaderMask(
-                        blendMode: BlendMode.dstIn,
-                        shaderCallback: (bounds) => const LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.white,
-                            Colors.white,
-                            Colors.transparent,
-                          ],
-                          stops: [0, .50, 1],
-                        ).createShader(bounds),
+                  child: ShaderMask(
+                    blendMode: BlendMode.dstIn,
+                    shaderCallback: (bounds) => const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.white,
+                        Colors.white,
+                        Color(0x99FFFFFF),
+                        Colors.transparent,
+                      ],
+                      stops: [0.0, 0.48, 0.78, 0.98],
+                    ).createShader(bounds),
+                    child: AnimatedBuilder(
+                      animation: scroll,
+                      child: RepaintBoundary(
                         child: CachedNetworkImage(
                           imageUrl: image,
                           fit: BoxFit.cover,
@@ -3988,12 +4058,12 @@ class _ArtistInfoPage extends StatelessWidget {
                           errorWidget: (_, _, _) => ColoredBox(color: base),
                         ),
                       ),
-                    ),
-                    builder: (_, child) => _artistScrollPortrait(
-                      child!,
-                      scroll.hasClients ? scroll.offset : 0,
-                      heroHeight,
-                      reduceMotion,
+                      builder: (_, child) => _artistScrollPortrait(
+                        child!,
+                        scroll.hasClients ? scroll.offset : 0,
+                        heroHeight,
+                        reduceMotion,
+                      ),
                     ),
                   ),
                 ),

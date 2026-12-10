@@ -16,6 +16,8 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
 import 'dart:math' as math;
 
 const bool _kDebugMode = !bool.fromEnvironment('dart.vm.product');
@@ -24,6 +26,14 @@ void _debugPrint(String message) {
     // ignore: avoid_print
     print(message);
   }
+}
+
+// Top-level helper: the worker captures only transferable response bytes,
+// never the transport, HttpClient, cache or other UI-isolate objects.
+Future<Map<String, dynamic>> _decodeLargeSearchResponse(List<int> bytes) {
+  final data = TransferableTypedData.fromList([Uint8List.fromList(bytes)]);
+  return Isolate.run(() => jsonDecode(utf8.decode(data.materialize().asUint8List()))
+      as Map<String, dynamic>);
 }
 
 class InnerTubeException implements Exception {
@@ -192,7 +202,11 @@ class InnerTubeTransport {
         if (code == 200) {
           final Map<String, dynamic> json;
           try {
-            json = jsonDecode(utf8.decode(bodyBytes)) as Map<String, dynamic>;
+            final largeSearchPayload = bodyBytes.length >= 64 * 1024 &&
+                (endpoint == 'search' || endpoint == 'music/get_search_suggestions');
+            json = largeSearchPayload
+                ? await _decodeLargeSearchResponse(bodyBytes)
+                : jsonDecode(utf8.decode(bodyBytes)) as Map<String, dynamic>;
           } catch (e) {
             throw InnerTubeException(200, 'Unexpected response format: $e');
           }

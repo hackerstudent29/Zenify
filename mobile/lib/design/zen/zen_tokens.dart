@@ -91,29 +91,29 @@ abstract final class ZenType {
   static const _f = [FontFeature.tabularFigures()];
 
   static const display = TextStyle(
-      fontSize: 38, height: 1.04, fontWeight: FontWeight.w800, letterSpacing: -1.2, color: ZenColors.text);
+      fontSize: 32, height: 1.1, fontWeight: FontWeight.w700, letterSpacing: -0.8, color: ZenColors.text);
   static const title = TextStyle(
-      fontSize: 24, height: 1.12, fontWeight: FontWeight.w700, letterSpacing: -0.6, color: ZenColors.text);
+      fontSize: 24, height: 1.15, fontWeight: FontWeight.w700, letterSpacing: -0.6, color: ZenColors.text);
   static const headline = TextStyle(
-      fontSize: 17, height: 1.2, fontWeight: FontWeight.w600, letterSpacing: -0.3, color: ZenColors.text);
+      fontSize: 15, height: 1.25, fontWeight: FontWeight.w600, letterSpacing: -0.25, color: ZenColors.text);
   static const body = TextStyle(
-      fontSize: 15, height: 1.3, fontWeight: FontWeight.w500, letterSpacing: -0.2, color: ZenColors.textDim);
+      fontSize: 14, height: 1.35, fontWeight: FontWeight.w400, letterSpacing: -0.15, color: ZenColors.textDim);
   static const caption = TextStyle(
-      fontSize: 12, height: 1.2, fontWeight: FontWeight.w600, letterSpacing: 0.2, color: ZenColors.textFaint);
+      fontSize: 12.5, height: 1.25, fontWeight: FontWeight.w500, letterSpacing: -0.1, color: ZenColors.textFaint);
   static const eyebrow = TextStyle(
-      fontSize: 11, height: 1.2, fontWeight: FontWeight.w800, letterSpacing: 1.6, color: ZenColors.textFaint);
+      fontSize: 11, height: 1.2, fontWeight: FontWeight.w600, letterSpacing: 0.5, color: ZenColors.textFaint);
   static const number = TextStyle(
-      fontSize: 44,
+      fontSize: 40,
       height: 1.0,
-      fontWeight: FontWeight.w800,
-      letterSpacing: -1.5,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -1.0,
       color: ZenColors.text,
       fontFeatures: _f);
   static const numberSmall = TextStyle(
       fontSize: 20,
       height: 1.0,
-      fontWeight: FontWeight.w800,
-      letterSpacing: -0.5,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.4,
       color: ZenColors.text,
       fontFeatures: _f);
 }

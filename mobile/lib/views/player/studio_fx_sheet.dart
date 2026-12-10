@@ -6,20 +6,35 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../design/zen/zen_inputs.dart' show ZenSwitch;
+import '../../design_system/apple/apple_music_kit.dart' show AM;
 import '../../design_system/tokens/app_typography.dart';
 import '../../design_system/widgets/glass_kit.dart';
+import '../../design_system/widgets/zen_menu_route.dart';
 import '../../design_system/widgets/pressable_scale.dart';
 import '../../design_system/zen.dart' hide SpringCurve;
 import '../../services/studio_fx_state.dart';
 import 'glass_sheet.dart';
 import 'player_kit.dart' show showSpringSheet;
 
-Future<void> showStudioFxSheet(BuildContext context) =>
-    showSpringSheet<void>(context, builder: (_) => const StudioFxSheet());
+Future<void> showStudioFxSheet(BuildContext context, {Offset? anchor, bool configuredMenu = false}) {
+  if (configuredMenu) {
+    return ZenMenuRoute.show<void>(
+      context: context,
+      anchor: anchor,
+      autoFloating: false,
+      width: 390,
+      builder: (_) => const StudioFxSheet(inMenu: true),
+    );
+  }
+  return showSpringSheet<void>(context, builder: (_) => const StudioFxSheet());
+}
 
 /// Studio FX: real-time audio engine sheet (Presets, EQ, Space, Voice, Tempo, Chain).
 class StudioFxSheet extends StatefulWidget {
-  const StudioFxSheet({super.key});
+  const StudioFxSheet({super.key, this.inMenu = false});
+
+  final bool inMenu;
 
   @override
   State<StudioFxSheet> createState() => _StudioFxSheetState();
@@ -53,8 +68,7 @@ class _StudioFxSheetState extends State<StudioFxSheet> {
     final bypass = fx.settings.bypass;
     const curve = SpringCurve();
 
-    return GlassSheet(
-      header: Column(
+    final header = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
@@ -72,7 +86,7 @@ class _StudioFxSheetState extends State<StudioFxSheet> {
                   ],
                 ),
               ),
-              GlassSwitch(value: !bypass, onChanged: (on) => fx.setBypass(!on)),
+              ZenSwitch(value: !bypass, activeColor: AM.rose, onChanged: (on) => fx.setBypass(!on)),
               const SizedBox(width: 10),
               GlassIconButton(icon: Icons.close_rounded, onTap: () => Navigator.of(context).maybePop()),
             ],
@@ -80,8 +94,8 @@ class _StudioFxSheetState extends State<StudioFxSheet> {
           const SizedBox(height: 14),
           GlassSegmented<int>(value: _tab, options: _tabs, onChanged: _select, fontSize: 11.5),
         ],
-      ),
-      child: Column(
+    );
+    final body = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _Spectrum(engine: fx.engine, dim: bypass),
@@ -122,7 +136,11 @@ class _StudioFxSheetState extends State<StudioFxSheet> {
           ),
           const SizedBox(height: 12),
         ],
-      ),
+    );
+    if (!widget.inMenu) return GlassSheet(header: header, child: body);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      child: Column(children: [header, const SizedBox(height: 14), body]),
     );
   }
 }
@@ -427,7 +445,7 @@ class _ToggleRow extends StatelessWidget {
             ],
           ),
         ),
-        GlassSwitch(value: value, onChanged: onChanged),
+        ZenSwitch(value: value, activeColor: AM.rose, onChanged: onChanged),
       ],
     );
   }

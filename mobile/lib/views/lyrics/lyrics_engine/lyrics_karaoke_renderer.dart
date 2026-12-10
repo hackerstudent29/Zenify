@@ -124,10 +124,11 @@ class _WordLineState extends State<_WordLine>
   /// spacing (disabled for RTL cursive scripts so Arabic glyphs stay joined).
   TextStyle _style(double fs, Color c, List<Shadow>? shadows) {
     final complex = _hasComplexScript(widget.text);
+    final indic = _hasIndicScript(widget.text);
     return _sfStyle(
       size: fs,
       color: c,
-      weight: _kLyricWeight,
+      weight: indic ? FontWeight.w700 : _kLyricWeight,
       height: complex ? 1.3 : _kLineHeight,
       letterSpacing: complex || _isRtl(widget.text) ? 0.0 : -0.55,
       shadows: shadows,
@@ -155,9 +156,12 @@ class _WordLineState extends State<_WordLine>
 
     // Strict uniform sizing: exactly ONE size for normal lyrics,
     // and exactly ONE size for () bracketed lyrics (unless caption override is set).
+    final indic = _hasIndicScript(widget.text);
     final double fs =
         widget.fontSizeOverride ??
-        (widget.backing ? kBracketedLyricFontSize : kNormalLyricFontSize);
+        (widget.backing
+            ? (indic ? 17.0 : kBracketedLyricFontSize)
+            : (indic ? 25.5 : kNormalLyricFontSize));
 
     // ---- word timings: ALWAYS ordered first word -> last word ----
     final rawS = List<double>.filled(rawN, 0);

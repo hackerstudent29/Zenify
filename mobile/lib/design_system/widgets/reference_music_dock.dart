@@ -1,15 +1,15 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
 import '../../services/settings_service.dart';
 import 'apple_glass.dart';
 
-/// Full-width Music Glass tabs with shared tap and drag selection.
-class ReferenceMusicDock extends StatelessWidget {
+/// Full-width Music Glass tabs with fluid spring-gliding lens, tap, and drag selection.
+class ReferenceMusicDock extends StatefulWidget {
   const ReferenceMusicDock({
     super.key,
     required this.height,
@@ -22,61 +22,329 @@ class ReferenceMusicDock extends StatelessWidget {
   final ValueChanged<int> onSelect;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: height,
-    child: AppleGlass(
-      interactive: false,
-      shadow: false,
-      borderRadius: BorderRadius.circular(height / 2),
-      child: ListenableBuilder(
-        listenable: Listenable.merge([
-          LiquidGlassController.instance,
-          LiquidGlassController.instance.musicDockAccent,
-          SettingsState.instance,
-        ]),
-        builder: (context, _) {
-          final glass = LiquidGlassController.instance;
-          final accent = glass.musicDockAccent.value.color;
-          final selectedColour = glass.c.lightSurface
-              ? Color.lerp(accent, Colors.black, .30)!
-              : accent;
-          final reduce = SettingsState.instance.reduceMotion ||
-              MediaQuery.disableAnimationsOf(context);
-          return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Row(
-              children: [
-                for (final destination in _DockDestination.values)
-                  Expanded(
-                    child: _MusicDockTab(
-                      destination: destination,
-                      dockHeight: height,
-                      accent: selectedColour,
-                      foreground: glass.dockForeground,
-                      selected: destination.index == index,
-                      duration: reduce
-                          ? Duration.zero
-                          : const Duration(milliseconds: 135),
-                      onTap: () {
-                        if (destination.index != index) {
-                          HapticFeedback.selectionClick();
-                        }
-                        onSelect(destination.index);
-                      },
-                    ),
-                  ),
-              ],
-            ),
-          );
-        },
-      ),
-    ),
+  State<ReferenceMusicDock> createState() => _ReferenceMusicDockState();
+}
+
+class _ReferenceMusicDockState extends State<ReferenceMusicDock>
+    with TickerProviderStateMixin {
+  static const _spring = SpringDescription(
+    mass: 1.0,
+    stiffness: 380.0,
+    damping: 30.0,
   );
+
+  late final AnimationController _pillController;
+  late final AnimationController _liftController;
+  final ValueNotifier<int?> _dragHoverIndex = ValueNotifier<int?>(null);
+  bool _dragging = false;
+  int _lastHapticIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastHapticIndex = widget.index;
+    _pillController = AnimationController.unbounded(
+      vsync: this,
+      value: widget.index.toDouble(),
+    );
+    _liftController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 160),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant ReferenceMusicDock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.index != widget.index && !_dragging) {
+      _lastHapticIndex = widget.index;
+      _animatePillTo(widget.index.toDouble());
+    }
+  }
+
+  bool get _reduceMotion =>
+      SettingsState.instance.reduceMotion ||
+      MediaQuery.disableAnimationsOf(context);
+
+  void _animatePillTo(double target, {double velocity = 0.0}) {
+    if (_reduceMotion) {
+      _pillController.value = target;
+      return;
+    }
+    _pillController.animateWith(
+      SpringSimulation(_spring, _pillController.value, target, velocity),
+    );
+  }
+
+  double _posFromLocalX(double localX, double rowWidth) {
+    final count = _DockDestination.values.length;
+    if (rowWidth <= 0) return widget.index.toDouble();
+    final slotWidth = rowWidth / count;
+    return ((localX / slotWidth) - 0.5).clamp(0.0, count - 1.0);
+  }
+
+  void _onDragStart(DragStartDetails details, double rowWidth) {
+    _dragging = true;
+    if (!_reduceMotion && SettingsState.instance.dockSliderPill) {
+      _liftController.forward();
+    }
+    final pos = _posFromLocalX(details.localPosition.dx, rowWidth);
+    _pillController.value = pos;
+    _lastHapticIndex = pos.round();
+    _dragHoverIndex.value = _lastHapticIndex;
+  }
+
+  void _onDragUpdate(DragUpdateDetails details, double rowWidth) {
+    if (!_dragging) return;
+    final pos = _posFromLocalX(details.localPosition.dx, rowWidth);
+    _pillController.value = pos;
+    final nearest = pos.round();
+    if (nearest != _lastHapticIndex) {
+      _lastHapticIndex = nearest;
+      _dragHoverIndex.value = nearest;
+      HapticFeedback.selectionClick();
+    }
+  }
+
+  void _onDragEnd(double velocityPx, double rowWidth) {
+    if (!_dragging) return;
+    _dragging = false;
+    _dragHoverIndex.value = null;
+    _liftController.reverse();
+    final count = _DockDestination.values.length;
+    final slotWidth = rowWidth > 0 ? rowWidth / count : 1.0;
+    final slotVelocity = (velocityPx / slotWidth).clamp(-12.0, 12.0);
+    final projected = (_pillController.value + slotVelocity * 0.06)
+        .round()
+        .clamp(0, count - 1);
+    if (projected != widget.index) {
+      HapticFeedback.selectionClick();
+      widget.onSelect(projected);
+    }
+    _lastHapticIndex = projected;
+    _animatePillTo(projected.toDouble(), velocity: slotVelocity);
+  }
+
+  @override
+  void dispose() {
+    _pillController.dispose();
+    _liftController.dispose();
+    _dragHoverIndex.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final height = widget.height;
+    return Container(
+      height: height,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(height / 2),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x73000000),
+            offset: Offset(0, 14),
+            blurRadius: 36,
+          ),
+        ],
+      ),
+      child: AppleGlass(
+        interactive: false,
+        shadow: false,
+        borderRadius: BorderRadius.circular(height / 2),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(height / 2),
+            color: const Color(0x28333333),
+            border: Border.all(
+              color: const Color(0x30D9D9D9),
+              width: 0.65,
+            ),
+          ),
+          child: ListenableBuilder(
+            listenable: Listenable.merge([
+              LiquidGlassController.instance,
+              LiquidGlassController.instance.musicDockAccent,
+              SettingsState.instance,
+            ]),
+            builder: (context, _) {
+              final glass = LiquidGlassController.instance;
+              final accent = glass.musicDockAccent.value.color;
+              final isLight = glass.c.lightSurface;
+              final selectedColour = isLight
+                  ? Color.lerp(accent, Colors.black, .30)!
+                  : accent;
+              final reduce = _reduceMotion;
+              final showSlider = SettingsState.instance.dockSliderPill;
+              final count = _DockDestination.values.length;
+
+              final tabsRow = ValueListenableBuilder<int?>(
+                valueListenable: _dragHoverIndex,
+                builder: (_, dragHover, _) {
+                  final activeDisplayIndex = dragHover ?? widget.index;
+                  return Row(
+                    children: [
+                      for (final destination in _DockDestination.values)
+                        Expanded(
+                          child: _MusicDockTab(
+                            destination: destination,
+                            dockHeight: height,
+                            accent: selectedColour,
+                            foreground: glass.dockForeground,
+                            selected: destination.index == activeDisplayIndex,
+                            duration: reduce
+                                ? Duration.zero
+                                : const Duration(milliseconds: 170),
+                            onTap: () {
+                              if (destination.index != widget.index) {
+                                HapticFeedback.selectionClick();
+                              }
+                              widget.onSelect(destination.index);
+                            },
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              );
+
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final rowWidth = constraints.maxWidth;
+                    final slotWidth = rowWidth / count;
+
+                    return GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onHorizontalDragStart: (d) => _onDragStart(d, rowWidth),
+                      onHorizontalDragUpdate: (d) => _onDragUpdate(d, rowWidth),
+                      onHorizontalDragEnd: (d) =>
+                          _onDragEnd(d.primaryVelocity ?? 0.0, rowWidth),
+                      onHorizontalDragCancel: () => _onDragEnd(0.0, rowWidth),
+                      child: !showSlider
+                          ? tabsRow
+                          : AnimatedBuilder(
+                              animation: Listenable.merge([
+                                _pillController,
+                                _liftController,
+                              ]),
+                              child: tabsRow,
+                              builder: (context, child) {
+                                final rawPos = _pillController.value.clamp(
+                                  0.0,
+                                  (count - 1).toDouble(),
+                                );
+                                final velocityStretch = reduce
+                                    ? 0.0
+                                    : (_pillController.velocity.abs() / 16.0)
+                                        .clamp(0.0, 0.14);
+                                final lift =
+                                    reduce ? 0.0 : _liftController.value;
+                                final pillW = math.max(
+                                  0.0,
+                                  (slotWidth - 4) *
+                                      (1.0 + velocityStretch + 0.04 * lift),
+                                );
+                                final pillH = math.max(
+                                  0.0,
+                                  (height - 8) *
+                                      (1.0 -
+                                          velocityStretch * 0.35 +
+                                          0.06 * lift),
+                                );
+                                final centerX = (rawPos + 0.5) * slotWidth;
+                                final maxLeft = math.max(
+                                  2.0,
+                                  rowWidth - pillW - 2.0,
+                                );
+                                final pillLeft = (centerX - pillW / 2).clamp(
+                                  2.0,
+                                  maxLeft,
+                                );
+                                final pillTop = (height - pillH) / 2;
+
+                                return Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    // Fluid 120fps gliding iOS Liquid Glass active tab pill.
+                                    Positioned(
+                                      left: pillLeft,
+                                      top: pillTop,
+                                      width: pillW,
+                                      height: pillH,
+                                      child: IgnorePointer(
+                                        child: RepaintBoundary(
+                                          child: DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    pillH / 2,
+                                                  ),
+                                              gradient: LinearGradient(
+                                                begin: Alignment.topCenter,
+                                                end: Alignment.bottomCenter,
+                                                colors: isLight
+                                                    ? [
+                                                        Colors.white.withValues(
+                                                          alpha:
+                                                              0.42 +
+                                                              0.14 * lift,
+                                                        ),
+                                                        Colors.white.withValues(
+                                                          alpha:
+                                                              0.22 +
+                                                              0.08 * lift,
+                                                        ),
+                                                      ]
+                                                    : [
+                                                        Color.lerp(
+                                                          const Color(
+                                                            0x36B8B8BE,
+                                                          ),
+                                                          selectedColour,
+                                                          0.12 * lift +
+                                                              0.06 *
+                                                                  velocityStretch *
+                                                                  5,
+                                                        )!,
+                                                        const Color(0x22787880),
+                                                      ],
+                                              ),
+                                              border: Border.all(
+                                                color: Colors.white.withValues(
+                                                  alpha: isLight
+                                                      ? 0.48
+                                                      : 0.20 + 0.14 * lift,
+                                                ),
+                                                width: 0.65,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    child!,
+                                  ],
+                                );
+                              },
+                            ),
+                    );
+                  },
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 enum _DockDestination {
   home('Home'),
-  offline('Offline'),
+  newReleases('New'),
+  radio('Radio'),
   library('Library'),
   search('Search');
 
@@ -135,9 +403,8 @@ class _MusicDockTabState extends State<_MusicDockTab> {
   Widget build(BuildContext context) {
     final target = widget.selected ? widget.accent : widget.foreground;
     final radius = BorderRadius.circular(22);
-    final iconSize = (widget.dockHeight * .46).clamp(23.0, 28.0).toDouble();
+    final iconSize = (widget.dockHeight * .56).clamp(26.0, 32.0).toDouble();
     final primaryIconSize = (widget.dockHeight * .58).clamp(28.0, 34.0).toDouble();
-    final labelSize = (widget.dockHeight * .175).clamp(9.0, 10.5).toDouble();
     final labelGap = (widget.dockHeight * .045).clamp(2.0, 3.0).toDouble();
     final glowDuration = widget.duration == Duration.zero
         ? Duration.zero
@@ -183,38 +450,51 @@ class _MusicDockTabState extends State<_MusicDockTab> {
                   ),
                 ),
               ),
-              TweenAnimationBuilder<Color?>(
-                tween: ColorTween(end: target),
-                duration: widget.duration,
-                builder: (_, color, _) => Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _DockSymbol(
-                      destination: widget.destination,
-                      extent: widget.destination == _DockDestination.search
-                          ? iconSize
-                          : primaryIconSize,
-                      color: color ?? target,
-                    ),
-                    SizedBox(height: labelGap),
-                    Flexible(
-                      child: Text(
-                        widget.destination.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: 'SF Pro',
-                          fontSize: labelSize,
-                          fontWeight: widget.selected
-                              ? FontWeight.w500
-                              : FontWeight.w400,
-                          letterSpacing: -0.1,
-                          height: 1.1,
-                          color: color,
+              AnimatedScale(
+                scale: _pressed ? 0.90 : (widget.selected ? 1.04 : 1.0),
+                duration: widget.duration == Duration.zero
+                    ? Duration.zero
+                    : Duration(milliseconds: _pressed ? 80 : 190),
+                curve: _pressed ? Curves.easeOut : Curves.easeOutBack,
+                child: TweenAnimationBuilder<Color?>(
+                  tween: ColorTween(end: target),
+                  duration: widget.duration,
+                  builder: (_, color, _) => Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      SizedBox.square(
+                        dimension: primaryIconSize,
+                        child: Center(
+                          child: _DockSymbol(
+                            destination: widget.destination,
+                            extent:
+                                widget.destination == _DockDestination.library
+                                    ? primaryIconSize
+                                    : iconSize,
+                            color: color ?? target,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                      SizedBox(height: labelGap),
+                      Flexible(
+                        child: Text(
+                          widget.destination.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'SF Pro',
+                            fontSize: 11,
+                            fontWeight: widget.selected
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            letterSpacing: 0.06,
+                            height: 1.1,
+                            color: color,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -241,14 +521,11 @@ class _DockSymbol extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox.square(
     dimension: extent,
     child: switch (destination) {
-      _DockDestination.offline => Icon(
-        CupertinoIcons.waveform,
-        size: extent * .88,
-        color: color,
-      ),
+      _DockDestination.home => HomeIcon(size: extent, color: color),
+      _DockDestination.newReleases => NewIcon(size: extent, color: color),
+      _DockDestination.radio => RadioIcon(size: extent, color: color),
       _DockDestination.library => _LibraryIcon(size: extent, color: color),
-      _DockDestination.search => _SearchIcon(size: extent, color: color),
-      _DockDestination.home => _HomeIcon(size: extent, color: color),
+      _DockDestination.search => SearchIcon(size: extent, color: color),
     },
   );
 }
@@ -287,52 +564,6 @@ class _GridPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _GridPainter old) =>
       old.color != color || old.draw != draw;
-}
-
-class _HomeIcon extends _GridIcon {
-  const _HomeIcon({required super.size, required super.color});
-
-  @override
-  void paintIcon(Canvas canvas, Paint paint) {
-    final roof = Path()
-      ..moveTo(2.6, 11.4)
-      ..lineTo(12, 3.2)
-      ..lineTo(21.4, 11.4)
-      ..close();
-    final body = Path()
-      ..addRRect(
-        RRect.fromLTRBAndCorners(
-          5,
-          10,
-          19,
-          20.6,
-          bottomLeft: const Radius.circular(2.4),
-          bottomRight: const Radius.circular(2.4),
-        ),
-      );
-    final door = Path()
-      ..addRRect(
-        RRect.fromLTRBAndCorners(
-          9.4,
-          14.2,
-          14.6,
-          21,
-          topLeft: const Radius.circular(1.4),
-          topRight: const Radius.circular(1.4),
-        ),
-      );
-
-    final shape = Path.combine(PathOperation.union, roof, body);
-    final finalShape = Path.combine(PathOperation.difference, shape, door);
-
-    canvas.drawPath(finalShape, paint);
-    final stroke = Paint()
-      ..color = paint.color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.8
-      ..strokeJoin = StrokeJoin.round;
-    canvas.drawPath(roof, stroke);
-  }
 }
 
 class _LibraryIcon extends _GridIcon {
@@ -401,20 +632,5 @@ class _LibraryIcon extends _GridIcon {
     ]);
 
     canvas.drawPath(Path.combine(PathOperation.difference, card, note), paint);
-  }
-}
-
-class _SearchIcon extends _GridIcon {
-  const _SearchIcon({required super.size, required super.color});
-
-  @override
-  void paintIcon(Canvas canvas, Paint paint) {
-    final stroke = Paint()
-      ..color = paint.color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0
-      ..strokeCap = StrokeCap.round;
-    canvas.drawCircle(const Offset(10.4, 10.4), 6.6, stroke);
-    canvas.drawLine(const Offset(15.4, 15.4), const Offset(21, 21), stroke);
   }
 }

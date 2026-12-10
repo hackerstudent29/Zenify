@@ -32,7 +32,7 @@ class ZenType {
   static TextStyle text(double size, Color color,
           {FontWeight weight = FontWeight.w500, double ls = 0, double height = 1.2}) =>
       TextStyle(
-        fontFamily: 'SF Pro Text',
+        fontFamily: 'SF Pro',
         fontFamilyFallback: const ['Tamil Sangam MN', 'Catamaran'],
         fontSize: size,
         fontWeight: weight,
@@ -77,7 +77,7 @@ class ZenType {
       );
 
   static TextStyle caption(Color color, {double size = 10.5}) => TextStyle(
-        fontFamily: 'SF Pro Text',
+        fontFamily: 'SF Pro',
         fontSize: size,
         fontWeight: FontWeight.w700,
         letterSpacing: 1.6,

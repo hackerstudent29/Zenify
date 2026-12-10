@@ -1325,7 +1325,7 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text('Share', style: TextStyle(fontFamily: 'SF Pro Display', fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -0.4, color: Colors.white)),
-                Text(widget.content.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'SF Pro Text', fontSize: 12.5, fontWeight: FontWeight.w500, color: Colors.white.withValues(alpha: 0.62))),
+                Text(widget.content.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'SF Pro', fontSize: 12.5, fontWeight: FontWeight.w500, color: Colors.white.withValues(alpha: 0.62))),
               ],
             ),
           ),

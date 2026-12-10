@@ -77,7 +77,9 @@ class _WaveCache extends ChangeNotifier {
         );
         c.scale(w / rect.width, h / rect.height);
         c.translate(-rect.left, -rect.top);
-        c.clipRect(r.inflate(.35));
+        c.clipRect(
+          Rect.fromLTRB(r.left - 1.5, rect.top, r.right + 1.5, rect.bottom),
+        );
         painter.paint(c, Offset.zero);
         final picture = recorder.endRecording();
         try {

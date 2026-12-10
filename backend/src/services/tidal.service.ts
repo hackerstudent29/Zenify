@@ -251,7 +251,7 @@ class TidalService {
       else if (tt.includes(nt) || nt.includes(tt)) score += 25;
       if (na && (ta === na || ta.includes(na) || na.includes(ta))) score += 40;
       if (t.bpm != null) score += 5;
-      if (t.animatedCoverUrl) score += 5;
+      if (t.animatedCoverUrl) score += 15;
       if (score > bestScore) {
         bestScore = score;
         best = t;
@@ -276,7 +276,7 @@ class TidalService {
     const doc = await this.apiGet('/searchResults', {
       'filter[query]': q,
       countryCode: country,
-      include: 'tracks,tracks.artists,tracks.albums,albums.coverArt',
+      include: 'tracks,tracks.artists,tracks.albums,tracks.artworks,albums.coverArt',
     });
     if (!doc) return null;
     const index = this.indexIncluded(doc.included);
@@ -306,7 +306,7 @@ class TidalService {
       const doc = await this.apiGet('/searchResults', {
         'filter[query]': params.title,
         countryCode: country,
-        include: 'artists,artists.profileArt',
+        include: 'artists,artists.profileArt,albums,albums.coverArt,albums.artists',
       });
       const index = this.indexIncluded(doc?.included);
       const artists = (doc?.included ?? []).filter((r) => r.type === 'artists');
@@ -318,7 +318,25 @@ class TidalService {
         return { url: null, coverUrl: null, bpm: null, key: null, keyScale: null, tidalId: null };
       }
       const arts = this.resolveRelated(artistRes, 'profileArt', index);
-      const { coverUrl, videoUrl } = this.pickArtworkUrls(arts);
+      let { coverUrl, videoUrl } = this.pickArtworkUrls(arts);
+      if (!videoUrl) {
+        const albums = (doc?.included ?? []).filter((r) => r.type === 'albums');
+        for (const al of albums) {
+          const alArtists = this.resolveRelated(al, 'artists', index)
+            .map((a) => this.norm(String(a.attributes?.name ?? '')))
+            .join(' ');
+          if (target && alArtists && !alArtists.includes(target) && !target.includes(alArtists)) {
+            continue;
+          }
+          const alArts = this.resolveRelated(al, 'coverArt', index);
+          const picked = this.pickArtworkUrls(alArts);
+          if (picked.videoUrl) {
+            videoUrl = picked.videoUrl;
+            coverUrl ??= picked.coverUrl;
+            break;
+          }
+        }
+      }
       const result: TidalMotionResult = {
         url: videoUrl,
         coverUrl,

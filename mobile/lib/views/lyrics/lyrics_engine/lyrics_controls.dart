@@ -62,170 +62,243 @@ class _StepButtonState extends State<_StepButton> {
   }
 }
 
-class _Controls extends StatelessWidget {
-  const _Controls({
-    required this.lang,
-    required this.showLang,
-    required this.showOffset,
-    required this.offsetLabel,
-    required this.offsetIsZero,
-    required this.onLang,
-    required this.onMinus,
-    required this.onPlus,
-    required this.onReset,
-    this.onShareLyrics,
-  });
+class _LyricsLanguageFace extends StatelessWidget {
+  const _LyricsLanguageFace({required this.active});
 
-  final LyricsLang lang;
-  final bool showLang;
-  final bool showOffset;
-  final String offsetLabel;
-  final bool offsetIsZero;
-  final ValueChanged<LyricsLang> onLang;
-  final VoidCallback onMinus;
-  final VoidCallback onPlus;
-  final VoidCallback onReset;
-  final VoidCallback? onShareLyrics;
+  final bool active;
 
   @override
   Widget build(BuildContext context) {
-    final values = LyricsLang.values;
-    final n = values.length;
-    final idx = values.indexOf(lang);
-
-    final mqSize = MediaQuery.sizeOf(context);
-    final mqSafe = MediaQuery.paddingOf(context);
-    final inset = mqSize.width <= mqSize.height
-        ? math.max(
-            math.max(mqSize.width * 0.076, (mqSize.width - 420.0) / 2),
-            math.max(mqSafe.left, mqSafe.right) + 8.0,
-          )
-        : 24.0;
-
-    final syncerPill = showOffset
-        ? Container(
-            height: 32,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(999),
-              color: const Color(0x8A18181B),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.14),
-                width: 0.8,
-              ),
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      width: 34,
+      height: 34,
+      decoration: BoxDecoration(
+        color: active ? Colors.white : const Color(0x29FFFFFF),
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: Center(
+        child: SizedBox(
+          width: 25,
+          height: 20,
+          child: CustomPaint(
+            painter: _LyricsLanguageGlyph(
+              active ? const Color(0xFF595959) : const Color(0xBFFFFFFF),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _StepButton(icon: Icons.remove_rounded, onStep: onMinus),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onReset,
-                  child: SizedBox(
-                    width: 42,
-                    height: 32,
-                    child: Center(
-                      child: Text(
-                        offsetLabel,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontFamily: _kTextFont,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                          color: offsetIsZero
-                              ? Colors.white70
-                              : AppColors.accent,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                _StepButton(icon: Icons.add_rounded, onStep: onPlus),
-              ],
-            ),
-          )
-        : null;
-
-    if (!showLang) {
-      if (syncerPill == null) return const SizedBox.shrink();
-      return Align(
-        alignment: Alignment.topRight,
-        child: Padding(
-          padding: EdgeInsets.only(right: math.max(16.0, mqSafe.right + 12.0)),
-          child: syncerPill,
+          ),
         ),
-      );
-    }
+      ),
+    );
+  }
+}
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(inset, 0, inset, 2),
+class _LyricsLanguageGlyph extends CustomPainter {
+  const _LyricsLanguageGlyph(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 25, size.height / 20);
+    canvas.saveLayer(const Rect.fromLTWH(0, 0, 25, 20), Paint());
+
+    final outline = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.45
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final rear = Path()
+      ..moveTo(4, 2.5)
+      ..lineTo(11.4, 2.5)
+      ..quadraticBezierTo(14, 2.5, 14, 5)
+      ..lineTo(14, 9.7)
+      ..quadraticBezierTo(14, 12.2, 11.4, 12.2)
+      ..lineTo(8.1, 12.2)
+      ..lineTo(4.6, 15.1)
+      ..lineTo(4.6, 12.2)
+      ..lineTo(4, 12.2)
+      ..quadraticBezierTo(1.4, 12.2, 1.4, 9.7)
+      ..lineTo(1.4, 5)
+      ..quadraticBezierTo(1.4, 2.5, 4, 2.5)
+      ..close();
+    canvas.drawPath(rear, outline);
+
+    final latin = Path()
+      ..moveTo(5.1, 9.6)
+      ..lineTo(7.5, 4.9)
+      ..lineTo(9.9, 9.6)
+      ..moveTo(6, 8)
+      ..lineTo(9, 8);
+    canvas.drawPath(latin, outline);
+
+    final front = Path()
+      ..moveTo(12.9, 6.4)
+      ..lineTo(20.9, 6.4)
+      ..quadraticBezierTo(23.7, 6.4, 23.7, 9.2)
+      ..lineTo(23.7, 13.6)
+      ..quadraticBezierTo(23.7, 16.4, 20.9, 16.4)
+      ..lineTo(20.5, 16.4)
+      ..lineTo(20.5, 19)
+      ..lineTo(17.1, 16.4)
+      ..lineTo(12.9, 16.4)
+      ..quadraticBezierTo(10.1, 16.4, 10.1, 13.6)
+      ..lineTo(10.1, 9.2)
+      ..quadraticBezierTo(10.1, 6.4, 12.9, 6.4)
+      ..close();
+
+    // Clear a gap between the two bubbles, then fill the front bubble.
+    canvas.drawPath(
+      front,
+      Paint()
+        ..blendMode = BlendMode.clear
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawPath(front, Paint()..color = color);
+
+    // Cut 文 out of the front bubble so the button shows through.
+    final character = Path()
+      ..moveTo(16.6, 8.2)
+      ..lineTo(17.2, 9.3)
+      ..moveTo(13.7, 10.2)
+      ..lineTo(20.3, 10.2)
+      ..moveTo(18.9, 10.3)
+      ..quadraticBezierTo(18, 13.2, 13.9, 14.7)
+      ..moveTo(15.1, 11.5)
+      ..quadraticBezierTo(16.5, 13.5, 20.1, 14.7);
+    canvas.drawPath(
+      character,
+      outline
+        ..blendMode = BlendMode.clear
+        ..strokeWidth = 1.1,
+    );
+
+    canvas.restore();
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _LyricsLanguageGlyph oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+class _LyricsTranslationButton extends StatefulWidget {
+  const _LyricsTranslationButton({
+    required this.lang,
+    required this.onLang,
+  });
+
+  final LyricsLang lang;
+  final ValueChanged<LyricsLang> onLang;
+
+  @override
+  State<_LyricsTranslationButton> createState() =>
+      _LyricsTranslationButtonState();
+}
+
+class _LyricsTranslationButtonState extends State<_LyricsTranslationButton> {
+  bool _pressed = false;
+  bool _isOpen = false;
+
+  Future<void> _toggleMenu() async {
+    if (_isOpen) return;
+    HapticFeedback.selectionClick();
+    setState(() => _isOpen = true);
+    try {
+      final selected = await ZenDropdown.showCompact<LyricsLang>(
+        context: context, anchor: ZenDropdown.anchorOf(context),
+        selected: widget.lang,
+        options: [for (final lang in LyricsLang.values) (value: lang, label: lang.label)],
+      );
+      if (mounted && selected != null) widget.onLang(selected);
+    } finally {
+      if (mounted) setState(() => _isOpen = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTapDown: (_) => setState(() => _pressed = true),
+    onTapUp: (_) => setState(() => _pressed = false),
+    onTapCancel: () => setState(() => _pressed = false),
+    onTap: _toggleMenu,
+    child: AnimatedScale(scale: _pressed ? .88 : (_isOpen ? .94 : 1),
+      duration: const Duration(milliseconds: 160), curve: Curves.easeOutCubic,
+      child: _LyricsLanguageFace(active: widget.lang == LyricsLang.both)),
+  );
+}
+
+class _Controls extends StatelessWidget {
+  const _Controls({
+    required this.showOffset,
+    required this.offsetLabel,
+    required this.offsetIsZero,
+    required this.onMinus,
+    required this.onPlus,
+    required this.onReset,
+  });
+
+  final bool showOffset;
+  final String offsetLabel;
+  final bool offsetIsZero;
+  final VoidCallback onMinus;
+  final VoidCallback onPlus;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!showOffset) return const SizedBox.shrink();
+    final mqSafe = MediaQuery.paddingOf(context);
+    final syncerPill = Container(
+      height: 32,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(999),
+        color: const Color(0x8A18181B),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.14),
+          width: 0.8,
+        ),
+      ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: Container(
-              height: 34,
-              padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                color: const Color(0x8A18181B),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.14),
-                  width: 0.8,
+          _StepButton(icon: Icons.remove_rounded, onStep: onMinus),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onReset,
+            child: SizedBox(
+              width: 42,
+              height: 32,
+              child: Center(
+                child: Text(
+                  offsetLabel,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: _kTextFont,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: offsetIsZero ? Colors.white70 : AppColors.accent,
+                  ),
                 ),
-              ),
-              child: Stack(
-                children: [
-                  AnimatedAlign(
-                    alignment: Alignment(-1 + 2 * idx / (n - 1), 0),
-                    duration: const Duration(milliseconds: 520),
-                    curve: _thumbSpring,
-                    child: FractionallySizedBox(
-                      widthFactor: 1 / n,
-                      heightFactor: 1,
-                      child: DecoratedBox(
-                        decoration: ShapeDecoration(
-                          shape: const StadiumBorder(),
-                          color: Colors.white.withValues(alpha: 0.22),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      for (final l in values)
-                        Expanded(
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => onLang(l),
-                            child: Center(
-                              child: AnimatedDefaultTextStyle(
-                                duration: const Duration(milliseconds: 250),
-                                curve: Curves.easeOutCubic,
-                                style: TextStyle(
-                                  fontFamily: _kTextFont,
-                                  fontFamilyFallback: _kFontFamilyFallback,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: l == lang
-                                      ? Colors.white
-                                      : Colors.white60,
-                                ),
-                                child: Text(l.label),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
               ),
             ),
           ),
-          if (syncerPill != null) ...[
-            const SizedBox(width: 10),
-            syncerPill,
-          ],
+          _StepButton(icon: Icons.add_rounded, onStep: onPlus),
         ],
+      ),
+    );
+
+    return Align(
+      alignment: Alignment.topRight,
+      child: Padding(
+        padding: EdgeInsets.only(right: math.max(16.0, mqSafe.right + 12.0)),
+        child: syncerPill,
       ),
     );
   }

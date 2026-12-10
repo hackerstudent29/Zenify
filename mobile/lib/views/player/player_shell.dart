@@ -31,8 +31,10 @@ import '../../design_system/widgets/interactive_artists_text.dart';
 import '../../design_system/widgets/media_navigation_sheet.dart';
 import '../../models/track.dart';
 import '../../services/album_resolver.dart';
-import '../../services/artist_service.dart';
+import '../../services/motion_artwork_service.dart';
 import '../../services/library_store.dart';
+import '../../services/device_media_service.dart';
+import '../device/device_screen.dart';
 import '../../services/lyrics_sync_service.dart';
 import '../../services/media_router.dart';
 import '../../utils/media_normalizer.dart';
@@ -718,6 +720,8 @@ class PlayerShellState extends State<PlayerShell>
   // where (as a fraction of the lyrics region) the lyrics finish fading out
   // above the seekbar / transport block
   double _lyricsFadeEnd = 0.78;
+  double _lyricsBottomInset = 180.0;
+  double _lyricsControlInset = 24.0;
 
   bool get _docked => _panel != _Panel.art;
 
@@ -955,7 +959,10 @@ class PlayerShellState extends State<PlayerShell>
           return;
         }
         _rot.value = 0;
-        _rot.springTo(1, spring: _kRotSpring).whenComplete(() {
+        final spring = _isVideo
+            ? const SpringDescription(mass: 1, stiffness: 175, damping: 27)
+            : _kRotSpring;
+        _rot.springTo(1, spring: spring).whenComplete(() {
           if (!mounted || _rot.isAnimating) return;
           _rotFrom = null;
           _rot.value = 1;
@@ -1112,6 +1119,7 @@ class PlayerShellState extends State<PlayerShell>
   // Do not replace a valid album image with a video thumbnail.
   String _artworkUrl(String cover, String? trackId) {
     final raw = cover.trim();
+    if (trackId?.startsWith('device_') == true) return raw.startsWith('file://') ? raw : '';
     return raw.isNotEmpty
         ? raw
         : MediaNormalizer.upgradeArtworkUrl(raw, videoId: trackId);
@@ -1127,44 +1135,15 @@ class PlayerShellState extends State<PlayerShell>
     _bakeRetryTimer = null;
   }
 
-  /// Cached results are synchronous; asynchronous results are generation guarded.
   void _resolveTrackMotion(dynamic track) {
-    final trackId = track.id?.toString() ?? '';
-    if (trackId.isEmpty || (track is Track && track.isVideo)) {
-      if (_motionUrl != null || _motionTrackId != trackId) {
-        _motionTrackId = trackId;
-        _motionUrl = null;
-      }
-      return;
-    }
+    if (track is! Track || track.id.isEmpty || track.isVideo || track.isLocal) return;
+    final trackId = track.id;
     if (_motionTrackId == trackId) return;
     _motionTrackId = trackId;
-    final albumName = (track.album?.toString() ?? '').trim();
-    final title = (track.title?.toString() ?? '').trim();
-    final artist = (track.artist?.toString() ?? '').trim();
-    final queryTitle =
-        (albumName.isNotEmpty &&
-            albumName.toLowerCase() != 'single' &&
-            albumName.toLowerCase() != 'unknown album')
-        ? albumName
-        : title;
-    final cached = ArtistService.getCachedAlbumMotionVideo(
-      queryTitle,
-      artist: artist,
-    );
-    _motionUrl = cached;
-    if (cached == null) {
-      unawaited(
-        ArtistService.instance
-            .fetchAppleMusicAlbumMotionVideo(queryTitle, artist: artist)
-            .then((url) {
-              if (!mounted || _motionTrackId != trackId) return;
-              if (url != null && url.isNotEmpty && _motionUrl != url) {
-                setState(() => _motionUrl = url);
-              }
-            }),
-      );
-    }
+    unawaited(MotionArtworkService.instance.resolveTrack(track).then((url) {
+      if (!mounted || _motionTrackId != trackId || url == null || _motionUrl == url) return;
+      setState(() => _motionUrl = url);
+    }));
   }
 
   void _ensureBleed() {
@@ -1360,7 +1339,8 @@ class PlayerShellState extends State<PlayerShell>
 
   void _openArtist(String artistName) {
     final t = context.read<PlayerState>().currentTrack;
-    if (t != null && (t.source == 'local' || t.id.startsWith('device_'))) {
+    if (t != null && t.isLocal) {
+      DeviceScreen.showLocalNavigation(context, t, showAlbum: false, fromPlayer: true, beforeOpen: () => closeSheet());
       return;
     }
     if (widget.onGoToArtist != null) {
@@ -1382,6 +1362,11 @@ class PlayerShellState extends State<PlayerShell>
   void _openAlbum(dynamic track) {
     final tid = track?.id?.toString() ?? '';
     final tsrc = track is Track ? track.source : null;
+    if (track is Track && track.isLocal) {
+      final group = DeviceMediaService.instance.albumFor(track);
+      if (group != null) { closeSheet(); DeviceScreen.openLocalCollection(context, group, fromPlayer: true); }
+      return;
+    }
     if (tsrc == 'local' || tid.startsWith('device_')) return;
     _close();
     if (widget.onGoToAlbum != null) {
@@ -1422,6 +1407,10 @@ class PlayerShellState extends State<PlayerShell>
                 album: track?.album?.toString() ?? '',
                 coverUrl: track?.coverUrl?.toString() ?? '',
               ));
+    if (effectiveTrack.isLocal) {
+      DeviceScreen.showLocalNavigation(context, effectiveTrack, fromPlayer: true, beforeOpen: () => closeSheet());
+      return;
+    }
     final isVid = AlbumResolver.isVideoTrack(effectiveTrack);
 
     MediaNavigationSheet.show(
@@ -2220,7 +2209,7 @@ class PlayerShellState extends State<PlayerShell>
 
   /* ───────────────────────── actions ───────────────────────── */
 
-  Future<void> _showTrackMenu(dynamic track) async {
+  Future<void> _showTrackMenu(dynamic track, {Offset? anchor}) async {
     if (_trackMenuOpen || (track == null && _trackKey == null)) return;
     final Track t = _toTrack(track);
     final player = context.read<PlayerState>();
@@ -2233,6 +2222,8 @@ class PlayerShellState extends State<PlayerShell>
         context: context,
         track: t,
         landscape: _landscape,
+        anchor: anchor,
+        showHeader: false,
         playbackQuality: quality ?? 'Unavailable',
         onGoToArtist: (isLocal || t.resolvedArtists.length > 1)
             ? null
@@ -2259,45 +2250,10 @@ class PlayerShellState extends State<PlayerShell>
     _setVideoUi(true);
     int? height;
     try {
-      height = await ZenDropdown.showLandscapePanel<int>(
-        context,
-        builder: (menuContext) => Material(
-          color: Colors.transparent,
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            children: [
-              const ListTile(
-                title: Text(
-                  'Video Quality',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                subtitle: Text(
-                  'Maximum resolution for this video',
-                  style: TextStyle(color: Colors.white70),
-                ),
-              ),
-              for (final option in const [360, 480, 720, 1080, 1440, 2160, 4320])
-                ListTile(
-                  title: Text(
-                    '${option}p',
-                    style: const TextStyle(color: Colors.white),
-                  ),
-                  trailing: option == selectedHeight
-                      ? const Icon(
-                          CupertinoIcons.checkmark,
-                          color: Colors.white,
-                          size: 18,
-                        )
-                      : null,
-                  onTap: () => Navigator.of(menuContext).pop(option),
-                ),
-            ],
-          ),
-        ),
+      height = await ZenDropdown.showCompact<int>(
+        context: context, selected: selectedHeight,
+        options: [for (final option in const [360, 480, 720, 1080, 1440, 2160, 4320])
+          (value: option, label: '${option}p')],
       );
     } finally {
       _videoQualityMenuOpen = false;
@@ -2388,6 +2344,7 @@ class PlayerShellState extends State<PlayerShell>
     final t = _toTrack(track);
     if (t.id.isEmpty) return;
     HapticFeedback.lightImpact();
+    if (t.isLocal) { unawaited(DeviceMediaService.instance.toggleFavorite(t.id)); return; }
     LibraryStore.instance.toggleLike(t);
   }
 
@@ -2430,9 +2387,8 @@ class PlayerShellState extends State<PlayerShell>
     }
     final player = context.read<PlayerState>();
 
-    final mq = MediaQuery.of(context);
-    final size = mq.size;
-    final safe = mq.padding;
+    final size = MediaQuery.sizeOf(context);
+    final safe = MediaQuery.paddingOf(context);
 
     // Orientation: set BEFORE _syncTrack / the builders read it. On rotation
     // with a panel open, re-sync dock / body state (portrait docks the cover,
@@ -2562,7 +2518,7 @@ class PlayerShellState extends State<PlayerShell>
     final g = _miniGeo(safe);
     final dp = g.dp;
     final glyph = LiquidGlassController.instance.musicDock.value
-        ? 21.0
+        ? 24.0
         : lerpDouble(22.0, 24.0, dp)!;
 
     final pill = GestureDetector(
@@ -2580,7 +2536,7 @@ class PlayerShellState extends State<PlayerShell>
             final fg = LiquidGlassController.instance.miniPlayerForeground;
             return Padding(
               // Balanced left inset for the capsule curve, perfectly aligned with artRect
-              padding: EdgeInsets.only(left: g.insetLeft, right: 6),
+              padding: EdgeInsets.only(left: g.insetLeft, right: 10),
               child: Row(
                 children: [
                   Expanded(
@@ -2671,7 +2627,7 @@ class PlayerShellState extends State<PlayerShell>
                     onTap: player.togglePlay,
                     scale: 0.88,
                     child: SizedBox(
-                      width: _kMiniBtn,
+                      width: 36,
                       height: _kMiniBtn,
                       child: _PlayGlyph(
                         playing: _playing,
@@ -2691,7 +2647,7 @@ class PlayerShellState extends State<PlayerShell>
                           onTap: _next,
                           scale: 0.88,
                           child: SizedBox(
-                            width: _kMiniBtn,
+                            width: 36,
                             height: _kMiniBtn,
                             child: Center(
                               child: SpringPop(
@@ -2725,11 +2681,12 @@ class PlayerShellState extends State<PlayerShell>
       height: g.h,
       child: AnimatedSlide(
         offset: widget.hideMini ? const Offset(0, 3.5) : Offset.zero,
-        duration: const Duration(milliseconds: 320),
+        duration: _reduceMotion ? Duration.zero : const Duration(milliseconds: 230),
         curve: Curves.easeOutCubic,
         child: AnimatedOpacity(
           opacity: widget.hideMini ? 0.0 : 1.0,
-          duration: const Duration(milliseconds: 200),
+          duration: _reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
           child: AnimatedBuilder(
             animation: _sheet,
             child: pill,
@@ -2739,7 +2696,7 @@ class PlayerShellState extends State<PlayerShell>
               return IgnorePointer(
                 ignoring: widget.hideMini || (!_dragging && t > 0.3),
                 child: Opacity(
-                  opacity: widget.hideMini ? 0.0 : o,
+                  opacity: o,
                   child: Transform.translate(
                     offset: Offset(0, 14 * (1 - o)),
                     child: Transform.scale(
@@ -2757,8 +2714,8 @@ class PlayerShellState extends State<PlayerShell>
   }
 
   Widget _miniText(dynamic track, double dp, [Color color = Colors.white]) {
-    final titleSize = lerpDouble(13.0, 14.5, dp)!;
-    final artistSize = lerpDouble(11.5, 12.5, dp)!;
+    final titleSize = lerpDouble(13.0, 14.0, dp)!;
+    final artistSize = lerpDouble(11.5, 12.0, dp)!;
 
     final artistString = track is Track
         ? track.artist
@@ -2772,15 +2729,16 @@ class PlayerShellState extends State<PlayerShell>
       color: color,
       fontSize: titleSize,
       height: 1.2,
-      fontWeight: FontWeight.w600,
-      letterSpacing: -0.2,
+      fontWeight: FontWeight.w500,
+      letterSpacing: -0.15,
     );
     final artistStyle = TextStyle(
       fontFamily: 'SF Pro',
       color: color.withValues(alpha: 0.65),
       fontSize: artistSize,
       height: 1.2,
-      fontWeight: FontWeight.w500,
+      fontWeight: FontWeight.w400,
+      letterSpacing: 0,
     );
 
     return Column(
@@ -2860,7 +2818,9 @@ class PlayerShellState extends State<PlayerShell>
                             : _bigOrFallback(size, safe)));
             return TweenAnimationBuilder<Rect?>(
               tween: RectTween(end: rawTargetBig),
-              duration: const Duration(milliseconds: 340),
+              duration: _isVideo || _reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 340),
               curve: Curves.easeOutCubic,
               builder: (context, animRect, _) {
                 final targetBig = animRect ?? rawTargetBig;
@@ -3024,15 +2984,22 @@ class PlayerShellState extends State<PlayerShell>
                       }
 
                       // landscape video lands edge to edge: radius melts to 0
+                      final movingVideoRadius = _isVideo && _rotFrom != null
+                          ? lerpDouble(
+                              _rotFromVideoLand ? 0 : 10,
+                              landVideo ? 0 : 10,
+                              _rotV,
+                            )
+                          : null;
                       final radius = lerpDouble(
                         _kRadiusMini,
-                        landVideo
+                        movingVideoRadius ?? (landVideo
                             ? 0.0
                             : lerpDouble(
                                 _kRadiusBig,
                                 _isVideo ? 10.0 : _kRadiusDocked,
                                 d,
-                              )!,
+                              )!),
                         t,
                       )!;
 
@@ -3079,7 +3046,7 @@ class PlayerShellState extends State<PlayerShell>
                       final coverFade = landVideo
                           ? math.max(
                               1.0 - _smooth((t - 0.75) / 0.23),
-                              1.0 - _smooth((_rotV - 0.8) / 0.18),
+                              1.0 - _videoRotationHandoff,
                             )
                           : 1.0;
                       final hidden =
@@ -3271,6 +3238,15 @@ class PlayerShellState extends State<PlayerShell>
                   managedArtwork: true,
                 ),
               ),
+            if (fluidMesh)
+              AnimatedOpacity(
+                opacity: _panel != _Panel.lyrics ? 0.42 : 0.0,
+                duration: _reduceMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 350),
+                curve: Curves.easeOutCubic,
+                child: const ColoredBox(color: Colors.black),
+              ),
           ],
         ),
       ),
@@ -3402,8 +3378,8 @@ class PlayerShellState extends State<PlayerShell>
       builder: (_, c) {
         final h = _chrome.value.clamp(0.0, 1.0).toDouble();
         final end = lerpDouble(_lyricsFadeEnd, 1.0, h)!;
-        final mid = lerpDouble(_lyricsFadeEnd - 0.09, 0.84, h)!;
-        final start = lerpDouble(_lyricsFadeEnd - 0.24, 0.56, h)!;
+        final mid = lerpDouble(_lyricsFadeEnd - 0.03, 0.94, h)!;
+        final start = lerpDouble(_lyricsFadeEnd - 0.08, 0.86, h)!;
         return ShaderMask(
           blendMode: BlendMode.dstIn,
           shaderCallback: (r) => LinearGradient(
@@ -3470,21 +3446,20 @@ class PlayerShellState extends State<PlayerShell>
                 child: _dismissOnOverscroll(
                   Padding(
                     padding: const EdgeInsets.fromLTRB(0, 2, 0, 0),
-                    child: _lyricsFade(
-                      // tickers run ONLY while nothing moves: the glide / drag /
-                      // close own the whole frame budget
-                      ValueListenableBuilder<bool>(
-                        valueListenable: _dockGliding,
-                        child:
-                            widget.lyricsBuilder?.call(context) ??
-                            LyricsSheet(
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: _dockGliding,
+                      child: widget.lyricsBuilder != null
+                          ? _lyricsFade(widget.lyricsBuilder!(context))
+                          : LyricsSheet(
                               immersiveListenable: _lyricsImmersive,
                               lockTrackId: lyricsOwnerKey,
+                              bottomControlsInset: _lyricsBottomInset,
+                              horizontalControlsInset: _lyricsControlInset,
+                              lyricsFadeBuilder: _lyricsFade,
                             ),
-                        builder: (_, gliding, lyrics) => TickerMode(
-                          enabled: !gliding && _bodyShowing && _open,
-                          child: lyrics!,
-                        ),
+                      builder: (_, gliding, lyrics) => TickerMode(
+                        enabled: !gliding && _bodyShowing && _open,
+                        child: lyrics!,
                       ),
                     ),
                   ),
@@ -3750,6 +3725,8 @@ class PlayerShellState extends State<PlayerShell>
     _lyricsFadeEnd = ((dockedControlsTop - 4 - regionTop) / regionH)
         .clamp(0.5, 0.98)
         .toDouble();
+    _lyricsBottomInset = blockBottomInset + dockedBlockH + 14;
+    _lyricsControlInset = controlInset;
 
     final middleRegion = Expanded(
       child: AnimatedBuilder(
@@ -4084,6 +4061,8 @@ class PlayerShellState extends State<PlayerShell>
 
     final art = _landscapeArtRect(size, safe);
     _lyricsFadeEnd = 0.99;
+    _lyricsBottomInset = 16.0;
+    _lyricsControlInset = 24.0;
 
     final pad = _landscapePad(size);
     final symSafe = math.max(safe.left, safe.right);
@@ -4397,6 +4376,11 @@ class PlayerShellState extends State<PlayerShell>
     child: icon,
   );
 
+  // Both views use the current player's texture. Crossfade only as the
+  // rotating frame reaches its destination, then reveal the new controls.
+  double get _videoRotationHandoff =>
+      _reduceMotion ? 1.0 : _smooth((_rotV - .70) / .28);
+
   /// Full-screen landscape video.
   ///  • video layer fades in at the END of the rotation morph (the flying
   ///    cover dissolves into it), controls spring in after that
@@ -4444,7 +4428,7 @@ class PlayerShellState extends State<PlayerShell>
               videoFit: BoxFit.contain,
             ),
             builder: (_, c) => Opacity(
-              opacity: _smooth((_rotV - 0.6) / 0.3),
+              opacity: _videoRotationHandoff,
               child: Transform.scale(
                 scale: lerpDouble(1.0, fs, _fillC.value)!,
                 child: c,
@@ -4804,10 +4788,13 @@ class PlayerShellState extends State<PlayerShell>
                                   ),
                                   if (player.canChangeCurrentVideoQuality)
                                     _landscapeVideoQualityButton(player),
-                                  _SpringButton(
+                                  Builder(builder: (anchorContext) => _SpringButton(
                                     size: 52,
                                     label: 'More options',
-                                    onTap: () => unawaited(_showTrackMenu(track)),
+                                    onTap: () => unawaited(_showTrackMenu(
+                                      track,
+                                      anchor: ZenDropdown.anchorOf(anchorContext),
+                                    )),
                                     child: _vidDisc(
                                       46,
                                       const Icon(
@@ -4816,7 +4803,7 @@ class PlayerShellState extends State<PlayerShell>
                                         size: 21,
                                       ),
                                     ),
-                                  ),
+                                  )),
                                 ],
                               ),
                               const SizedBox(height: 6),
@@ -5010,25 +4997,25 @@ class PlayerShellState extends State<PlayerShell>
         ? const TextStyle(
             fontFamily: 'SF Pro',
             color: Colors.white,
-            fontSize: 16.5,
-            height: 21 / 16.5,
-            fontWeight: FontWeight.w500,
+            fontSize: 15,
+            height: 20 / 15,
+            fontWeight: FontWeight.w700,
             letterSpacing: -0.25,
           )
-        : TextStyle(
+        : const TextStyle(
             fontFamily: 'SF Pro Display',
             color: Colors.white,
-            fontSize: referencePortrait ? 20 : (compact ? 21 : 22),
-            height: referencePortrait ? 24 / 20 : (compact ? 26 / 21 : 28 / 22),
-            fontWeight: referencePortrait ? FontWeight.w500 : FontWeight.w700,
-            letterSpacing: referencePortrait ? -0.35 : -0.45,
+            fontSize: 20,
+            height: 24 / 20,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.4,
           );
     final artistStyle = header
         ? TextStyle(
             fontFamily: 'SF Pro',
             color: Colors.white.withValues(alpha: 0.62),
-            fontSize: 14.5,
-            height: 19 / 14.5,
+            fontSize: 14,
+            height: 19 / 14,
             fontWeight: FontWeight.w400,
           )
         : TextStyle(
@@ -5036,10 +5023,8 @@ class PlayerShellState extends State<PlayerShell>
             color: Colors.white.withValues(
               alpha: referencePortrait ? 0.60 : 0.75,
             ),
-            fontSize: referencePortrait ? 19 : (compact ? 17.5 : 17),
-            height: referencePortrait
-                ? 23 / 19
-                : (compact ? 22 / 17.5 : 22 / 17),
+            fontSize: 15,
+            height: 20 / 15,
             fontWeight: referencePortrait ? FontWeight.w400 : FontWeight.w500,
           );
 
@@ -5129,9 +5114,9 @@ class PlayerShellState extends State<PlayerShell>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       ListenableBuilder(
-                        listenable: LibraryStore.instance,
+                        listenable: track is Track && track.isLocal ? DeviceMediaService.instance : LibraryStore.instance,
                         builder: (context, _) => PopLikeButton(
-                          liked: LibraryStore.instance.isLikedId(
+                          liked: track is Track && track.isLocal ? DeviceMediaService.instance.isFavorite(track.id) : LibraryStore.instance.isLikedId(
                             track?.id?.toString() ?? _trackKey,
                           ),
                           onToggle: () => _toggleLike(track),
@@ -5141,7 +5126,7 @@ class PlayerShellState extends State<PlayerShell>
                         ),
                       ),
                       PlayerMoreButton(
-                        onTap: () => _showTrackMenu(track),
+                        onTapAt: (anchor) => _showTrackMenu(track, anchor: anchor),
                         icon: CupertinoIcons.ellipsis_vertical,
                         size: 28,
                         hitSize: 44,
@@ -5251,9 +5236,9 @@ class PlayerShellState extends State<PlayerShell>
       mainAxisSize: MainAxisSize.min,
       children: [
         ListenableBuilder(
-          listenable: LibraryStore.instance,
+          listenable: track is Track && track.isLocal ? DeviceMediaService.instance : LibraryStore.instance,
           builder: (context, _) {
-            final liked = LibraryStore.instance.isLikedId(
+            final liked = track is Track && track.isLocal ? DeviceMediaService.instance.isFavorite(track.id) : LibraryStore.instance.isLikedId(
               track?.id?.toString() ?? _trackKey,
             );
             return PopLikeButton(
@@ -5267,7 +5252,7 @@ class PlayerShellState extends State<PlayerShell>
         ),
         if (!referencePortrait) const SizedBox(width: 8),
         PlayerMoreButton(
-          onTap: () => _showTrackMenu(track),
+          onTapAt: (anchor) => _showTrackMenu(track, anchor: anchor),
           icon: CupertinoIcons.ellipsis_vertical,
           size: referencePortrait ? 28 : 36,
           hitSize: referencePortrait ? 44 : null,
@@ -6461,21 +6446,20 @@ class _SkipFlashLayer extends StatefulWidget {
 
 class _SkipFlashLayerState extends State<_SkipFlashLayer>
     with TickerProviderStateMixin {
-  late final AnimationController _pop = AnimationController.unbounded(
-    vsync: this,
-    value: 0,
-  );
-  late final AnimationController _fade = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 260),
-    value: 1,
-  );
+  late final AnimationController _pop;
+  late final AnimationController _fade;
   Timer? _hold;
   _SkipFlash? _cur;
 
   @override
   void initState() {
     super.initState();
+    _pop = AnimationController.unbounded(vsync: this);
+    _fade = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+      value: 1,
+    );
     widget.flash.addListener(_on);
   }
 

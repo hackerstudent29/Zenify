@@ -74,10 +74,10 @@ ShapeBorder amShape(double r, {BorderSide side = BorderSide.none}) =>
       side: side,
     );
 
-const _sf = '.SF Pro Text';
-const _sfDisplay = '.SF Pro Display';
-const _sfRounded = '.SF Pro Rounded';
-const _fallback = ['SF Pro Text', 'Inter', 'Roboto'];
+const _sf = 'SF Pro';
+const _sfDisplay = 'SF Pro Display';
+const _sfRounded = 'SF Pro Rounded';
+const _fallback = ['SF Pro', 'Roboto'];
 
 abstract final class AMType {
   static const display = TextStyle(

@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../design_system/apple/apple_kit.dart';
 import '../../design_system/apple/apple_tokens.dart';
 import '../../design_system/widgets/zen_dropdown.dart';
+import '../../design_system/widgets/zen_menu_route.dart';
 import '../../models/room_models.dart';
 import '../../services/together_service.dart';
 import 'achievements/achievements_screen.dart';
@@ -44,13 +45,13 @@ class RolePill extends StatelessWidget {
 // ═══════════════════════════ Member sheet ═══════════════════════════
 
 Future<void> showMemberSheet(BuildContext context, TogetherMember m) {
-  return AppleSheet.show<void>(context, initial: 0.55, builder: (ctx, scroll) => _MemberBody(member: m, scroll: scroll));
+  return ZenMenuRoute.show<void>(context: context, autoFloating: false,
+    maxHeightFraction: .75, width: 330, builder: (_) => _MemberBody(member: m));
 }
 
 class _MemberBody extends StatelessWidget {
-  const _MemberBody({required this.member, required this.scroll});
+  const _MemberBody({required this.member});
   final TogetherMember member;
-  final ScrollController scroll;
 
   /// Roles caller may assign (cosmetic filter; server re-validates everything).
   List<RoomRole> _assignable(TogetherService t) {
@@ -101,7 +102,7 @@ class _MemberBody extends StatelessWidget {
       }
     }
 
-    return ListView(controller: scroll, padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 24), children: [
+    return ListView(shrinkWrap: true, padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 24), children: [
       const SizedBox(height: 16),
       Center(child: Avatar(name: m.username, size: 84, dot: m.lastPing > 0 ? AT.green : AT.label3)),
       const SizedBox(height: 12),
@@ -130,6 +131,7 @@ class _MemberBody extends StatelessWidget {
                 await ZenDropdown.show<void>(
                   context: context,
                   title: 'Role for ${m.username}',
+                  compact: true,
                   items: [
                     for (final o in opts)
                       ZenDropdownItem(
@@ -188,12 +190,13 @@ class _MemberBody extends StatelessWidget {
 // ═══════════════════════════ Room menu ═══════════════════════════
 
 Future<void> showRoomMenu(BuildContext context) {
-  return AppleSheet.show<void>(context, initial: 0.78, builder: (ctx, scroll) => _MenuBody(scroll: scroll));
+  return ZenMenuRoute.show<void>(context: context, autoFloating: false,
+    maxHeightFraction: .78, width: 340, builder: (ctx) => SizedBox(
+      height: MediaQuery.sizeOf(ctx).height * .72, child: const _MenuBody()));
 }
 
 class _MenuBody extends StatelessWidget {
-  const _MenuBody({required this.scroll});
-  final ScrollController scroll;
+  const _MenuBody();
 
   Future<void> _leave(BuildContext context, TogetherService t) async {
     final host = t.isHost;
@@ -248,7 +251,7 @@ class _MenuBody extends StatelessWidget {
     return Column(children: [
       SheetHeader(title: cfg?.name.isNotEmpty == true ? cfg!.name : 'Room', onClose: () => Navigator.pop(context)),
       Expanded(
-        child: ListView(controller: scroll, padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 24), children: [
+        child: ListView(padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 24), children: [
           // Invite
           GroupedSection(title: 'Invite', children: [
             AppleRow(

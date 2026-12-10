@@ -7,6 +7,8 @@ import '../views/details/album_screen.dart';
 import '../views/details/artist_screen.dart';
 import '../views/shell_screen.dart' show ShellNavigationScope;
 import 'album_resolver.dart';
+import 'device_media_service.dart';
+import '../views/device/device_screen.dart';
 
 /// Centralized navigation router enforcing Zenify's release redirection rules:
 /// - **Video songs**: NEVER redirect to an album; always open the Video Singles page.
@@ -42,6 +44,12 @@ class MediaRouter {
     final first = initialTracks != null && initialTracks.isNotEmpty
         ? initialTracks.first
         : null;
+    if (first?.isLocal == true) {
+      final album = DeviceMediaService.instance.albumFor(first!);
+      if (album != null) DeviceScreen.openLocalCollection(context, album, fromPlayer: useShellTab);
+      else DeviceScreen.showLocalNavigation(context, first, showAlbum: false, fromPlayer: useShellTab);
+      return;
+    }
     final effectiveVideo =
         isVideo ||
         (first != null && AlbumResolver.isVideoTrack(first)) ||
@@ -140,6 +148,12 @@ class MediaRouter {
     bool forceSingle = false,
     bool useShellTab = true,
   }) {
+    if (track.isLocal) {
+      final album = DeviceMediaService.instance.albumFor(track);
+      if (album != null) DeviceScreen.openLocalCollection(context, album, fromPlayer: useShellTab);
+      else DeviceScreen.showLocalNavigation(context, track, showAlbum: false, fromPlayer: useShellTab);
+      return;
+    }
     if (AlbumResolver.isVideoTrack(track)) {
       openRelease(
         context,

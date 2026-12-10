@@ -56,7 +56,7 @@ class _ProfileScreenState extends State<ProfileScreen> with HideDocksMixin {
       fontFamily: 'SF Pro',
       color: AM.rose,
       fontSize: 17,
-      fontWeight: FontWeight.w500,
+      fontWeight: FontWeight.w400,
     ),
   );
 
@@ -90,7 +90,7 @@ class _ProfileScreenState extends State<ProfileScreen> with HideDocksMixin {
             items == null || items.isEmpty ? empty : items.join(', ');
 
         return AMPage(
-          title: 'Profile',
+          title: 'Account',
           trailing: widget.fromSettings
               ? null
               : DynamicIslandActionButton(
@@ -106,70 +106,17 @@ class _ProfileScreenState extends State<ProfileScreen> with HideDocksMixin {
             AMSection(
               children: [
                 AMRow(
-                  leading: Avatar(name: name, size: 46),
+                  leading: Avatar(name: name, size: 40),
                   title: name,
                   subtitle: handle.isNotEmpty
                       ? handle
                       : (auth.isLoggedIn ? 'Zenify Member' : 'Guest Listener'),
                   trailing: _edit,
-                  onTap: () => showIdentityEditSheet(context),
+                  onMenuTap: (anchor) => showIdentityEditSheet(context, anchor: anchor),
                 ),
               ],
             ),
 
-            // 1b. Zenify & Community Links
-            AMSection(
-              header: 'Zenify',
-              children: [
-                AMRow(
-                  leading: Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF24292F),
-                      borderRadius: BorderRadius.circular(9),
-                      border: Border.all(
-                        color: CupertinoColors.white.withValues(alpha: 0.14),
-                      ),
-                    ),
-                    child: Center(
-                      child: CustomPaint(
-                        size: const Size(18, 18),
-                        painter: _GitHubMarkPainter(),
-                      ),
-                    ),
-                  ),
-                  title: 'GitHub',
-                  subtitle: 'Star the repo · github.com/hackerstudent29/Zenify',
-                  trailing: const Icon(
-                    CupertinoIcons.star_fill,
-                    size: 14,
-                    color: Color(0xFFF5B942),
-                  ),
-                  chevron: true,
-                  onTap: () => _openExternalUrl(context, _githubRepoUrl),
-                ),
-                AMRow(
-                  leading: Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: AM.rose.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: const Icon(
-                      CupertinoIcons.arrow_up_circle_fill,
-                      size: 19,
-                      color: AM.rose,
-                    ),
-                  ),
-                  title: 'Zenify Updates',
-                  subtitle: 'listenzenify.vercel.app/updates',
-                  chevron: true,
-                  onTap: () => _openExternalUrl(context, _updatesUrl),
-                ),
-              ],
-            ),
             if (!auth.isLoggedIn)
               AMSection(
                 children: [
@@ -203,19 +150,19 @@ class _ProfileScreenState extends State<ProfileScreen> with HideDocksMixin {
                   title: 'Music Region',
                   value: '${country.flag} ${country.name}',
                   chevron: true,
-                  onTap: () => showRegionPickerSheet(context),
+                  onMenuTap: (anchor) => showRegionPickerSheet(context, anchor: anchor),
                 ),
                 AMRow(
                   title: 'Languages',
                   subtitle: summary(prefs?.languages, 'Not set'),
                   chevron: true,
-                  onTap: () => showLanguagesPickerSheet(context),
+                  onMenuTap: (anchor) => showLanguagesPickerSheet(context, anchor: anchor),
                 ),
                 AMRow(
                   title: 'Genres & Vibes',
                   subtitle: summary(prefs?.genres, 'Not set'),
                   chevron: true,
-                  onTap: () => showGenresPickerSheet(context),
+                  onMenuTap: (anchor) => showGenresPickerSheet(context, anchor: anchor),
                 ),
                 AMRow(
                   title: 'Favorite Artists',
@@ -224,7 +171,7 @@ class _ProfileScreenState extends State<ProfileScreen> with HideDocksMixin {
                     'Not set',
                   ),
                   chevron: true,
-                  onTap: () => showArtistsPickerSheet(context),
+                  onMenuTap: (anchor) => showArtistsPickerSheet(context, anchor: anchor),
                 ),
                 AMRow(
                   title: 'Guided Setup',
@@ -290,7 +237,7 @@ class _ProfileScreenState extends State<ProfileScreen> with HideDocksMixin {
                     title: 'Active Sessions',
                     subtitle: 'Devices signed in to your account',
                     chevron: true,
-                    onTap: () => _showSessions(context),
+                    onMenuTap: (anchor) => _showSessions(context, anchor: anchor),
                   ),
                   AMRow(
                     title: 'Export My Data',
@@ -357,6 +304,21 @@ class _ProfileScreenState extends State<ProfileScreen> with HideDocksMixin {
                   ),
                 ],
               ),
+            AMSection(
+              header: 'Zenify',
+              children: [
+                AMRow(
+                  title: 'GitHub',
+                  trailing: const Icon(CupertinoIcons.arrow_up_right, size: 14, color: AM.rose),
+                  onTap: () => _openExternalUrl(context, _githubRepoUrl),
+                ),
+                AMRow(
+                  title: 'Zenify Updates',
+                  trailing: const Icon(CupertinoIcons.arrow_up_right, size: 14, color: AM.rose),
+                  onTap: () => _openExternalUrl(context, _updatesUrl),
+                ),
+              ],
+            ),
           ],
         );
       },
@@ -410,10 +372,10 @@ class _ProfileScreenState extends State<ProfileScreen> with HideDocksMixin {
     }
   }
 
-  Future<void> _showSessions(BuildContext context) async {
+  Future<void> _showSessions(BuildContext context, {Offset? anchor}) async {
     final token = await AuthService.instance.getAccessToken();
     if (token == null || !context.mounted) return;
-    showAMSheet<void>(context, (_) => _SessionsSheet(token: token));
+    showAMSheet<void>(context, (_) => _SessionsSheet(token: token), anchor: anchor);
   }
 
   Future<void> _exportData(BuildContext context) async {
@@ -542,52 +504,4 @@ class _SessionsSheetState extends State<_SessionsSheet> {
       ),
     );
   }
-}
-
-class _GitHubMarkPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final sx = size.width / 24.0;
-    final sy = size.height / 24.0;
-    canvas.save();
-    canvas.scale(sx, sy);
-    final path = Path()
-      ..moveTo(12, 1.27)
-      ..cubicTo(5.92, 1.27, 1, 6.22, 1, 12.33)
-      ..cubicTo(1, 17.22, 4.16, 21.37, 8.53, 22.84)
-      ..cubicTo(9.08, 22.94, 9.28, 22.6, 9.28, 22.31)
-      ..cubicTo(9.28, 22.05, 9.27, 21.19, 9.27, 20.28)
-      ..cubicTo(6.21, 20.95, 5.56, 18.97, 5.56, 18.97)
-      ..cubicTo(5.06, 17.69, 4.34, 17.35, 4.34, 17.35)
-      ..cubicTo(3.34, 16.67, 4.42, 16.68, 4.42, 16.68)
-      ..cubicTo(5.52, 16.76, 6.1, 17.82, 6.1, 17.82)
-      ..cubicTo(7.08, 19.51, 8.67, 19.02, 9.3, 18.74)
-      ..cubicTo(9.4, 18.02, 9.69, 17.53, 10.0, 17.26)
-      ..cubicTo(7.56, 16.98, 5.0, 16.03, 5.0, 11.81)
-      ..cubicTo(5.0, 10.61, 5.42, 9.63, 6.12, 8.86)
-      ..cubicTo(6.01, 8.58, 5.63, 7.47, 6.23, 5.96)
-      ..cubicTo(6.23, 5.96, 7.15, 5.66, 9.25, 7.09)
-      ..cubicTo(10.13, 6.84, 11.06, 6.72, 12, 6.72)
-      ..cubicTo(12.94, 6.72, 13.87, 6.84, 14.75, 7.09)
-      ..cubicTo(16.85, 5.66, 17.77, 5.96, 17.77, 5.96)
-      ..cubicTo(18.37, 7.47, 17.99, 8.58, 17.88, 8.86)
-      ..cubicTo(18.58, 9.63, 19, 10.61, 19, 11.81)
-      ..cubicTo(19, 16.04, 16.43, 16.97, 13.99, 17.25)
-      ..cubicTo(14.39, 17.59, 14.74, 18.27, 14.74, 19.31)
-      ..cubicTo(14.74, 20.8, 14.73, 21.99, 14.73, 22.31)
-      ..cubicTo(14.73, 22.6, 14.93, 22.95, 15.49, 22.84)
-      ..cubicTo(19.85, 21.37, 23, 17.22, 23, 12.33)
-      ..cubicTo(23, 6.22, 18.08, 1.27, 12, 1.27)
-      ..close();
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = CupertinoColors.white
-        ..style = PaintingStyle.fill,
-    );
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

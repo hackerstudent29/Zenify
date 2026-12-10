@@ -1,3 +1,4 @@
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 /// Global controller for hiding the bottom navigation dock and mini song dock
@@ -19,12 +20,14 @@ class DockVisibility {
   static final Set<Object> _navTokens = <Object>{};
   static final Set<Object> _miniTokens = <Object>{};
   static final List<Object> _legacyStack = <Object>[];
+  static bool _scheduledSync = false;
 
   static bool get areDocksHidden => hideNavDockNotifier.value;
   static bool get isNavDockHidden => hideNavDockNotifier.value;
   static bool get isMiniPlayerHidden => hideMiniPlayerNotifier.value;
 
-  static void _syncNotifiers() {
+  static void _applyNotifiers() {
+    _scheduledSync = false;
     final hideNav = _navTokens.isNotEmpty;
     final hideMini = _miniTokens.isNotEmpty;
     final hideAny = hideNav || hideMini;
@@ -37,6 +40,18 @@ class DockVisibility {
     if (hideDocksNotifier.value != hideAny) {
       hideDocksNotifier.value = hideAny;
     }
+  }
+
+  static void _syncNotifiers() {
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      if (!_scheduledSync) {
+        _scheduledSync = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) => _applyNotifiers());
+      }
+      return;
+    }
+    _applyNotifiers();
   }
 
   /// Acquires a dock-hiding lease for [token] (or a fresh token if omitted).

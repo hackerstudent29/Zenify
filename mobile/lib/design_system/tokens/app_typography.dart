@@ -18,6 +18,7 @@ class AppTypography {
   /// Universal fallback fonts for Indic, Asian, Arabic, Hebrew and Emoji scripts
   /// to ensure consistent rendering across Android and iOS devices.
   static const List<String> fontFamilyFallback = [
+    'Tamil Sangam MN',
     'Noto Sans Tamil',
     'Noto Sans Devanagari',
     'Noto Sans Telugu',
@@ -28,6 +29,7 @@ class AppTypography {
     'Noto Sans Gujarati',
     'Noto Sans Oriya',
     'Noto Sans Hebrew',
+    'SF Arabic',
     'Noto Sans Arabic',
     'Noto Sans JP',
     'Noto Sans KR',
@@ -42,103 +44,145 @@ class AppTypography {
     'sans-serif',
   ];
 
-  static const TextStyle largeTitle = TextStyle(
+  // ── Locked-Down 9-Role Canonical Typography Scale ─────────────────────────
+
+  static const TextStyle displayHero = TextStyle(
     fontFamily: fontDisplay,
     fontFamilyFallback: fontFamilyFallback,
-    fontSize: 34,
+    fontSize: 32,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.8,
     height: 1.1,
     color: AppColors.textPrimary,
   );
 
-  static const TextStyle title1 = TextStyle(
+  static const TextStyle titleLarge = TextStyle(
     fontFamily: fontDisplay,
     fontFamilyFallback: fontFamilyFallback,
-    fontSize: 28,
+    fontSize: 24,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.6,
     height: 1.15,
     color: AppColors.textPrimary,
   );
 
-  static const TextStyle title2 = TextStyle(
-    fontFamily: fontPro,
-    fontFamilyFallback: fontFamilyFallback,
-    fontSize: 22,
-    fontWeight: FontWeight.w700,
-    letterSpacing: -0.5,
-    color: AppColors.textPrimary,
-  );
-
-  static const TextStyle title3 = TextStyle(
-    fontFamily: fontPro,
+  static const TextStyle sectionTitle = TextStyle(
+    fontFamily: fontDisplay,
     fontFamilyFallback: fontFamilyFallback,
     fontSize: 20,
     fontWeight: FontWeight.w700,
-    letterSpacing: -0.4,
+    letterSpacing: -0.45,
+    height: 1.2,
     color: AppColors.textPrimary,
   );
 
-  static const TextStyle headline = TextStyle(
+  static const TextStyle rowTitle = TextStyle(
     fontFamily: fontPro,
     fontFamilyFallback: fontFamilyFallback,
-    fontSize: 17,
+    fontSize: 15,
     fontWeight: FontWeight.w600,
-    letterSpacing: -0.3,
+    letterSpacing: -0.25,
+    height: 1.25,
+    color: AppColors.textPrimary,
+  );
+
+  static const TextStyle cardTitle = TextStyle(
+    fontFamily: fontPro,
+    fontFamilyFallback: fontFamilyFallback,
+    fontSize: 15,
+    fontWeight: FontWeight.w500,
+    letterSpacing: -0.23,
+    height: 1.25,
     color: AppColors.textPrimary,
   );
 
   static const TextStyle body = TextStyle(
     fontFamily: fontPro,
     fontFamilyFallback: fontFamilyFallback,
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: FontWeight.w400,
-    letterSpacing: -0.3,
+    letterSpacing: -0.15,
+    height: 1.35,
     color: AppColors.textPrimary,
   );
+
+  static const TextStyle subtitle = TextStyle(
+    fontFamily: fontPro,
+    fontFamilyFallback: fontFamilyFallback,
+    fontSize: 15,
+    fontWeight: FontWeight.w400,
+    letterSpacing: -0.23,
+    height: 1.25,
+    color: Color(0xFF8E8E93),
+  );
+
+  static const TextStyle micro = TextStyle(
+    fontFamily: fontPro,
+    fontFamilyFallback: fontFamilyFallback,
+    fontSize: 11,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 0.4,
+    height: 1.2,
+    color: AppColors.textTertiary,
+  );
+
+  static const TextStyle numericDisplay = TextStyle(
+    fontFamily: fontDisplay,
+    fontFamilyFallback: fontFamilyFallback,
+    fontSize: 40,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -1.0,
+    height: 1.0,
+    fontFeatures: [FontFeature.tabularFigures()],
+    color: AppColors.textPrimary,
+  );
+
+  // ── Semantic Aliases Mapped to the 9 Canonical Roles ──────────────────────
+
+  static const TextStyle largeTitle = displayHero;
+  static const TextStyle title1 = titleLarge;
+  static const TextStyle title2 = sectionTitle;
+  static const TextStyle title3 = sectionTitle;
+  static const TextStyle headline = rowTitle;
 
   static const TextStyle bodyMedium = TextStyle(
     fontFamily: fontPro,
     fontFamilyFallback: fontFamilyFallback,
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: FontWeight.w500,
-    letterSpacing: -0.2,
+    letterSpacing: -0.15,
+    height: 1.35,
     color: AppColors.textPrimary,
   );
 
   static const TextStyle subhead = TextStyle(
     fontFamily: fontPro,
     fontFamilyFallback: fontFamilyFallback,
-    fontSize: 15,
+    fontSize: 12.5,
     fontWeight: FontWeight.w500,
-    letterSpacing: -0.2,
+    letterSpacing: -0.1,
+    height: 1.25,
     color: AppColors.textSecondary,
   );
 
   static const TextStyle footnote = TextStyle(
     fontFamily: fontPro,
     fontFamilyFallback: fontFamilyFallback,
-    fontSize: 13,
-    fontWeight: FontWeight.w500,
+    fontSize: 12.5,
+    fontWeight: FontWeight.w400,
     letterSpacing: -0.1,
+    height: 1.25,
     color: AppColors.textTertiary,
   );
 
-  static const TextStyle caption = TextStyle(
-    fontFamily: fontPro,
-    fontFamilyFallback: fontFamilyFallback,
-    fontSize: 11,
-    fontWeight: FontWeight.w600,
-    letterSpacing: 0.1,
-    color: AppColors.textTertiary,
-  );
+  static const TextStyle caption = micro;
 
   static const TextStyle timer = TextStyle(
     fontFamily: fontPro,
     fontFamilyFallback: fontFamilyFallback,
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: FontWeight.w500,
+    height: 1.2,
     fontFeatures: [FontFeature.tabularFigures()],
     color: AppColors.textSecondary,
   );

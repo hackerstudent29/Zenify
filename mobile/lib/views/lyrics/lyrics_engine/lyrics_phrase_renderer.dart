@@ -16,7 +16,13 @@ class _PhraseLayout {
     required this.start, required this.end, required List<LyricWord>? timings,
     required this.backing}) {
     TextPainter make(Color c) => TextPainter(
-      text: TextSpan(text: text, style: style.copyWith(color: c)),
+      text: _buildMixedLyricSpan(
+        text: text,
+        baseStyle: style,
+        color: c,
+        backing: backing,
+        lineHeight: style.height ?? _kLineHeight,
+      ),
       textDirection: direction, textAlign: align, textScaler: scaler,
     )..layout(minWidth: width, maxWidth: width);
     idle = make(
@@ -33,6 +39,24 @@ class _PhraseLayout {
       ),
     );
     plain = make(Colors.white.withValues(alpha: backing ? 0.36 : 0.80));
+    final metrics = ink.computeLineMetrics();
+    var cursorY = 0.0;
+    final rawRows = <(double top, double bottom)>[];
+    for (final m in metrics) {
+      rawRows.add((cursorY, cursorY + m.height));
+      cursorY += m.height;
+    }
+    rowBounds = [
+      for (var i = 0; i < rawRows.length; i++)
+        (
+          i == 0
+              ? rawRows[i].$1 - 12.0
+              : (rawRows[i - 1].$2 + rawRows[i].$1) * 0.5,
+          i + 1 == rawRows.length
+              ? rawRows[i].$2 + 12.0
+              : (rawRows[i].$2 + rawRows[i + 1].$1) * 0.5,
+        ),
+    ];
     final mapped = <({int a, int b, LyricWord w})>[];
     var cursor = 0;
     final lower = text.toLowerCase();
@@ -58,7 +82,10 @@ class _PhraseLayout {
       for (var i = 0; i < mapped.length; i++) {
         final m = mapped[i];
         final a = m.w.start.inMicroseconds / 1e6;
-        final b = math.max(a + .001, m.w.end.inMicroseconds / 1e6);
+        final rawEnd = m.w.end.inMicroseconds / 1e6;
+        // Guarantee a minimum visible sweep (85ms) even on zero-duration or ultra-short tokens.
+        final minSweep = rawEnd <= a ? 0.16 : 0.085;
+        final b = math.max(a + minSweep, rawEnd);
         // Include punctuation omitted by the timing provider, but not spaces.
         final next = i + 1 < mapped.length ? mapped[i + 1].a : text.length;
         var endOffset = m.b;
@@ -96,6 +123,7 @@ class _PhraseLayout {
   final TextScaler scaler;
   final bool backing;
   late final TextPainter idle, ready, ink, plain;
+  late final List<(double top, double bottom)> rowBounds;
   final _WaveCache waveCache = _WaveCache();
   final List<_PhraseWord> words = [];
   double get height => idle.height;
@@ -221,9 +249,12 @@ class _PhraseLineState extends State<_PhraseLine> {
       if (cached == null || _lastAvailable != available || cached.scaler != scaler) {
         cached?.dispose();
         _lastAvailable = available;
-        final fs = widget.backing ? kBracketedLyricFontSize : _kPhraseMainFontSize;
+        final indic = _hasIndicScript(widget.text);
+        final fs = widget.backing
+            ? (indic ? 17.0 : kBracketedLyricFontSize)
+            : (indic ? 27.5 : _kPhraseMainFontSize);
         final complex = _hasComplexScript(widget.text);
-        final lineH = complex ? 1.48 : (widget.backing ? 1.18 : 1.28);
+        final lineH = complex ? 1.42 : (widget.backing ? 1.18 : 1.28);
         final baseLS = complex ? 0.0 : -.55;
 
         _PhraseLayout buildLay(double w, double fontSize, double ls) =>
@@ -240,7 +271,7 @@ class _PhraseLineState extends State<_PhraseLine> {
               style: _sfStyle(
                 size: fontSize,
                 color: Colors.white,
-                weight: widget.backing ? FontWeight.w700 : _kLyricWeight,
+                weight: (widget.backing || indic) ? FontWeight.w700 : _kLyricWeight,
                 height: lineH,
                 letterSpacing: ls,
               ),
@@ -257,7 +288,7 @@ class _PhraseLineState extends State<_PhraseLine> {
             candidate = buildLay(
               available,
               fs - 1.5,
-              complex ? -0.35 : -1.15,
+              complex ? 0.0 : -1.15,
             );
           }
         }
@@ -278,7 +309,7 @@ class _PhraseLineState extends State<_PhraseLine> {
       }
       return Align(alignment: widget.center ? Alignment.center : widget.right ? Alignment.centerRight : Alignment.centerLeft,
         child: Semantics(label: widget.text, child: RepaintBoundary(child: SizedBox(
-          width: lay.width, height: lay.height + 8,
+          width: lay.width, height: lay.height + 12,
           child: CustomPaint(painter: _PhrasePainter(lay, widget.clock,
             active: widget.current, completed: widget.completed, plain: widget.plain, reduce: reduce)),
         ))));
@@ -298,12 +329,19 @@ class _PhrasePainter extends CustomPainter {
   final ValueListenable<double> clock;
   final bool active, completed, plain, reduce;
 
-  Rect _wide(Rect r) => Rect.fromLTRB(
-    r.left - 1.8,
-    r.top - 1.0,
-    r.right + 1.8,
-    r.bottom + 1.0,
-  );
+  Rect _wide(Rect r) {
+    final cy = r.center.dy;
+    var top = r.top - 4.0;
+    var bottom = r.bottom + 4.0;
+    for (final row in layout.rowBounds) {
+      if (cy >= row.$1 && cy <= row.$2) {
+        top = row.$1;
+        bottom = row.$2;
+        break;
+      }
+    }
+    return Rect.fromLTRB(r.left - 1.5, top, r.right + 1.5, bottom);
+  }
   // A moving mask for each physical row of a wrapped word. Word progress is
   // distributed across the actual shaped boxes, not across the whole sentence.
   void _partial(Canvas canvas, _PhraseWord word, double p) {
@@ -484,7 +522,7 @@ class _PhrasePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
-    canvas.translate(0, 4);
+    canvas.translate(0, 6);
     _paintContent(canvas, size);
     canvas.restore();
   }
@@ -535,9 +573,9 @@ class _PhrasePainter extends CustomPainter {
     base.addRect(
       Rect.fromLTWH(
         -2,
-        -8,
+        -14,
         size.width + 4,
-        size.height + 16,
+        size.height + 28,
       ),
     );
 

@@ -5,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_sficon/flutter_sficon.dart';
 import 'lyrics_sheet.dart'
     show kLyricFontFamilyFallback, kLyricWeightAxis, kNormalLyricFontSize, kBracketedLyricFontSize, ZenifyLyricScrollPhysics;
 import 'package:provider/provider.dart';
@@ -319,11 +320,21 @@ class _FullLyricsScreenState extends State<FullLyricsScreen> {
               title: MediaNormalizer.cleanTitle(displayTitle),
               showBack: true,
               alwaysShowTitle: true,
+              height: rootPageUnit(context, 32),
+              horizontalMargin: rootPageUnit(context, 8.5),
+              topPadding: math.max(
+                MediaQuery.paddingOf(context).top + 4,
+                rootPageUnit(context, 51),
+              ),
+              backIcon: Icons.arrow_back_rounded,
+              backIconSize: rootPageUnit(context, 17),
               onBack: () => Navigator.of(context).pop(),
               trailing: Opacity(
                 opacity: hasLyrics ? 1.0 : 0.35,
                 child: DynamicIslandActionButton(
-                  icon: CupertinoIcons.quote_bubble,
+                  icon: SFIcons.sf_quote_bubble,
+                  size: rootPageUnit(context, 32),
+                  iconSize: rootPageUnit(context, 17),
                   onTap: hasLyrics ? _openShareLyrics : () {},
                 ),
               ),

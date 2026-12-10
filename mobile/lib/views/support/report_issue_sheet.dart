@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../design_system/apple/apple_music_kit.dart';
 import '../../design_system/widgets/monogram_avatar.dart';
 import '../../design_system/widgets/pressable_scale.dart';
 import '../../design_system/zen.dart';
@@ -1375,86 +1376,27 @@ class _SubmittedView extends StatelessWidget {
 
 /// Shows a liquid-glass modal listing every song marked "Suggest less",
 /// letting the user click Restore anytime to undo.
-Future<void> showSuggestLessManagerSheet(BuildContext context) {
-  return DockVisibility.runModal(
-    () => showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.55),
-      isScrollControlled: true,
-      builder: (_) => const _SuggestLessManagerSheet(),
-    ),
-  );
-}
+Future<void> showSuggestLessManagerSheet(BuildContext context, {Offset? anchor}) =>
+    showAMSheet<void>(context, (_) => const _SuggestLessManagerSheet(), anchor: anchor);
 
 class _SuggestLessManagerSheet extends StatelessWidget {
   const _SuggestLessManagerSheet();
 
   @override
   Widget build(BuildContext context) {
-    final mq = MediaQuery.of(context);
-    return ClipRRect(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 25, sigmaY: 25),
-        child: Container(
-          constraints: BoxConstraints(maxHeight: mq.size.height * 0.78),
-          color: const Color(0xF51C1C1E),
-          child: SafeArea(
-            top: false,
-            child: AnimatedBuilder(
+    final foreground = Theme.of(context).colorScheme.onSurface;
+    return AMSheetFrame(
+      title: 'Suggested Less Songs',
+      heightFactor: .64,
+      body: AnimatedBuilder(
               animation: SuggestLessService.instance,
               builder: (context, _) {
                 final items = SuggestLessService.instance.entries;
                 return Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Center(
-                      child: Container(
-                        width: 36,
-                        height: 4.5,
-                        margin: const EdgeInsets.only(top: 10, bottom: 10),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.24),
-                          borderRadius: BorderRadius.circular(2.5),
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 2, 16, 10),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            CupertinoIcons.hand_thumbsdown_fill,
-                            color: Zen.rose,
-                            size: 19,
-                          ),
-                          const SizedBox(width: 10),
-                          const Expanded(
-                            child: Text(
-                              'Suggested Less Songs',
-                              style: TextStyle(
-                                fontFamily: 'SF Pro Display',
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            icon: Icon(
-                              CupertinoIcons.xmark_circle_fill,
-                              color: Colors.white.withValues(alpha: 0.35),
-                              size: 24,
-                            ),
-                            onPressed: () => Navigator.of(context).pop(),
-                          ),
-                        ],
-                      ),
-                    ),
                     if (items.isEmpty)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.fromLTRB(28, 26, 28, 36),
                         child: Text(
                           'Songs you mark as "Suggest less" are hidden across Mixes, Autoplay, Quick Picks, and Discovery — even across updates and reinstalls.',
@@ -1462,7 +1404,7 @@ class _SuggestLessManagerSheet extends StatelessWidget {
                           style: TextStyle(
                             fontFamily: 'SF Pro',
                             fontSize: 13.5,
-                            color: Color(0xFFA1A1A6),
+                            color: foreground.withValues(alpha: .65),
                             height: 1.45,
                           ),
                         ),
@@ -1507,21 +1449,21 @@ class _SuggestLessManagerSheet extends StatelessWidget {
                                 item.title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontFamily: 'SF Pro',
                                   fontSize: 14.5,
                                   fontWeight: FontWeight.w600,
-                                  color: Colors.white,
+                                  color: foreground,
                                 ),
                               ),
                               subtitle: Text(
                                 item.artist,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontFamily: 'SF Pro',
                                   fontSize: 12.5,
-                                  color: Color(0xFFA1A1A6),
+                                  color: foreground.withValues(alpha: .65),
                                 ),
                               ),
                               trailing: TextButton(
@@ -1545,28 +1487,14 @@ class _SuggestLessManagerSheet extends StatelessWidget {
                       ),
                   ],
                 );
-              },
-            ),
-          ),
-        ),
-      ),
+              },),
     );
   }
 }
 
 /// Shows user's submitted track reports & ticket statuses.
-Future<void> showMyReportsSheet(BuildContext context) {
-  return DockVisibility.runModal(
-    () => showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.55),
-      isScrollControlled: true,
-      builder: (_) => const _MyReportsSheet(),
-    ),
-  );
-}
+Future<void> showMyReportsSheet(BuildContext context, {Offset? anchor}) =>
+    showAMSheet<void>(context, (_) => const _MyReportsSheet(), anchor: anchor);
 
 class _MyReportsSheet extends StatefulWidget {
   const _MyReportsSheet();
@@ -1586,68 +1514,19 @@ class _MyReportsSheetState extends State<_MyReportsSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final mq = MediaQuery.of(context);
-    return ClipRRect(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 25, sigmaY: 25),
-        child: Container(
-          constraints: BoxConstraints(maxHeight: mq.size.height * 0.78),
-          color: const Color(0xF51C1C1E),
-          child: SafeArea(
-            top: false,
-            child: Column(
+    final foreground = Theme.of(context).colorScheme.onSurface;
+    return AMSheetFrame(
+      title: 'My Submitted Reports',
+      heightFactor: .64,
+      body: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4.5,
-                    margin: const EdgeInsets.only(top: 10, bottom: 10),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.24),
-                      borderRadius: BorderRadius.circular(2.5),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 2, 16, 10),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        CupertinoIcons.doc_text_fill,
-                        color: Zen.rose,
-                        size: 19,
-                      ),
-                      const SizedBox(width: 10),
-                      const Expanded(
-                        child: Text(
-                          'My Submitted Reports',
-                          style: TextStyle(
-                            fontFamily: 'SF Pro Display',
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        icon: Icon(
-                          CupertinoIcons.xmark_circle_fill,
-                          color: Colors.white.withValues(alpha: 0.35),
-                          size: 24,
-                        ),
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
-                    ],
-                  ),
-                ),
                 Flexible(
                   child: FutureBuilder<List<Map<String, dynamic>>>(
                     future: _future,
                     builder: (context, snap) {
                       if (snap.connectionState == ConnectionState.waiting) {
-                        return const Padding(
+                        return Padding(
                           padding: EdgeInsets.all(36),
                           child: CupertinoActivityIndicator(
                             color: Colors.white70,
@@ -1656,7 +1535,7 @@ class _MyReportsSheetState extends State<_MyReportsSheet> {
                       }
                       final list = snap.data ?? const [];
                       if (list.isEmpty) {
-                        return const Padding(
+                        return Padding(
                           padding: EdgeInsets.fromLTRB(28, 24, 28, 36),
                           child: Text(
                             'No reports submitted yet. Tap ••• on any song and choose Report to tell us about audio, video, lyrics, or metadata issues.',
@@ -1664,7 +1543,7 @@ class _MyReportsSheetState extends State<_MyReportsSheet> {
                             style: TextStyle(
                               fontFamily: 'SF Pro',
                               fontSize: 13.5,
-                              color: Color(0xFFA1A1A6),
+                              color: foreground.withValues(alpha: .65),
                               height: 1.45,
                             ),
                           ),
@@ -1704,11 +1583,11 @@ class _MyReportsSheetState extends State<_MyReportsSheet> {
                                         (r['trackTitle'] ?? 'Track').toString(),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontFamily: 'SF Pro',
                                           fontSize: 14.5,
                                           fontWeight: FontWeight.w600,
-                                          color: Colors.white,
+                                          color: foreground,
                                         ),
                                       ),
                                     ),
@@ -1723,7 +1602,7 @@ class _MyReportsSheetState extends State<_MyReportsSheet> {
                                       ),
                                       child: Text(
                                         (r['status'] ?? 'OPEN').toString(),
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontFamily: 'SF Pro',
                                           fontSize: 10.5,
                                           fontWeight: FontWeight.w700,
@@ -1737,10 +1616,10 @@ class _MyReportsSheetState extends State<_MyReportsSheet> {
                                 Text(
                                   '$ticket • $catTitle'
                                   '${shots > 0 ? ' • $shots screenshot(s)' : ''}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontFamily: 'SF Pro',
                                     fontSize: 12,
-                                    color: Color(0xFFA1A1A6),
+                                    color: foreground.withValues(alpha: .65),
                                   ),
                                 ),
                                 if ((r['userSolution'] ?? '').toString().isNotEmpty) ...[
@@ -1749,10 +1628,10 @@ class _MyReportsSheetState extends State<_MyReportsSheet> {
                                     'Suggested fix: ${r['userSolution']}',
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontFamily: 'SF Pro',
                                       fontSize: 12,
-                                      color: Color(0xFFD1D1D6),
+                                      color: foreground.withValues(alpha: .85),
                                     ),
                                   ),
                                 ],
@@ -1764,11 +1643,7 @@ class _MyReportsSheetState extends State<_MyReportsSheet> {
                     },
                   ),
                 ),
-              ],
-            ),
-          ),
-        ),
-      ),
+              ],),
     );
   }
 }

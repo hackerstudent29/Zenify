@@ -59,6 +59,7 @@ dependencies:
   sensors_plus: ^7.1.1
   video_player: ^2.14.1
   gal: ^3.0.1
+  flutter_sficon: ^2.0.0
 
 dev_dependencies:
   flutter_test:
@@ -92,6 +93,8 @@ flutter:
     - assets/mock/
     - assets/mock/lrc/
     - assets/atlas/
+    - assets/chart_motion/motion/
+    - assets/chart_motion/posters/
     - assets/replay_track_meta_seed.json
 
   fonts:
@@ -109,11 +112,11 @@ flutter:
           weight: 800
     - family: SF Pro Display
       fonts:
-        - asset: assets/fonts/SF-Pro-Display-Bold.otf
+        - asset: assets/fonts/SF-Pro-Text-Regular.otf
           weight: 400
-        - asset: assets/fonts/SF-Pro-Display-Bold.otf
+        - asset: assets/fonts/SF-Pro-Text-Medium.otf
           weight: 500
-        - asset: assets/fonts/SF-Pro-Display-Bold.otf
+        - asset: assets/fonts/SF-Pro-Text-Semibold.otf
           weight: 600
         - asset: assets/fonts/SF-Pro-Display-Bold.otf
           weight: 700
@@ -124,6 +127,21 @@ flutter:
     - family: Catamaran
       fonts:
         - asset: assets/fonts/Catamaran-VF.ttf
+    - family: SF Arabic
+      fonts:
+        - asset: assets/fonts/SF-Arabic.ttf
+    - family: Tamil Sangam MN
+      fonts:
+        - asset: assets/fonts/TamilSangamMN.ttf
+          weight: 400
+        - asset: assets/fonts/TamilSangamMN.ttf
+          weight: 500
+        - asset: assets/fonts/TamilSangamMN.ttf
+          weight: 600
+        - asset: assets/fonts/TamilSangamMN-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/TamilSangamMN-Bold.ttf
+          weight: 800
 
   # To add assets to your application, add an assets section, like this:
   # assets:

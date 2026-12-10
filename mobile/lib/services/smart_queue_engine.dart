@@ -17,6 +17,7 @@ import 'artist_service.dart';
 import 'innertube_service.dart';
 import 'recommendation_engine.dart';
 import 'suggest_less_service.dart';
+import 'tidal_service.dart';
 import 'user_preferences_service.dart';
 
 /// Mood/vibe classification used for compatible Radio Mix selection.
@@ -936,19 +937,29 @@ class SmartQueueEngine {
                 .catchError((_) => <Track>[])
           : Future<List<Track>>.value(<Track>[]);
 
+      final tidalRecsFuture = !seedIsVideo && seed.title.trim().isNotEmpty
+          ? TidalService.instance
+                .fetchRecommendations(seed, limit: 12)
+                .timeout(const Duration(milliseconds: 2500), onTimeout: () => <Track>[])
+                .catchError((_) => <Track>[])
+          : Future<List<Track>>.value(<Track>[]);
+
       final wave0 = await Future.wait([
         artistPageFuture,
         nextQueueFuture,
         watchRelatedFuture,
         relatedFuture,
+        tidalRecsFuture,
       ]);
       final seedArtistProfile = wave0[0] as ArtistProfile?;
       final nextQueue = wave0[1] as List<Track>;
       final watchRelated = wave0[2] as List<Track>;
       final related = wave0[3] as List<Track>;
+      final tidalRecs = wave0[4] as List<Track>;
 
-      // Prioritize YT Music's own song-matched queue & Related tab first
-      for (final t in [...nextQueue, ...watchRelated, ...related]) {
+      // Prioritize YT Music's own song-matched queue & Related tab first,
+      // then blend in TIDAL similarTracks / radio recommendations.
+      for (final t in [...nextQueue, ...watchRelated, ...related, ...tidalRecs]) {
         if (isVideoTrack(t) == seedIsVideo && isLangSafe(t)) {
           candidates.add(t);
         }

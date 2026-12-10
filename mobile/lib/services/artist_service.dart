@@ -1260,6 +1260,7 @@ class ArtistService {
                 ArtistPlaylistItem(
                   title: item['title'] ?? 'Playlist',
                   coverUrl: item['coverUrl'] ?? '',
+                  subtitle: item['subtitle']?.toString(),
                   browseId: item['browseId']?.toString(),
                 ),
               );
@@ -1466,12 +1467,10 @@ class ArtistService {
           topSongs: topSongs,
           albums: albums,
           singles: singles,
-          featuredPlaylists: featuredPlaylists.isNotEmpty
-              ? featuredPlaylists
-              : playlists,
+          featuredPlaylists: featuredPlaylists,
           relatedArtists: related,
           musicVideos: musicVideos,
-          artistPlaylists: featuredPlaylists.isNotEmpty ? playlists : const [],
+          artistPlaylists: playlists,
           liveReleases: liveReleases,
           liveVideos: liveVideos,
           appearsOn: appearsOn,

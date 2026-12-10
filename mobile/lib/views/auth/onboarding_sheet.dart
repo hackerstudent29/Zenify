@@ -254,6 +254,7 @@ class _OnboardingSheetState extends State<OnboardingSheet>
     await ZenDropdown.show<void>(
       context: context,
       title: 'Music Region',
+      compact: true,
       subtitle: 'Regions with verified charts & releases',
       items: [
         for (final c in CountryService.supportedCountries)
@@ -277,6 +278,7 @@ class _OnboardingSheetState extends State<OnboardingSheet>
     await ZenDropdown.show<void>(
       context: context,
       title: 'Gender',
+      compact: true,
       items: [
         for (final g in UserPreferencesService.genderOptions)
           ZenDropdownItem(

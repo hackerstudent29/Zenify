@@ -1,9 +1,9 @@
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_sficon/flutter_sficon.dart';
 import 'package:provider/provider.dart';
 
 import '../../design_system/tokens/app_colors.dart';
@@ -20,7 +20,13 @@ import '../../services/device_media_service.dart';
 import '../../services/dock_visibility.dart';
 import '../../services/player_state.dart';
 import '../../services/settings_service.dart';
-import '../profile/profile_screen.dart';
+import '../../design_system/widgets/monogram_avatar.dart';
+import '../../design_system/widgets/apple_glass.dart';
+import '../../design_system/widgets/media_action_surface.dart';
+import '../details/release_page_motion.dart';
+import '../shell_screen.dart' show ShellNavigationScope;
+
+part 'offline_editorial.dart';
 
 const _rose = AppColors.crimson;
 const _sub = Color(0x99EBEBF5);
@@ -43,6 +49,7 @@ class DeviceScreen extends StatefulWidget {
   /// Starts a 100% offline mix strictly from available device songs/videos.
   static void startOfflineSmartQueue(BuildContext context, Track seed) {
     HapticFeedback.lightImpact();
+    if (!seed.isLocal) return;
     final queue = DeviceMediaService.instance.buildSmartQueue(
       seed,
       isVideo: seed.isVideo,
@@ -63,29 +70,21 @@ class DeviceScreen extends StatefulWidget {
   }
 
   /// Opens the isolated offline-only playlist picker (shows only device playlists).
-  static void showOfflineAddToPlaylistSheet(BuildContext context, Track t) {
+  static Future<void> showOfflineAddToPlaylistSheet(BuildContext context, Track t) async {
     final svc = DeviceMediaService.instance;
-    ZenDropdown.show<void>(
-      context: context,
-      title: 'Add to Offline Playlist',
-      subtitle: t.title,
-      items: [
-        ZenDropdownItem(
-          title: 'Create New Offline Playlist…',
-          icon: CupertinoIcons.plus_circle,
-          onTap: () =>
-              showCreateOfflinePlaylistSheet(context, initialTrackIds: [t.id]),
-        ),
-        for (final pl in svc.playlists)
-          ZenDropdownItem(
-            title: pl.name,
-            icon: pl.trackIds.contains(t.id)
-                ? CupertinoIcons.checkmark_alt
-                : CupertinoIcons.music_note_list,
-            onTap: () => svc.addTrackToPlaylist(pl.id, t.id),
-          ),
-      ],
-    );
+    final playlists = svc.playlists.toList();
+    final choice = await ZenDropdown.showPicker<int>(context: context, options: [
+      (value: -1, title: 'New Offline Playlist…', subtitle: null, coverUrl: null, icon: CupertinoIcons.add),
+      for (var i = 0; i < playlists.length; i++)
+        (value: i, title: playlists[i].name, subtitle: '${playlists[i].trackIds.length} songs',
+          coverUrl: null, icon: playlists[i].trackIds.contains(t.id) ? CupertinoIcons.checkmark_alt : CupertinoIcons.music_note_list),
+    ]);
+    if (!context.mounted || choice == null) return;
+    if (choice == -1) {
+      await showCreateOfflinePlaylistSheet(context, initialTrackIds: [t.id]);
+    } else if (choice >= 0 && choice < playlists.length) {
+      svc.addTrackToPlaylist(playlists[choice].id, t.id);
+    }
   }
 
   /// Creates an offline playlist strictly from available device tracks.
@@ -101,7 +100,7 @@ class DeviceScreen extends StatefulWidget {
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF161618),
+      backgroundColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -112,7 +111,9 @@ class DeviceScreen extends StatefulWidget {
           final topPad = MediaQuery.paddingOf(ctx).top;
           final maxH = math.max(220.0, screenH - bottomInset - topPad - 48);
           return Padding(
-            padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + bottomInset),
+            padding: EdgeInsets.only(bottom: bottomInset),
+            child: MediaActionSurface(child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 maxHeight: math.min(screenH * 0.72, math.min(520.0, maxH)),
@@ -235,7 +236,7 @@ class DeviceScreen extends StatefulWidget {
                 ],
               ),
             ),
-          );
+          )));
         },
       ),
     );
@@ -243,13 +244,15 @@ class DeviceScreen extends StatefulWidget {
   }
 
   /// 100% isolated offline three-dot sheet: zero internet, zero online-only
-  /// actions (no Go to Artist/Album, Lyrics, Credits, Download, Report, Share).
+  /// actions. Artist and album navigation stays inside the local index.
   static Future<void> showOfflineTrackMenu(
     BuildContext context,
     Track track, {
     DeviceMediaItem? item,
     String? playbackQuality,
     VoidCallback? onRemoveFromPlaylist,
+    Offset? anchor,
+    bool showHeader = true,
   }) {
     HapticFeedback.selectionClick();
     final player = context.read<PlayerState>();
@@ -272,20 +275,24 @@ class DeviceScreen extends StatefulWidget {
     return ZenDropdown.show<void>(
       context: context,
       title: track.title,
+      anchor: anchor,
+      showHeader: showHeader || playbackQuality != null,
+      coverUrl: track.coverUrl,
+      isVideoCover: track.isVideo,
       subtitle: metaParts.join(' · '),
       items: [
         ZenDropdownItem(
           title: 'Play Now',
           icon: CupertinoIcons.play_fill,
           onTap: () =>
-              player.setQueue([track], startIndex: 0, collectionLocked: true),
+              player.setQueue([track], startIndex: 0, shuffle: false, collectionLocked: true),
         ),
-        ZenDropdownItem(
+        if (player.currentTrack?.isLocal == true) ZenDropdownItem(
           title: 'Play Next',
           icon: CupertinoIcons.text_badge_plus,
           onTap: () => player.playNext(track),
         ),
-        ZenDropdownItem(
+        if (player.currentTrack?.isLocal == true) ZenDropdownItem(
           title: 'Add to Queue',
           icon: CupertinoIcons.list_bullet_below_rectangle,
           onTap: () => player.playLast(track),
@@ -302,6 +309,8 @@ class DeviceScreen extends StatefulWidget {
           icon: CupertinoIcons.music_note_list,
           onTap: () => showOfflineAddToPlaylistSheet(context, track),
         ),
+        if (svc.artistsFor(track).isNotEmpty) ZenDropdownItem(title: 'Go to Artist', icon: CupertinoIcons.person_crop_circle, onTap: () => showLocalNavigation(context, track, showAlbum: false)),
+        if (svc.albumFor(track) != null) ZenDropdownItem(title: 'Go to Album', icon: CupertinoIcons.music_albums, onTap: () => openLocalCollection(context, svc.albumFor(track)!)),
         ZenDropdownItem(
           title: 'Start Offline Mix',
           icon: CupertinoIcons.sparkles,
@@ -323,6 +332,28 @@ class DeviceScreen extends StatefulWidget {
     );
   }
 
+  static void openLocalCollection(BuildContext context, DeviceCollection group, {bool fromPlayer = false}) {
+    final page = _OfflineCollectionPage(group: group);
+    if (fromPlayer && ShellNavigationScope.openPage(context, page)) return;
+    Navigator.of(context).push(ZenPageRoute<void>(builder: (_) => page));
+  }
+  static Future<void> showLocalNavigation(BuildContext context, Track track, {bool showAlbum = true, bool fromPlayer = false, VoidCallback? beforeOpen}) async {
+    final svc = DeviceMediaService.instance;
+    final artists = svc.artistsFor(track);
+    final album = showAlbum ? svc.albumFor(track) : null;
+    final groups = [...artists, ?album];
+    if (groups.isEmpty) return;
+    final chosen = await ZenDropdown.showPicker<int>(context: context, options: [
+      for (var i = 0; i < groups.length; i++) (value: i, title: groups[i].name,
+        subtitle: groups[i].key.startsWith('artist:') ? '${groups[i].songCount} songs · ${groups[i].videoCount} videos' : 'Album · ${groups[i].songCount} songs',
+        coverUrl: groups[i].key.startsWith('artist:') ? null : groups[i].artworkItem?.track.coverUrl,
+        icon: groups[i].key.startsWith('artist:') ? CupertinoIcons.person_crop_circle : CupertinoIcons.music_albums),
+    ]);
+    if (!context.mounted || chosen == null || chosen < 0 || chosen >= groups.length) return;
+    beforeOpen?.call();
+    openLocalCollection(context, groups[chosen], fromPlayer: fromPlayer);
+  }
+
   @override
   State<DeviceScreen> createState() => _DeviceScreenState();
 }
@@ -330,12 +361,34 @@ class DeviceScreen extends StatefulWidget {
 class _DeviceScreenState extends State<DeviceScreen> {
   final ScrollController _sc = ScrollController();
   final TextEditingController _query = TextEditingController();
-  int _tabIndex = 0; // 0 = Songs, 1 = Videos, 2 = Playlists
+  final GlobalKey _searchSlotKey = GlobalKey();
+  final GlobalKey _stackKey = GlobalKey();
+  int _tabIndex = -1; // For You, songs, videos, playlists, artists, albums, folders
   _DeviceSort _sort = _DeviceSort.recent;
   String? _selectedFolder;
   DevicePlaylist? _openPlaylist;
   bool _openFavorites = false;
   bool _tabInitDone = false;
+  bool _searchOpen = false;
+  List<DeviceMediaItem>? _lastRaw;
+  List<DeviceMediaItem> _lastFiltered = const [];
+  String _lastFilterKey = '';
+  void _selectTab(int index) {
+    if (_tabIndex == index && !_openFavorites && _openPlaylist == null && !_searchOpen) return;
+    FocusScope.of(context).unfocus();
+    setState(() { _tabIndex = index; _selectedFolder = null; _openFavorites = false; _openPlaylist = null; _searchOpen = false; _query.clear(); });
+    if (_sc.hasClients) _sc.jumpTo(0);
+  }
+  void _openPlaylistFromHome(DevicePlaylist playlist) {
+    _selectTab(2);
+    setState(() => _openPlaylist = playlist);
+  }
+  void _showSearch() {
+    if (_searchOpen) FocusScope.of(context).unfocus();
+    setState(() { _searchOpen = !_searchOpen; _query.clear(); });
+    if (_sc.hasClients) _sc.jumpTo(0);
+  }
+
 
 
   @override
@@ -368,6 +421,8 @@ class _DeviceScreenState extends State<DeviceScreen> {
   List<DeviceMediaItem> _filterAndSort(List<DeviceMediaItem> items) {
     final minSec = DeviceMediaService.instance.minDurationSec;
     final q = _query.text.trim().toLowerCase();
+    final key = '$minSec|$_selectedFolder|$q|$_sort';
+    if (identical(items, _lastRaw) && key == _lastFilterKey) return _lastFiltered;
     var list = items.where((i) {
       if (minSec > 0 && i.track.durationSeconds < minSec) return false;
       if (_selectedFolder != null &&
@@ -376,10 +431,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
         return false;
       }
       if (q.isEmpty) return true;
-      return i.track.title.toLowerCase().contains(q) ||
-          i.track.artist.toLowerCase().contains(q) ||
-          i.track.album.toLowerCase().contains(q) ||
-          i.folder.toLowerCase().contains(q);
+      return DeviceMediaService.instance.matches(i, q);
     }).toList();
 
     switch (_sort) {
@@ -404,6 +456,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
       case _DeviceSort.size:
         list.sort((a, b) => b.sizeBytes.compareTo(a.sizeBytes));
     }
+    _lastRaw = items; _lastFilterKey = key; _lastFiltered = list;
     return list;
   }
 
@@ -424,6 +477,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
       tracks,
       startIndex: startIdx,
       collectionLocked: true,
+      shuffle: false,
       context: ctx,
     );
   }
@@ -446,22 +500,10 @@ class _DeviceScreenState extends State<DeviceScreen> {
     );
   }
 
-  void _openSortSheet() {
-    HapticFeedback.selectionClick();
-    ZenDropdown.show<void>(
-      context: context,
-      title: 'Sort By',
-      items: [
-        for (final s in _DeviceSort.values)
-          ZenDropdownItem(
-            title: s.label,
-            icon: _sort == s
-                ? CupertinoIcons.checkmark_alt
-                : CupertinoIcons.sort_down,
-            onTap: () => setState(() => _sort = s),
-          ),
-      ],
-    );
+  void _openSortSheet({Offset? anchor}) {
+    ZenDropdown.showSortMenu<_DeviceSort>(context: context, title: 'Sort By',
+      anchor: anchor, options: [for (final s in _DeviceSort.values) (value: s, label: s.label, icon: CupertinoIcons.sort_down)],
+      selected: _sort, onSelected: (value) => setState(() => _sort = value));
   }
 
   void _openOptionsSheet(List<DeviceMediaItem> rawItems) {
@@ -474,10 +516,11 @@ class _DeviceScreenState extends State<DeviceScreen> {
             .toSet()
             .toList()
           ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-    final xf = SettingsState.instance.crossfadeSeconds;
     ZenDropdown.show<void>(
       context: context,
       title: 'Offline Options',
+      showHeader: false,
+      autoFloating: true,
       subtitle: 'Strictly isolated to your device media',
       items: [
         ZenDropdownItem(
@@ -494,11 +537,6 @@ class _DeviceScreenState extends State<DeviceScreen> {
           icon: CupertinoIcons.folder,
           onTap: () => _openFolderFilterSheet(folders),
         ),
-        ZenDropdownItem(
-          title: xf > 0 ? 'Crossfade: ${xf}s' : 'Crossfade: Off',
-          icon: CupertinoIcons.waveform_path,
-          onTap: _openCrossfadeQuickSheet,
-        ),
         if (rawItems.isNotEmpty)
           ZenDropdownItem(
             title: 'Start Offline Smart Queue',
@@ -514,6 +552,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
     ZenDropdown.show<void>(
       context: context,
       title: 'Exclude Short Tracks',
+      compact: true,
       subtitle: 'Hide ringtones, clips, and short audio',
       items: [
         for (final opt in const [
@@ -524,6 +563,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
         ])
           ZenDropdownItem(
             title: opt.$2,
+            isSelected: svc.minDurationSec == opt.$1,
             icon: svc.minDurationSec == opt.$1
                 ? CupertinoIcons.checkmark_alt
                 : CupertinoIcons.timer,
@@ -537,9 +577,11 @@ class _DeviceScreenState extends State<DeviceScreen> {
     ZenDropdown.show<void>(
       context: context,
       title: 'Filter by Folder',
+      compact: true,
       items: [
         ZenDropdownItem(
           title: 'All Folders',
+          isSelected: _selectedFolder == null,
           icon: _selectedFolder == null
               ? CupertinoIcons.checkmark_alt
               : CupertinoIcons.folder,
@@ -548,29 +590,11 @@ class _DeviceScreenState extends State<DeviceScreen> {
         for (final f in folders.take(25))
           ZenDropdownItem(
             title: f,
+            isSelected: _selectedFolder == f,
             icon: _selectedFolder == f
                 ? CupertinoIcons.checkmark_alt
                 : CupertinoIcons.folder,
             onTap: () => setState(() => _selectedFolder = f),
-          ),
-      ],
-    );
-  }
-
-  void _openCrossfadeQuickSheet() {
-    final cur = SettingsState.instance.crossfadeSeconds;
-    ZenDropdown.show<void>(
-      context: context,
-      title: 'Offline Crossfade',
-      subtitle: 'Smoothly blend between device songs',
-      items: [
-        for (final sec in const [0, 3, 6, 9, 12])
-          ZenDropdownItem(
-            title: sec == 0 ? 'Off' : '$sec seconds',
-            icon: cur == sec
-                ? CupertinoIcons.checkmark_alt
-                : CupertinoIcons.waveform_path,
-            onTap: () => SettingsState.instance.setCrossfadeSeconds(sec),
           ),
       ],
     );
@@ -582,8 +606,8 @@ class _DeviceScreenState extends State<DeviceScreen> {
         initialTrackIds: initialTrackIds,
       );
 
-  void _openTrackMenu(DeviceMediaItem item) =>
-      DeviceScreen.showOfflineTrackMenu(context, item.track, item: item);
+  void _openTrackMenu(DeviceMediaItem item, {Offset? anchor}) =>
+      DeviceScreen.showOfflineTrackMenu(context, item.track, item: item, anchor: anchor);
 
   String _formatDuration(int sec) {
     final m = sec ~/ 60;
@@ -601,25 +625,40 @@ class _DeviceScreenState extends State<DeviceScreen> {
       builder: (ctx, _) {
         final svc = DeviceMediaService.instance;
         final rawCurrent = _tabIndex == 0 ? svc.songs : svc.videos;
-        final filtered = _tabIndex < 2
+        final filtered = _tabIndex >= 0 && _tabIndex < 2
             ? _filterAndSort(rawCurrent)
             : const <DeviceMediaItem>[];
         final tracks = filtered.map((e) => e.track).toList();
         final tabPermOk = _tabIndex == 0
             ? svc.hasAudioPermission
             : (_tabIndex == 1 ? svc.hasVideoPermission : svc.hasPermission);
+        final showStickySearch =
+            _searchOpen ||
+            _tabIndex == 3 ||
+            _tabIndex == 4 ||
+            _tabIndex == 5 ||
+            (_tabIndex >= 0 &&
+                _tabIndex < 2 &&
+                tabPermOk &&
+                rawCurrent.isNotEmpty);
+        final searchPlaceholder = (_searchOpen || _tabIndex >= 3)
+            ? 'Find on this device'
+            : (_tabIndex == 0
+                ? 'Find in Offline Songs'
+                : 'Find in Offline Videos');
 
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: SystemUiOverlayStyle.light,
           child: Scaffold(
             backgroundColor: Colors.black,
             body: Stack(
+              key: _stackKey,
               children: [
                 CustomScrollView(
                   controller: _sc,
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
-                  physics: const ClampingScrollPhysics(
+                  physics: const BouncingScrollPhysics(
                     parent: AlwaysScrollableScrollPhysics(),
                   ),
                   slivers: [
@@ -636,49 +675,22 @@ class _DeviceScreenState extends State<DeviceScreen> {
                         }
                       },
                     ),
-                    const SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(20, 22, 20, 20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Offline', style: AppTypography.largeTitle),
-                            SizedBox(height: 5),
-                            Text(
-                              'Songs, videos and playlists on this device.',
-                              style: TextStyle(color: _sub, fontSize: 15),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    SliverToBoxAdapter(
-                      child: _DeviceMediaTabSwitch(
-                        selectedIndex: _tabIndex,
-                        onChanged: (idx) => setState(() {
-                          _tabIndex = idx;
-                          _selectedFolder = null;
-                          if (idx != 2) _openPlaylist = null;
-                        }),
-                        songsCount: svc.songs.length,
-                        videosCount: svc.videos.length,
-                        playlistsCount: svc.playlists.length,
-                      ),
-                    ),
-                    if (_tabIndex < 2 && tabPermOk && rawCurrent.isNotEmpty)
+                    const SliverToBoxAdapter(child: BrandedPageTitle(title: 'Radio')),
+                    SliverToBoxAdapter(child: _editorialTabs()),
+                    if (showStickySearch)
                       SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
-                          child: ZenSearchField(
-                            controller: _query,
-                            placeholder: _tabIndex == 0
-                                ? 'Find in Offline Songs'
-                                : 'Find in Offline Videos',
-                            onChanged: (_) => setState(() {}),
-                          ),
+                        child: SizedBox(
+                          key: _searchSlotKey,
+                          height: _StickyOfflineSearch.height,
                         ),
                       ),
-                    if (_tabIndex == 2) ...[
+                    if (_searchOpen && _query.text.trim().isNotEmpty) ...[
+                      ..._offlineSearch(svc),
+                    ] else if (_tabIndex == -1) ...[
+                      ..._editorialHome(svc),
+                    ] else if (_tabIndex >= 3) ...[
+                      ..._collectionIndex(svc),
+                    ] else if (_tabIndex == 2) ...[
                       ..._buildPlaylistsSlivers(svc),
                     ] else if (!tabPermOk && svc.permissionChecked)
                       SliverToBoxAdapter(
@@ -762,8 +774,8 @@ class _DeviceScreenState extends State<DeviceScreen> {
                               const SizedBox(height: 10),
                               Row(
                                 children: [
-                                  PressableScale(
-                                    onTap: _openSortSheet,
+                                  Builder(builder: (sortContext) => PressableScale(
+                                    onTap: () => _openSortSheet(anchor: ZenDropdown.anchorOf(sortContext)),
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(
                                         vertical: 8,
@@ -789,7 +801,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
                                         ],
                                       ),
                                     ),
-                                  ),
+                                  )),
                                   const Spacer(),
                                   PressableScale(
                                     onTap: () => _openOptionsSheet(rawCurrent),
@@ -838,7 +850,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
                             hairline: _hair,
                             onTap: () => _playList(tracks, i),
                             onLongPress: () => _openTrackMenu(item),
-                            onMenuTap: () => _openTrackMenu(item),
+                            onMenuTap: (anchor) => _openTrackMenu(item, anchor: anchor),
                           );
                         }, childCount: filtered.length),
                       ),
@@ -846,46 +858,46 @@ class _DeviceScreenState extends State<DeviceScreen> {
                     SliverToBoxAdapter(child: SizedBox(height: bottomPad)),
                   ],
                 ),
+                if (showStickySearch)
+                  _StickyOfflineSearch(
+                    scroll: _sc,
+                    slotKey: _searchSlotKey,
+                    stackKey: _stackKey,
+                    pinTop: brandedRootHeaderExtent(context),
+                    controller: _query,
+                    autofocus: _searchOpen,
+                    placeholder: searchPlaceholder,
+                    onChanged: (_) => setState(() {}),
+                    onClear: () => setState(() {}),
+                  ),
                 Positioned(
                   top: 0,
                   left: 0,
                   right: 0,
                   child: DynamicIslandHeader(
-                    title: 'Offline',
+                    title: 'Radio',
                     brandedRoot: true,
                     showBack: false,
                     isDockPage: true,
                     scrollController: _sc,
-                    height: rootPageUnit(context, 34),
+                    height: rootPageUnit(context, 32),
                     topPadding: brandedRootHeaderTop(context),
                     horizontalMargin: rootPageUnit(context, 17),
                     showProfile: false,
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Tooltip(
-                          message: 'Rescan offline media',
-                          child: DynamicIslandActionButton(
-                            icon: CupertinoIcons.arrow_clockwise,
-                            size: rootPageUnit(context, 34),
-                            iconSize: rootPageUnit(context, 18),
-                            onTap: () {
-                              HapticFeedback.lightImpact();
-                              if (tabPermOk) {
-                                svc.scan(force: true);
-                              } else {
-                                svc.requestPermissionAndScan(force: true);
-                              }
-                            },
-                          ),
-                        ),
+                        Tooltip(message: 'Search device music', child: DynamicIslandActionButton(
+                          icon: _searchOpen ? CupertinoIcons.xmark : CupertinoIcons.search,
+                          size: rootPageUnit(context, 32), iconSize: rootPageUnit(context, 17), onTap: _showSearch,
+                        )),
                         SizedBox(width: rootPageUnit(context, 10)),
                         Tooltip(
                           message: 'Offline options',
                           child: DynamicIslandActionButton(
-                            icon: CupertinoIcons.ellipsis_vertical,
-                            size: rootPageUnit(context, 34),
-                            iconSize: rootPageUnit(context, 18),
+                            icon: SFIcons.sf_ellipsis,
+                            size: rootPageUnit(context, 32),
+                            iconSize: rootPageUnit(context, 17),
                             onTap: () =>
                                 _openOfflineHeaderMenu(context, svc, tabPermOk),
                           ),
@@ -907,36 +919,12 @@ class _DeviceScreenState extends State<DeviceScreen> {
     DeviceMediaService svc,
     bool tabPermOk,
   ) async {
-    var action = '';
-    await ZenDropdown.show<void>(
-      context: context,
-      title: 'Offline',
-      items: [
-        ZenDropdownItem(
-          icon: CupertinoIcons.person_crop_circle,
-          title: 'Profile',
-          onTap: () => action = 'profile',
-        ),
-        ZenDropdownItem(
-          icon: CupertinoIcons.arrow_clockwise,
-          title: 'Rescan Offline Media',
-          onTap: () => action = 'rescan',
-        ),
-      ],
-    );
-    if (!context.mounted) return;
-    if (action == 'profile') {
-      await Navigator.of(
-        context,
-        rootNavigator: true,
-      ).push(CupertinoPageRoute<void>(builder: (_) => const ProfileScreen()));
-    } else if (action == 'rescan') {
-      if (tabPermOk) {
-        await svc.scan(force: true);
-      } else {
-        await svc.requestPermissionAndScan(force: true);
-      }
-    }
+    await ZenDropdown.show<void>(context: context, compact: true, autoFloating: true, showHeader: false, items: [
+      ZenDropdownItem(title: 'Rescan Device', icon: CupertinoIcons.arrow_clockwise, onTap: () => svc.hasPermission ? svc.scan(force: true) : svc.requestPermissionAndScan(force: true)),
+      ZenDropdownItem(title: 'Filters', icon: CupertinoIcons.slider_horizontal_3, onTap: () => _openOptionsSheet([...svc.songs, ...svc.videos])),
+      ZenDropdownItem(title: 'New Playlist', icon: CupertinoIcons.music_note_list, onTap: () => _showCreatePlaylistDialog()),
+      ZenDropdownItem(title: 'Storage Permissions', icon: CupertinoIcons.gear, onTap: svc.openAppSettings),
+    ]);
   }
 
   List<Widget> _buildPlaylistsSlivers(DeviceMediaService svc) {
@@ -1027,8 +1015,8 @@ class _DeviceScreenState extends State<DeviceScreen> {
                 durationLabel: _formatDuration(t.durationSeconds),
                 hairline: _hair,
                 onTap: () => _playList(favTracks, i),
-                onLongPress: () => svc.toggleFavorite(t.id),
-                onMenuTap: () => DeviceScreen.showOfflineTrackMenu(ctx, t),
+                onLongPress: () => DeviceScreen.showOfflineTrackMenu(ctx, t),
+                onMenuTap: (anchor) => DeviceScreen.showOfflineTrackMenu(ctx, t, anchor: anchor),
               );
             }, childCount: favTracks.length),
           ),
@@ -1117,10 +1105,11 @@ class _DeviceScreenState extends State<DeviceScreen> {
                 durationLabel: _formatDuration(t.durationSeconds),
                 hairline: _hair,
                 onTap: () => _playList(plTracks, i),
-                onLongPress: () => svc.removeTrackFromPlaylist(open.id, t.id),
-                onMenuTap: () => DeviceScreen.showOfflineTrackMenu(
+                onLongPress: () => DeviceScreen.showOfflineTrackMenu(ctx, t, onRemoveFromPlaylist: () => svc.removeTrackFromPlaylist(open.id, t.id)),
+                onMenuTap: (anchor) => DeviceScreen.showOfflineTrackMenu(
                   ctx,
                   t,
+                  anchor: anchor,
                   onRemoveFromPlaylist: () =>
                       svc.removeTrackFromPlaylist(open.id, t.id),
                 ),
@@ -1277,128 +1266,9 @@ class _DeviceScreenState extends State<DeviceScreen> {
   }
 }
 
-class _DeviceMediaTabSwitch extends StatelessWidget {
-  const _DeviceMediaTabSwitch({
-    required this.selectedIndex,
-    required this.onChanged,
-    required this.songsCount,
-    required this.videosCount,
-    required this.playlistsCount,
-  });
-
-  final int selectedIndex;
-  final ValueChanged<int> onChanged;
-  final int songsCount;
-  final int videosCount;
-  final int playlistsCount;
-
-  @override
-  Widget build(BuildContext context) {
-    final tabs = [
-      (label: 'Songs', count: songsCount, icon: CupertinoIcons.music_note_2),
-      (label: 'Videos', count: videosCount, icon: CupertinoIcons.play_rectangle),
-      (
-        label: 'Playlists',
-        count: playlistsCount,
-        icon: CupertinoIcons.music_note_list,
-      ),
-    ];
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 22),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var index = 0; index < tabs.length; index++) ...[
-            if (index > 0) const SizedBox(width: 8),
-            Expanded(
-              child: _DeviceMediaTile(
-                label: tabs[index].label,
-                count: tabs[index].count,
-                icon: tabs[index].icon,
-                selected: index == selectedIndex,
-                onTap: () {
-                  if (index == selectedIndex) return;
-                  HapticFeedback.selectionClick();
-                  onChanged(index);
-                },
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _DeviceMediaTile extends StatelessWidget {
-  const _DeviceMediaTile({
-    required this.label,
-    required this.count,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final int count;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    selected: selected,
-    label: '$label, $count',
-    onTap: onTap,
-    excludeSemantics: true,
-    child: PressableScale(
-      scale: 0.97,
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        constraints: const BoxConstraints(minHeight: 104),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-        decoration: BoxDecoration(
-          color: selected ? const Color(0xFF291A22) : const Color(0xFF161618),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: selected ? _rose.withValues(alpha: 0.58) : _hair,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, size: 23, color: selected ? _rose : _sub),
-            const SizedBox(height: 10),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTypography.headline.copyWith(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              '$count',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTypography.body.copyWith(fontSize: 13, color: _sub),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
 class _DeviceTrackRow extends StatelessWidget {
   const _DeviceTrackRow({
+    super.key,
     required this.track,
     required this.durationLabel,
     required this.hairline,
@@ -1412,27 +1282,15 @@ class _DeviceTrackRow extends StatelessWidget {
   final Color hairline;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
-  final VoidCallback onMenuTap;
+  final ValueChanged<Offset?> onMenuTap;
 
   @override
   Widget build(BuildContext context) {
-    return Selector<PlayerState, ({Object? id, bool playing})>(
-      selector: (_, p) => (id: p.currentTrack?.id, playing: p.isPlaying),
+    return Selector<PlayerState, ({bool active, bool playing})>(
+      selector: (_, p) => (active: p.currentTrack?.id == track.id, playing: p.currentTrack?.id == track.id && p.isPlaying),
       builder: (context, s, _) {
-        final active = s.id == track.id;
-        final artW = track.isVideo ? 84.0 : 52.0;
-        final localArtPath = track.coverUrl.startsWith('file://')
-            ? (() {
-                try {
-                  return Uri.parse(track.coverUrl).toFilePath();
-                } catch (_) {
-                  return '';
-                }
-              })()
-            : track.coverUrl;
-        final hasLocalArt =
-            localArtPath.isNotEmpty && File(localArtPath).existsSync();
-
+        final active = s.active;
+        final artW = track.isVideo ? 99.6 : 56.0;
         return RepaintBoundary(
           child: PressableScale(
             scale: 0.985,
@@ -1446,7 +1304,7 @@ class _DeviceTrackRow extends StatelessWidget {
                   children: [
                     SizedBox(
                       width: artW,
-                      height: 52,
+                      height: 56,
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
@@ -1454,23 +1312,7 @@ class _DeviceTrackRow extends StatelessWidget {
                             borderRadius: BorderRadius.circular(6),
                             child: Container(
                               color: Colors.white.withValues(alpha: 0.06),
-                              child: hasLocalArt
-                                  ? Image.file(
-                                      File(localArtPath),
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, _, _) => Icon(
-                                        track.isVideo
-                                            ? CupertinoIcons.play_rectangle_fill
-                                            : Icons.music_note_rounded,
-                                        color: Colors.white24,
-                                      ),
-                                    )
-                                  : Icon(
-                                      track.isVideo
-                                          ? CupertinoIcons.play_rectangle_fill
-                                          : Icons.music_note_rounded,
-                                      color: Colors.white24,
-                                    ),
+                              child: _LocalArtwork(track: track, width: artW, height: 56),
                             ),
                           ),
                           if (active)
@@ -1511,11 +1353,7 @@ class _DeviceTrackRow extends StatelessWidget {
                                     track.title,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: AppTypography.headline.copyWith(
-                                      fontSize: 16,
-                                      fontWeight: active
-                                          ? FontWeight.w600
-                                          : FontWeight.w400,
+                                    style: AppTypography.rowTitle.copyWith(
                                       color: active
                                           ? AppColors.crimson
                                           : Colors.white,
@@ -1526,22 +1364,21 @@ class _DeviceTrackRow extends StatelessWidget {
                                     '${track.artist} · $durationLabel',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: AppTypography.headline.copyWith(
-                                      fontSize: 13.5,
+                                    style: AppTypography.subtitle.copyWith(
                                       color: const Color(0x99EBEBF5),
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                            IconButton(
-                              onPressed: onMenuTap,
+                            Builder(builder: (menuContext) => IconButton(
+                              onPressed: () => onMenuTap(ZenDropdown.anchorOf(menuContext)),
                               icon: const Icon(
                                 Icons.more_horiz_rounded,
                                 color: Color(0x99EBEBF5),
                                 size: 20,
                               ),
-                            ),
+                            )),
                           ],
                         ),
                       ),
@@ -1595,18 +1432,13 @@ class _DeviceEmptyState extends StatelessWidget {
           Text(
             title,
             textAlign: TextAlign.center,
-            style: AppTypography.headline.copyWith(
-              fontSize: 19,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
-            ),
+            style: AppTypography.sectionTitle.copyWith(color: Colors.white),
           ),
           const SizedBox(height: 6),
           Text(
             message,
             textAlign: TextAlign.center,
-            style: AppTypography.headline.copyWith(
-              fontSize: 14,
+            style: AppTypography.body.copyWith(
               color: const Color(0x99EBEBF5),
             ),
           ),

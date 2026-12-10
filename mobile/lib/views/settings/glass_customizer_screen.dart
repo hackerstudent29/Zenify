@@ -1,7 +1,8 @@
-import 'package:flutter/cupertino.dart' show CupertinoIcons, CupertinoSwitch;
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
+import '../../design_system/apple/apple_music_kit.dart';
 import '../../design_system/widgets/apple_glass.dart';
-import '../../design_system/widgets/liquid_lens_backdrop.dart';
+import '../../design_system/widgets/zen_dropdown.dart';
 import '../../design_system/widgets/reference_music_dock.dart';
 import '../../services/dock_visibility.dart';
 import '../../services/settings_service.dart';
@@ -13,49 +14,17 @@ class GlassCustomizerScreen extends StatelessWidget {
 }
 
 /// Shared appearance selector, also used directly from Settings.
-Future<void> showDockAppearance(BuildContext context) =>
-    showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      backgroundColor: const Color(0xFF1C1C1E),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (_) => SafeArea(
-        child: SingleChildScrollView(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.white30,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                const Text(
-                  'Navigation dock',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 26,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 18),
-                const DockAppearanceChoices(),
-              ],
-            ),
-          ),
+Future<void> showDockAppearance(BuildContext context, {Offset? anchor}) =>
+    showAMSheet<void>(
+      context,
+      (_) => const AMSheetFrame(
+        title: 'Navigation Dock',
+        body: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(14, 10, 14, 16),
+          child: DockAppearanceChoices(),
         ),
       ),
+      anchor: anchor,
     );
 
 class DockAppearanceChoices extends StatelessWidget {
@@ -63,74 +32,66 @@ class DockAppearanceChoices extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = LiquidGlassController.instance;
-    return ValueListenableBuilder<bool>(
-      valueListenable: controller.musicDock,
-      builder: (_, music, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _Group(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Shared glass preset',
+          style: TextStyle(
+            color: Colors.white70,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
+        const _GlassMaterialChoices(),
+        const SizedBox(height: 16),
+        const _DropdownPresentationChoices(),
+        const SizedBox(height: 16),
+        ListenableBuilder(
+          listenable: SettingsState.instance,
+          builder: (_, _) {
+            final enabled = SettingsState.instance.dockSliderPill;
+            return _Group(
+              children: [
+                AMSwitchRow(
+                  title: 'Dock Slider Pill',
+                  subtitle: 'Highlight the active tab',
+                  value: enabled,
+                  onChanged: SettingsState.instance.setDockSliderPill,
+                ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 16),
+        const Text(
+          'Selected tab colour',
+          style: TextStyle(
+            color: Colors.white70,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
+        ValueListenableBuilder<MusicDockAccent>(
+          valueListenable: controller.musicDockAccent,
+          builder: (_, selected, _) => _Group(
             children: [
-              for (final style in [false, true])
+              for (final accent in MusicDockAccent.values)
                 _ChoiceRow(
-                  title: style ? 'Music Glass' : 'Zenify Classic',
-                  subtitle: style
-                      ? 'Floating bar with all tabs visible'
-                      : 'Split search with a compact scroll layout',
-                  selected: music == style,
-                  leading: Icon(
-                    style ? Icons.view_week_rounded : Icons.grid_view_rounded,
-                    color: Colors.white70,
-                    size: 21,
-                  ),
+                  title: accent.label,
+                  selected: selected == accent,
+                  leading: Icon(Icons.circle, color: accent.color, size: 18),
                   onTap: () {
                     lgHaptic(tick: true);
-                    controller.setMusicDock(style);
+                    controller.setMusicDockAccent(accent);
                   },
                 ),
             ],
           ),
-          if (music) ...[
-            const SizedBox(height: 16),
-            const Text(
-              'Shared glass preset',
-              style: TextStyle(
-                color: Colors.white70,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 8),
-            const _GlassMaterialChoices(),
-            const SizedBox(height: 16),
-            const Text(
-              'Selected tab colour',
-              style: TextStyle(
-                color: Colors.white70,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 8),
-            ValueListenableBuilder<MusicDockAccent>(
-              valueListenable: controller.musicDockAccent,
-              builder: (_, selected, _) => _Group(
-                children: [
-                  for (final accent in MusicDockAccent.values)
-                    _ChoiceRow(
-                      title: accent.label,
-                      selected: selected == accent,
-                      leading: Icon(Icons.circle, color: accent.color, size: 18),
-                      onTap: () {
-                        lgHaptic(tick: true);
-                        controller.setMusicDockAccent(accent);
-                      },
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -229,6 +190,8 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                       if (_section == 0) ...[
                         _heading('Preset'),
                         const _GlassMaterialChoices(),
+                        _heading('Dropdown presentation'),
+                        const _DropdownPresentationChoices(),
                         if (c.isSolid) ...[
                           _heading('Colour'),
                           _Group(
@@ -360,85 +323,6 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                           ),
                         ],
                       ] else if (_section == 1) ...[
-                        if (!c.isSolid) ...[
-                          _heading('Glass tint'),
-                          _Group(
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.all(14),
-                                child: Wrap(
-                                  spacing: 12,
-                                  runSpacing: 12,
-                                  children: [
-                                    for (final e in GlassTints.ids.entries)
-                                      Semantics(
-                                        button: true,
-                                        selected: c.tintId == e.key,
-                                        label: e.value.$1,
-                                        child: GestureDetector(
-                                          onTap: () {
-                                            lgHaptic(tick: true);
-                                            _ctl.edit((v) => v.tintId = e.key);
-                                          },
-                                          child: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              AnimatedContainer(
-                                                duration: instant
-                                                    ? Duration.zero
-                                                    : const Duration(
-                                                        milliseconds: 160,
-                                                      ),
-                                                width: 36,
-                                                height: 36,
-                                                decoration: BoxDecoration(
-                                                  shape: BoxShape.circle,
-                                                  color:
-                                                      e.value.$2 ??
-                                                      const Color(0xFF363638),
-                                                  border: Border.all(
-                                                    color: c.tintId == e.key
-                                                        ? Colors.white
-                                                        : Colors.white12,
-                                                    width: c.tintId == e.key
-                                                        ? 2
-                                                        : 1,
-                                                  ),
-                                                ),
-                                                child: c.tintId == e.key
-                                                    ? const Icon(
-                                                        Icons.check,
-                                                        size: 18,
-                                                        color: Colors.white,
-                                                      )
-                                                    : null,
-                                              ),
-                                              const SizedBox(height: 5),
-                                              Text(
-                                                e.value.$1,
-                                                style: const TextStyle(
-                                                  color: Colors.white60,
-                                                  fontSize: 10,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              if (c.tintId != 'none')
-                                _slider(
-                                  'Tint strength',
-                                  c.tintStrength,
-                                  0,
-                                  1,
-                                  (x) => _ctl.edit((v) => v.tintStrength = x),
-                                ),
-                            ],
-                          ),
-                        ],
                         _heading('Icon & text colour'),
                         _Group(
                           children: [
@@ -460,6 +344,25 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                               onSelect: _ctl.setHeaderForeground,
                               instant: instant,
                             ),
+                            _ForegroundPickerRow(
+                              title: 'Dropdowns',
+                              selectedId: _ctl.dropdownForegroundId,
+                              onSelect: _ctl.setDropdownForeground,
+                              instant: instant,
+                            ),
+                          ],
+                        ),
+                        _heading('Dropdown background'),
+                        _Group(
+                          children: [
+                            _ForegroundPickerRow(
+                              title: 'Tint colour',
+                              selectedId: _ctl.dropdownTintId,
+                              palette: GlassTints.ids,
+                              emptyLabel: 'None',
+                              onSelect: _ctl.setDropdownTint,
+                              instant: instant,
+                            ),
                           ],
                         ),
                       ] else ...[
@@ -473,52 +376,6 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                           ),
                         ),
                       ],
-                      _heading('Performance'),
-                      _Group(
-                        children: [
-                          ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                            ),
-                            title: const Text(
-                              'Live glass',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 15,
-                              ),
-                            ),
-                            subtitle: const Text(
-                              'Disable backdrop filters for a lighter GPU workload',
-                              style: TextStyle(
-                                color: Colors.white54,
-                                fontSize: 12,
-                              ),
-                            ),
-                            trailing: CupertinoSwitch(
-                              value: _settings.glassEffects,
-                              activeTrackColor: kAppleRed,
-                              onChanged: _settings.setGlassEffects,
-                            ),
-                          ),
-                          ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                            ),
-                            title: const Text(
-                              'Reduce motion',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 15,
-                              ),
-                            ),
-                            trailing: CupertinoSwitch(
-                              value: _settings.reduceMotion,
-                              activeTrackColor: kAppleRed,
-                              onChanged: _settings.setReduceMotion,
-                            ),
-                          ),
-                        ],
-                      ),
                       const SizedBox(height: 12),
                       const Text(
                         'Preview uses local artwork samples. Changes are saved automatically.',
@@ -577,20 +434,15 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: ValueListenableBuilder<String>(
-                    valueListenable: LiquidLensBackdrop.status,
-                    builder: (_, status, _) => Text(
-                      c.isSolid || !_settings.glassEffects
-                          ? 'Solid material'
-                          : c.refraction < .015
-                          ? 'Blur only'
-                          : status,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white54,
-                        fontSize: 10,
-                      ),
+                  child: Text(
+                    c.isSolid || !_settings.glassEffects
+                        ? 'Solid material'
+                        : 'Zenify Blur',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white54,
+                      fontSize: 10,
                     ),
                   ),
                 ),
@@ -813,26 +665,14 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
               left: 12,
               right: 12,
               bottom: 10,
-              child: _ctl.musicDock.value
-                  ? ReferenceMusicDock(
-                      height: 56,
-                      index: _tab,
-                      onSelect: (i) => setState(() {
-                        _tab = i;
-                        _compactPreview = false;
-                      }),
-                    )
-                  : AppleDock(
-                      height: 54,
-                      index: _tab,
-                      dockProgress: progress,
-                      onRestoreDockTap: () =>
-                          setState(() => _compactPreview = false),
-                      onSelect: (i) => setState(() {
-                        _tab = i;
-                        _compactPreview = false;
-                      }),
-                    ),
+              child: ReferenceMusicDock(
+                height: 56,
+                index: _tab,
+                onSelect: (i) => setState(() {
+                  _tab = i;
+                  _compactPreview = false;
+                }),
+              ),
             ),
           ],
         ),
@@ -917,16 +757,20 @@ class _ForegroundPickerRow extends StatelessWidget {
     required this.selectedId,
     required this.onSelect,
     required this.instant,
+    this.palette = ChromeForegrounds.ids,
+    this.emptyLabel = 'Auto',
   });
 
   final String title;
   final String selectedId;
   final ValueChanged<String> onSelect;
   final bool instant;
+  final Map<String, (String, Color?)> palette;
+  final String emptyLabel;
 
   @override
   Widget build(BuildContext context) {
-    final currentLabel = ChromeForegrounds.ids[selectedId]?.$1 ?? 'Auto';
+    final currentLabel = palette[selectedId]?.$1 ?? emptyLabel;
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       child: Column(
@@ -954,10 +798,10 @@ class _ForegroundPickerRow extends StatelessWidget {
             height: 36,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              itemCount: ChromeForegrounds.ids.length,
+              itemCount: palette.length,
               separatorBuilder: (_, _) => const SizedBox(width: 10),
               itemBuilder: (context, index) {
-                final entry = ChromeForegrounds.ids.entries.elementAt(index);
+                final entry = palette.entries.elementAt(index);
                 final id = entry.key;
                 final label = entry.value.$1;
                 final color = entry.value.$2;
@@ -1011,6 +855,37 @@ class _ForegroundPickerRow extends StatelessWidget {
               },
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DropdownPresentationChoices extends StatelessWidget {
+  const _DropdownPresentationChoices();
+  @override
+  Widget build(BuildContext context) {
+    final controller = LiquidGlassController.instance;
+    return ValueListenableBuilder<GlassMenuPresentation>(
+      valueListenable: controller.menuPresentation,
+      builder: (_, selected, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _Group(children: [
+            for (final mode in GlassMenuPresentation.values)
+              _ChoiceRow(title: mode.label, selected: mode == selected,
+                onTap: () { lgHaptic(tick: true); controller.setMenuPresentation(mode); }),
+          ]),
+          Builder(builder: (anchorContext) => TextButton(
+            onPressed: () => ZenDropdown.showCompact<String>(context: anchorContext,
+              anchor: ZenDropdown.anchorOf(anchorContext), options: const [
+                (value: 'settings', label: 'Settings'), (value: 'account', label: 'Account'),
+              ]),
+            child: const Text('Preview dropdown', style: TextStyle(fontFamily: 'SF Pro')),
+          )),
+          const Padding(padding: EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: Text('Auto uses the recommended layout for each action. Forms and specialised controls stay as sheets.',
+              style: TextStyle(color: Colors.white54, fontSize: 12, fontFamily: 'SF Pro'))),
         ],
       ),
     );

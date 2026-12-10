@@ -116,7 +116,7 @@ class _ScrubberSliderState extends State<ScrubberSlider> {
                 builder: (context, constraints) {
                   final width = constraints.maxWidth;
                   if (!width.isFinite || width <= 0) return const SizedBox(height: 38);
-                  final trackHeight = _isDragging ? (reference ? 10.0 : 12.0) : (reference ? 6.5 : 9.0);
+                  final trackHeight = _isDragging ? (reference ? 11.0 : 13.0) : (reference ? 7.5 : 10.0);
                   final thumbSize = reference ? 14.0 : 16.0;
                   final thumbX = math.max(0.0, width - thumbSize) * progress;
 

@@ -496,6 +496,14 @@ class _SongCreditsScreenState extends State<SongCreditsScreen> {
             child: DynamicIslandHeader(
               title: MediaNormalizer.cleanTitle(widget.track.title),
               showBack: true,
+              height: rootPageUnit(context, 32),
+              horizontalMargin: rootPageUnit(context, 8.5),
+              topPadding: math.max(
+                MediaQuery.paddingOf(context).top + 4,
+                rootPageUnit(context, 51),
+              ),
+              backIcon: Icons.arrow_back_rounded,
+              backIconSize: rootPageUnit(context, 17),
               onBack: () => Navigator.of(context).pop(),
               scrollController: _sc,
               revealOffset: 240,

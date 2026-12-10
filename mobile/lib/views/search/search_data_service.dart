@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
@@ -16,6 +17,39 @@ import 'search_models.dart';
 import 'search_parser.dart';
 import 'search_ranker.dart';
 
+typedef _SuggestionBundle = ({List<String> queries, List<SearchItem> recommendedItems});
+typedef _ParseJob = ({Map<String, dynamic> raw, String query, String stream});
+ParsedSearchPayload _parseSearchWorker(_ParseJob job) => SearchParser.parse(
+  job.raw, query: job.query, sourceStream: job.stream);
+
+typedef _RankJob = ({String query, List<SearchItem> items, List<String> suggestions,
+  String country, Set<String> affinity, List<String> languages, List<String> favourites,
+  SearchTopResult? top, String? correction, String? continuation, Map<String, int> latencies});
+SearchResult _rankSearchWorker(_RankJob job) => SearchRanker.rank(
+  items: job.items,
+  intent: SearchIntentDetector.detectIntent(job.query, job.items, querySuggestions: job.suggestions),
+  countryCode: job.country, affinityKeys: job.affinity,
+  preferredLanguages: job.languages, favoriteArtists: job.favourites,
+  initialTopResult: job.top, didYouMean: job.correction, continuation: job.continuation,
+  streamLatenciesMs: job.latencies, querySuggestions: job.suggestions);
+
+ParsedSearchPayload _parseNativeSummaryWorker(({List summaries, String query}) job) =>
+    SearchParser.parseNativeSummaries(job.summaries, query: job.query);
+
+typedef _PageRankJob = ({SearchResult current, ParsedSearchPayload parsed,
+  String country, Set<String> affinity, List<String> languages});
+SearchResult _rankPageWorker(_PageRankJob job) {
+  final current = job.current;
+  return SearchRanker.rank(
+    items: [if (current.topResult != null) current.topResult!.item,
+      ...current.sections.values.expand((list) => list), ...job.parsed.items],
+    intent: current.intent, countryCode: job.country, affinityKeys: job.affinity,
+    preferredLanguages: job.languages, initialTopResult: current.topResult,
+    didYouMean: current.correctedQuery, continuation: job.parsed.continuation,
+    querySuggestions: current.suggestions,
+  );
+}
+
 /// Single source of truth for Zenify search data, autocomplete, caching, and ranking.
 class SearchDataService {
   SearchDataService._();
@@ -28,10 +62,12 @@ class SearchDataService {
   final SearchTrie _trie = SearchTrie();
   final SearchRawProviderCache _rawProviderCache = SearchRawProviderCache();
   final SearchLruCache _lruCache = SearchLruCache();
+  final LinkedHashMap<String, ({SearchResult result, DateTime expires})> _prefixCache = LinkedHashMap();
+  static const int _prefixCacheCapacity = 100;
   final Map<String, List<String>> _queryAffinity = {};
-  final Map<String, ({List<String> queries, List<SearchItem> recommendedItems})>
-      _suggestionCache = {};
+  final Map<String, ({_SuggestionBundle bundle, DateTime expires})> _suggestionCache = {};
 
+  final Map<String, Future<_SuggestionBundle>> _suggestionInFlight = {};
   bool _initializedRecents = false;
 
   /// Initializes recent searches and populates the Trie prefix tree.
@@ -173,10 +209,112 @@ class SearchDataService {
     return _trie.searchPrefix(q, limit: 6);
   }
 
+  /// BitChord-style prefix match: if the exact query misses, returns the longest
+  /// cached prefix with the same [filter] so the UI never flashes a blank spinner.
+  SearchResult? findPrefixCached(
+    String query, {
+    SearchFilter filter = SearchFilter.all,
+  }) {
+    final norm = query.trim().toLowerCase();
+    if (norm.isEmpty) return null;
+    final now = DateTime.now();
+    _prefixCache.removeWhere((_, entry) => !now.isBefore(entry.expires));
+    final scope = '${CountryService.instance.currentCode}|${filter.name}|';
+    final exactKey = '$scope$norm';
+    final exact = _prefixCache.remove(exactKey);
+    if (exact != null) {
+      _prefixCache[exactKey] = exact;
+      return exact.result;
+    }
+
+    SearchResult? best;
+    var bestLen = 0;
+    final prefix = scope;
+    for (final entry in _prefixCache.entries) {
+      if (!entry.key.startsWith(prefix)) continue;
+      final cachedQ = entry.key.substring(prefix.length);
+      if (cachedQ.length > bestLen &&
+          cachedQ.length < norm.length &&
+          norm.startsWith(cachedQ)) {
+        bestLen = cachedQ.length;
+        best = entry.value.result;
+      }
+    }
+    return best;
+  }
+
+  void _putPrefixCache(String query, SearchFilter filter, SearchResult result, String country) {
+    if (result.isEmpty) return;
+    final key = '$country|${filter.name}|${query.trim().toLowerCase()}';
+    _prefixCache.remove(key);
+    _prefixCache[key] = (result: result, expires: DateTime.now().add(SearchRankingConfig.kLruCacheTtl));
+    while (_prefixCache.length > _prefixCacheCapacity) {
+      _prefixCache.remove(_prefixCache.keys.first);
+    }
+  }
+
+  /// BitChord-style typeahead media: uses `music/get_search_suggestions`
+  /// entity cards first, falling back to a lightweight first-page InnerTube
+  /// search only when suggestions contain no entity cards.
+  Future<List<SearchItem>> getTypeaheadMedia(
+    String query, {
+    int limit = 15,
+    bool skipSuggestions = false,
+    bool Function()? isCurrent,
+  }) async {
+    final q = query.trim();
+    if (q.length < 2 || isCurrent?.call() == false) return const [];
+    if (!skipSuggestions) {
+      final bundle = await getSuggestionBundle(q);
+      if (isCurrent?.call() == false) return const [];
+      if (bundle.recommendedItems.isNotEmpty) {
+        return bundle.recommendedItems.take(limit).toList();
+      }
+    }
+    try {
+      final raw = await InnerTubeService.instance
+          .post(
+            'search',
+            {'query': q},
+            countryCode: CountryService.instance.currentCode,
+            ttl: SearchRankingConfig.kLruCacheTtl,
+          )
+          .timeout(const Duration(milliseconds: 2400));
+      if (isCurrent?.call() == false) return const [];
+      final parsed = await compute(_parseSearchWorker,
+        (raw: raw, query: q, stream: 'typeahead'));
+      if (isCurrent?.call() == false) return const [];
+      final seen = <String>{};
+      return <SearchItem>[if (parsed.topResult != null) parsed.topResult!.item, ...parsed.items]
+          .where((item) => (item is SearchSongItem || item is SearchArtistItem ||
+            item is SearchAlbumItem || item is SearchPlaylistItem || item is SearchVideoItem) &&
+            seen.add('${item.type.name}|${item.id}')).take(limit).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// Merged suggestions: instant local Trie predictions merged with online InnerTube
   /// autocomplete queries AND rich recommended entities (`contents[1]`).
   Future<({List<String> queries, List<SearchItem> recommendedItems})>
   getSuggestionBundle(String query) async {
+    final q = query.trim();
+    if (q.isEmpty) return (queries: recentsNotifier.value.take(6).toList(), recommendedItems: const <SearchItem>[]);
+    final key = '${CountryService.instance.currentCode}|${q.toLowerCase()}';
+    final cached = _suggestionCache.remove(key);
+    if (cached != null && DateTime.now().isBefore(cached.expires)) {
+      _suggestionCache[key] = cached;
+      return cached.bundle;
+    }
+    final pending = _suggestionInFlight[key];
+    if (pending != null) return pending;
+    final request = _fetchSuggestionBundle(q, key);
+    _suggestionInFlight[key] = request;
+    try { return await request; }
+    finally { if (identical(_suggestionInFlight[key], request)) _suggestionInFlight.remove(key); }
+  }
+
+  Future<_SuggestionBundle> _fetchSuggestionBundle(String query, String sugKey) async {
     final q = query.trim();
     if (q.isEmpty) {
       return (
@@ -185,19 +323,13 @@ class SearchDataService {
       );
     }
 
-    final sugKey = q.toLowerCase();
-    final cachedSug = _suggestionCache[sugKey];
-    if (cachedSug != null) {
-      return cachedSug;
-    }
-
     final localMatches = getInstantLocalSuggestions(q);
     try {
       final raw = await InnerTubeService.instance
           .getSearchSuggestionsRaw(q)
           .timeout(const Duration(milliseconds: 850), onTimeout: () => null);
       if (raw != null) {
-        final bundle = SearchParser.parseSuggestionBundle(raw);
+        final bundle = await compute(SearchParser.parseSuggestionBundle, raw);
         final seen = <String>{};
         final combined = <String>[];
         // Put online predictions first for query accuracy, then local recents
@@ -215,25 +347,13 @@ class SearchDataService {
         if (_suggestionCache.length >= 64) {
           _suggestionCache.remove(_suggestionCache.keys.first);
         }
-        _suggestionCache[sugKey] = res;
+        _suggestionCache[sugKey] = (bundle: res, expires: DateTime.now().add(const Duration(minutes: 3)));
         return res;
       }
 
-      final onlineMatches = await InnerTubeService.instance
-          .getSearchSuggestions(q);
-      final seen = <String>{};
-      final combined = <String>[];
-      for (final item in [...onlineMatches, ...localMatches]) {
-        final norm = item.toLowerCase().trim();
-        if (norm.isNotEmpty && seen.add(norm)) {
-          combined.add(item);
-          _trie.insert(item, frequency: 10);
-        }
-      }
-      return (
-        queries: combined.take(8).toList(),
-        recommendedItems: const <SearchItem>[],
-      );
+      // The raw endpoint already attempted the same HTTP request; do not
+      // immediately issue it a second time on a timeout.
+      return (queries: localMatches, recommendedItems: const <SearchItem>[]);
     } catch (_) {
       return (queries: localMatches, recommendedItems: const <SearchItem>[]);
     }
@@ -289,8 +409,13 @@ class SearchDataService {
     SearchSource source = SearchSource.youtube,
     bool forceRefresh = false,
     void Function(SearchResult preliminary)? onPreliminary,
+    bool Function()? isCurrent,
   }) async {
     final q = query.trim();
+    bool active() => isCurrent?.call() != false;
+    SearchResult obsolete() => SearchResult(originalQuery: q,
+      intent: SearchIntent(originalQuery: q, normalizedQuery: q.toLowerCase(), entityText: q));
+    if (!active()) return obsolete();
     final country = CountryService.instance.currentCode;
     final userLanguages =
         UserPreferencesService.instance.currentPrefs.languages;
@@ -317,8 +442,6 @@ class SearchDataService {
       );
     }
 
-    unawaited(InnerTubeService.instance.syncNativeLocale(country));
-
     // 1. Check Layer B: Personalized Ranked LRU Cache
     final cacheKey = SearchLruCache.buildKey(
       query: q,
@@ -340,29 +463,12 @@ class SearchDataService {
     String? continuation;
     final latencies = <String, int>{};
 
-    SearchResult buildRankedResult(
-      List<SearchItem> items,
-      List<String> suggestions,
-    ) {
-      final intent = SearchIntentDetector.detectIntent(
-        q,
-        items,
-        querySuggestions: suggestions,
-      );
-      return SearchRanker.rank(
-        items: items,
-        intent: intent,
-        countryCode: country,
-        affinityKeys: getAffinityKeys(q),
-        preferredLanguages: userLanguages,
-        favoriteArtists: favArtistNames,
-        initialTopResult: topResult,
-        didYouMean: didYouMean,
-        continuation: continuation,
-        streamLatenciesMs: latencies,
-        querySuggestions: suggestions,
-      );
-    }
+    Future<SearchResult> buildRankedResult(List<SearchItem> items, List<String> suggestions) =>
+      compute(_rankSearchWorker, (query: q, items: List<SearchItem>.of(items),
+        suggestions: List<String>.of(suggestions), country: country,
+        affinity: getAffinityKeys(q), languages: List<String>.of(userLanguages),
+        favourites: favArtistNames, top: topResult, correction: didYouMean,
+        continuation: continuation, latencies: Map<String, int>.of(latencies)));
 
     // Helper: Stream retrieval with Layer A Raw Provider Cache & independent timeout
     Future<ParsedSearchPayload> fetchStream({
@@ -370,6 +476,7 @@ class SearchDataService {
       Map<String, dynamic> body = const {},
       Duration timeout = const Duration(milliseconds: 1400),
     }) async {
+      if (!active()) return const ParsedSearchPayload();
       final queryParam = (body['query'] as String?)?.trim() ?? q;
       final rawKey = SearchRawProviderCache.buildKey(
         query: queryParam,
@@ -381,11 +488,7 @@ class SearchDataService {
       if (!forceRefresh) {
         final cachedRaw = _rawProviderCache.get(rawKey);
         if (cachedRaw != null) {
-          return SearchParser.parse(
-            cachedRaw,
-            query: queryParam,
-            sourceStream: streamName,
-          );
+          return compute(_parseSearchWorker, (raw: cachedRaw, query: queryParam, stream: streamName));
         }
       }
 
@@ -403,11 +506,8 @@ class SearchDataService {
         sw.stop();
         latencies[streamName] = sw.elapsedMilliseconds;
         _rawProviderCache.put(rawKey, raw);
-        return SearchParser.parse(
-          raw,
-          query: queryParam,
-          sourceStream: streamName,
-        );
+        if (!active()) return const ParsedSearchPayload();
+        return compute(_parseSearchWorker, (raw: raw, query: queryParam, stream: streamName));
       } catch (e) {
         sw.stop();
         latencies[streamName] = sw.elapsedMilliseconds;
@@ -442,28 +542,26 @@ class SearchDataService {
           body: {'query': q},
           timeout: const Duration(milliseconds: 1400),
         );
+        if (!active()) return obsolete();
         topResult ??= res.topResult;
         didYouMean ??= res.didYouMean;
         continuation ??= res.continuation;
         candidateItems.addAll(res.items);
 
-        if (onPreliminary != null && candidateItems.isNotEmpty) {
-          final prelim = buildRankedResult(
-            List<SearchItem>.of(candidateItems),
-            getInstantLocalSuggestions(q),
-          );
-          if (!prelim.isEmpty) {
-            onPreliminary(prelim);
-          }
-        }
-
         final bundle = await sugFuture;
+        if (!active()) return obsolete();
         querySuggestions = bundle.queries;
         suggestedEntities = bundle.recommendedItems;
 
         // Inject YouTube Music recommended entities directly (high-popularity signal)
         candidateItems.addAll(suggestedEntities);
 
+        if (active() && onPreliminary != null && candidateItems.isNotEmpty &&
+            candidateItems.length < 6) {
+          final prelim = await buildRankedResult(candidateItems, querySuggestions);
+          if (!active()) return obsolete();
+          if (!prelim.isEmpty) onPreliminary(prelim);
+        }
         // Only run query expansion if primary results are sparse (avoids extra latency on normal queries)
         final qNorm = QueryPreprocessor.normalize(q);
         if (candidateItems.length < 6 && qNorm.length <= 5) {
@@ -485,6 +583,7 @@ class SearchDataService {
                 timeout: const Duration(milliseconds: 900),
               ),
             ]);
+            if (!active()) return obsolete();
             for (final res in expandedResults) {
               candidateItems.addAll(res.items);
             }
@@ -509,6 +608,7 @@ class SearchDataService {
               timeout: const Duration(milliseconds: 1000),
             ),
           ]);
+          if (!active()) return obsolete();
           for (final res in correctedPayloads) {
             if (res.topResult != null) topResult = res.topResult;
             candidateItems.addAll(res.items);
@@ -543,6 +643,7 @@ class SearchDataService {
         }
 
         final parsedList = await Future.wait(futures);
+        if (!active()) return obsolete();
         for (final parsed in parsedList) {
           topResult ??= parsed.topResult;
           didYouMean ??= parsed.didYouMean;
@@ -550,17 +651,19 @@ class SearchDataService {
           candidateItems.addAll(parsed.items);
         }
 
-        if (onPreliminary != null && candidateItems.isNotEmpty) {
-          final prelim = buildRankedResult(
+        if (onPreliminary != null && candidateItems.isNotEmpty && candidateItems.length < 6 && QueryPreprocessor.normalize(q).length <= 5) {
+          final prelim = await buildRankedResult(
             List<SearchItem>.of(candidateItems),
             getInstantLocalSuggestions(q),
           );
+          if (!active()) return obsolete();
           if (!prelim.isEmpty) {
             onPreliminary(prelim);
           }
         }
 
         final bundle = await sugFuture;
+        if (!active()) return obsolete();
         querySuggestions = bundle.queries;
         suggestedEntities = bundle.recommendedItems;
         final qNorm = QueryPreprocessor.normalize(q);
@@ -579,6 +682,7 @@ class SearchDataService {
               },
               timeout: const Duration(milliseconds: 900),
             );
+            if (!active()) return obsolete();
             candidateItems.addAll(expandedParsed.items);
           }
         }
@@ -589,18 +693,20 @@ class SearchDataService {
       }
     }
 
+    if (!active()) return obsolete();
     // 2. SECONDARY FALLBACK: Native Metrolist search (Android) if HTTP returned empty
     if (candidateItems.isEmpty && InnerTubeService.instance.isNativeAvailable) {
       try {
+        await InnerTubeService.instance.syncNativeLocale(country).timeout(const Duration(milliseconds: 500), onTimeout: () {});
+        if (!active()) return obsolete();
         if (filter == SearchFilter.all) {
           final nativeData = await InnerTubeService.instance
               .searchSummaryNative(q)
               .timeout(const Duration(seconds: 2), onTimeout: () => null);
+          if (!active()) return obsolete();
           if (nativeData != null && nativeData['summaries'] is List) {
-            final parsed = SearchParser.parseNativeSummaries(
-              nativeData['summaries'] as List,
-              query: q,
-            );
+            final parsed = await compute(_parseNativeSummaryWorker, (summaries: nativeData['summaries'] as List, query: q));
+            if (!active()) return obsolete();
             if (parsed.items.isNotEmpty) {
               candidateItems = parsed.items;
               topResult = parsed.topResult;
@@ -608,6 +714,7 @@ class SearchDataService {
               continuation = parsed.continuation;
             }
           }
+          if (!active()) return obsolete();
           if (candidateItems.isEmpty) {
             final nativeSongs = await InnerTubeService.instance
                 .searchSongsNative(q)
@@ -694,11 +801,13 @@ class SearchDataService {
       }
     }
 
+    if (!active()) return obsolete();
     // Local catalog fallback only if network completely returned empty
     if (candidateItems.isEmpty) {
-      candidateItems = await _fetchFallbackItems(q, filter);
+      candidateItems = await _fetchFallbackItems(q, filter, isCurrent: isCurrent);
     }
 
+    if (!active()) return obsolete();
     if (candidateItems.isEmpty) {
       // DO NOT cache empty results into _lruCache so subsequent retries aren't blocked!
       if (kDebugMode) {
@@ -711,15 +820,17 @@ class SearchDataService {
     }
 
     // 5-6. Detect Intent & Rank, Deduplicate, Fuse Streams (RRF), and Structure Shelves
-    final rankedResult = buildRankedResult(candidateItems, querySuggestions);
+    final rankedResult = await buildRankedResult(candidateItems, querySuggestions);
+    if (!active()) return obsolete();
     if (kDebugMode) {
       debugPrint(
         '[SearchDataService] rankedResult isEmpty=${rankedResult.isEmpty}, songs=${rankedResult.songs.length}, artists=${rankedResult.artists.length}, albums=${rankedResult.albums.length}',
       );
     }
 
-    // 7. Store in Layer B: Personalized Ranked LRU Cache
+    // 7. Store in Layer B: Personalized Ranked LRU Cache + 100-entry prefix index
     _lruCache.put(cacheKey, rankedResult);
+    _putPrefixCache(q, filter, rankedResult, country);
 
     // 8. Prefetch top 5 song thumbnails in background for instant image loading
     _prefetchThumbnails(rankedResult.songs.take(5));
@@ -731,9 +842,10 @@ class SearchDataService {
   Future<SearchResult> loadMore({
     required SearchResult currentResult,
     required SearchFilter filter,
+    bool Function()? isCurrent,
   }) async {
     final token = currentResult.continuation;
-    if (token == null || token.isEmpty) return currentResult;
+    if (token == null || token.isEmpty || isCurrent?.call() == false) return currentResult;
 
     final country = CountryService.instance.currentCode;
     final userLanguages =
@@ -748,31 +860,14 @@ class SearchDataService {
           )
           .timeout(const Duration(seconds: 4));
 
-      final parsed = SearchParser.parse(
-        res,
-        query: currentResult.originalQuery,
-      );
-      if (parsed.items.isEmpty) return currentResult;
-
-      // Merge existing items with new continuation items
-      final existingAll = <SearchItem>[
-        if (currentResult.topResult != null) currentResult.topResult!.item,
-        ...currentResult.sections.values.expand((list) => list),
-      ];
-
-      final combinedItems = [...existingAll, ...parsed.items];
-
-      final ranked = SearchRanker.rank(
-        items: combinedItems,
-        intent: currentResult.intent,
-        countryCode: country,
-        affinityKeys: getAffinityKeys(currentResult.originalQuery),
-        preferredLanguages: userLanguages,
-        initialTopResult: currentResult.topResult,
-        didYouMean: currentResult.correctedQuery,
-        continuation: parsed.continuation,
-        querySuggestions: currentResult.suggestions,
-      );
+      if (isCurrent?.call() == false) return currentResult;
+      final parsed = await compute(_parseSearchWorker,
+        (raw: res, query: currentResult.originalQuery, stream: 'general'));
+      if (parsed.items.isEmpty || isCurrent?.call() == false) return currentResult;
+      final ranked = await compute(_rankPageWorker, (current: currentResult,
+        parsed: parsed, country: country, affinity: getAffinityKeys(currentResult.originalQuery),
+        languages: List<String>.of(userLanguages)));
+      if (isCurrent?.call() == false) return currentResult;
 
       return ranked;
     } catch (e) {
@@ -820,9 +915,11 @@ class SearchDataService {
 
   Future<List<SearchItem>> _fetchFallbackItems(
     String q,
-    SearchFilter filter,
-  ) async {
+    SearchFilter filter, {
+    bool Function()? isCurrent,
+  }) async {
     try {
+      if (isCurrent?.call() == false) return const [];
       final qLower = q.toLowerCase();
 
       // 1. Offline downloaded songs matching query (always safe & user-owned)
@@ -841,6 +938,7 @@ class SearchDataService {
           final tracks = await InnerTubeService.instance
               .searchSongsNative(q)
               .timeout(const Duration(seconds: 3), onTimeout: () => <Track>[]);
+          if (isCurrent?.call() == false) return const [];
           if (tracks.isNotEmpty) {
             return tracks.map(_trackToSearchSongItem).toList();
           }
@@ -875,6 +973,7 @@ class SearchDataService {
         }
       }
 
+      if (isCurrent?.call() == false) return const [];
       // 2. Fast native songs attempt
       if (InnerTubeService.instance.isNativeAvailable) {
         final tracks = await InnerTubeService.instance

@@ -20,6 +20,7 @@ import 'api_service.dart';
 import 'auto_crossfade.dart';
 import 'crossfade_controller.dart';
 import 'download_service.dart';
+import 'device_media_service.dart';
 import 'innertube_service.dart';
 import 'studio_fx_state.dart';
 import 'playback_bridge.dart';
@@ -278,6 +279,7 @@ class PlayerState extends ChangeNotifier
   // Lyrics
   String? _lyricsTrackId;
   List<Map<String, dynamic>> _lyricsLines = [];
+  List<String> _lyricsCredits = [];
   List<int> _lyricTimes = [];
   bool _lyricsSynced = false;
   bool _isLoadingLyrics = false;
@@ -286,6 +288,7 @@ class PlayerState extends ChangeNotifier
   String? _pendingLyricsTrackId;
   int? _pendingLyricsToken;
   List<Map<String, dynamic>> _pendingLyricsLines = [];
+  List<String> _pendingLyricsCredits = [];
   List<int> _pendingLyricTimes = [];
   bool _pendingLyricsSynced = false;
   bool _pendingLyricsReady = false;
@@ -538,10 +541,11 @@ class PlayerState extends ChangeNotifier
   bool get isLoadingLyrics => _isLoadingLyrics;
   bool get hasLyrics => _lyricsLines.isNotEmpty;
   bool get lyricsSynced => _lyricsSynced;
+  List<String> get lyricsCredits => _lyricsCredits;
 
   Set<String> get lovedIds =>
       LibraryStore.instance.likedTracks.map((t) => t.id).toSet();
-  bool isLoved(Track t) => LibraryStore.instance.isLiked(t);
+  bool isLoved(Track t) => t.isLocal ? DeviceMediaService.instance.isFavorite(t.id) : LibraryStore.instance.isLiked(t);
   @override
   bool isFavorite(Track track) => isLoved(track);
 
@@ -795,6 +799,7 @@ class PlayerState extends ChangeNotifier
     _pendingLyricsTrackId = null;
     _pendingLyricsToken = null;
     _pendingLyricsLines = [];
+    _pendingLyricsCredits = [];
     _pendingLyricTimes = [];
     _pendingLyricsSynced = false;
     _pendingLyricsReady = false;
@@ -823,6 +828,7 @@ class PlayerState extends ChangeNotifier
     final nextId = _pendingLyricsTrackId ?? _currentTrack?.id;
     final ready = _pendingLyricsReady;
     final lines = _pendingLyricsLines;
+    final credits = _pendingLyricsCredits;
     final times = _pendingLyricTimes;
     final synced = _pendingLyricsSynced;
     _clearPendingLyrics();
@@ -830,6 +836,7 @@ class PlayerState extends ChangeNotifier
     _lyricsTrackId = nextId;
     if (ready) {
       _lyricsLines = lines;
+      _lyricsCredits = credits;
       _lyricTimes = times;
       _lyricsSynced = synced;
       _isLoadingLyrics = false;
@@ -837,6 +844,7 @@ class PlayerState extends ChangeNotifier
       _updateLyricIndex(livePosition);
     } else {
       _lyricsLines = [];
+      _lyricsCredits = [];
       _lyricTimes = [];
       _lyricsSynced = false;
       _isLoadingLyrics = _lyricsFetchingToken == token;
@@ -1053,6 +1061,7 @@ class PlayerState extends ChangeNotifier
     }
   }
 
+  String? _offlineHistoryPending;
   void _onEnginePosition(Duration pos) {
     if (_isScrubbing) return;
     if (_isTransitioning) {
@@ -1072,6 +1081,12 @@ class PlayerState extends ChangeNotifier
     }
 
     _setPosition(pos);
+    final local = _currentTrack;
+    if (!_previewActive && _isPlaying && local != null && local.isLocal &&
+        _offlineHistoryPending == local.id && pos >= Duration(seconds: math.min(3, local.durationSeconds))) {
+      _offlineHistoryPending = null;
+      unawaited(DeviceMediaService.instance.recordLocalPlay(local));
+    }
     if (pos > const Duration(seconds: 2) && _isPlaying) {
       _consecutiveErrorCount = 0;
       _recoveryAttemptKey = null;
@@ -1315,6 +1330,12 @@ class PlayerState extends ChangeNotifier
     int? startMs,
   }) async {
     if (tracks.isEmpty) return;
+    final localQueue = tracks[startIndex.clamp(0, tracks.length - 1)].isLocal;
+    if (tracks.any((t) => t.isLocal != localQueue)) return;
+    if (localQueue) {
+      collectionLocked = true;
+      context = PlaybackContext(type: PlaybackContextType.library, id: 'device_collection', tracks: tracks, startTrack: tracks[startIndex.clamp(0, tracks.length - 1)]);
+    }
     _mixToken++;
     _lastTransitionHandled = null;
     _cancelEarlyTimers();
@@ -1387,6 +1408,12 @@ class PlayerState extends ChangeNotifier
   /// Play one track. If it is in the queue the queue is kept, otherwise it is
   /// inserted right after the current song.
   Future<void> playTrack(Track track, {bool syncQueue = true}) async {
+    if (track.isLocal || _currentTrack?.isLocal == true) {
+      if (_currentTrack?.isLocal != track.isLocal || !_queue.any((t) => t.id == track.id)) {
+        await setQueue([track], shuffle: false, collectionLocked: true);
+        return;
+      }
+    }
     final isOffline =
         _isLocalDeviceTrack(track) ||
         DownloadService.instance.isDownloaded(track.id) ||
@@ -1413,6 +1440,7 @@ class PlayerState extends ChangeNotifier
 
   /// "Play Next": insert directly after the current song.
   void playNext(Track track) {
+    if (_currentTrack != null && _currentTrack!.isLocal != track.isLocal) return;
     _queueState?.playNext(track);
     if (_queue.isEmpty) {
       setQueue([track]);
@@ -1444,6 +1472,7 @@ class PlayerState extends ChangeNotifier
   /// 2nd swiped song -> inserted directly after the 1st (#2 Up Next).
   /// 3rd swiped song -> inserted directly after the 2nd (#3 Up Next), etc.
   void enqueuePlayNextSequential(Track track) {
+    if (_currentTrack != null && _currentTrack!.isLocal != track.isLocal) return;
     if (_queue.isEmpty) {
       setQueue([track]);
       _consecutivePlayNextCount = 1;
@@ -1487,6 +1516,7 @@ class PlayerState extends ChangeNotifier
 
   /// "Play Last": append to the end of Up Next.
   void playLast(Track track) {
+    if (_currentTrack != null && _currentTrack!.isLocal != track.isLocal) return;
     _queueState?.addToQueue(track);
     if (_queue.isEmpty) {
       setQueue([track]);
@@ -1519,6 +1549,7 @@ class PlayerState extends ChangeNotifier
     bool forceBulkNotification = false,
   }) {
     if (tracks.isEmpty) return 0;
+    if (tracks.any((t) => t.isLocal != (_currentTrack?.isLocal ?? tracks.first.isLocal))) return 0;
     if (tracks.length == 1 && !forceBulkNotification) {
       if (!silent) {
         playLast(tracks.first);
@@ -1565,6 +1596,10 @@ class PlayerState extends ChangeNotifier
   /// crossfades so crossfade follows ONLY the new Radio Mix tracks, matching the
   /// seed song's language, vibe, genre, and audio/video format with fresh variety.
   Future<void> startMix(Track seed, {String? contextHint}) async {
+    if (seed.isLocal) {
+      await setQueue(DeviceMediaService.instance.buildSmartQueue(seed, isVideo: seed.isVideo), shuffle: false, collectionLocked: true);
+      return;
+    }
     final mixToken = ++_mixToken;
     _cancelEarlyTimers();
 
@@ -1839,6 +1874,12 @@ class PlayerState extends ChangeNotifier
     int? startMs,
     String source = 'manual',
   }) async {
+    if (track.isLocal || _currentTrack?.isLocal == true) {
+      if (_currentTrack?.isLocal != track.isLocal || !_queue.any((t) => t.id == track.id)) {
+        await setQueue([track], shuffle: false, collectionLocked: true, startMs: startMs);
+        return;
+      }
+    }
     if (source != 'room' && source != 'mix' && _queue.isEmpty) {
       _collectionLocked = true;
       _autoplay = false;
@@ -1905,7 +1946,7 @@ class PlayerState extends ChangeNotifier
     _rampToken++; // cancel any fade in flight
 
     _currentTrack = track;
-    LibraryStore.instance.registerTrack(track);
+    if (!_isLocalDeviceTrack(track)) LibraryStore.instance.registerTrack(track);
     unawaited(_enrichUnknownTrackMetadata(track, token));
     // Request media notification permission on Android 13+ when playback begins
     unawaited(PermissionService.instance.ensureNotificationPermission());
@@ -2793,6 +2834,7 @@ class PlayerState extends ChangeNotifier
   }
 
   void _pushHistory(Track t) {
+    _offlineHistoryPending = !_previewActive && t.isLocal ? t.id : null;
     if (_previewActive || _isLocalDeviceTrack(t)) return;
     if (_history.isNotEmpty && _history.first.id == t.id) return;
     _history.insert(0, t);
@@ -3010,7 +3052,7 @@ class PlayerState extends ChangeNotifier
             // Native engine already transitioned smoothly to this track (audio only)
             _currentTrack = track;
             final token = ++_playToken;
-            LibraryStore.instance.registerTrack(track);
+            if (!_isLocalDeviceTrack(track)) LibraryStore.instance.registerTrack(track);
             final idx = _queue.indexWhere((t) => t.id == track!.id);
             if (idx >= 0) _currentIndex = idx;
             q.syncCurrent(track);
@@ -3291,6 +3333,7 @@ class PlayerState extends ChangeNotifier
   }
 
   void toggleAutoplay({bool refreshIfOn = false}) {
+    if (_currentTrack?.isLocal == true) return;
     if (_queueState != null) {
       _queueState!.toggleAutoplay(refreshIfOn: refreshIfOn);
       _autoplay = _queueState!.autoplay;
@@ -3323,7 +3366,12 @@ class PlayerState extends ChangeNotifier
   }
 
   void toggleLove(Track track) {
-    LibraryStore.instance.registerTrack(track);
+    if (track.isLocal) {
+      unawaited(DeviceMediaService.instance.toggleFavorite(track.id).then((_) => notifyListeners()));
+      HapticFeedback.mediumImpact();
+      return;
+    }
+    if (!_isLocalDeviceTrack(track)) LibraryStore.instance.registerTrack(track);
     LibraryStore.instance.toggleLike(track);
     HapticFeedback.mediumImpact();
     notifyListeners();
@@ -3740,6 +3788,7 @@ class PlayerState extends ChangeNotifier
     _clearPendingLyrics();
     _lyricsTrackId = track.id;
     _lyricsLines = [];
+    _lyricsCredits = [];
     _lyricTimes = [];
     _lyricsSynced = false;
     _lyricsUsedCounterpart = false;
@@ -3749,6 +3798,7 @@ class PlayerState extends ChangeNotifier
 
     if (initialLyrics != null && initialLyrics.isNotEmpty) {
       _lyricsLines = initialLyrics.lines;
+      _lyricsCredits = initialLyrics.credits;
       _lyricTimes = initialLyrics.lines
           .map((l) => ((l['timeMs'] ?? l['startMs']) as num?)?.toInt() ?? 0)
           .toList();
@@ -3756,6 +3806,7 @@ class PlayerState extends ChangeNotifier
       _lyricsUsedCounterpart = audioCounterpart != null;
       _isLoadingLyrics = false;
       if (!deferredNotify) notifyListeners();
+      _maybeTranslateActiveLyrics(track.id, token, initialLyrics.lines);
     } else if (isOffline && audioCounterpart == null) {
       _isLoadingLyrics = false;
       if (!deferredNotify) notifyListeners();
@@ -3852,6 +3903,7 @@ class PlayerState extends ChangeNotifier
           _clearPendingLyrics();
           _lyricsTrackId = track.id;
           _lyricsLines = offlineLyrics.lines;
+          _lyricsCredits = offlineLyrics.credits;
           _lyricTimes = offTimes;
           _lyricsSynced = offlineLyrics.synced;
           _lyricsUsedCounterpart = counterpart != null;
@@ -3866,6 +3918,7 @@ class PlayerState extends ChangeNotifier
         if (CrossfadeController.instance.session.value != null &&
             _pendingLyricsToken == token) {
           _pendingLyricsLines = [];
+          _pendingLyricsCredits = [];
           _pendingLyricTimes = [];
           _pendingLyricsSynced = false;
           _pendingLyricsReady = true;
@@ -3873,6 +3926,7 @@ class PlayerState extends ChangeNotifier
           _clearPendingLyrics();
           _lyricsTrackId = track.id;
           _lyricsLines = [];
+          _lyricsCredits = [];
           _lyricTimes = [];
           _lyricsSynced = false;
           _isLoadingLyrics = false;
@@ -3883,17 +3937,36 @@ class PlayerState extends ChangeNotifier
 
       var lines = <Map<String, dynamic>>[];
       LyricsResult? lyricsRes;
+      var showedProvisional = false;
+      void showProvisional(LyricsResult result) {
+        if (_disposed || token != _playToken || _lyricsFetchingToken != token || _lyricsTrackId != track.id ||
+            (CrossfadeController.instance.session.value != null && _pendingLyricsToken == token) ||
+            (!showedProvisional && _lyricsLines.isNotEmpty)) return;
+        final preview = List<Map<String, dynamic>>.of(result.lines)
+          ..sort((a, b) => (((a['timeMs'] ?? a['startMs']) ?? 0) as num)
+              .compareTo(((b['timeMs'] ?? b['startMs']) ?? 0) as num));
+        _lyricsLines = preview;
+        _lyricsCredits = result.credits;
+        _lyricsSynced = true;
+        _lyricTimes = preview.map((line) => ((line['timeMs'] ?? line['startMs'] ?? 0) as num).toInt()).toList();
+        _isLoadingLyrics = false;
+        showedProvisional = true;
+        _updateLyricIndex(livePosition);
+        notifyListeners();
+      }
+
       try {
         lyricsRes = await LyricsService.instance
             .fetchLyrics(
               track,
               force: forceRetry,
               audioCounterpart: counterpart,
+              onSynced: showProvisional,
             )
             .timeout(const Duration(seconds: 10), onTimeout: () => null);
         if (token != _playToken) return;
         if (lyricsRes != null && lyricsRes.lines.isNotEmpty) {
-          lines = lyricsRes.lines;
+          lines = List.of(lyricsRes.lines);
         }
       } catch (_) {
         if (token != _playToken) return;
@@ -3926,6 +3999,7 @@ class PlayerState extends ChangeNotifier
       if (CrossfadeController.instance.session.value != null &&
           _pendingLyricsToken == token) {
         _pendingLyricsLines = lines;
+        _pendingLyricsCredits = lyricsRes?.credits ?? const [];
         _pendingLyricTimes = times;
         _pendingLyricsSynced = synced;
         _pendingLyricsReady = true;
@@ -3934,6 +4008,7 @@ class PlayerState extends ChangeNotifier
         _clearPendingLyrics();
         _lyricsTrackId = track.id;
         _lyricsLines = lines;
+        _lyricsCredits = lyricsRes?.credits ?? const [];
         _lyricsSynced = synced;
         _lyricsUsedCounterpart = counterpart != null;
         _lyricTimes = times;
@@ -3941,6 +4016,7 @@ class PlayerState extends ChangeNotifier
         _lyricsCompletedToken = token;
         _updateLyricIndex(livePosition);
         notifyListeners();
+        _maybeTranslateActiveLyrics(track.id, token, lines);
       }
     } finally {
       if (_lyricsFetchingToken == token) {
@@ -3959,6 +4035,27 @@ class PlayerState extends ChangeNotifier
         }
       }
     }
+  }
+
+  void _maybeTranslateActiveLyrics(
+    String trackId,
+    int token,
+    List<Map<String, dynamic>> lines,
+  ) {
+    if (lines.isEmpty) return;
+    unawaited(
+      LyricsService.instance.translateLinesIfNeeded(lines).then((translated) {
+        if (_disposed || translated == null || token != _playToken) return;
+        if (_lyricsTrackId == trackId && identical(_lyricsLines, lines)) {
+          _lyricsLines = translated;
+          notifyListeners();
+        } else if (_pendingLyricsTrackId == trackId &&
+            identical(_pendingLyricsLines, lines)) {
+          _pendingLyricsLines = translated;
+          notifyListeners();
+        }
+      }).catchError((_) {}),
+    );
   }
 
   void _updateLyricIndex(Duration pos) {

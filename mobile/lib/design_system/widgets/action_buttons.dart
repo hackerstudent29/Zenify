@@ -74,7 +74,7 @@ class ZenPlayButton extends StatelessWidget {
     this.height = 50.0,
     this.expanded = false,
     this.isSecondary = false,
-    this.fontSize = 17.0,
+    this.fontSize = 15.0,
     this.iconSize = 20.0,
   });
 
@@ -145,7 +145,7 @@ class ZenShuffleButton extends StatelessWidget {
     this.label = 'Shuffle',
     this.height = 50.0,
     this.expanded = false,
-    this.fontSize = 17.0,
+    this.fontSize = 15.0,
     this.iconSize = 20.0,
   });
 

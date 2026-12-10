@@ -39,18 +39,18 @@ abstract final class AT {
   static const double s24 = 24;
   static const double s32 = 32;
 
-  // ── Type ───────────────────────────────────────────────────────────
-  static const TextStyle largeTitle = TextStyle(fontFamily: font, fontSize: 34, fontWeight: FontWeight.w700, letterSpacing: -0.9, height: 1.1, color: label);
-  static const TextStyle title1 = TextStyle(fontFamily: font, fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.6, color: label);
-  static const TextStyle title2 = TextStyle(fontFamily: font, fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.4, color: label);
-  static const TextStyle title3 = TextStyle(fontFamily: font, fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.3, color: label);
-  static const TextStyle headline = TextStyle(fontFamily: font, fontSize: 17, fontWeight: FontWeight.w600, letterSpacing: -0.4, color: label);
-  static const TextStyle body = TextStyle(fontFamily: font, fontSize: 17, fontWeight: FontWeight.w400, letterSpacing: -0.4, color: label);
-  static const TextStyle callout = TextStyle(fontFamily: font, fontSize: 16, fontWeight: FontWeight.w400, letterSpacing: -0.3, color: label);
-  static const TextStyle subhead = TextStyle(fontFamily: font, fontSize: 15, fontWeight: FontWeight.w400, letterSpacing: -0.2, color: label2);
-  static const TextStyle footnote = TextStyle(fontFamily: font, fontSize: 13, fontWeight: FontWeight.w400, letterSpacing: -0.1, color: label2);
-  static const TextStyle caption = TextStyle(fontFamily: font, fontSize: 12, fontWeight: FontWeight.w400, color: label2);
-  static const TextStyle micro = TextStyle(fontFamily: font, fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.3, color: label2);
+  // ── Type (locked to canonical 9-role scale) ────────────────────────
+  static const TextStyle largeTitle = TextStyle(fontFamily: font, fontSize: 32, fontWeight: FontWeight.w700, letterSpacing: -0.8, height: 1.1, color: label);
+  static const TextStyle title1 = TextStyle(fontFamily: font, fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.6, height: 1.15, color: label);
+  static const TextStyle title2 = TextStyle(fontFamily: font, fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.4, height: 1.2, color: label);
+  static const TextStyle title3 = TextStyle(fontFamily: font, fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.4, height: 1.2, color: label);
+  static const TextStyle headline = TextStyle(fontFamily: font, fontSize: 15, fontWeight: FontWeight.w600, letterSpacing: -0.25, height: 1.25, color: label);
+  static const TextStyle body = TextStyle(fontFamily: font, fontSize: 14, fontWeight: FontWeight.w400, letterSpacing: -0.15, height: 1.35, color: label);
+  static const TextStyle callout = TextStyle(fontFamily: font, fontSize: 14, fontWeight: FontWeight.w400, letterSpacing: -0.15, height: 1.35, color: label);
+  static const TextStyle subhead = TextStyle(fontFamily: font, fontSize: 12.5, fontWeight: FontWeight.w400, letterSpacing: -0.1, height: 1.25, color: label2);
+  static const TextStyle footnote = TextStyle(fontFamily: font, fontSize: 12.5, fontWeight: FontWeight.w400, letterSpacing: -0.1, height: 1.25, color: label2);
+  static const TextStyle caption = TextStyle(fontFamily: font, fontSize: 12.5, fontWeight: FontWeight.w400, letterSpacing: -0.1, height: 1.25, color: label2);
+  static const TextStyle micro = TextStyle(fontFamily: font, fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.4, height: 1.2, color: label2);
 
   // ── Springs ────────────────────────────────────────────────────────
   static const SpringDescription snappy = SpringDescription(mass: 1, stiffness: 520, damping: 36);

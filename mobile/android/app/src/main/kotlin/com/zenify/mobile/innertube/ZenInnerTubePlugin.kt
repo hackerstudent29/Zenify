@@ -1112,8 +1112,8 @@ class ZenInnerTubePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                             }
                         }
 
-                        // 2. If browse ID represents a radio / mix (RD...)
-                        if (cleanPlaylistId.startsWith("RD")) {
+                        // 2. If browse ID represents a radio / mix (RD..., excluding RDCLAK curated playlists)
+                        if (cleanPlaylistId.startsWith("RD") && !cleanPlaylistId.startsWith("RDCLAK")) {
                             try {
                                 val nextOutcome = YouTube.next(WatchEndpoint(playlistId = cleanPlaylistId))
                                 var handled = false

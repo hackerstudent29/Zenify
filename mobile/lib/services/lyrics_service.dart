@@ -10,6 +10,8 @@ import '../utils/media_normalizer.dart';
 import 'download_service.dart';
 import 'innertube_service.dart';
 
+part 'lyrics_resolution.dart';
+
 /// Structured lyrics line format matching Zenify's Apple Music visual engine.
 class LyricsResult {
   const LyricsResult({
@@ -17,12 +19,14 @@ class LyricsResult {
     required this.synced,
     required this.source,
     this.rawLrc,
+    this.credits = const [],
   });
 
   final List<Map<String, dynamic>> lines;
   final bool synced;
   final String source;
   final String? rawLrc;
+  final List<String> credits;
 
   bool get isEmpty => lines.isEmpty;
   bool get isNotEmpty => lines.isNotEmpty;
@@ -378,7 +382,7 @@ class LyricsService {
   static const Duration _memCacheTtl = Duration(minutes: 30);
   static const Duration _diskCacheTtl = Duration(hours: 24);
   final Map<String, ({LyricsResult result, DateTime expires})> _memCache = {};
-  final Map<String, Future<LyricsResult?>> _lyricsInflight = {};
+  final _lyricsInflight = <String, _LyricsLookup>{};
   final Map<String, int> _rejectedTimestamps = {};
 
   static String cleanTitle(String title) {
@@ -921,7 +925,7 @@ class LyricsService {
     return null;
   }
 
-  static const String _kCachePrefix = 'lyrics_cache_v19_';
+  static const String _kCachePrefix = 'lyrics_cache_v20_';
 
   /// Removes accented characters and diacritics for resilient international matching
   /// (e.g. "São Paulo" -> "Sao Paulo", "Señorita" -> "Senorita").
@@ -1214,30 +1218,120 @@ class LyricsService {
     } catch (_) {}
   }
 
-  /// Fetches lyrics using parallel multi-provider racing with strict priority:
-  /// Tier 1 (WBW / lrc.red) -> Tier 2 (LRCLIB synced) -> Tier 3 (LRCLIB / InnerTube plain).
+  static final RegExp _nonEnglishScriptRe = RegExp(
+    r'[\u00C0-\u024F\u0400-\u04FF\u0600-\u06FF\u0900-\u0D7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]',
+  );
+  final Map<int, List<String>> _translationMemCache = {};
+
+  /// Translates non-English lyric lines into English in batched requests
+  /// when providers did not include translations. Returns a new list with
+  /// `translation` populated, or `null` if no translation was needed/available.
+  Future<List<Map<String, dynamic>>?> translateLinesIfNeeded(
+    List<Map<String, dynamic>> lines,
+  ) async {
+    if (lines.isEmpty) return null;
+    if (lines.any((l) => (l['translation']?.toString().trim() ?? '').isNotEmpty)) {
+      return null;
+    }
+
+    final indices = <int>[];
+    final texts = <String>[];
+    for (var i = 0; i < lines.length; i++) {
+      final t = (lines[i]['text']?.toString() ?? '').trim();
+      if (t.isEmpty || t == '• • •') continue;
+      indices.add(i);
+      texts.add(t);
+    }
+    if (texts.isEmpty) return null;
+
+    final joined = texts.join('\n');
+    if (!_nonEnglishScriptRe.hasMatch(joined)) return null;
+
+    final cacheKey = joined.hashCode;
+    var translated = _translationMemCache[cacheKey];
+    if (translated == null) {
+      final out = List<String>.filled(texts.length, '');
+      const chunkSize = 30;
+      for (var start = 0; start < texts.length; start += chunkSize) {
+        final end = math.min(start + chunkSize, texts.length);
+        final chunk = texts.sublist(start, end);
+        try {
+          final uri = Uri.https('translate.googleapis.com', '/translate_a/single', {
+            'client': 'gtx',
+            'sl': 'auto',
+            'tl': 'en',
+            'dt': 't',
+            'q': chunk.join('\n'),
+          });
+          final res = await http
+              .get(uri, headers: const {'Accept': 'application/json'})
+              .timeout(const Duration(seconds: 4));
+          if (res.statusCode != 200) continue;
+          final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+          if (decoded is! List || decoded.isEmpty || decoded[0] is! List) {
+            continue;
+          }
+          final buf = StringBuffer();
+          for (final seg in decoded[0] as List) {
+            if (seg is List && seg.isNotEmpty && seg[0] is String) {
+              buf.write(seg[0] as String);
+            }
+          }
+          final parts = buf.toString().split('\n');
+          if (parts.length == chunk.length) {
+            for (var j = 0; j < chunk.length; j++) {
+              out[start + j] = parts[j].trim();
+            }
+          }
+        } catch (_) {}
+      }
+      if (out.every((s) => s.isEmpty)) return null;
+      translated = out;
+      _translationMemCache[cacheKey] = translated;
+    }
+
+    var changed = false;
+    final updated = List<Map<String, dynamic>>.of(lines);
+    for (var k = 0; k < indices.length; k++) {
+      final idx = indices[k];
+      final orig = texts[k];
+      final tr = translated[k];
+      if (tr.isEmpty || tr.toLowerCase() == orig.toLowerCase()) continue;
+      updated[idx] = {...updated[idx], 'translation': tr};
+      changed = true;
+    }
+    return changed ? updated : null;
+  }
+
+  /// Prefers translated synced lyrics, then synced originals, then plain text.
+  /// [onSynced] receives provisional timed results while providers are still running.
   /// When [audioCounterpart] is provided (e.g. for a Video song linked to its
   /// normal Song track), prefers the audio song's lyrics first.
   Future<LyricsResult?> fetchLyrics(
     Track track, {
     bool force = false,
     Track? audioCounterpart,
+    ValueChanged<LyricsResult>? onSynced,
   }) {
     if (audioCounterpart != null &&
         !audioCounterpart.isVideo &&
         audioCounterpart.id != track.id) {
-      return fetchLyrics(audioCounterpart, force: force).then((res) {
+      return fetchLyrics(audioCounterpart, force: force, onSynced: onSynced).then((res) {
         if (res != null && res.isNotEmpty) {
           _rememberLyrics(track.id, res);
           return res;
         }
-        return _fetchDirectLyrics(track, force: force);
+        return _fetchDirectLyrics(track, force: force, onSynced: onSynced);
       });
     }
-    return _fetchDirectLyrics(track, force: force);
+    return _fetchDirectLyrics(track, force: force, onSynced: onSynced);
   }
 
-  Future<LyricsResult?> _fetchDirectLyrics(Track track, {bool force = false}) {
+  Future<LyricsResult?> _fetchDirectLyrics(
+    Track track, {
+    bool force = false,
+    ValueChanged<LyricsResult>? onSynced,
+  }) {
     // Fast path: Offline / Downloaded songs must NEVER hit network!
     // Check if offline lyrics exist on disk, otherwise return null immediately.
     if (DownloadService.instance.isDownloaded(track.id) ||
@@ -1260,13 +1354,18 @@ class LyricsService {
         return Future.value(null);
       }
     }
-    final inFlight = _lyricsInflight[cacheKey];
-    if (inFlight != null) return inFlight;
-
-    final future = _doFetchLyrics(track, cacheKey, force: force);
-    _lyricsInflight[cacheKey] = future;
-    future.whenComplete(() => _lyricsInflight.remove(cacheKey));
-    return future;
+    final lookup = _lyricsInflight.putIfAbsent(cacheKey, () {
+      final pending = _LyricsLookup();
+      pending.future = _doFetchLyrics(
+        track, cacheKey, force: force, onSynced: pending.publish,
+      ).whenComplete(() => _lyricsInflight.remove(cacheKey));
+      return pending;
+    });
+    if (onSynced == null) return lookup.future;
+    lookup.listeners.add(onSynced);
+    final latest = lookup.latest;
+    if (latest != null) onSynced(latest);
+    return lookup.future.whenComplete(() => lookup.listeners.remove(onSynced));
   }
 
   void clearRejected(String trackId) {
@@ -1288,6 +1387,7 @@ class LyricsService {
     Track rawTrack,
     String cacheKey, {
     bool force = false,
+    required ValueChanged<LyricsResult> onSynced,
   }) async {
     var track = rawTrack;
     final rawArtistLower = track.artist.trim().toLowerCase();
@@ -1359,11 +1459,17 @@ class LyricsService {
                   rawLrc == null ||
                   isLanguageCompatible(rawLrc, lang);
               if (isCompat) {
+                final credits = (json['credits'] as List?)
+                        ?.map((e) => e.toString().trim())
+                        .where((e) => e.isNotEmpty)
+                        .toList() ??
+                    const <String>[];
                 final result = LyricsResult(
                   lines: lines,
                   synced: true,
                   source: json['source'] ?? 'offline_cache',
                   rawLrc: rawLrc,
+                  credits: credits,
                 );
                 _rememberLyrics(cacheKey, result);
                 if (kDebugMode) {
@@ -1428,292 +1534,108 @@ class LyricsService {
     final simpMusicFuture = hasValidYtId
         ? _fetchSimpMusicFast(videoId, track.durationSeconds)
         : Future<LyricsResult?>.value(null);
-    final ytFuture = videoId.isNotEmpty
-        ? InnerTubeService.instance
-              .getLyrics(videoId)
-              .timeout(const Duration(milliseconds: 4500))
-              .catchError((_) => null)
+    final ytFuture = _youtubeLyricsCandidate(
+      videoId: hasValidYtId ? videoId : '',
+      title: cleanT,
+      artist: cleanA,
+      language: lang,
+      targetDurationSeconds: track.durationSeconds,
+    );
+    final ytTranscript = hasValidYtId
+        ? InnerTubeService.instance.getTranscript(videoId)
+            .timeout(const Duration(milliseconds: 4500), onTimeout: () => null)
         : Future<String?>.value(null);
-    final ytTranscriptFuture = hasValidYtId
-        ? InnerTubeService.instance
-              .getTranscript(videoId)
-              .timeout(const Duration(milliseconds: 4500))
-              .catchError((_) => null)
-        : Future<String?>.value(null);
 
-    LyricsResult? lrcRedRes;
-    bool lrcRedDone = false;
-    unawaited(
-      lrcRedFuture.then((v) {
-        lrcRedRes = v;
-        lrcRedDone = true;
-      }).catchError((_) {
-        lrcRedDone = true;
-      }),
-    );
-
-    ({LyricsResult? synced, String? plain}) lrclibRes = (synced: null, plain: null);
-    bool lrclibDone = false;
-    unawaited(
-      lrclibFuture.then((v) {
-        lrclibRes = v;
-        lrclibDone = true;
-      }).catchError((_) {
-        lrclibDone = true;
-      }),
-    );
-
-    // Wait for first high-priority synced winner (without stalling on slow providers)
-    final raceCompleter = Completer<LyricsResult?>();
-
-    void tryResolveRace() {
-      if (raceCompleter.isCompleted) return;
-      if (lrcRedDone && lrcRedRes != null && lrcRedRes!.isNotEmpty && lrcRedRes!.synced) {
-        raceCompleter.complete(lrcRedRes);
-        return;
-      }
-      if (lrclibDone && lrclibRes.synced != null && lrclibRes.synced!.isNotEmpty) {
-        final hasWbw = lrclibRes.synced!.lines.any(
-          (l) => l['words'] != null && (l['words'] as List).isNotEmpty,
-        );
-        if (hasWbw || lrcRedDone) {
-          raceCompleter.complete(lrclibRes.synced);
-          return;
-        }
-        // Give lrc.red up to 450ms head start to deliver WBW before settling on LRCLIB line-synced
-        Timer(const Duration(milliseconds: 450), () {
-          if (!raceCompleter.isCompleted) {
-            raceCompleter.complete(
-              (lrcRedRes != null && lrcRedRes!.isNotEmpty && lrcRedRes!.synced)
-                  ? lrcRedRes
-                  : lrclibRes.synced,
-            );
-          }
-        });
-        return;
-      }
-      if (lrcRedDone && lrclibDone) {
-        raceCompleter.complete(null);
+    final candidates = <LyricsResult>[];
+    var accepting = true;
+    LyricsResult? visible;
+    void add(LyricsResult? result) {
+      if (!accepting || result == null || result.isEmpty) return;
+      if (result.synced && !isLyricsTimingCompatible(result.lines, track.durationSeconds)) return;
+      if (lang.isNotEmpty && !isLanguageCompatible(
+        result.lines.map((line) => line['text'] ?? '').join('\n'), lang,
+      )) return;
+      candidates.add(result);
+      final best = LyricsResolution.best(candidates, language: lang);
+      if (best != null && best.synced && !identical(visible, best)) {
+        visible = best;
+        onSynced(best);
       }
     }
 
-    unawaited(lrcRedFuture.whenComplete(tryResolveRace));
-    unawaited(lrclibFuture.whenComplete(tryResolveRace));
-
-    final syncedWinner = await raceCompleter.future.timeout(
-      const Duration(milliseconds: 4000),
-      onTimeout: () => lrcRedRes ?? lrclibRes.synced,
-    );
-
-    if (syncedWinner != null && syncedWinner.isNotEmpty && syncedWinner.synced) {
-      if (kDebugMode) {
-        debugPrint(
-          '[LyricsFlow] SYNCED SUCCESS (${syncedWinner.source}) for "$cleanT"',
-        );
-      }
-      return _saveAndReturn(
-        cacheKey,
-        syncedWinner.lines,
-        true,
-        syncedWinner.source,
-        rawLrc: syncedWinner.rawLrc,
-        artist: cleanA,
-        title: cleanT,
-      );
+    Future<void> collect(Future<LyricsResult?> request) async {
+      try { add(await request); } catch (_) { /* Keep the other providers available. */ }
     }
 
-    // Tier 2: Synced Community & YouTube providers (YouLyPlus -> SimpMusic -> YouTube Music -> YouTube Subtitle)
-    final youLyRes = await youLyPlusFuture;
-    if (youLyRes != null && youLyRes.isNotEmpty && youLyRes.synced) {
-      if (kDebugMode) {
-        debugPrint('[LyricsFlow] SYNCED SUCCESS (${youLyRes.source}) for "$cleanT"');
-      }
-      return _saveAndReturn(
-        cacheKey,
-        youLyRes.lines,
-        true,
-        youLyRes.source,
-        rawLrc: youLyRes.rawLrc,
-        artist: cleanA,
-        title: cleanT,
-      );
-    }
-
-    final simpRes = await simpMusicFuture;
-    if (simpRes != null && simpRes.isNotEmpty && simpRes.synced) {
-      if (kDebugMode) {
-        debugPrint('[LyricsFlow] SYNCED SUCCESS (${simpRes.source}) for "$cleanT"');
-      }
-      return _saveAndReturn(
-        cacheKey,
-        simpRes.lines,
-        true,
-        simpRes.source,
-        rawLrc: simpRes.rawLrc,
-        artist: cleanA,
-        title: cleanT,
-      );
-    }
-
-    String? ytPlainCandidate;
-    try {
-      String? raw = await ytFuture;
-      var fromExactVideoId = raw != null && raw.trim().isNotEmpty;
-
-      // If the current track ID has no Lyrics tab (e.g. non-YT ID or a Music Video upload),
-      // look up the official YouTube Music Song entry for this title & artist and fetch its Lyrics tab.
-      if (!fromExactVideoId && cleanT.isNotEmpty) {
-        try {
-          final q = (cleanA.isNotEmpty && cleanA.toLowerCase() != 'unknown artist')
-              ? '$cleanT $cleanA'
-              : cleanT;
-          final ytSongs = await InnerTubeService.instance
-              .searchSongsNative(q)
-              .timeout(const Duration(milliseconds: 2500))
-              .catchError((_) => <Track>[]);
-          for (final candidate in ytSongs.take(3)) {
-            final cid = candidate.id.replaceFirst('yt-', '').trim();
-            if (cid.length != 11 || cid == videoId) continue;
-            if (!isTitleMatch(cleanT, candidate.title)) continue;
-            if (cleanA.isNotEmpty &&
-                cleanA.toLowerCase() != 'unknown artist' &&
-                !isArtistMatch(cleanA, candidate.artist)) {
-              continue;
-            }
-            final altRaw = await InnerTubeService.instance
-                .getLyrics(cid)
-                .timeout(const Duration(milliseconds: 3000))
-                .catchError((_) => null);
-            if (altRaw != null && altRaw.trim().isNotEmpty) {
-              raw = altRaw;
-              break;
-            }
-          }
-        } catch (_) {}
-      }
-
-      if (raw != null && raw.trim().isNotEmpty) {
-        if (fromExactVideoId || lang.isEmpty || isLanguageCompatible(raw, lang)) {
-          final parsed = LrcParser.parse(raw);
-          if (parsed.lines.isNotEmpty) {
-            if (parsed.synced) {
-              return _saveAndReturn(
-                cacheKey,
-                parsed.lines,
-                true,
-                'innertube_official_synced',
-                rawLrc: raw,
-                artist: cleanA,
-                title: cleanT,
-              );
-            }
-            ytPlainCandidate = raw;
-          }
-        }
-      }
-    } catch (_) {}
-
-    // YouTube timed captions/subtitles (great for indie/scene uploads with CC)
-    try {
-      final transcriptRaw = await ytTranscriptFuture;
-      if (transcriptRaw != null && transcriptRaw.trim().isNotEmpty) {
-        final parsed = LrcParser.parse(transcriptRaw);
-        if (parsed.lines.isNotEmpty) {
-          if (kDebugMode) {
-            debugPrint(
-              '[LyricsFlow] SYNCED SUCCESS (youtube_subtitle) for "$cleanT"',
-            );
-          }
-          return _saveAndReturn(
-            cacheKey,
-            parsed.lines,
-            parsed.synced,
-            'youtube_subtitle',
-            rawLrc: transcriptRaw,
-            artist: cleanA,
-            title: cleanT,
-          );
-        }
-      }
-    } catch (_) {}
-
-    // Before falling back to plain lyrics, give in-flight LRCLIB Wave 2 a chance
-    // to finish if the initial 4s race timed out on multi-artist / soundtrack tracks.
-    if (!lrclibDone) {
+    Future<void> collectLrclib() async {
       try {
-        await lrclibFuture.timeout(const Duration(milliseconds: 2200));
-      } catch (_) {}
+        final result = await lrclibFuture;
+        add(result.synced);
+        add(_textCandidate(result.plain, 'lrclib_plain'));
+      } catch (_) { /* LRCLIB is optional. */ }
     }
-    final lateLrclibSynced = lrclibRes.synced;
-    if (lateLrclibSynced != null &&
-        lateLrclibSynced.isNotEmpty &&
-        lateLrclibSynced.synced) {
-      if (kDebugMode) {
-        debugPrint(
-          '[LyricsFlow] SYNCED SUCCESS (late ${lateLrclibSynced.source}) for "$cleanT"',
-        );
-      }
-      return _saveAndReturn(
-        cacheKey,
-        lateLrclibSynced.lines,
-        true,
-        lateLrclibSynced.source,
-        rawLrc: lateLrclibSynced.rawLrc,
-        artist: cleanA,
-        title: cleanT,
+
+    await Future.wait([
+      collect(lrcRedFuture), collectLrclib(), collect(youLyPlusFuture),
+      collect(simpMusicFuture), collect(ytFuture),
+      collect(ytTranscript.then((raw) => _textCandidate(raw, 'youtube_subtitle'))),
+    ]).timeout(const Duration(seconds: 7), onTimeout: () => <void>[]);
+    accepting = false;
+
+    final best = LyricsResolution.best(candidates, language: lang);
+    if (best == null) {
+      _rejectedTimestamps[cacheKey] = DateTime.now().millisecondsSinceEpoch;
+      return null;
+    }
+    return best.synced
+        ? _saveAndReturn(cacheKey, best.lines, true, best.source, rawLrc: best.rawLrc, artist: cleanA, title: cleanT, credits: best.credits)
+        : _returnPlainMemoryOnly(cacheKey, best.lines, best.source, credits: best.credits);
+  }
+
+  static LyricsResult? _textCandidate(String? raw, String source) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    final parsed = LrcParser.parse(raw);
+    return parsed.lines.isEmpty ? null : LyricsResult(
+      lines: parsed.lines, synced: parsed.synced, source: source, rawLrc: raw,
+    );
+  }
+
+  Future<LyricsResult?> _youtubeLyricsCandidate({
+    required String videoId,
+    required String title,
+    required String artist,
+    required String language,
+    int targetDurationSeconds = 0,
+  }) async {
+    final innerTube = InnerTubeService.instance;
+    if (videoId.isNotEmpty) {
+      final raw = await innerTube.getLyrics(videoId).timeout(
+        const Duration(milliseconds: 3500), onTimeout: () => null,
       );
+      final match = _textCandidate(raw, 'innertube_official');
+      if (match != null) return match;
     }
-
-    // Tier 3: Plain Fallback (LRCLIB plain -> YouLyPlus plain -> SimpMusic plain -> YT Music plain)
-    final stashedPlain = lrclibRes.plain;
-    if (stashedPlain != null && stashedPlain.trim().isNotEmpty) {
-      if (lang.isEmpty || isLanguageCompatible(stashedPlain, lang)) {
-        final parsed = LrcParser.parse(stashedPlain);
-        if (parsed.lines.isNotEmpty) {
-          if (kDebugMode) {
-            debugPrint('[LyricsFlow] PLAIN SUCCESS (lrclib_plain) for "$cleanT"');
-          }
-          return _returnPlainMemoryOnly(cacheKey, parsed.lines, 'lrclib_plain');
-        }
+    if (title.isEmpty) return null;
+    final results = await innerTube.searchSongsNative('$title $artist'.trim())
+        .timeout(const Duration(milliseconds: 2000), onTimeout: () => <Track>[]);
+    for (final candidate in results.take(3)) {
+      final id = candidate.id.replaceFirst('yt-', '').trim();
+      if (id.length != 11 || id == videoId || !isTitleMatch(title, candidate.title) ||
+          (artist.isNotEmpty && !isArtistMatch(artist, candidate.artist))) continue;
+      if (targetDurationSeconds > 0 &&
+          !_isPlaceholderDuration(targetDurationSeconds) &&
+          candidate.durationSeconds > 0 &&
+          !isDurationCompatible(candidate.durationSeconds, targetDurationSeconds)) {
+        continue;
       }
-    }
-
-    if (youLyRes != null && youLyRes.isNotEmpty) {
-      if (kDebugMode) {
-        debugPrint('[LyricsFlow] PLAIN SUCCESS (${youLyRes.source}) for "$cleanT"');
-      }
-      return _returnPlainMemoryOnly(cacheKey, youLyRes.lines, youLyRes.source);
-    }
-
-    if (simpRes != null && simpRes.isNotEmpty) {
-      if (kDebugMode) {
-        debugPrint('[LyricsFlow] PLAIN SUCCESS (${simpRes.source}) for "$cleanT"');
-      }
-      return _returnPlainMemoryOnly(cacheKey, simpRes.lines, simpRes.source);
-    }
-
-    if (ytPlainCandidate != null && ytPlainCandidate.trim().isNotEmpty) {
-      final parsed = LrcParser.parse(ytPlainCandidate);
-      if (parsed.lines.isNotEmpty) {
-        if (kDebugMode) {
-          debugPrint(
-            '[LyricsFlow] PLAIN SUCCESS (innertube_official_plain) for "$cleanT"',
-          );
-        }
-        return _returnPlainMemoryOnly(
-          cacheKey,
-          parsed.lines,
-          'innertube_official_plain',
-        );
-      }
-    }
-
-    if (kDebugMode) {
-      debugPrint(
-        '[LyricsFlow] NOT AVAILABLE for "${track.title}" by "${track.artist}".',
+      final raw = await innerTube.getLyrics(id).timeout(
+        const Duration(milliseconds: 2000), onTimeout: () => null,
       );
+      if (raw != null && isLanguageCompatible(raw, language)) {
+        final match = _textCandidate(raw, 'innertube_official');
+        if (match != null) return match;
+      }
     }
-    _rejectedTimestamps[cacheKey] = DateTime.now().millisecondsSinceEpoch;
     return null;
   }
 
@@ -1755,7 +1677,7 @@ class LyricsService {
           final dur = (item['durationSeconds'] as num?)?.toInt() ?? 0;
           return durationSeconds <= 0 ||
               dur <= 0 ||
-              (dur - durationSeconds).abs() <= 10;
+              (dur - durationSeconds).abs() <= 4;
         }).toList();
         if (candidates.isEmpty) return null;
 
@@ -1806,115 +1728,40 @@ class LyricsService {
           ]
         : _youLyServers;
 
-    final completer = Completer<LyricsResult?>();
-    var remaining = servers.length;
-
-    for (final server in servers) {
-      unawaited(() async {
-        try {
-          final uri = Uri.parse('$server/v2/lyrics/get').replace(
-            queryParameters: {
-              'title': title,
-              'artist': artist,
-              if (durationSeconds > 0) 'duration': durationSeconds.toString(),
-              if (album.isNotEmpty) 'album': album,
-              if (videoId != null && videoId.isNotEmpty) 'id': videoId,
-            },
-          );
-          final res = await http
-              .get(uri, headers: const {'Accept': 'application/json'})
-              .timeout(const Duration(milliseconds: 3500));
-          if (res.statusCode == 200) {
-            final decoded = jsonDecode(utf8.decode(res.bodyBytes));
-            if (decoded is Map<String, dynamic>) {
-              String raw =
-                  (decoded['syncedLyrics'] as String?)?.trim() ?? '';
-              if (raw.isEmpty && decoded['lyrics'] is List) {
-                raw = _youLyItemsToLrc(decoded['lyrics'] as List);
-              }
-              if (raw.isEmpty) {
-                raw = (decoded['plainLyrics'] as String?)?.trim() ?? '';
-              }
-              if (raw.isNotEmpty &&
-                  (lang.isEmpty || isLanguageCompatible(raw, lang))) {
-                final parsed = LrcParser.parse(raw);
-                if (parsed.lines.isNotEmpty) {
-                  _lastWorkingYouLyServer = server;
-                  if (!completer.isCompleted) {
-                    completer.complete(
-                      LyricsResult(
-                        lines: parsed.lines,
-                        synced: parsed.synced,
-                        source: parsed.synced
-                            ? 'youlyplus_synced'
-                            : 'youlyplus_plain',
-                        rawLrc: raw,
-                      ),
-                    );
-                    return;
-                  }
-                }
-              }
-            }
-          }
-        } catch (_) {}
-        remaining--;
-        if (remaining == 0 && !completer.isCompleted) {
-          completer.complete(null);
+    final candidates = <LyricsResult>[];
+    Future<void> fetchMirror(String server) async {
+      try {
+        final uri = Uri.parse('$server/v2/lyrics/get').replace(queryParameters: {
+          'title': title,
+          'artist': artist,
+          if (durationSeconds > 0) 'duration': '$durationSeconds',
+          if (album.isNotEmpty) 'album': album,
+          if (videoId != null && videoId.isNotEmpty) 'id': videoId,
+        });
+        final response = await http.get(uri, headers: const {'Accept': 'application/json'})
+            .timeout(const Duration(milliseconds: 3500));
+        if (response.statusCode != 200) return;
+        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+        if (decoded is! Map) return;
+        final metadata = decoded['metadata'];
+        if (metadata is Map) {
+          final foundTitle = metadata['title']?.toString().trim() ?? '';
+          final foundArtist = metadata['artist']?.toString().trim() ?? '';
+          if ((foundTitle.isNotEmpty && !isTitleMatch(title, foundTitle)) ||
+              (artist.isNotEmpty && foundArtist.isNotEmpty && !isArtistMatch(artist, foundArtist))) return;
         }
-      }());
+        final result = LyricsResolution.parseLyricsPlus(decoded) ??
+            _textCandidate(decoded['syncedLyrics'] as String? ?? decoded['plainLyrics'] as String?, 'youlyplus');
+        if (result == null) return;
+        final text = result.lines.map((line) => line['text'] ?? '').join('\n');
+        if (!isLanguageCompatible(text, lang)) return;
+        candidates.add(result);
+        _lastWorkingYouLyServer = server;
+      } catch (_) { /* Mirrors can fail independently. */ }
     }
 
-    return completer.future.timeout(
-      const Duration(milliseconds: 3500),
-      onTimeout: () => null,
-    );
-  }
-
-  static String _youLyItemsToLrc(List<dynamic> items) {
-    if (items.isEmpty) return '';
-    String fmt(int ms, {bool syl = false}) {
-      final m = (ms ~/ 60000).toString().padLeft(2, '0');
-      final s = ((ms % 60000) ~/ 1000).toString().padLeft(2, '0');
-      final f = (ms % 1000).toString().padLeft(3, '0');
-      return syl ? '<$m:$s.$f>' : '[$m:$s.$f]';
-    }
-
-    final out = StringBuffer();
-    for (final rawItem in items) {
-      if (rawItem is! Map) continue;
-      final lineMs = (rawItem['time'] as num?)?.toInt() ?? 0;
-      final syllabus = rawItem['syllabus'];
-      if (syllabus is List && syllabus.isNotEmpty) {
-        final lineBuf = StringBuffer(fmt(lineMs));
-        final word = StringBuffer();
-        var wordTime = 0;
-        void flush() {
-          final w = word.toString().trim();
-          if (w.isNotEmpty) {
-            lineBuf.write('${fmt(wordTime, syl: true)}$w ');
-          }
-          word.clear();
-        }
-
-        for (final s in syllabus) {
-          if (s is! Map) continue;
-          final txt = (s['text'] ?? '').toString();
-          if (txt.startsWith(' ')) flush();
-          if (word.toString().trim().isEmpty) {
-            wordTime = (s['time'] as num?)?.toInt() ?? 0;
-          }
-          word.write(txt);
-          if (txt.endsWith(' ')) flush();
-        }
-        flush();
-        out.writeln(lineBuf.toString().trimRight());
-      } else {
-        final text = (rawItem['text'] ?? '').toString();
-        out.writeln('${fmt(lineMs)}$text');
-      }
-    }
-    return out.toString().trim();
+    await Future.wait(servers.map(fetchMirror));
+    return LyricsResolution.best(candidates, language: lang);
   }
 
   static final RegExp _hardVariantRejectPattern = RegExp(
@@ -1950,7 +1797,9 @@ class LyricsService {
       return true;
     }
     final diff = (candidateSeconds.round() - targetSeconds).abs();
-    final maxAllowed = math.max(18, (targetSeconds * 0.12).round());
+    final maxAllowed = targetSeconds < 90
+        ? math.max(12, (targetSeconds * 0.15).round())
+        : math.max(18, (targetSeconds * 0.12).round());
     return diff <= maxAllowed;
   }
 
@@ -1961,7 +1810,7 @@ class LyricsService {
     List<Map<String, dynamic>> lines,
     int targetDurationSeconds,
   ) {
-    if (targetDurationSeconds < 60 || _isPlaceholderDuration(targetDurationSeconds)) {
+    if (targetDurationSeconds <= 0 || _isPlaceholderDuration(targetDurationSeconds)) {
       return true;
     }
     int maxStartMs = 0;
@@ -1973,8 +1822,12 @@ class LyricsService {
     }
     if (maxStartMs <= 0) return true;
     final lastSec = maxStartMs / 1000.0;
-    if (lastSec > targetDurationSeconds + 18) return false;
-    if (lastSec < math.min(45, targetDurationSeconds * 0.30)) return false;
+    final maxSlack = targetDurationSeconds < 75 ? 10 : 18;
+    if (lastSec > targetDurationSeconds + maxSlack) return false;
+    if (targetDurationSeconds >= 60 &&
+        lastSec < math.min(45, targetDurationSeconds * 0.30)) {
+      return false;
+    }
     return true;
   }
 
@@ -2717,6 +2570,7 @@ class LyricsService {
     String? artist,
     String? title,
     String? officialYtLyrics,
+    List<String> credits = const [],
   }) {
     final hasWbw = lines.any((l) => l['words'] != null && (l['words'] as List).isNotEmpty);
     // Never overwrite word-by-word synced lines with plain YouTube lyrics
@@ -2728,6 +2582,7 @@ class LyricsService {
       synced: synced,
       source: source,
       rawLrc: rawLrc,
+      credits: credits,
     );
     _rememberLyrics(cacheKey, result);
 
@@ -2742,6 +2597,7 @@ class LyricsService {
                 'synced': true,
                 'source': source,
                 'rawLrc': rawLrc,
+                if (credits.isNotEmpty) 'credits': credits,
                 'artist': artist,
                 'title': title,
                 'cachedAt': DateTime.now().millisecondsSinceEpoch,
@@ -2757,9 +2613,15 @@ class LyricsService {
   LyricsResult _returnPlainMemoryOnly(
     String cacheKey,
     List<Map<String, dynamic>> lines,
-    String source,
-  ) {
-    final result = LyricsResult(lines: lines, synced: false, source: source);
+    String source, {
+    List<String> credits = const [],
+  }) {
+    final result = LyricsResult(
+      lines: lines,
+      synced: false,
+      source: source,
+      credits: credits,
+    );
     // In-memory cache only; do NOT lock disk into plain lyrics permanently!
     _memCache[cacheKey] = (
       result: result,

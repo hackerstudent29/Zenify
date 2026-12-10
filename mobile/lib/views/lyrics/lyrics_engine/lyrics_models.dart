@@ -111,7 +111,7 @@ class LyricLine {
 
 enum LyricsLang {
   original('Original'),
-  english('English'),
+  english('Translation'),
   both('Both');
 
   const LyricsLang(this.label);

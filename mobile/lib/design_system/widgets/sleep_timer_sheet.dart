@@ -10,7 +10,9 @@ import '../../services/dock_visibility.dart';
 import '../../services/player_state.dart';
 import '../../services/settings_service.dart';
 import 'pressable_scale.dart';
+import '../apple/apple_music_kit.dart';
 import 'zen_dropdown.dart';
+import 'zen_menu_route.dart';
 
 /// Sleep timer modal sheet (10 minutes to 6 hours, end-of-song, fade-out toggle,
 /// live countdown, and quick +10m extend / cancel controls).
@@ -22,11 +24,24 @@ class SleepTimerSheet extends StatefulWidget {
   static Future<void> show(
     BuildContext context, {
     bool landscape = false,
+    bool configuredMenu = false,
+    Offset? anchor,
   }) async {
     HapticFeedback.lightImpact();
 
     Widget buildSheet(BuildContext _) =>
         SleepTimerSheet(isLandscape: landscape);
+
+    if (configuredMenu) {
+      await ZenMenuRoute.show<void>(
+        context: context,
+        anchor: anchor,
+        autoFloating: false,
+        width: 360,
+        builder: (_) => const SleepTimerSheet(isLandscape: true),
+      );
+      return;
+    }
 
     if (landscape) {
       await DockVisibility.runModal(
@@ -159,10 +174,10 @@ class _SleepTimerSheetState extends State<SleepTimerSheet> {
                     Text(
                       'Sleep Timer',
                       style: TextStyle(
-                        fontFamily: 'SF Pro',
-                        fontSize: 17,
+                        fontFamily: 'SF Pro Display',
+                        fontSize: 20,
                         fontWeight: FontWeight.w700,
-                        letterSpacing: -0.3,
+                        letterSpacing: -0.4,
                         color: Colors.white,
                       ),
                     ),
@@ -171,7 +186,7 @@ class _SleepTimerSheetState extends State<SleepTimerSheet> {
                       'Stops playback after 10 min – 6 hrs',
                       style: TextStyle(
                         fontFamily: 'SF Pro',
-                        fontSize: 12,
+                        fontSize: 12.5,
                         color: Color(0xFF98989F),
                       ),
                     ),
@@ -235,6 +250,7 @@ class _SleepTimerSheetState extends State<SleepTimerSheet> {
                             fontFamily: 'SF Pro',
                             fontSize: 13.5,
                             fontWeight: FontWeight.w600,
+                            fontFeatures: [FontFeature.tabularFigures()],
                             color: Colors.white,
                           ),
                         ),
@@ -309,7 +325,7 @@ class _SleepTimerSheetState extends State<SleepTimerSheet> {
                     'Custom Duration',
                     style: TextStyle(
                       fontFamily: 'SF Pro',
-                      fontSize: 13,
+                      fontSize: 12.5,
                       fontWeight: FontWeight.w600,
                       color: Color(0xFFAEAEB2),
                     ),
@@ -320,6 +336,7 @@ class _SleepTimerSheetState extends State<SleepTimerSheet> {
                       fontFamily: 'SF Pro',
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
+                      fontFeatures: [FontFeature.tabularFigures()],
                       color: Color(0xFFE11D48),
                     ),
                   ),
@@ -472,36 +489,11 @@ class _SleepTimerSheetState extends State<SleepTimerSheet> {
                       indent: 48,
                       color: Color(0xFF38383A),
                     ),
-                    SwitchListTile.adaptive(
-                      dense: true,
-                      activeTrackColor: const Color(0xFFE11D48),
-                      secondary: const Icon(
-                        CupertinoIcons.waveform_path_ecg,
-                        color: Colors.white70,
-                        size: 19,
-                      ),
-                      title: const Text(
-                        'Fade out audio',
-                        style: TextStyle(
-                          fontFamily: 'SF Pro',
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: Colors.white,
-                        ),
-                      ),
-                      subtitle: const Text(
-                        'Gentle 4s fade before stopping',
-                        style: TextStyle(
-                          fontFamily: 'SF Pro',
-                          fontSize: 11.5,
-                          color: Color(0xFF8E8E93),
-                        ),
-                      ),
+                    AMSwitchRow(
+                      title: 'Fade out audio',
+                      subtitle: 'Fade for 4 seconds before stopping',
                       value: settings.sleepFadeOut,
-                      onChanged: (v) {
-                        HapticFeedback.selectionClick();
-                        settings.setSleepFadeOut(v);
-                      },
+                      onChanged: settings.setSleepFadeOut,
                     ),
                   ],
                 ),

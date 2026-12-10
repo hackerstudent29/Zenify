@@ -27,8 +27,10 @@ import '../features/replay/data/replay_journal_reader.dart';
 import '../utils/media_normalizer.dart';
 import 'details/album_screen.dart';
 import 'details/artist_screen.dart';
+import 'new/new_screen.dart';
 import '../atlas/atlas.dart';
 import 'device/device_screen.dart';
+import '../services/device_media_service.dart';
 import 'home/home_screen.dart';
 import 'library/library_screen.dart';
 import 'player/player_shell.dart';
@@ -150,7 +152,9 @@ class _ShellScreenState extends State<ShellScreen>
         SettingsState.instance.reduceMotion ||
         MediaQuery.disableAnimationsOf(context)) {
       _dockTarget = target;
-      _dockController.value = target;
+      if (_dockController.isAnimating || _dockController.value != target) {
+        _dockController.value = target;
+      }
       return;
     }
     if (_dockTarget == target &&
@@ -175,7 +179,7 @@ class _ShellScreenState extends State<ShellScreen>
     setState(() {});
   }
 
-  final List<int> _tabDepths = [0, 0, 0, 0];
+  final List<int> _tabDepths = [0, 0, 0, 0, 0];
   final List<int> _tabHistory = [];
   DateTime? _lastBackPress;
   final GlobalKey<PlayerShellState> _playerShellKey =
@@ -187,30 +191,32 @@ class _ShellScreenState extends State<ShellScreen>
     GlobalKey<NavigatorState>(),
     GlobalKey<NavigatorState>(),
     GlobalKey<NavigatorState>(),
+    GlobalKey<NavigatorState>(),
   ];
 
   late final List<Widget> _tabNavigators = [
     _buildTabNav(0, const HomeScreen()),
-    _buildTabNav(1, const DeviceScreen()),
-    _buildTabNav(2, const LibraryScreen()),
-    _buildTabNav(3, SearchScreen(onBack: _onSearchBack)),
+    _buildTabNav(1, const NewScreen()),
+    _buildTabNav(2, const DeviceScreen()),
+    _buildTabNav(3, const LibraryScreen()),
+    _buildTabNav(4, SearchScreen(onBack: _onSearchBack)),
   ];
 
   void _onDockSelect(int i) {
-    if (i == 3) {
-      if (_currentIndex != 3) {
+    if (i == 4) {
+      if (_currentIndex != 4) {
         _prevIndex = _currentIndex;
         // Coming to search from another page: reset search stack to default page
-        if (_navKeys[3].currentState?.canPop() ?? false) {
-          _navKeys[3].currentState?.popUntil((r) => r.isFirst);
+        if (_navKeys[4].currentState?.canPop() ?? false) {
+          _navKeys[4].currentState?.popUntil((r) => r.isFirst);
         }
         SearchNav.phase.value = SearchPhase.off;
-        _select(3);
+        _select(4);
       } else {
         // User is ALREADY on the Search tab:
         // 1. If deep in a pushed subpage (artist, album, etc.), pop back to default landing page
-        if (_navKeys[3].currentState?.canPop() ?? false) {
-          _navKeys[3].currentState?.popUntil((r) => r.isFirst);
+        if (_navKeys[4].currentState?.canPop() ?? false) {
+          _navKeys[4].currentState?.popUntil((r) => r.isFirst);
           SearchNav.phase.value = SearchPhase.off;
           ZenHaptics.light();
           return;
@@ -225,8 +231,8 @@ class _ShellScreenState extends State<ShellScreen>
       }
     } else {
       // Switching to other tabs: reset search stack so returning later shows default page
-      if (_currentIndex == 3 || (_navKeys[3].currentState?.canPop() ?? false)) {
-        _navKeys[3].currentState?.popUntil((r) => r.isFirst);
+      if (_currentIndex == 4 || (_navKeys[4].currentState?.canPop() ?? false)) {
+        _navKeys[4].currentState?.popUntil((r) => r.isFirst);
       }
       SearchNav.phase.value = SearchPhase.off;
       _select(i);
@@ -234,8 +240,8 @@ class _ShellScreenState extends State<ShellScreen>
   }
 
   void _onSearchBack() {
-    if (_navKeys[3].currentState?.canPop() ?? false) {
-      _navKeys[3].currentState?.popUntil((r) => r.isFirst);
+    if (_navKeys[4].currentState?.canPop() ?? false) {
+      _navKeys[4].currentState?.popUntil((r) => r.isFirst);
     }
     SearchNav.phase.value = SearchPhase.off;
     _select(_prevIndex);
@@ -394,6 +400,7 @@ class _ShellScreenState extends State<ShellScreen>
   }
 
   void _onTabDepthChanged(int tabIndex, int depth) {
+    if (tabIndex < 0 || tabIndex >= _tabDepths.length) return;
     _tabDepths[tabIndex] = depth;
     if (tabIndex != _currentIndex) return;
     // Keep bottom navigation dock persistent across all pages and tabs.
@@ -451,7 +458,7 @@ class _ShellScreenState extends State<ShellScreen>
       if (_navKeys[index].currentState?.canPop() ?? false) {
         _navKeys[index].currentState?.popUntil((r) => r.isFirst);
       }
-      if (index == 3) {
+      if (index == 4) {
         SearchNav.phase.value = SearchPhase.off;
       }
       DockVisibility.reset();
@@ -459,24 +466,24 @@ class _ShellScreenState extends State<ShellScreen>
       return;
     }
     // If leaving search tab to another tab, reset search navigator to default
-    if (_currentIndex == 3 && (_navKeys[3].currentState?.canPop() ?? false)) {
-      _navKeys[3].currentState?.popUntil((r) => r.isFirst);
+    if (_currentIndex == 4 && (_navKeys[4].currentState?.canPop() ?? false)) {
+      _navKeys[4].currentState?.popUntil((r) => r.isFirst);
       SearchNav.phase.value = SearchPhase.off;
     }
     // If switching to search tab, ensure it is at default root page
-    if (index == 3) {
-      if (_navKeys[3].currentState?.canPop() ?? false) {
-        _navKeys[3].currentState?.popUntil((r) => r.isFirst);
+    if (index == 4) {
+      if (_navKeys[4].currentState?.canPop() ?? false) {
+        _navKeys[4].currentState?.popUntil((r) => r.isFirst);
       }
       SearchNav.phase.value = SearchPhase.off;
     }
-    if (_currentIndex == 3) {
+    if (_currentIndex == 4) {
       FocusManager.instance.primaryFocus?.unfocus();
     }
     _tabHistory.remove(_currentIndex);
     _tabHistory.add(_currentIndex);
     _currentIndex = index;
-    if (index == 1) {
+    if (index == 2) {
       SystemNotificationService.instance.recordAtlasVisit();
     }
     DockVisibility.reset();
@@ -510,7 +517,7 @@ class _ShellScreenState extends State<ShellScreen>
     }
 
     // If on search tab and typing search is active, dismiss it back to default page.
-    if (_currentIndex == 3 && SearchNav.phase.value == SearchPhase.typing) {
+    if (_currentIndex == 4 && SearchNav.phase.value == SearchPhase.typing) {
       SearchNav.phase.value = SearchPhase.off;
       return;
     }
@@ -599,6 +606,10 @@ class _ShellScreenState extends State<ShellScreen>
 
   void _goToArtist(dynamic trackOrArtist) {
     final Track? t = trackOrArtist is Track ? trackOrArtist : null;
+    if (t != null && t.isLocal) {
+      DeviceScreen.showLocalNavigation(context, t, showAlbum: false, fromPlayer: true);
+      return;
+    }
     final ArtistRef? ref = trackOrArtist is ArtistRef
         ? trackOrArtist
         : (t != null && t.artists.isNotEmpty
@@ -632,6 +643,11 @@ class _ShellScreenState extends State<ShellScreen>
 
   void _goToAlbum(dynamic track) {
     final Track? t = track is Track ? track : null;
+    if (t != null && t.isLocal) {
+      final album = DeviceMediaService.instance.albumFor(t);
+      if (album != null) DeviceScreen.openLocalCollection(context, album, fromPlayer: true);
+      return;
+    }
     final bool isVideoTrack =
         (t != null &&
             (t.isVideo ||
@@ -714,6 +730,7 @@ class _ShellScreenState extends State<ShellScreen>
   Widget build(BuildContext context) {
     final safeBottom = MediaQuery.paddingOf(context).bottom;
     final width = MediaQuery.sizeOf(context).width;
+    final reduceMotion = SettingsState.instance.reduceMotion || MediaQuery.disableAnimationsOf(context);
     final navHeight = _referenceDock ? MusicChromeMetrics.dockHeight(width) : _navHeight;
     final navMargin = _referenceDock ? MusicChromeMetrics.bottomGap : _navMargin;
     final miniGap = _referenceDock ? MusicChromeMetrics.stackGap(width) : _miniGap;
@@ -822,46 +839,22 @@ class _ShellScreenState extends State<ShellScreen>
                           offset: hideDocks
                               ? const Offset(0, 3.0)
                               : Offset.zero,
-                          duration: const Duration(milliseconds: 260),
-                          curve: Curves.easeInOutCubic,
+                          duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 230),
+                          curve: Curves.easeOutCubic,
                           child: AnimatedOpacity(
                             opacity: hideDocks ? 0.0 : 1.0,
-                            duration: const Duration(milliseconds: 200),
+                            duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
+                            curve: Curves.easeOutCubic,
                             child: RepaintBoundary(
                               child: ValueListenableBuilder<double>(
                                 valueListenable: PlayerShell.sheetProgress,
                                 child: ValueListenableBuilder<int>(
                                   valueListenable: _tabIndex,
                                   builder: (_, tabIdx, _) =>
-                                      ValueListenableBuilder<SearchPhase>(
-                                        valueListenable: SearchNav.phase,
-                                        builder: (_, phase, _) => _referenceDock
-                                            ? ReferenceMusicDock(
-                                                height: navHeight,
-                                                index: tabIdx,
-                                                onSelect: _onDockSelect,
-                                              )
-                                            : AppleDock(
-                                                height: navHeight,
-                                                index: tabIdx,
-                                                searchExpanded: false,
-                                                dockProgress: dockProgress,
-                                                onSelect: _onDockSelect,
-                                                onBack: _onSearchBack,
-                                                onSearchTap: () {
-                                                  if (SearchNav.phase.value ==
-                                                      SearchPhase.typing) {
-                                                    SearchNav.phase.value =
-                                                        SearchPhase.off;
-                                                  } else {
-                                                    SearchNav.phase.value =
-                                                        SearchPhase.typing;
-                                                  }
-                                                },
-                                                onRestoreDockTap: () {
-                                                  _moveDock(1.0);
-                                                },
-                                              ),
+                                      ReferenceMusicDock(
+                                        height: navHeight,
+                                        index: tabIdx,
+                                        onSelect: _onDockSelect,
                                       ),
                                 ),
                                 builder: (_, p, child) {
@@ -914,27 +907,154 @@ class _ShellScreenState extends State<ShellScreen>
 
 /// Keeps state and scroll position of all tabs while smoothly animating
 /// tab switches with an Apple-style subtle direction-aware fluid spring and fade.
-class _AnimatedTabStack extends StatelessWidget {
+class _AnimatedTabStack extends StatefulWidget {
   const _AnimatedTabStack({required this.index, required this.children});
 
   final int index;
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) {
-    return IndexedStack(
-      index: index,
-      children: [
-        for (var i = 0; i < children.length; i++)
-          RepaintBoundary(
-            child: DockActiveTabScope(
-              isActive: i == index,
-              child: TickerMode(
-                enabled: i == index,
-                child: children[i],
+  State<_AnimatedTabStack> createState() => _AnimatedTabStackState();
+}
+
+class _AnimatedTabStackState extends State<_AnimatedTabStack>
+    with SingleTickerProviderStateMixin {
+  bool _searchMounted = false;
+  late final AnimationController _controller;
+  late int _activeIndex;
+  int? _outgoingIndex;
+  int _direction = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _activeIndex = widget.index;
+    if (_activeIndex == 4) _searchMounted = true;
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+      value: 1.0,
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.completed && _outgoingIndex != null) {
+          setState(() => _outgoingIndex = null);
+        }
+      });
+  }
+
+  @override
+  void didUpdateWidget(covariant _AnimatedTabStack oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.index != _activeIndex) {
+      if (widget.index == 4) _searchMounted = true;
+      final reduce = SettingsState.instance.reduceMotion ||
+          MediaQuery.disableAnimationsOf(context);
+      _direction = widget.index > _activeIndex ? 1 : -1;
+      if (reduce) {
+        _outgoingIndex = null;
+        _activeIndex = widget.index;
+        _controller.value = 1.0;
+      } else {
+        _outgoingIndex = _activeIndex;
+        _activeIndex = widget.index;
+        _controller.forward(from: 0.0);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Widget _buildTab(int i) {
+    final isActive = i == _activeIndex;
+    final isOutgoing = i == _outgoingIndex;
+    final visible = isActive || isOutgoing;
+
+    final tab = KeyedSubtree(
+      key: ValueKey(i),
+      child: RepaintBoundary(
+        child: DockActiveTabScope(
+          isActive: isActive,
+          child: TickerMode(
+            enabled: visible,
+            child: i == 4 && !_searchMounted
+                ? const SizedBox.shrink()
+                : widget.children[i],
+          ),
+        ),
+      ),
+    );
+
+    if (!visible) {
+      return Offstage(offstage: true, child: tab);
+    }
+
+    if (_outgoingIndex == null) {
+      return tab;
+    }
+
+    return AnimatedBuilder(
+      animation: _controller,
+      child: tab,
+      builder: (context, child) {
+        final t = Curves.easeOutCubic.transform(_controller.value);
+        if (isOutgoing) {
+          final outFade = 1.0 - Curves.easeOut.transform(
+            (_controller.value / 0.72).clamp(0.0, 1.0),
+          );
+          final dx = -16.0 * _direction * t;
+          final scale = 1.0 - 0.016 * t;
+          return IgnorePointer(
+            ignoring: true,
+            child: Opacity(
+              opacity: outFade,
+              child: Transform.translate(
+                offset: Offset(dx, 0),
+                child: Transform.scale(
+                  scale: scale,
+                  alignment: Alignment.center,
+                  child: child,
+                ),
               ),
             ),
+          );
+        }
+
+        final inFade = Curves.easeOut.transform(
+          ((_controller.value - 0.06) / 0.84).clamp(0.0, 1.0),
+        );
+        final dx = 20.0 * _direction * (1.0 - t);
+        final scale = 0.986 + 0.014 * t;
+        return Opacity(
+          opacity: inFade,
+          child: Transform.translate(
+            offset: Offset(dx, 0),
+            child: Transform.scale(
+              scale: scale,
+              alignment: Alignment.center,
+              child: child,
+            ),
           ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final count = widget.children.length;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        for (var i = 0; i < count; i++)
+          if (i != _activeIndex && i != _outgoingIndex) _buildTab(i),
+        if (_outgoingIndex != null &&
+            _outgoingIndex! >= 0 &&
+            _outgoingIndex! < count)
+          _buildTab(_outgoingIndex!),
+        if (_activeIndex >= 0 && _activeIndex < count) _buildTab(_activeIndex),
       ],
     );
   }

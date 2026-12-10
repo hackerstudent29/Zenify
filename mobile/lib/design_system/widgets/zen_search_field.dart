@@ -2,10 +2,6 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../tokens/app_colors.dart';
-import 'pressable_scale.dart';
-import 'spring_kit.dart';
-
 /// The Search tab's field, shared by pages and sheets with their own queries.
 class ZenSearchField extends StatefulWidget {
   const ZenSearchField({
@@ -50,21 +46,19 @@ class ZenSearchField extends StatefulWidget {
 }
 
 class _ZenSearchFieldState extends State<ZenSearchField> {
-  static const _searchIcon = Icon(
-    CupertinoIcons.search,
-    size: 19,
-    color: AppColors.textTertiary,
-  );
-
-  static const _hintStyle = TextStyle(
-    fontFamily: 'SF Pro',
-    fontWeight: FontWeight.w500,
-    color: AppColors.textTertiary,
-    letterSpacing: -0.1,
-  );
-
   FocusNode? _ownedFocus;
+
   FocusNode get _focus => widget.focusNode ?? (_ownedFocus ??= FocusNode());
+
+  static const _hintColor = Color(0xFF8E8E93);
+
+  static const _textStyle = TextStyle(
+    fontFamily: 'SF Pro',
+    fontSize: 17,
+    fontWeight: FontWeight.w400,
+    letterSpacing: -.1,
+    color: Colors.white,
+  );
 
   @override
   void dispose() {
@@ -72,145 +66,187 @@ class _ZenSearchFieldState extends State<ZenSearchField> {
     super.dispose();
   }
 
-  Widget _surface(Widget child) => Container(
-    height: ZenSearchField.height,
-    decoration: BoxDecoration(
-      color: const Color(0xFF1C1C1E),
-      borderRadius: BorderRadius.circular(14),
-    ),
-    child: child,
-  );
-
   @override
   Widget build(BuildContext context) {
     final activate = widget.onActivate;
-    if (activate != null) {
-      return PressableScale(
-        scale: 0.98,
-        onTap: activate,
-        child: _surface(
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Row(
-              children: [
-                _searchIcon,
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    widget.placeholder,
-                    style: _hintStyle.copyWith(fontSize: 15.5),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
+    final launcher = activate != null;
+    final controller = widget.controller;
 
-    final controller = widget.controller!;
-    final onBack = widget.onBack;
-    return _surface(
-      Material(
+    final field = Container(
+      height: ZenSearchField.height,
+      decoration: BoxDecoration(
+        color: const Color(0xFF242426),
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: Material(
         type: MaterialType.transparency,
         child: Row(
           children: [
-            if (onBack != null)
-              _action(
-                label: 'Back',
-                icon: Icons.arrow_back_rounded,
-                size: 24,
-                color: AppColors.textPrimary,
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  onBack();
-                },
+            SizedBox(
+              width: 46,
+              height: 46,
+              child: IconButton(
+                padding: EdgeInsets.zero,
+                tooltip: widget.onBack != null ? 'Back' : 'Search',
+                onPressed: launcher
+                    ? activate
+                    : widget.onBack ??
+                          () {
+                            _focus.requestFocus();
+                          },
+                icon: Icon(
+                  widget.onBack != null
+                      ? Icons.arrow_back_rounded
+                      : CupertinoIcons.search,
+                  size: 22,
+                  color: widget.onBack != null ? Colors.white : _hintColor,
+                ),
+              ),
+            ),
+            if (launcher)
+              Expanded(
+                child: Text(
+                  widget.placeholder,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _textStyle.copyWith(color: _hintColor),
+                ),
               )
             else ...[
-              const SizedBox(width: 14),
-              _searchIcon,
-              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: controller!,
+                  focusNode: _focus,
+                  autofocus: widget.autofocus,
+                  textInputAction: TextInputAction.search,
+                  autocorrect: false,
+                  cursorColor: const Color(0xFF0A84FF),
+                  maxLines: 1,
+                  style: _textStyle,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    contentPadding: EdgeInsets.zero,
+                    hintText: widget.placeholder,
+                    hintMaxLines: 1,
+                    hintStyle: _textStyle.copyWith(color: _hintColor),
+                  ),
+                  onChanged: widget.onChanged,
+                  onSubmitted: widget.onSubmitted,
+                ),
+              ),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: controller,
+                builder: (_, value, _) {
+                  if (value.text.isEmpty) {
+                    return const SizedBox(width: 8);
+                  }
+                  return SizedBox(
+                    width: 46,
+                    height: 46,
+                    child: IconButton(
+                      padding: EdgeInsets.zero,
+                      tooltip: 'Clear search',
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        size: 22,
+                        color: _hintColor,
+                      ),
+                      onPressed: () {
+                        HapticFeedback.lightImpact();
+                        if (widget.onClear != null) {
+                          widget.onClear!();
+                        } else {
+                          controller.clear();
+                          widget.onChanged?.call('');
+                        }
+                        _focus.requestFocus();
+                      },
+                    ),
+                  );
+                },
+              ),
             ],
-            Expanded(
-              child: TextField(
-                controller: controller,
-                focusNode: _focus,
-                autofocus: widget.autofocus,
-                keyboardType: TextInputType.text,
-                textInputAction: TextInputAction.search,
-                textCapitalization: TextCapitalization.none,
-                autocorrect: false,
-                cursorColor: const Color(0xFF0A84FF),
-                maxLines: 1,
-                style: const TextStyle(
-                  fontFamily: 'SF Pro',
-                  fontSize: 17,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textPrimary,
-                  letterSpacing: -0.2,
-                ),
-                decoration: InputDecoration(
-                  isDense: true,
-                  border: InputBorder.none,
-                  contentPadding: EdgeInsets.zero,
-                  hintText: widget.placeholder,
-                  hintMaxLines: 1,
-                  hintStyle: _hintStyle.copyWith(fontSize: 16),
-                ),
-                onChanged: widget.onChanged,
-                onSubmitted: widget.onSubmitted,
-              ),
-            ),
-            ValueListenableBuilder<TextEditingValue>(
-              valueListenable: controller,
-              builder: (context, value, _) => SpringPop(
-                visible: value.text.isNotEmpty,
-                child: _action(
-                  label: 'Clear search',
-                  icon: Icons.close_rounded,
-                  size: 22,
-                  color: AppColors.textSecondary,
-                  onTap: () {
-                    HapticFeedback.lightImpact();
-                    final onClear = widget.onClear;
-                    if (onClear != null) {
-                      onClear();
-                    } else {
-                      controller.clear();
-                      widget.onChanged?.call('');
-                    }
-                    _focus.requestFocus();
-                  },
-                ),
-              ),
-            ),
-            const SizedBox(width: 2),
           ],
         ),
       ),
     );
+
+    return launcher
+        ? GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: activate,
+            child: field,
+          )
+        : field;
+  }
+}
+
+class ZenSearchSliver extends StatelessWidget {
+  const ZenSearchSliver({
+    super.key,
+    required this.controller,
+    required this.hint,
+    required this.onChanged,
+    this.focusNode,
+    this.onSubmitted,
+  });
+
+  final TextEditingController controller;
+  final String hint;
+  final ValueChanged<String> onChanged;
+  final FocusNode? focusNode;
+  final ValueChanged<String>? onSubmitted;
+
+  static const double extent = ZenSearchField.height + 12;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverPersistentHeader(
+      pinned: true,
+      delegate: _ZenSearchSliverDelegate(
+        child: ColoredBox(
+          color: const Color(0xFF101012),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 6, 18, 6),
+            child: ZenSearchField(
+              controller: controller,
+              placeholder: hint,
+              focusNode: focusNode,
+              onChanged: onChanged,
+              onSubmitted: onSubmitted,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ZenSearchSliverDelegate extends SliverPersistentHeaderDelegate {
+  const _ZenSearchSliverDelegate({required this.child});
+
+  final Widget child;
+
+  @override
+  double get minExtent => ZenSearchSliver.extent;
+
+  @override
+  double get maxExtent => ZenSearchSliver.extent;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return SizedBox.expand(child: child);
   }
 
-  Widget _action({
-    required String label,
-    required IconData icon,
-    required double size,
-    required Color color,
-    required VoidCallback onTap,
-  }) => Semantics(
-    label: label,
-    button: true,
-    onTap: onTap,
-    excludeSemantics: true,
-    child: PressableScale(
-      scale: 0.85,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Icon(icon, size: size, color: color),
-      ),
-    ),
-  );
+  @override
+  bool shouldRebuild(covariant _ZenSearchSliverDelegate oldDelegate) {
+    return oldDelegate.child != child;
+  }
 }

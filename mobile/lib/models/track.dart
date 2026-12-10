@@ -37,12 +37,12 @@ class Track {
   }) : language = (language.trim().isNotEmpty
            ? language.toLowerCase().trim()
            : (detectLanguage(title, artist, album) ?? '')),
-       isVideo = isVideo || detectIsVideo(title, album, coverUrl: coverUrl),
-       title = (isVideo || detectIsVideo(title, album, coverUrl: coverUrl))
+       isVideo = isVideo || (source != 'local' && detectIsVideo(title, album, coverUrl: coverUrl)),
+       title = source == 'local' ? title.trim() : (isVideo || detectIsVideo(title, album, coverUrl: coverUrl))
            ? MediaNormalizer.cleanVideoTitle(title, knownArtists: artist)
            : MediaNormalizer.cleanTitle(title),
-       artist = MediaNormalizer.cleanArtistName(artist),
-       album = MediaNormalizer.resolveTrackAlbum(
+       artist = source == 'local' ? artist.trim() : MediaNormalizer.cleanArtistName(artist),
+       album = source == 'local' ? album.trim() : MediaNormalizer.resolveTrackAlbum(
          album,
          rawTitle: title,
          isVideo: isVideo || detectIsVideo(title, album, coverUrl: coverUrl),

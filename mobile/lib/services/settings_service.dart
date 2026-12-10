@@ -171,6 +171,9 @@ class SettingsState extends ChangeNotifier {
   bool _reduceMotion = false;
   bool get reduceMotion => _reduceMotion;
 
+  bool _dockSliderPill = true;
+  bool get dockSliderPill => _dockSliderPill;
+
   // system | dark | light
   String _themeMode = 'dark';
   String get themeMode => _themeMode;
@@ -333,6 +336,7 @@ class SettingsState extends ChangeNotifier {
     );
     _beatReactiveBleed = _prefs.getBool('zen_beat_reactive_bleed') ?? true;
     _reduceMotion = _prefs.getBool('zen_reduce_motion') ?? false;
+    _dockSliderPill = _prefs.getBool('zen_dock_slider_pill') ?? true;
     _themeMode = _prefs.getString('zen_theme_mode') ?? 'dark';
     _glassEffects = _prefs.getBool('zen_glass_effects') ?? true;
     _glassFluidity = _prefs.getDouble('zen_glass_fluidity') ?? 1.0;
@@ -841,6 +845,13 @@ class SettingsState extends ChangeNotifier {
     if (_reduceMotion == val) return;
     _reduceMotion = val;
     _prefs.setBool('zen_reduce_motion', val);
+    notifyListeners();
+  }
+
+  void setDockSliderPill(bool val) {
+    if (_dockSliderPill == val) return;
+    _dockSliderPill = val;
+    _prefs.setBool('zen_dock_slider_pill', val);
     notifyListeners();
   }
 

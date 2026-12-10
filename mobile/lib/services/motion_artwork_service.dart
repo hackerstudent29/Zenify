@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../models/track.dart';
 import 'artist_service.dart';
+import 'tidal_service.dart';
 import 'zen_player.dart' show AudioPlayer;
 
 typedef _Cached<T> = ({T value, DateTime until});
@@ -18,6 +19,7 @@ class MotionArtworkService {
   final _canvas = _CommunityCanvasIndex();
   final _tracks = <String, _Cached<String?>>{};
   final _trackRequests = <String, Future<String?>>{};
+  static const _tidalEndpoint = String.fromEnvironment('ZENIFY_TIDAL_MOTION_URL');
   static final _artistSeparators = RegExp(
     r"\s*,\s*|\s*&\s*|\s+×\s+|\s+x\s+|\b(?:feat|ft|featuring|with|con)\b",
     caseSensitive: false,
@@ -71,80 +73,115 @@ class MotionArtworkService {
     final title = _normalize(track.title);
     final album = _normalize(track.album);
     final artists = _normalize(credits.join(' '));
-    if (title.isEmpty || artists.isEmpty || artists == 'unknown artist') return null;
-    final key = jsonEncode([track.id, title, artists, album]);
-    final now = DateTime.now();
-    final cached = _tracks.remove(key);
-    if (cached != null && now.isBefore(cached.until)) {
-      _tracks[key] = cached;
-      return cached.value;
+    if (title.isEmpty || artists.isEmpty || artists == 'unknown artist') {
+      return null;
     }
+    final primaryArtist = track.artists.isNotEmpty &&
+            track.artists.first.name.trim().isNotEmpty
+        ? track.artists.first.name.trim()
+        : credits.first;
+    final key = jsonEncode(['track', track.id, title, artists, album]);
+    return _cachedResolve(key, () async {
+      final hasAlbum = !_unknownAlbums.contains(album);
+      // 1. Check Apple Music first, then fall back to TIDAL / community canvas.
+      final appleUrl = _appleClip(
+        await ArtistService.instance.fetchAppleMusicAlbumMotionVideo(
+          hasAlbum ? track.album : track.title,
+          artist: primaryArtist,
+        ),
+      );
+      if (appleUrl != null) return appleUrl;
 
+      final tidalFallback =
+          await TidalService.instance.fetchMotionArtwork(
+            kind: 'track',
+            title: track.title,
+            artist: primaryArtist,
+          ) ??
+          await _tidalClip({
+            'kind': 'track',
+            'title': track.title,
+            'artist': primaryArtist,
+            if (hasAlbum) 'album': track.album,
+            if (track.durationSeconds > 0) 'duration': '${track.durationSeconds}',
+          });
+      if (tidalFallback != null) return tidalFallback;
+
+      final indexed = hasAlbum
+          ? await _canvas.find('t|$title|$artists|$album', 'a|$artists|$album')
+          : (track: null, album: null);
+      return indexed.track ?? indexed.album;
+    });
+  }
+
+  Future<String?> resolveRelease(
+    String title,
+    String artist, {
+    bool isSingle = false,
+  }) async {
+    if (title.trim().isEmpty || artist.trim().isEmpty ||
+        await AudioPlayer.isMeteredConnection()) return null;
+    final key = jsonEncode(['release', _normalize(title), _normalize(artist), isSingle]);
+    return _cachedResolve(key, () async =>
+        _appleClip(ArtistService.getCachedAlbumMotionVideo(title, artist: artist)) ??
+        _appleClip(await ArtistService.instance.fetchAppleMusicAlbumMotionVideo(title, artist: artist)) ??
+        await TidalService.instance.fetchMotionArtwork(
+          kind: 'release',
+          title: title,
+          artist: artist,
+        ) ??
+        await _tidalClip({
+          'kind': 'release',
+          'title': title,
+          'artist': artist,
+          'single': '$isSingle',
+        }));
+  }
+
+  Future<String?> _cachedResolve(String key, Future<String?> Function() lookup) {
+    final cached = _tracks.remove(key);
+    if (cached != null && DateTime.now().isBefore(cached.until)) {
+      _tracks[key] = cached;
+      return Future.value(cached.value);
+    }
     return _trackRequests.putIfAbsent(key, () async {
       try {
-        final hasAlbum = !_unknownAlbums.contains(album);
-        final index = hasAlbum
-            ? await _canvas.find('t|$title|$artists|$album', 'a|$artists|$album')
-            : (track: null, album: null);
-        final apple = index.track == null && index.album == null
-            ? await ArtistService.instance.fetchAppleMusicAlbumMotionVideo(
-                hasAlbum ? track.album : track.title,
-                artist: credits.first,
-              )
-            : null;
-        final tidal = index.track == null && index.album == null && apple == null
-            ? await _fetchTidalVideoCover(track.title, credits.first)
-            : null;
-        final url = index.track ?? index.album ?? _appleClip(apple) ?? tidal;
+        final url = await lookup();
         final lifetime = url == null
-            ? const Duration(minutes: 10)
-            : const Duration(hours: 4);
+            ? const Duration(minutes: 5)
+            : const Duration(hours: 1);
         _tracks[key] = (value: url, until: DateTime.now().add(lifetime));
         if (_tracks.length > 200) _tracks.remove(_tracks.keys.first);
         return url;
+      } catch (_) {
+        return null;
       } finally {
         _trackRequests.remove(key);
       }
     });
   }
 
-  static const _tidalToken = 'vNVdglQOjFJJGG2U';
-
-  Future<String?> _fetchTidalVideoCover(String title, String artist) async {
-    final cleanTitle = _normalize(title);
-    final cleanArtist = _normalize(artist);
-    if (cleanTitle.isEmpty || cleanArtist.isEmpty) return null;
+  Future<String?> _tidalClip(Map<String, String> query) async {
+    final endpoint = Uri.tryParse(_tidalEndpoint);
+    if (endpoint == null || !endpoint.isScheme('https') ||
+        endpoint.host.isEmpty || endpoint.userInfo.isNotEmpty) return null;
     try {
-      final uri = Uri.https('api.tidal.com', '/v1/search', {
-        'query': '${title.trim()} ${artist.trim()}',
-        'limit': '5',
-        'types': 'TRACKS',
-        'countryCode': 'US',
-      });
-      final res = await http
-          .get(uri, headers: const {'X-Tidal-Token': _tidalToken})
-          .timeout(const Duration(milliseconds: 2500));
-      if (res.statusCode != 200) return null;
-      final decoded = jsonDecode(res.body);
-      if (decoded is! Map) return null;
-      final tracks = decoded['tracks'];
-      final items = (tracks is Map ? tracks['items'] : decoded['items']);
-      if (items is! List) return null;
-      for (final item in items) {
-        if (item is! Map) continue;
-        final itemTitle = _normalize(item['title']?.toString() ?? '');
-        if (!itemTitle.contains(cleanTitle) && !cleanTitle.contains(itemTitle)) {
-          continue;
-        }
-        final album = item['album'];
-        final uuid = (album is Map ? album['videoCover'] : null)?.toString().trim() ?? '';
-        if (uuid.isEmpty || !uuid.contains('-')) continue;
-        final parts = uuid.split('-').where((p) => p.isNotEmpty).toList();
-        if (parts.length < 4) continue;
-        return 'https://resources.tidal.com/videos/${parts.join('/')}/1280x1280.mp4';
-      }
-    } catch (_) {}
-    return null;
+      final response = await http.get(endpoint.replace(queryParameters: {
+        ...endpoint.queryParameters,
+        ...query,
+      }), headers: const {'Accept': 'application/json'})
+          .timeout(const Duration(seconds: 8));
+      if (response.statusCode != 200 || response.bodyBytes.length > 8192) return null;
+      final decoded = jsonDecode(response.body);
+      final value = decoded is Map ? decoded['url'] : null;
+      final url = value is String ? Uri.tryParse(value) : null;
+      return url != null && url.isScheme('https') &&
+              url.host == 'resources.tidal.com' && url.userInfo.isEmpty && url.port == 443
+          ? url.toString()
+          : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   List<Track> artistSeeds(String artist, Iterable<Track> tracks) {
@@ -168,8 +205,15 @@ class MotionArtworkService {
   }) async {
     if (await AudioPlayer.isMeteredConnection() || !isActive()) return null;
 
-    final dedicated = _appleClip(
-      await ArtistService.instance.fetchAppleMusicArtistMotionVideo(name),
+    final dedicated = await _cachedResolve(
+      jsonEncode(['artist', name.trim()]),
+      () async =>
+          _appleClip(await ArtistService.instance.fetchAppleMusicArtistMotionVideo(name)) ??
+          await TidalService.instance.fetchMotionArtwork(
+            kind: 'artist',
+            title: name,
+          ) ??
+          await _tidalClip({'kind': 'artist', 'artist': name}),
     );
     if (!isActive()) return null;
     if (dedicated != null) return dedicated;

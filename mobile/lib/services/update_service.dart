@@ -10,6 +10,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../design_system/tokens/app_colors.dart';
 import 'api_service.dart';
+import '../design_system/widgets/zen_menu_route.dart';
 import 'dock_visibility.dart';
 import 'system_notification_service.dart';
 
@@ -209,7 +210,15 @@ class UpdateService {
   }
 
   /// Displays an Apple Music / Zenify styled modal bottom sheet detailing the update.
-  void showUpdateSheet(BuildContext context, UpdateInfo info) {
+  void showUpdateSheet(BuildContext context, UpdateInfo info, {bool configuredMenu = false}) {
+    if (configuredMenu && !info.isForceUpdate) {
+      ZenMenuRoute.show<void>(
+        context: context,
+        autoFloating: false,
+        builder: (_) => _UpdateSheetContent(info: info, inMenu: true),
+      );
+      return;
+    }
     final dockToken = DockVisibility.acquire(
       hideNav: true,
       hideMini: true,
@@ -235,7 +244,8 @@ class UpdateService {
 }
 
 class _UpdateSheetContent extends StatefulWidget {
-  const _UpdateSheetContent({required this.info});
+  const _UpdateSheetContent({required this.info, this.inMenu = false});
+  final bool inMenu;
   final UpdateInfo info;
 
   @override
@@ -256,24 +266,15 @@ class _UpdateSheetContentState extends State<_UpdateSheetContent> {
     final info = widget.info;
     final maxHeight = MediaQuery.of(context).size.height * 0.88;
 
-    return BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-      child: Container(
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        padding: EdgeInsets.fromLTRB(22, 16, 22, MediaQuery.of(context).padding.bottom + 18),
-        decoration: const BoxDecoration(
-          color: Color(0xF21C1C1E),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
-          border: Border(
-            top: BorderSide(color: Color(0x33FFFFFF), width: 0.6),
-          ),
-        ),
+    final body = Container(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      padding: EdgeInsets.fromLTRB(22, 16, 22, MediaQuery.paddingOf(context).bottom + 18),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Grab handle (only if dismissible)
-            if (!info.isForceUpdate)
+            if (!info.isForceUpdate && !widget.inMenu)
               Center(
                 child: Container(
                   width: 36,
@@ -636,6 +637,17 @@ class _UpdateSheetContentState extends State<_UpdateSheetContent> {
             ),
           ],
         ),
+    );
+    if (widget.inMenu) return SizedBox(width: double.infinity, child: body);
+    return BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          color: Color(0xF21C1C1E),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+          border: Border(top: BorderSide(color: Color(0x33FFFFFF), width: .6)),
+        ),
+        child: body,
       ),
     );
   }
