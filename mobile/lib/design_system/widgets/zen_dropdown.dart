@@ -1313,13 +1313,15 @@ class _ActionMenuRow extends StatelessWidget {
                           fontSize: 15.5,
                           color: color,
                         ),
-                        maxLines: 2,
+                        maxLines: 1,
+                        softWrap: false,
                         overflow: TextOverflow.ellipsis,
                       ),
                       if (item.subtitle != null)
                         Text(
                           item.subtitle!,
-                          maxLines: 2,
+                          maxLines: 1,
+                          softWrap: false,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontFamily: 'SF Pro',
@@ -1371,6 +1373,9 @@ class _CompactMenu<T> extends StatelessWidget {
                     Expanded(
                       child: Text(
                         opt.label,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontFamily: 'SF Pro',
                           fontSize: 15,

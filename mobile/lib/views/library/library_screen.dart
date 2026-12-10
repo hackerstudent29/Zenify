@@ -80,21 +80,24 @@ double _collectionGridInset(BuildContext context) =>
     : 20;
 
 SliverGridDelegateWithFixedCrossAxisCount _gridDelegate(BuildContext context) {
+  final width = MediaQuery.sizeOf(context).width;
+  final textHeight = MediaQuery.textScalerOf(context).scale(42) + 16;
   if (AlbumPlaylistCards.classic(context)) {
-    final grid = AlbumPlaylistCards.grid(MediaQuery.sizeOf(context).width);
+    final grid = AlbumPlaylistCards.grid(width);
     return SliverGridDelegateWithFixedCrossAxisCount(
       crossAxisCount: grid.columns,
       crossAxisSpacing: AlbumPlaylistCards.gap,
       mainAxisSpacing: AlbumPlaylistCards.gap,
-      mainAxisExtent:
-          grid.width + MediaQuery.textScalerOf(context).scale(38) + 10,
+      mainAxisExtent: grid.width + textHeight,
     );
   }
-  return const SliverGridDelegateWithFixedCrossAxisCount(
+  final inset = _collectionGridInset(context);
+  final tileWidth = math.max(0.0, (width - inset * 2 - 16) / 2);
+  return SliverGridDelegateWithFixedCrossAxisCount(
     crossAxisCount: 2,
     crossAxisSpacing: 16,
     mainAxisSpacing: 16,
-    childAspectRatio: 0.70,
+    mainAxisExtent: tileWidth + textHeight,
   );
 }
 
@@ -1067,6 +1070,7 @@ Widget _page({
   double revealOffset = 50,
   VoidCallback? onOpenProfile,
   Widget Function(ScrollController)? headerActions,
+  Widget? stickyHeader,
   required List<Widget> slivers,
 }) => _LibraryPageShell(
   title: title,
@@ -1076,6 +1080,7 @@ Widget _page({
   revealOffset: revealOffset,
   headerActions: headerActions,
   onOpenProfile: onOpenProfile,
+  stickyHeader: stickyHeader,
   slivers: slivers,
 );
 
@@ -1088,6 +1093,7 @@ class _LibraryPageShell extends StatefulWidget {
     this.revealOffset = 50,
     this.headerActions,
     this.onOpenProfile,
+    this.stickyHeader,
     required this.slivers,
   });
 
@@ -1098,6 +1104,7 @@ class _LibraryPageShell extends StatefulWidget {
   final double revealOffset;
   final Widget Function(ScrollController)? headerActions;
   final VoidCallback? onOpenProfile;
+  final Widget? stickyHeader;
   final List<Widget> slivers;
 
   @override
@@ -1128,18 +1135,26 @@ class _LibraryPageShellState extends State<_LibraryPageShell> {
             children: [
               Positioned.fill(
                 top: headerBottom,
-                child: CustomScrollView(
-                  controller: _sc,
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  physics: const ClampingScrollPhysics(
-                    parent: AlwaysScrollableScrollPhysics(),
-                  ),
-                  slivers: [
-                    ...widget.slivers,
-                    SliverToBoxAdapter(
-                      child: SizedBox(
-                        height: 180 + MediaQuery.paddingOf(context).bottom,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (widget.stickyHeader != null) widget.stickyHeader!,
+                    Expanded(
+                      child: CustomScrollView(
+                        controller: _sc,
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        physics: const ClampingScrollPhysics(
+                          parent: AlwaysScrollableScrollPhysics(),
+                        ),
+                        slivers: [
+                          ...widget.slivers,
+                          SliverToBoxAdapter(
+                            child: SizedBox(
+                              height: 180 + MediaQuery.paddingOf(context).bottom,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -1754,21 +1769,28 @@ class _PlaylistsPageState extends State<_PlaylistsPage> {
           title: 'Playlists',
           previous: 'Library',
           trailing: const _PlaylistCreateButton(),
-          slivers: [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(17, 8, 17, 12),
+          stickyHeader: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(17, 8, 17, 6),
                 child: Text(
                   'Playlists',
                   style: _t(34, w: FontWeight.w700, ls: -.6),
                 ),
               ),
-            ),
-            ZenSearchSliver(
-              controller: _q,
-              hint: 'Find in Playlists',
-              onChanged: (_) => setState(() {}),
-            ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 6, 18, 6),
+                child: ZenSearchField(
+                  controller: _q,
+                  placeholder: 'Find in Playlists',
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+            ],
+          ),
+          slivers: [
             if (lists.isEmpty)
               SliverToBoxAdapter(
                 child: _Empty(
@@ -2487,12 +2509,28 @@ class _ArtistsPageState extends State<_ArtistsPage> {
       return _page(
         title: 'Artists',
         previous: 'Library',
+        stickyHeader: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(17, 8, 17, 6),
+              child: Text(
+                'Artists',
+                style: _t(34, w: FontWeight.w700, ls: -.6),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 6, 18, 6),
+              child: ZenSearchField(
+                controller: _q,
+                placeholder: 'Find in Artists',
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+          ],
+        ),
         slivers: [
-          ZenSearchSliver(
-            controller: _q,
-            hint: 'Find in Artists',
-            onChanged: (_) => setState(() {}),
-          ),
           if (followed.isEmpty)
             SliverToBoxAdapter(
               child: Padding(
@@ -2632,12 +2670,28 @@ class _AlbumsPageState extends State<_AlbumsPage> {
       return _page(
         title: 'Albums',
         previous: 'Library',
+        stickyHeader: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(17, 8, 17, 6),
+              child: Text(
+                'Albums',
+                style: _t(34, w: FontWeight.w700, ls: -.6),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 6, 18, 6),
+              child: ZenSearchField(
+                controller: _q,
+                placeholder: 'Find in Albums',
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+          ],
+        ),
         slivers: [
-          ZenSearchSliver(
-            controller: _q,
-            hint: 'Find in Albums',
-            onChanged: (_) => setState(() {}),
-          ),
           if (saved.isEmpty)
             SliverToBoxAdapter(
               child: Padding(

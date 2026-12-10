@@ -207,28 +207,30 @@ class ZenSearchSliver extends StatelessWidget {
     return SliverPersistentHeader(
       pinned: true,
       delegate: _ZenSearchSliverDelegate(
-        child: ColoredBox(
-          color: const Color(0xFF101012),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 6, 18, 6),
-            child: ZenSearchField(
-              controller: controller,
-              placeholder: hint,
-              focusNode: focusNode,
-              onChanged: onChanged,
-              onSubmitted: onSubmitted,
-            ),
-          ),
-        ),
+        controller: controller,
+        hint: hint,
+        focusNode: focusNode,
+        onChanged: onChanged,
+        onSubmitted: onSubmitted,
       ),
     );
   }
 }
 
 class _ZenSearchSliverDelegate extends SliverPersistentHeaderDelegate {
-  const _ZenSearchSliverDelegate({required this.child});
+  const _ZenSearchSliverDelegate({
+    required this.controller,
+    required this.hint,
+    required this.onChanged,
+    this.focusNode,
+    this.onSubmitted,
+  });
 
-  final Widget child;
+  final TextEditingController controller;
+  final String hint;
+  final ValueChanged<String> onChanged;
+  final FocusNode? focusNode;
+  final ValueChanged<String>? onSubmitted;
 
   @override
   double get minExtent => ZenSearchSliver.extent;
@@ -242,11 +244,24 @@ class _ZenSearchSliverDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    return SizedBox.expand(child: child);
+    return SizedBox.expand(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 6, 18, 6),
+        child: ZenSearchField(
+          controller: controller,
+          placeholder: hint,
+          focusNode: focusNode,
+          onChanged: onChanged,
+          onSubmitted: onSubmitted,
+        ),
+      ),
+    );
   }
 
   @override
   bool shouldRebuild(covariant _ZenSearchSliverDelegate oldDelegate) {
-    return oldDelegate.child != child;
+    return oldDelegate.controller != controller ||
+        oldDelegate.hint != hint ||
+        oldDelegate.focusNode != focusNode;
   }
 }

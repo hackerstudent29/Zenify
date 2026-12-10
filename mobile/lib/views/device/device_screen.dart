@@ -361,8 +361,6 @@ class DeviceScreen extends StatefulWidget {
 class _DeviceScreenState extends State<DeviceScreen> {
   final ScrollController _sc = ScrollController();
   final TextEditingController _query = TextEditingController();
-  final GlobalKey _searchSlotKey = GlobalKey();
-  final GlobalKey _stackKey = GlobalKey();
   int _tabIndex = -1; // For You, songs, videos, playlists, artists, albums, folders
   _DeviceSort _sort = _DeviceSort.recent;
   String? _selectedFolder;
@@ -652,38 +650,46 @@ class _DeviceScreenState extends State<DeviceScreen> {
           child: Scaffold(
             backgroundColor: Colors.black,
             body: Stack(
-              key: _stackKey,
               children: [
-                CustomScrollView(
-                  controller: _sc,
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  physics: const BouncingScrollPhysics(
-                    parent: AlwaysScrollableScrollPhysics(),
-                  ),
-                  slivers: [
-                    SliverToBoxAdapter(
-                      child: SizedBox(height: brandedRootHeaderExtent(context)),
-                    ),
-                    CupertinoSliverRefreshControl(
-                      onRefresh: () async {
-                        HapticFeedback.lightImpact();
-                        if (tabPermOk) {
-                          await svc.scan(force: true);
-                        } else {
-                          await svc.requestPermissionAndScan(force: true);
-                        }
-                      },
-                    ),
-                    const SliverToBoxAdapter(child: BrandedPageTitle(title: 'Radio')),
-                    SliverToBoxAdapter(child: _editorialTabs()),
-                    if (showStickySearch)
-                      SliverToBoxAdapter(
-                        child: SizedBox(
-                          key: _searchSlotKey,
-                          height: _StickyOfflineSearch.height,
+                Positioned.fill(
+                  top: brandedRootHeaderExtent(context),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const BrandedPageTitle(title: 'Radio'),
+                      _editorialTabs(),
+                      if (showStickySearch)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 6, 18, 6),
+                          child: ZenSearchField(
+                            controller: _query,
+                            autofocus: _searchOpen,
+                            placeholder: searchPlaceholder,
+                            onChanged: (_) => setState(() {}),
+                            onClear: () => setState(() {}),
+                          ),
                         ),
-                      ),
+                      Expanded(
+                        child: CustomScrollView(
+                          controller: _sc,
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          physics: const BouncingScrollPhysics(
+                            parent: AlwaysScrollableScrollPhysics(),
+                          ),
+                          slivers: [
+                            CupertinoSliverRefreshControl(
+                              onRefresh: () async {
+                                HapticFeedback.lightImpact();
+                                if (tabPermOk) {
+                                  await svc.scan(force: true);
+                                } else {
+                                  await svc.requestPermissionAndScan(
+                                    force: true,
+                                  );
+                                }
+                              },
+                            ),
                     if (_searchOpen && _query.text.trim().isNotEmpty) ...[
                       ..._offlineSearch(svc),
                     ] else if (_tabIndex == -1) ...[
@@ -856,20 +862,12 @@ class _DeviceScreenState extends State<DeviceScreen> {
                       ),
                     ],
                     SliverToBoxAdapter(child: SizedBox(height: bottomPad)),
-                  ],
-                ),
-                if (showStickySearch)
-                  _StickyOfflineSearch(
-                    scroll: _sc,
-                    slotKey: _searchSlotKey,
-                    stackKey: _stackKey,
-                    pinTop: brandedRootHeaderExtent(context),
-                    controller: _query,
-                    autofocus: _searchOpen,
-                    placeholder: searchPlaceholder,
-                    onChanged: (_) => setState(() {}),
-                    onClear: () => setState(() {}),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
+                ),
                 Positioned(
                   top: 0,
                   left: 0,
