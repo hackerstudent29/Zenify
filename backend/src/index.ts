@@ -269,6 +269,7 @@ import { libraryRoutes } from './routes/library.routes';
 import { discoveryRoutes } from './routes/discovery.routes';
 import { databaseAdminRoutes } from './routes/database-admin.routes';
 import { lyricsPipelineRoutes } from './routes/lyrics-pipeline.routes';
+import { tidalRoutes } from './routes/tidal.routes';
 import { feedbackRoutes } from './routes/feedback.routes';
 
 server.register(authMiddleware);
@@ -335,6 +336,7 @@ server.register(feedbackRoutes, { prefix: '/api/me' });
 server.register(discoveryRoutes, { prefix: '/api/discover' });
 server.register(databaseAdminRoutes, { prefix: '/api/admin/database' });
 server.register(lyricsPipelineRoutes, { prefix: '/api' });
+server.register(tidalRoutes, { prefix: '/api/tidal' });
 
 server.get('/health', async () => {
     return { status: 'ok' };

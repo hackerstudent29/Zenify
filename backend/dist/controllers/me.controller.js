@@ -41,7 +41,7 @@ const listeningBatchSchema = zod_1.z.object({
     })).min(1).max(200),
 });
 const updateLyricsSyncSchema = zod_1.z.object({
-    offsetMs: zod_1.z.number().int().min(-15000).max(15000),
+    offsetMs: zod_1.z.number().int().min(-60000).max(60000),
 });
 class MeController {
     authService;

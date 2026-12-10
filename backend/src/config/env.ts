@@ -22,7 +22,7 @@ const envSchema = z.object({
     CLOUDINARY_API_KEY: z.string().optional(),
     CLOUDINARY_API_SECRET: z.string().optional(),
     NODE_ENV: z.enum(['development', 'production', 'test']).default((process.env.HEROKU_APP_ID || process.env.RAILWAY_ENVIRONMENT_NAME) ? 'production' : 'development'),
-    ZENWALLET_API_KEY: z.string(),
+    ZENWALLET_API_KEY: z.string().optional(),
     ZENWALLET_PUBLIC_KEY: z.string().optional(),
     ZENWALLET_MERCHANT_ID: z.string().optional(),
     ZENWALLET_MERCHANT_JWT: z.string().optional(), // JWT token from ZenPay merchant login
@@ -52,6 +52,8 @@ const envSchema = z.object({
     AI_GATEWAY_MODEL: z.string().optional().default('openai/gpt-4o-mini'),
     DEEPGRAM_API_KEY: z.string().optional(),
     BETTER_LYRICS_API_KEY: z.string().optional(),
+    TIDAL_CLIENT_ID: z.string().optional(),
+    TIDAL_CLIENT_SECRET: z.string().optional(),
     APIFY_API_TOKEN: z.string().optional(),
     FEATURE_TOGETHER: z.string().optional().default('true').transform(v => v === 'true' || v === '1'),
     FEATURE_FOLLOW: z.string().optional().default('true').transform(v => v === 'true' || v === '1'),
