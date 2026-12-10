@@ -25,7 +25,7 @@ class MediaActionSurface extends StatelessWidget {
           onSurfaceVariant: fg.withValues(alpha: .65));
       return ConstrainedBox(
         constraints: BoxConstraints(maxHeight: maxHeight ?? MediaQuery.sizeOf(context).height * .85),
-        child: AppleGlass(borderRadius: radius, tint: glass.dropdownTint, shadow: false,
+        child: AppleGlass(borderRadius: radius, tint: glass.dropdownTint, overrideConfig: glass.dropdownConfig, shadow: false,
           child: Theme(
             data: Theme.of(context).copyWith(colorScheme: scheme,
               iconTheme: IconThemeData(color: fg),

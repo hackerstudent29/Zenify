@@ -4027,7 +4027,9 @@ class PlayerState extends ChangeNotifier
             CrossfadeController.instance.session.value != null &&
             _pendingLyricsToken == token;
         if (!holding) {
-          _lyricsCompletedToken = token;
+          if (userRequested || _lyricsLines.isNotEmpty) {
+            _lyricsCompletedToken = token;
+          }
           if (_isLoadingLyrics) {
             _isLoadingLyrics = false;
             notifyListeners();

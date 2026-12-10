@@ -638,9 +638,7 @@ class _TrackActionSheetContentState extends State<_TrackActionSheetContent> {
             source: 'current',
           )
         : LyricsService.instance.getCachedSync(effectiveTrack.id);
-    final bool canViewLyrics =
-        !isVideoTrack &&
-        (!isActiveTrack || player!.hasLyrics || player.isLoadingLyrics);
+    final bool canViewLyrics = !isVideoTrack;
     final bool lyricsCheckedKnown =
         isVideoTrack || (isActiveTrack && !player!.isLoadingLyrics);
 

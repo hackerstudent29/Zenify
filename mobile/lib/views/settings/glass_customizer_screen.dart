@@ -48,6 +48,17 @@ class DockAppearanceChoices extends StatelessWidget {
         const SizedBox(height: 16),
         const _DropdownPresentationChoices(),
         const SizedBox(height: 16),
+        const Text(
+          'Dropdown glass style',
+          style: TextStyle(
+            color: Colors.white70,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
+        const _DropdownMaterialChoices(),
+        const SizedBox(height: 16),
         ListenableBuilder(
           listenable: SettingsState.instance,
           builder: (_, _) {
@@ -857,6 +868,45 @@ class _ForegroundPickerRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _DropdownMaterialChoices extends StatelessWidget {
+  const _DropdownMaterialChoices();
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = LiquidGlassController.instance;
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (_, _) {
+        final current = controller.dropdownMaterialId;
+        const choices = [
+          ('follow', 'Follow Glass Style', 'Match the main glass material', Icons.auto_awesome_outlined),
+          ('music_frost', 'Music Frost', 'Dark charcoal with a soft blur', Icons.album_outlined),
+          ('silk', 'Silk Glass', 'Clear transmission with a subtle edge', Icons.blur_on_rounded),
+          ('liquid', 'Liquid Glass', 'Clear glass with refraction', Icons.water_drop_outlined),
+          ('soft', 'Soft Glass', 'Balanced blur and contrast', Icons.tonality_rounded),
+          ('frosted', 'Frosted', 'More blur and less visible detail', Icons.ac_unit_rounded),
+          ('black', 'Solid', 'Flat colour', CupertinoIcons.square_fill),
+        ];
+        return _Group(
+          children: [
+            for (final (id, title, subtitle, icon) in choices)
+              _ChoiceRow(
+                title: title,
+                subtitle: subtitle,
+                selected: current == id,
+                leading: Icon(icon, color: Colors.white70, size: 18),
+                onTap: () {
+                  lgHaptic(tick: true);
+                  controller.setDropdownMaterial(id);
+                },
+              ),
+          ],
+        );
+      },
     );
   }
 }

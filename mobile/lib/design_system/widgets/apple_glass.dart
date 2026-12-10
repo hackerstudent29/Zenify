@@ -248,6 +248,7 @@ class LiquidGlassController extends ChangeNotifier {
   static const _fgHeaderKey = 'zenify_fg_header';
   static const _fgDropdownKey = 'zenify_fg_dropdown';
   static const _tintDropdownKey = 'zenify_tint_dropdown';
+  static const _dropdownMaterialKey = 'zenify_glass_dropdown_material';
   static const _menuKey = 'zenify_glass_menu_presentation';
   final ValueNotifier<GlassMenuPresentation> menuPresentation =
       ValueNotifier(GlassMenuPresentation.auto);
@@ -270,6 +271,17 @@ class LiquidGlassController extends ChangeNotifier {
   String headerForegroundId = 'auto';
   String dropdownForegroundId = 'auto';
   String dropdownTintId = 'none';
+  String dropdownMaterialId = 'follow';
+
+  static const dropdownMaterialIds = <String>{
+    'follow',
+    'music_frost',
+    'silk',
+    'liquid',
+    'soft',
+    'frosted',
+    'black',
+  };
 
   Color get dockForeground =>
       ChromeForegrounds.ids[dockForegroundId]?.$2 ?? c.foreground;
@@ -277,13 +289,18 @@ class LiquidGlassController extends ChangeNotifier {
       ChromeForegrounds.ids[miniPlayerForegroundId]?.$2 ?? c.foreground;
   Color get headerForeground =>
       ChromeForegrounds.ids[headerForegroundId]?.$2 ?? c.foreground;
-  Color get dropdownForeground =>
-      ChromeForegrounds.ids[dropdownForegroundId]?.$2 ??
-      (c.isSolid
-          ? (c.solidColor.computeLuminance() > .45
-                ? const Color(0xFF1C1C1E)
-                : Colors.white)
-          : c.foreground);
+  LiquidGlassConfig get dropdownConfig => dropdownMaterialId == 'follow'
+      ? c
+      : configForPreset(dropdownMaterialId);
+  Color get dropdownForeground {
+    final cfg = dropdownConfig;
+    return ChromeForegrounds.ids[dropdownForegroundId]?.$2 ??
+        (cfg.isSolid
+            ? (cfg.solidColor.computeLuminance() > .45
+                  ? const Color(0xFF1C1C1E)
+                  : Colors.white)
+            : cfg.foreground);
+  }
   Color? get dropdownTint => GlassTints.ids[dropdownTintId]?.$2;
   LiquidGlassConfig c = LiquidGlassConfig();
   Timer? _debounce;
@@ -326,6 +343,10 @@ class LiquidGlassController extends ChangeNotifier {
       final drt = p.getString(_tintDropdownKey);
       if (drt != null && GlassTints.ids.containsKey(drt)) {
         dropdownTintId = drt;
+      }
+      final drm = p.getString(_dropdownMaterialKey);
+      if (drm != null && dropdownMaterialIds.contains(drm)) {
+        dropdownMaterialId = drm;
       }
       final raw = p.getString(_key);
       if (!_edited && raw != null) {
@@ -415,6 +436,18 @@ class LiquidGlassController extends ChangeNotifier {
     } catch (_) {}
   }
 
+  Future<void> setDropdownMaterial(String id) async {
+    if (!dropdownMaterialIds.contains(id) || dropdownMaterialId == id) {
+      return;
+    }
+    dropdownMaterialId = id;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_dropdownMaterialKey, id);
+    } catch (_) {}
+  }
+
   void _save() {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 260), () async {
@@ -481,7 +514,7 @@ class LiquidGlassController extends ChangeNotifier {
 
   void setStyle(double v) => edit((c) => c.applyStyle(v));
 
-  void preset(String id) {
+  static LiquidGlassConfig configForPreset(String id) {
     final n = id == 'music_frost'
         ? LiquidGlassConfig.musicFrost()
         : LiquidGlassConfig();
@@ -525,8 +558,12 @@ class LiquidGlassController extends ChangeNotifier {
         n.applyStyle(.88);
         break;
     }
+    return n;
+  }
+
+  void preset(String id) {
     _edited = true;
-    c = n;
+    c = configForPreset(id);
     notifyListeners();
     _save();
   }
@@ -534,6 +571,7 @@ class LiquidGlassController extends ChangeNotifier {
   void reset() {
     dropdownForegroundId = 'auto';
     dropdownTintId = 'none';
+    dropdownMaterialId = 'follow';
     preset('liquid');
   }
 }
@@ -955,6 +993,7 @@ class AppleGlass extends StatelessWidget {
     this.overrideBaseColor,
     this.overrideBlur,
     this.overrideSpecularRim,
+    this.overrideConfig,
     this.interactive = false,
     this.musicChrome = false,
     this.onTap,
@@ -970,6 +1009,7 @@ class AppleGlass extends StatelessWidget {
   final String? overrideBaseColor;
   final double? overrideBlur;
   final bool? overrideSpecularRim;
+  final LiquidGlassConfig? overrideConfig;
   final bool interactive;
   final bool musicChrome;
   final VoidCallback? onTap;
@@ -979,7 +1019,7 @@ class AppleGlass extends StatelessWidget {
     return ListenableBuilder(
       listenable: LiquidGlassController.instance,
       builder: (context, _) {
-        var c = LiquidGlassController.instance.c;
+        var c = overrideConfig ?? LiquidGlassController.instance.c;
         if (overrideBlur != null ||
             overrideSpecularRim == false ||
             overrideFluidity != null ||
