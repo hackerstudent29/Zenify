@@ -23,6 +23,7 @@ Future<void> showStudioFxSheet(BuildContext context, {Offset? anchor, bool confi
       context: context,
       anchor: anchor,
       autoFloating: false,
+        allowAdaptive: false,
       width: 390,
       builder: (_) => const StudioFxSheet(inMenu: true),
     );

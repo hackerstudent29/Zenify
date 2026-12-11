@@ -1476,11 +1476,19 @@ class _AlbumScreenState extends State<AlbumScreen>
     final heroSpace = fullBleedMotion
         ? heroH - releaseUnit(context, 88)
         : artTop + insetH + releaseUnit(context, 18);
-    final searchHeaderBottom =
-        math.max(top + 4, releaseUnit(context, 51)) +
-        releaseUnit(context, 32) +
-        6;
-    final query = _albumQuery.text.trim().toLowerCase();
+    final isPlaylist = _isPlaylistView;
+    // Album and single releases show their full track list without search.
+    // Keep the existing search for playlist and music-video releases.
+    final showReleaseSearch =
+        !_isSingleReleaseView && (isPlaylist || _isVideoAlbum);
+    final searchHeaderBottom = showReleaseSearch
+        ? math.max(top + 4, releaseUnit(context, 51)) +
+            releaseUnit(context, 32) +
+            6
+        : 0.0;
+    final query = showReleaseSearch
+        ? _albumQuery.text.trim().toLowerCase()
+        : '';
     final visibleTrackIndices = <int>[
       for (var i = 0; i < _tracks.length; i++)
         if (query.isEmpty ||
@@ -1489,7 +1497,6 @@ class _AlbumScreenState extends State<AlbumScreen>
           i,
     ];
 
-    final isPlaylist = _isPlaylistView;
     final backdropMode = context.select<SettingsState, String>(
       (s) => isPlaylist ? s.playlistBackdropMode : s.albumBackdropMode,
     );
@@ -1834,7 +1841,7 @@ class _AlbumScreenState extends State<AlbumScreen>
                   ),
 
                   // Independent lazy slivers: no offscreen track animation controllers.
-                  if (_tracks.isNotEmpty)
+                  if (showReleaseSearch && _tracks.isNotEmpty)
                     ZenSearchSliver(
                       controller: _albumQuery,
                       hint: 'Find in ${_isVideoAlbum ? "Videos" : "Album"}',

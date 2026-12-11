@@ -16,7 +16,7 @@ import 'lyrics_service.dart';
 import 'stream_resolver_service.dart';
 import '../data/datasources/catalog_datasource.dart';
 
-const kCacheSchema = 10;
+const kCacheSchema = 11;
 
 /// One-time cache wipe that runs at app start before any network call.
 /// Idempotent: stores `cache_schema` in SharedPreferences.
@@ -26,10 +26,24 @@ Future<void> runCacheMigration() async {
     final currentSchema = p.getInt('cache_schema') ?? 0;
     if (currentSchema >= kCacheSchema) return;
 
-    if (kDebugMode)
+    if (kDebugMode) {
       debugPrint(
-        '[CacheMigration] Running one-time migration (schema $kCacheSchema)...',
+        '[CacheMigration] Running one-time migration (schema $currentSchema -> $kCacheSchema)...',
       );
+    }
+
+    // Schema 11+: Fresh-start cache clear for lyrics, songs/streams, artwork & discovery
+    // while strictly preserving user history, downloads, favorites, playlists, and settings.
+    if (currentSchema >= 10) {
+      await _clearNonUserCachesOnly(p);
+      await p.setInt('cache_schema', kCacheSchema);
+      if (kDebugMode) {
+        debugPrint(
+          '[CacheMigration] Non-destructive cache reset completed (schema $kCacheSchema).',
+        );
+      }
+      return;
+    }
 
     // 1) Dart in-memory catalog, artist, explore & InnerTube caches + visitor data
     InnerTubeTransport.instance.clearCache();
@@ -125,4 +139,69 @@ Future<void> runCacheMigration() async {
   } catch (e) {
     if (kDebugMode) debugPrint('[CacheMigration] Migration error: $e');
   }
+}
+
+Future<void> _clearNonUserCachesOnly(SharedPreferences p) async {
+  InnerTubeTransport.instance.clearCache();
+  InnerTubeService.instance.clearCache();
+  ArtistService.clearCache(keepAvatars: false);
+  ApiService.clearCache();
+  CatalogDataSource.clear();
+  StreamResolverService.instance.clearCache();
+
+  for (final k in const [
+    'zenify_yt_visitor_data',
+    'innertube_visitor_data',
+    'zenify_home_cache',
+    'zenify_explore_cache',
+    'zenify_recommendations_cache',
+    'zenify_persisted_artist_avatars_v1',
+    'search_recent_meta_v1',
+  ]) {
+    await p.remove(k);
+  }
+
+  final matchRegex = RegExp(
+    r'stream|resolved|saavn|backend|cdn|zenify_search_|recommend|home_feed|explore_cache|lyrics_cache|zenify_artist_|zenify_track_',
+    caseSensitive: false,
+  );
+  // Preserve listening history & play counts/time even if key contains zenify_track_
+  const preservedKeys = {
+    'zenify_track_play_counts_v1',
+    'zenify_track_listened_ms_v1',
+    'zenify_artist_play_counts_v1',
+    'zenify_listening_history_v1',
+    'zenify_listening_sessions_v1',
+    'zenify_total_listening_ms_v1',
+    'zenify_listen_journal_sync_offset_v1',
+    'library_v1',
+    'library_legacy_backup',
+  };
+  for (final k in p.getKeys().toList()) {
+    if (preservedKeys.contains(k)) continue;
+    if (matchRegex.hasMatch(k)) {
+      await p.remove(k);
+    }
+  }
+
+  PaintingBinding.instance.imageCache.clear();
+  PaintingBinding.instance.imageCache.clearLiveImages();
+  try {
+    await DefaultCacheManager().emptyCache();
+  } catch (_) {}
+  try {
+    final tmpDir = await getTemporaryDirectory();
+    final thumbnails = Directory('${tmpDir.path}/device_art');
+    if (await thumbnails.exists()) await thumbnails.delete(recursive: true);
+  } catch (_) {}
+
+  try {
+    await const MethodChannel('zenify/audio').invokeMethod('clearAllCaches');
+  } catch (_) {}
+  try {
+    await const MethodChannel('zenify/innertube').invokeMethod('clearCache');
+  } catch (_) {}
+  try {
+    await LyricsService.instance.clearAllLyricsCache();
+  } catch (_) {}
 }

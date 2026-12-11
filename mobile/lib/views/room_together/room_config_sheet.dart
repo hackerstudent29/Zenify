@@ -1,14 +1,35 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../design_system/apple/apple_kit.dart';
 import '../../design_system/apple/apple_tokens.dart';
 import '../../design_system/widgets/zen_dropdown.dart';
 import '../../models/room_models.dart';
+
+/// Full-screen create page, using the same validated room configuration.
+Future<RoomConfig?> showRoomConfigPage(BuildContext context, {required String mode, required String hostName}) =>
+    Navigator.of(context).push<RoomConfig>(CupertinoPageRoute<RoomConfig>(builder: (_) => _CreatePage(mode: mode, hostName: hostName)));
+
+class _CreatePage extends StatefulWidget {
+  const _CreatePage({required this.mode, required this.hostName});
+  final String mode, hostName;
+  @override
+  State<_CreatePage> createState() => _CreatePageState();
+}
+class _CreatePageState extends State<_CreatePage> {
+  final _scroll = ScrollController();
+  @override
+  void dispose() { _scroll.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => Scaffold(backgroundColor: AT.bg,
+    body: SafeArea(child: _ConfigBody(scroll: _scroll, mode: widget.mode, hostName: widget.hostName, fullPage: true)));
+}
 
 /// Shows the creation sheet. Returns a validated config or null if dismissed.
 Future<RoomConfig?> showRoomConfigSheet(BuildContext context, {required String mode, required String hostName}) {
@@ -21,7 +42,8 @@ Future<RoomConfig?> showRoomConfigSheet(BuildContext context, {required String m
 }
 
 class _ConfigBody extends StatefulWidget {
-  const _ConfigBody({required this.scroll, required this.mode, required this.hostName});
+  const _ConfigBody({required this.scroll, required this.mode, required this.hostName, this.fullPage = false});
+  final bool fullPage;
   final ScrollController scroll;
   final String mode;
   final String hostName;
@@ -30,7 +52,7 @@ class _ConfigBody extends StatefulWidget {
 }
 
 class _ConfigBodyState extends State<_ConfigBody> {
-  late final RoomConfig _c = RoomConfig(mode: widget.mode, name: "${widget.hostName}'s room");
+  late final RoomConfig _c = RoomConfig(mode: widget.mode, durationMinutes: 60, name: "${widget.hostName}'s room");
   late final TextEditingController _name = TextEditingController(text: _c.name);
   final TextEditingController _pw = TextEditingController();
   bool _review = false;
@@ -74,6 +96,7 @@ class _ConfigBodyState extends State<_ConfigBody> {
       setState(() => _error = err);
       return;
     }
+    if (widget.fullPage) { Navigator.of(context).pop(_c); return; }
     setState(() {
       _error = null;
       _review = true;
@@ -81,10 +104,85 @@ class _ConfigBodyState extends State<_ConfigBody> {
     if (widget.scroll.hasClients) widget.scroll.jumpTo(0);
   }
 
+  Future<void> _openPresets() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('zen_room_presets_v1');
+    final list = raw == null
+        ? <Map<String, dynamic>>[]
+        : (jsonDecode(raw) as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+    if (!mounted) return;
+    await AppleSheet.show<void>(
+      context,
+      initial: .55,
+      builder: (ctx, sc) => ListView(
+        controller: sc,
+        children: [
+          SheetHeader(title: 'Room Presets', subtitle: 'Configuration only', onClose: () => Navigator.pop(ctx)),
+          GroupedSection(
+            children: [
+              AppleRow(
+                leading: const IconTile(CupertinoIcons.bookmark_fill, color: AT.accent),
+                title: 'Save current as preset',
+                onTap: () async {
+                  final next = {
+                    'name': _c.mode == 'collab' ? 'Jam (${_c.maxParticipants})' : 'DJ (${_c.maxParticipants})',
+                    'mode': _c.mode,
+                    'isPublic': _c.isPublic,
+                    'maxParticipants': _c.maxParticipants,
+                    'durIdx': _durIdx,
+                    'inviteMode': _c.inviteMode.name,
+                  };
+                  list.insert(0, next);
+                  await prefs.setString('zen_room_presets_v1', jsonEncode(list.take(8).toList()));
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (mounted) appleToast(context, 'Preset saved');
+                },
+              ),
+            ],
+          ),
+          if (list.isNotEmpty)
+            GroupedSection(
+              title: 'Saved presets',
+              children: [
+                for (final p in list)
+                  AppleRow(
+                    title: p['name']?.toString() ?? 'Preset',
+                    subtitle: '${p['mode'] == 'collab' ? 'Jam' : 'DJ'} · ${p['isPublic'] == true ? 'Public' : 'Private'}',
+                    chevron: true,
+                    onTap: () {
+                      setState(() {
+                        _c.mode = p['mode']?.toString() ?? 'dj';
+                        _c.isPublic = p['isPublic'] == true;
+                        _c.maxParticipants = (p['maxParticipants'] as num?)?.toInt() ?? 12;
+                        _durIdx = (p['durIdx'] as num?)?.toInt().clamp(0, DurationPreset.all.length - 1) ?? 1;
+                        _c.inviteMode = InviteMode.values.firstWhere(
+                          (m) => m.name == p['inviteMode'],
+                          orElse: () => InviteMode.open,
+                        );
+                        _c.permissions = RoomConfig.defaultPermissions(_c.mode);
+                        _c.normalize();
+                      });
+                      Navigator.pop(ctx);
+                    },
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(children: [
-      SheetHeader(
+      if (widget.fullPage) Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          CircleIconButton(icon: CupertinoIcons.chevron_left, onTap: () => Navigator.pop(context)),
+          const Spacer(),
+          TextButton(onPressed: _openPresets, child: const Text('Presets', style: TextStyle(color: AT.accent, fontWeight: FontWeight.w600))),
+        ]),
+        const SizedBox(height: 12), const Text('Create Room', style: AT.largeTitle), const SizedBox(height: 4), const Text('Your room. Your music.', style: AT.subhead),
+      ])) else SheetHeader(
         title: _review ? 'Review' : 'New Room',
         leading: _review ? CircleIconButton(icon: CupertinoIcons.chevron_left, size: 32, iconSize: 15, onTap: () => setState(() => _review = false)) : null,
         onClose: () => Navigator.of(context).pop(),
@@ -116,8 +214,8 @@ class _ConfigBodyState extends State<_ConfigBody> {
             SpringPressable(
               onTap: _pickCover,
               child: Container(
-                width: 84,
-                height: 84,
+                width: 68,
+                height: 68,
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(color: AT.fill, borderRadius: BorderRadius.circular(AT.rLg)),
                 child: _c.coverPath == null
@@ -150,7 +248,16 @@ class _ConfigBodyState extends State<_ConfigBody> {
             child: Text(_error!, style: AT.footnote.copyWith(color: AT.red)),
           ),
 
-        GroupedSection(title: 'Session', children: [
+        if (widget.fullPage) GroupedSection(title: 'Room mode', children: [
+          for (final option in ['collab', 'dj']) AppleRow(
+            title: option == 'collab' ? 'Jam' : 'DJ',
+            subtitle: option == 'collab' ? 'Everyone can contribute' : 'Music controlled by DJs',
+            leading: Icon(option == 'collab' ? CupertinoIcons.person_2 : CupertinoIcons.music_note, color: AT.accent),
+            trailing: Icon(_c.mode == option ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle, color: _c.mode == option ? AT.accent : AT.label3),
+            onTap: () => setState(() { if (_c.mode != option) { _c.mode = option; _c.permissions = RoomConfig.defaultPermissions(option); _c.normalize(); } }),
+          ),
+        ]),
+        GroupedSection(title: 'Room settings', children: [
           AppleRow(
             title: 'Participants',
             subtitle: 'Up to ${_c.maxParticipants} people',
@@ -250,7 +357,7 @@ class _ConfigBodyState extends State<_ConfigBody> {
 
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
-          child: PillButton(label: 'Review', expand: true, onTap: _goReview),
+          child: PillButton(label: widget.fullPage ? 'Create Room' : 'Review', expand: true, onTap: _goReview),
         ),
       ],
     );

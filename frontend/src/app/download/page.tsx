@@ -85,9 +85,9 @@ export default function DownloadPage() {
                 "@id": "https://listenzenify.vercel.app/download#mobile-app",
                 name: "Zenify Music Player",
                 operatingSystem: "Android",
-                softwareVersion: "1.11.24",
-                datePublished: "2026-12-05",
-                fileSize: "16.9 MB",
+                softwareVersion: "1.11.25",
+                datePublished: "2026-12-11",
+                fileSize: "101.9 MB",
                 applicationCategory: "MultimediaApplication",
                 applicationSubCategory: "Music & Audio",
                 downloadUrl: "https://listenzenify.vercel.app/downloads/zenify.apk",
@@ -96,7 +96,7 @@ export default function DownloadPage() {
                 offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
                 publisher: { "@id": "https://listenzenify.vercel.app/#organization" },
                 releaseNotes:
-                  "v1.11.24 Build 2038: New Offline local media tab (isolated local phone songs & videos with zero internet usage), Adaptive Auto-Crossfade with 22+ styles & visual curve previews, upgraded lyrics engine & per-track timing sync, and ArtMesh player backdrop.",
+                  "v1.11.25 (Stable, Build 2039): Room Together V2 with real LiveKit Hi-Fi voice chat & Smart Voice Ducking, selectable synced lyrics providers with instant reload, auto-advance lyrics fix on mobile data, Radio 4-worker cover art extraction, Realme Liquid Glass defaults, Cloud Settings sync, and fresh-start cache reset.",
                 featureList: [
                   "Pristine 320kbps Clean CDN Audio",
                   "Sound Atlas Interactive Map (177 Countries, 76 Cities, 11 Live Country Charts)",
@@ -108,15 +108,15 @@ export default function DownloadPage() {
                   "Replay & Insights (27 Metrics), 16 Story Templates, Song Credits & Pure OLED Mode",
                 ],
                 description:
-                  "Free ad-free Android music and 4K video player (v1.11.24, Build 2038) with 320kbps streaming, Sound Atlas (177 countries), 22+ adaptive crossfades, Offline local media tab, Room Together, native Studio FX DSP, and synced lyrics.",
+                  "Free ad-free Android music and 4K video player (v1.11.25 Stable, Build 2039) with 320kbps streaming, Room Together V2 & LiveKit Hi-Fi voice chat, selectable synced lyrics providers, Sound Atlas (177 countries), 22+ adaptive crossfades, Offline local media tab, and native Studio FX DSP.",
               },
               {
                 "@type": "HowTo",
                 "@id": "https://listenzenify.vercel.app/download#install-android",
-                name: "How to Install Zenify v1.11.24 on Android",
+                name: "How to Install Zenify v1.11.25 on Android",
                 totalTime: "PT2M",
                 step: [
-                  { "@type": "HowToStep", position: 1, name: "Download the Zenify APK", text: "Download zenify-v1.11.24.apk or the Universal APK from listenzenify.vercel.app/download." },
+                  { "@type": "HowToStep", position: 1, name: "Download the Zenify APK", text: "Download zenify-v1.11.25.apk or the Universal APK from listenzenify.vercel.app/download." },
                   { "@type": "HowToStep", position: 2, name: "Open APK in Chrome or Files", text: "Tap the completed APK file in your Android notification shade or Downloads folder." },
                   { "@type": "HowToStep", position: 3, name: "Allow Unknown Apps for Installer", text: "Grant Allow from this source if Android prompts during your first sideload installation." },
                   { "@type": "HowToStep", position: 4, name: "Install and Launch Zenify", text: "Tap Install and open Zenify (com.zenify.mobile) to stream ad-free music globally." },
@@ -145,7 +145,7 @@ export default function DownloadPage() {
           <motion.div variants={rise} className="space-y-4">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand/10 border border-brand/20 text-brand text-[11px] font-bold uppercase tracking-wider">
               <Sparkles size={13} className="text-brand" />
-              <span>Mobile Release v1.1.22 Available</span>
+              <span>Mobile Release v1.11.25 Stable Available</span>
             </div>
 
             <h1 className="text-3xl sm:text-4xl md:text-5xl font-black font-sans uppercase tracking-tight text-white leading-tight">
@@ -189,7 +189,7 @@ export default function DownloadPage() {
                     className="h-12 px-6 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-brand text-xs font-bold uppercase tracking-widest transition-all active:scale-95 flex items-center justify-center gap-3 cursor-pointer shadow-lg hover:border-brand/40"
                   >
                     <Download size={18} className="text-brand shrink-0" />
-                    <span>Download APK ({latestRelease.arm64Size || "16.9 MB"})</span>
+                    <span>Download APK ({latestRelease.arm64Size || "101.9 MB"})</span>
                   </a>
 
                   <a
@@ -199,7 +199,7 @@ export default function DownloadPage() {
                     className="h-12 px-5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/90 text-xs font-semibold tracking-wider transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <Download size={15} className="text-zinc-400" />
-                    <span>Universal ({latestRelease.universalSize || "38.7 MB"})</span>
+                    <span>Universal ({latestRelease.universalSize || "142.5 MB"})</span>
                   </a>
 
                   <Link
@@ -520,7 +520,7 @@ export default function DownloadPage() {
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
                 <span className="text-zinc-500 font-medium">Release Version</span>
-                <span className="text-white">v1.11.24 (Build 2038) — December 5, 2026</span>
+                <span className="text-white">v1.11.25 (Build 2039 — Stable) — December 11, 2026</span>
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
                 <span className="text-zinc-500 font-medium">Package Format</span>
@@ -528,15 +528,15 @@ export default function DownloadPage() {
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
                 <span className="text-zinc-500 font-medium">File Size</span>
-                <span className="text-white">16.9 MB (ARM64) • 38.7 MB (Universal)</span>
+                <span className="text-white">101.9 MB (ARM64) • 142.5 MB (Universal)</span>
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
                 <span className="text-zinc-500 font-medium">ARM64 Package</span>
-                <span className="text-white font-mono text-[11px] break-all">zenify-v1.11.24.apk</span>
+                <span className="text-white font-mono text-[11px] break-all">zenify-v1.11.25.apk</span>
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
                 <span className="text-zinc-500 font-medium">Universal Package</span>
-                <span className="text-white font-mono text-[11px] break-all">zenify-v1.11.24-universal.apk</span>
+                <span className="text-white font-mono text-[11px] break-all">zenify-v1.11.25-universal.apk</span>
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
                 <span className="text-zinc-500 font-medium">Minimum Operating System</span>
@@ -547,9 +547,9 @@ export default function DownloadPage() {
                 <span className="text-white">Flutter 3.44.2 • Dart 3.12.2 • Kotlin • AndroidX Media3 ExoPlayer 1.9.2</span>
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
-                <span className="text-zinc-500 font-medium">What&apos;s Included in v1.11.24</span>
+                <span className="text-zinc-500 font-medium">What&apos;s Included in v1.11.25</span>
                 <span className="text-zinc-300 leading-relaxed">
-                  Live InnerTube Home personalization &amp; YT Music Related-tab Smart Queue, Offline tab with isolated Favorites &amp; zero internet usage, Adaptive Auto-Crossfade with 22+ styles &amp; typewriter track-name transitions, lag-free word-by-word lyrics with fixed tap-to-seek &amp; crossfade continuation, Profile GitHub/Updates links, and storage &amp; battery optimizations.
+                  Room Together V2 (8-screen social listening suite) with real LiveKit Hi-Fi voice chat &amp; Smart Voice Ducking, selectable synced lyrics providers with instant live reload &amp; auto-advance mobile data fix, Radio 4-worker local cover extraction, compact Home &amp; Library search polish, Realme Liquid Glass defaults, Cloud Settings sync, and non-destructive fresh-start cache reset.
                 </span>
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">

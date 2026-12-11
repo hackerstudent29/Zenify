@@ -89,6 +89,7 @@ class _CrossfadeStyleSectionState extends State<CrossfadeStyleSection> {
         context: context,
         anchor: anchor,
         autoFloating: false,
+        title: 'Transition Style',
         options: [
           for (final style in CrossfadeStyle.values) (value: style.id, label: style.label),
         ],
@@ -137,6 +138,7 @@ class _CrossfadeStyleSectionState extends State<CrossfadeStyleSection> {
   ) async {
     final choice = await ZenDropdown.showPicker<CrossfadePreviewPair>(
       context: context,
+      title: 'Preview Songs',
       anchor: anchor,
       options: [
         for (final pair in pairs)

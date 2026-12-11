@@ -126,6 +126,9 @@ class SettingsState extends ChangeNotifier {
   String _lyricsDefaultScript = 'original';
   String get lyricsDefaultScript => _lyricsDefaultScript;
 
+  String _preferredLyricsProvider = 'auto';
+  String get preferredLyricsProvider => _preferredLyricsProvider;
+
   double _lyricsScale = 1.0;
   double get lyricsScale => _lyricsScale;
 
@@ -171,7 +174,7 @@ class SettingsState extends ChangeNotifier {
   bool _reduceMotion = false;
   bool get reduceMotion => _reduceMotion;
 
-  bool _dockSliderPill = true;
+  bool _dockSliderPill = false;
   bool get dockSliderPill => _dockSliderPill;
 
   // system | dark | light
@@ -183,21 +186,21 @@ class SettingsState extends ChangeNotifier {
 
   // ==================== GLASS & SURFACE STYLING ====================
   // 0.0 (solid matte) to 1.0 (ultra-fluid liquid glass)
-  double _glassFluidity = 1.0;
+  double _glassFluidity = 0.715;
   double get glassFluidity => _glassFluidity;
 
   // 'fluid' | 'frosted' | 'grey' | 'black' | 'custom'
-  String _glassStyle = 'fluid';
+  String _glassStyle = 'custom';
   String get glassStyle => _glassStyle;
 
   // 'default' | 'black' | 'grey' | 'crimson'
   String _glassBaseColor = 'default';
   String get glassBaseColor => _glassBaseColor;
 
-  double _glassBlur = 5.0;
+  double _glassBlur = 28.0;
   double get glassBlur => _glassBlur;
 
-  bool _glassSpecularRim = true;
+  bool _glassSpecularRim = false;
   bool get glassSpecularRim => _glassSpecularRim;
 
   bool _hapticsEnabled = true;
@@ -318,6 +321,7 @@ class SettingsState extends ChangeNotifier {
     _sleepFadeOut = _prefs.getBool('zen_sleep_fade_out') ?? true;
     _resumeWhereLeftOff = _prefs.getBool('zen_resume_where_left_off') ?? true;
     _lyricsDefaultScript = _prefs.getString('zen_lyrics_script') ?? 'original';
+    _preferredLyricsProvider = _prefs.getString('zen_lyrics_provider') ?? 'auto';
     _lyricsScale = _prefs.getDouble('zen_lyrics_scale') ?? 1.0;
 
     _accentColor = _prefs.getString('zen_accent_color') ?? 'crimson';
@@ -336,14 +340,14 @@ class SettingsState extends ChangeNotifier {
     );
     _beatReactiveBleed = _prefs.getBool('zen_beat_reactive_bleed') ?? true;
     _reduceMotion = _prefs.getBool('zen_reduce_motion') ?? false;
-    _dockSliderPill = _prefs.getBool('zen_dock_slider_pill') ?? true;
+    _dockSliderPill = _prefs.getBool('zen_dock_slider_pill') ?? false;
     _themeMode = _prefs.getString('zen_theme_mode') ?? 'dark';
     _glassEffects = _prefs.getBool('zen_glass_effects') ?? true;
-    _glassFluidity = _prefs.getDouble('zen_glass_fluidity') ?? 1.0;
-    _glassStyle = _prefs.getString('zen_glass_style') ?? 'fluid';
+    _glassFluidity = _prefs.getDouble('zen_glass_fluidity') ?? 0.715;
+    _glassStyle = _prefs.getString('zen_glass_style') ?? 'custom';
     _glassBaseColor = _prefs.getString('zen_glass_base_color') ?? 'default';
-    _glassBlur = _prefs.getDouble('zen_glass_blur') ?? 5.0;
-    _glassSpecularRim = _prefs.getBool('zen_glass_specular_rim') ?? true;
+    _glassBlur = _prefs.getDouble('zen_glass_blur') ?? 28.0;
+    _glassSpecularRim = _prefs.getBool('zen_glass_specular_rim') ?? false;
     _hapticsEnabled = _prefs.getBool('zen_haptics_enabled') ?? true;
 
     _emailNotifications = _prefs.getBool('zen_email_notif') ?? false;
@@ -479,6 +483,14 @@ class SettingsState extends ChangeNotifier {
           _prefs.setString('zen_lyrics_script', _lyricsDefaultScript);
         });
 
+        applyIfNewer('preferredLyricsProvider', s['preferredLyricsProvider'], () {
+          final p = s['preferredLyricsProvider']?.toString();
+          if (p != null && p.isNotEmpty) {
+            _preferredLyricsProvider = p;
+            _prefs.setString('zen_lyrics_provider', p);
+          }
+        });
+
         applyIfNewer('saveListeningHistory', s['saveListeningHistory'], () {
           _saveListeningHistory = s['saveListeningHistory'] != false;
           _prefs.setBool('zen_save_history', _saveListeningHistory);
@@ -521,6 +533,235 @@ class SettingsState extends ChangeNotifier {
           });
         }
 
+        applyIfNewer('streamAudioQuality', s['streamAudioQuality'], () {
+          final q = s['streamAudioQuality']?.toString();
+          if (q != null && q.isNotEmpty) {
+            _audioQuality = q;
+            _prefs.setString('zen_audio_quality', q);
+            AudioPlayer.setGlobalAudioQuality(q);
+          }
+        });
+
+        applyIfNewer('videoQuality', s['videoQuality'], () {
+          final q = s['videoQuality']?.toString();
+          if (q != null && q.isNotEmpty) {
+            _videoQuality = q;
+            _prefs.setString('zen_video_quality', q);
+            AudioPlayer.setGlobalVideoQuality(q);
+          }
+        });
+
+        applyIfNewer('imageQuality', s['imageQuality'], () {
+          final q = s['imageQuality']?.toString();
+          if (q != null && q.isNotEmpty) {
+            _imageQuality = q;
+            _prefs.setString('zen_image_quality', q);
+          }
+        });
+
+        applyIfNewer('downloadAudioQuality', s['downloadAudioQuality'], () {
+          final q = s['downloadAudioQuality']?.toString();
+          if (q != null && q.isNotEmpty) {
+            _downloadAudioQuality = q;
+            _prefs.setString('zen_download_audio_quality', q);
+          }
+        });
+
+        applyIfNewer('downloadVideoQuality', s['downloadVideoQuality'], () {
+          final q = s['downloadVideoQuality']?.toString();
+          if (q != null && q.isNotEmpty) {
+            _downloadVideoQuality = q;
+            _prefs.setString('zen_download_video_quality', q);
+          }
+        });
+
+        applyIfNewer('downloadImageQuality', s['downloadImageQuality'], () {
+          final q = s['downloadImageQuality']?.toString();
+          if (q != null && q.isNotEmpty) {
+            _downloadImageQuality = q;
+            _prefs.setString('zen_download_image_quality', q);
+          }
+        });
+
+        applyIfNewer('monoAudio', s['monoAudio'], () {
+          _monoAudio = s['monoAudio'] == true;
+          _prefs.setBool('zen_mono_audio', _monoAudio);
+          ZenPlayer.instance.setMono(_monoAudio);
+        });
+
+        if (s['crossfadeSeconds'] != null) {
+          applyIfNewer('crossfadeSeconds', s['crossfadeSeconds'], () {
+            final sec = (s['crossfadeSeconds'] as num).toInt().clamp(0, 12);
+            _crossfadeSeconds = sec;
+            _prefs.setInt('zen_crossfade_sec', sec);
+            _pushCrossfade();
+          });
+        } else if (s['crossfade'] == false) {
+          applyIfNewer('crossfade', s['crossfade'], () {
+            _crossfadeSeconds = 0;
+            _prefs.setInt('zen_crossfade_sec', 0);
+            _pushCrossfade();
+          });
+        }
+
+        applyIfNewer('crossfadeStyle', s['crossfadeStyle'], () {
+          final style = s['crossfadeStyle']?.toString();
+          if (style != null && style.isNotEmpty) {
+            _crossfadeStyle = style;
+            _prefs.setString('zen_crossfade_style', style);
+            _prefs.setString('crossfadeStyle', style);
+            _pushCrossfade();
+          }
+        });
+
+        applyIfNewer('crossfadeAutoFx', s['crossfadeAutoFx'], () {
+          _crossfadeAutoFx = s['crossfadeAutoFx'] != false;
+          _prefs.setBool('zen_crossfade_auto_fx', _crossfadeAutoFx);
+        });
+
+        if (s['disabledAutoCrossfadeStyles'] is List) {
+          applyIfNewer('disabledAutoCrossfadeStyles', s['disabledAutoCrossfadeStyles'], () {
+            final list = List<String>.from(s['disabledAutoCrossfadeStyles']);
+            _disabledAutoCrossfadeStyles = Set.unmodifiable(list);
+            _prefs.setStringList('zen_crossfade_disabled_auto_styles', list);
+          });
+        }
+
+        applyIfNewer('accentColor', s['accentColor'], () {
+          final c = s['accentColor']?.toString();
+          if (c != null && c.isNotEmpty) {
+            _accentColor = c;
+            _prefs.setString('zen_accent_color', c);
+          }
+        });
+
+        applyIfNewer('dynamicAlbumColors', s['dynamicAlbumColors'], () {
+          _dynamicAlbumColors = s['dynamicAlbumColors'] != false;
+          _prefs.setBool('zen_dynamic_album_colors', _dynamicAlbumColors);
+        });
+
+        applyIfNewer('classicAlbumPlaylistCards', s['classicAlbumPlaylistCards'], () {
+          _classicAlbumPlaylistCards = s['classicAlbumPlaylistCards'] == true;
+          _prefs.setBool(_classicCardsKey, _classicAlbumPlaylistCards);
+        });
+
+        applyIfNewer('fluidMeshBg', s['fluidMeshBg'], () {
+          _fluidMeshBg = s['fluidMeshBg'] != false;
+          _prefs.setBool('zen_fluid_mesh_bg', _fluidMeshBg);
+        });
+
+        applyIfNewer('fullBleedArtworkPlayer', s['fullBleedArtworkPlayer'], () {
+          _fullBleedArtworkPlayer = s['fullBleedArtworkPlayer'] != false;
+          _prefs.setBool('zen_full_bleed_artwork_player', _fullBleedArtworkPlayer);
+        });
+
+        applyIfNewer('albumBackdropMode', s['albumBackdropMode'], () {
+          _albumBackdropMode = _normalizeBackdropMode(s['albumBackdropMode']?.toString());
+          _prefs.setString('zen_album_backdrop_mode', _albumBackdropMode);
+        });
+
+        applyIfNewer('artistBackdropMode', s['artistBackdropMode'], () {
+          _artistBackdropMode = _normalizeBackdropMode(s['artistBackdropMode']?.toString());
+          _prefs.setString('zen_artist_backdrop_mode', _artistBackdropMode);
+        });
+
+        applyIfNewer('playlistBackdropMode', s['playlistBackdropMode'], () {
+          _playlistBackdropMode = _normalizeBackdropMode(s['playlistBackdropMode']?.toString());
+          _prefs.setString('zen_playlist_backdrop_mode', _playlistBackdropMode);
+        });
+
+        applyIfNewer('beatReactiveBleed', s['beatReactiveBleed'], () {
+          _beatReactiveBleed = s['beatReactiveBleed'] != false;
+          _prefs.setBool('zen_beat_reactive_bleed', _beatReactiveBleed);
+        });
+
+        applyIfNewer('reduceMotion', s['reduceMotion'], () {
+          _reduceMotion = s['reduceMotion'] == true;
+          _prefs.setBool('zen_reduce_motion', _reduceMotion);
+        });
+
+        applyIfNewer('dockSliderPill', s['dockSliderPill'], () {
+          _dockSliderPill = s['dockSliderPill'] == true;
+          _prefs.setBool('zen_dock_slider_pill', _dockSliderPill);
+        });
+
+        applyIfNewer('themeMode', s['themeMode'], () {
+          final m = s['themeMode']?.toString();
+          if (m != null && m.isNotEmpty) {
+            _themeMode = m;
+            _prefs.setString('zen_theme_mode', m);
+          }
+        });
+
+        applyIfNewer('glassEffects', s['glassEffects'], () {
+          _glassEffects = s['glassEffects'] != false;
+          _prefs.setBool('zen_glass_effects', _glassEffects);
+        });
+
+        applyIfNewer('glassFluidity', s['glassFluidity'], () {
+          if (s['glassFluidity'] is num) {
+            _glassFluidity = (s['glassFluidity'] as num).toDouble().clamp(0.0, 1.0);
+            _prefs.setDouble('zen_glass_fluidity', _glassFluidity);
+          }
+        });
+
+        applyIfNewer('glassStyle', s['glassStyle'], () {
+          final st = s['glassStyle']?.toString();
+          if (st != null && st.isNotEmpty) {
+            _glassStyle = st;
+            _prefs.setString('zen_glass_style', st);
+          }
+        });
+
+        applyIfNewer('glassBaseColor', s['glassBaseColor'], () {
+          final bc = s['glassBaseColor']?.toString();
+          if (bc != null && bc.isNotEmpty) {
+            _glassBaseColor = bc;
+            _prefs.setString('zen_glass_base_color', bc);
+          }
+        });
+
+        applyIfNewer('glassBlur', s['glassBlur'], () {
+          if (s['glassBlur'] is num) {
+            _glassBlur = (s['glassBlur'] as num).toDouble().clamp(0.0, 28.0);
+            _prefs.setDouble('zen_glass_blur', _glassBlur);
+          }
+        });
+
+        applyIfNewer('glassSpecularRim', s['glassSpecularRim'], () {
+          _glassSpecularRim = s['glassSpecularRim'] == true;
+          _prefs.setBool('zen_glass_specular_rim', _glassSpecularRim);
+        });
+
+        applyIfNewer('hapticsEnabled', s['hapticsEnabled'], () {
+          _hapticsEnabled = s['hapticsEnabled'] != false;
+          _prefs.setBool('zen_haptics_enabled', _hapticsEnabled);
+        });
+
+        if (onExternalSettingsLoaded != null) {
+          final external = <String, dynamic>{};
+          for (final key in const [
+            'liquidGlassConfig',
+            'dockForegroundId',
+            'miniPlayerForegroundId',
+            'headerForegroundId',
+            'dropdownForegroundId',
+            'dropdownTintId',
+            'dropdownMaterialId',
+            'menuPresentation',
+            'musicDockAccent',
+          ]) {
+            if (s[key] != null) {
+              applyIfNewer(key, s[key], () {
+                external[key] = s[key];
+              });
+            }
+          }
+          if (external.isNotEmpty) {
+            onExternalSettingsLoaded!(external);
+          }
+        }
+
         if (changed) {
           _prefs.setString('zen_sync_timestamps', jsonEncode(_syncTimestamps));
           notifyListeners();
@@ -537,6 +778,7 @@ class SettingsState extends ChangeNotifier {
     _prefs.setString('zen_audio_quality', q);
     StreamResolverService.instance.clearCache();
     AudioPlayer.setGlobalAudioQuality(q);
+    _recordChange('streamAudioQuality', q);
     notifyListeners();
   }
 
@@ -649,6 +891,7 @@ class SettingsState extends ChangeNotifier {
     _crossfadeSeconds = sec;
     _prefs.setInt('zen_crossfade_sec', sec);
     _recordChange('crossfade', sec > 0);
+    _recordChange('crossfadeSeconds', sec);
     _pushCrossfade();
     notifyListeners();
   }
@@ -659,6 +902,7 @@ class SettingsState extends ChangeNotifier {
     notifyListeners();
     _prefs.setString('zen_crossfade_style', id);
     _prefs.setString('crossfadeStyle', id);
+    _recordChange('crossfadeStyle', id);
     _pushCrossfade();
   }
 
@@ -666,6 +910,7 @@ class SettingsState extends ChangeNotifier {
     if (_crossfadeAutoFx == val) return;
     _crossfadeAutoFx = val;
     _prefs.setBool('zen_crossfade_auto_fx', val);
+    _recordChange('crossfadeAutoFx', val);
     notifyListeners();
   }
 
@@ -677,7 +922,9 @@ class SettingsState extends ChangeNotifier {
       next.add(id);
     }
     _disabledAutoCrossfadeStyles = Set.unmodifiable(next);
-    _prefs.setStringList('zen_crossfade_disabled_auto_styles', next.toList());
+    final list = next.toList();
+    _prefs.setStringList('zen_crossfade_disabled_auto_styles', list);
+    _recordChange('disabledAutoCrossfadeStyles', list);
     notifyListeners();
   }
 
@@ -685,6 +932,7 @@ class SettingsState extends ChangeNotifier {
     if (_disabledAutoCrossfadeStyles.isEmpty) return;
     _disabledAutoCrossfadeStyles = const {};
     _prefs.remove('zen_crossfade_disabled_auto_styles');
+    _recordChange('disabledAutoCrossfadeStyles', const <String>[]);
     notifyListeners();
   }
 
@@ -732,6 +980,14 @@ class SettingsState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setPreferredLyricsProvider(String id) {
+    if (_preferredLyricsProvider == id) return;
+    _preferredLyricsProvider = id;
+    _prefs.setString('zen_lyrics_provider', id);
+    _recordChange('preferredLyricsProvider', id);
+    notifyListeners();
+  }
+
   void setLyricsDefaultScript(String s) {
     if (_lyricsDefaultScript == s) return;
     _lyricsDefaultScript = s;
@@ -759,6 +1015,7 @@ class SettingsState extends ChangeNotifier {
     if (_dynamicAlbumColors == val) return;
     _dynamicAlbumColors = val;
     _prefs.setBool('zen_dynamic_album_colors', val);
+    _recordChange('dynamicAlbumColors', val);
     notifyListeners();
   }
 
@@ -766,6 +1023,7 @@ class SettingsState extends ChangeNotifier {
     if (_classicAlbumPlaylistCards == enabled) return;
     _classicAlbumPlaylistCards = enabled;
     _prefs.setBool(_classicCardsKey, enabled);
+    _recordChange('classicAlbumPlaylistCards', enabled);
     notifyListeners();
   }
 
@@ -773,6 +1031,7 @@ class SettingsState extends ChangeNotifier {
     if (_fluidMeshBg == val) return;
     _fluidMeshBg = val;
     _prefs.setBool('zen_fluid_mesh_bg', val);
+    _recordChange('fluidMeshBg', val);
     notifyListeners();
   }
 
@@ -780,6 +1039,7 @@ class SettingsState extends ChangeNotifier {
     if (_fullBleedArtworkPlayer == val) return;
     _fullBleedArtworkPlayer = val;
     _prefs.setBool('zen_full_bleed_artwork_player', val);
+    _recordChange('fullBleedArtworkPlayer', val);
     notifyListeners();
   }
 
@@ -799,6 +1059,7 @@ class SettingsState extends ChangeNotifier {
     if (_albumBackdropMode == next) return;
     _albumBackdropMode = next;
     _prefs.setString('zen_album_backdrop_mode', next);
+    _recordChange('albumBackdropMode', next);
     notifyListeners();
   }
 
@@ -807,6 +1068,7 @@ class SettingsState extends ChangeNotifier {
     if (_artistBackdropMode == next) return;
     _artistBackdropMode = next;
     _prefs.setString('zen_artist_backdrop_mode', next);
+    _recordChange('artistBackdropMode', next);
     notifyListeners();
   }
 
@@ -815,6 +1077,7 @@ class SettingsState extends ChangeNotifier {
     if (_playlistBackdropMode == next) return;
     _playlistBackdropMode = next;
     _prefs.setString('zen_playlist_backdrop_mode', next);
+    _recordChange('playlistBackdropMode', next);
     notifyListeners();
   }
 
@@ -831,6 +1094,9 @@ class SettingsState extends ChangeNotifier {
     _prefs.setString('zen_album_backdrop_mode', next);
     _prefs.setString('zen_artist_backdrop_mode', next);
     _prefs.setString('zen_playlist_backdrop_mode', next);
+    _recordChange('albumBackdropMode', next);
+    _recordChange('artistBackdropMode', next);
+    _recordChange('playlistBackdropMode', next);
     notifyListeners();
   }
 
@@ -838,6 +1104,7 @@ class SettingsState extends ChangeNotifier {
     if (_beatReactiveBleed == val) return;
     _beatReactiveBleed = val;
     _prefs.setBool('zen_beat_reactive_bleed', val);
+    _recordChange('beatReactiveBleed', val);
     notifyListeners();
   }
 
@@ -845,6 +1112,7 @@ class SettingsState extends ChangeNotifier {
     if (_reduceMotion == val) return;
     _reduceMotion = val;
     _prefs.setBool('zen_reduce_motion', val);
+    _recordChange('reduceMotion', val);
     notifyListeners();
   }
 
@@ -852,6 +1120,7 @@ class SettingsState extends ChangeNotifier {
     if (_dockSliderPill == val) return;
     _dockSliderPill = val;
     _prefs.setBool('zen_dock_slider_pill', val);
+    _recordChange('dockSliderPill', val);
     notifyListeners();
   }
 
@@ -859,6 +1128,7 @@ class SettingsState extends ChangeNotifier {
     if (_themeMode == mode) return;
     _themeMode = mode;
     _prefs.setString('zen_theme_mode', mode);
+    _recordChange('themeMode', mode);
     notifyListeners();
   }
 
@@ -866,9 +1136,11 @@ class SettingsState extends ChangeNotifier {
     if (_glassEffects == val) return;
     _glassEffects = val;
     _prefs.setBool('zen_glass_effects', val);
+    _recordChange('glassEffects', val);
     if (!val) {
       _glassFluidity = 0.0;
       _prefs.setDouble('zen_glass_fluidity', 0.0);
+      _recordChange('glassFluidity', 0.0);
     }
     notifyListeners();
   }
@@ -890,6 +1162,8 @@ class SettingsState extends ChangeNotifier {
       _glassStyle = 'custom';
     }
     _prefs.setString('zen_glass_style', _glassStyle);
+    _recordChange('glassFluidity', _glassFluidity);
+    _recordChange('glassStyle', _glassStyle);
     notifyListeners();
   }
 
@@ -921,6 +1195,11 @@ class SettingsState extends ChangeNotifier {
     _prefs.setString('zen_glass_base_color', _glassBaseColor);
     _prefs.setDouble('zen_glass_blur', _glassBlur);
     _prefs.setBool('zen_glass_specular_rim', _glassSpecularRim);
+    _recordChange('glassStyle', _glassStyle);
+    _recordChange('glassFluidity', _glassFluidity);
+    _recordChange('glassBaseColor', _glassBaseColor);
+    _recordChange('glassBlur', _glassBlur);
+    _recordChange('glassSpecularRim', _glassSpecularRim);
     notifyListeners();
   }
 
@@ -928,14 +1207,16 @@ class SettingsState extends ChangeNotifier {
     if (_glassBaseColor == color) return;
     _glassBaseColor = color;
     _prefs.setString('zen_glass_base_color', color);
+    _recordChange('glassBaseColor', color);
     notifyListeners();
   }
 
   void setGlassBlur(double val) {
-    final clamped = val.clamp(0.0, 25.0);
+    final clamped = val.clamp(0.0, 28.0);
     if ((_glassBlur - clamped).abs() < 0.1) return;
     _glassBlur = clamped;
     _prefs.setDouble('zen_glass_blur', _glassBlur);
+    _recordChange('glassBlur', _glassBlur);
     notifyListeners();
   }
 
@@ -943,17 +1224,34 @@ class SettingsState extends ChangeNotifier {
     if (_glassSpecularRim == val) return;
     _glassSpecularRim = val;
     _prefs.setBool('zen_glass_specular_rim', val);
+    _recordChange('glassSpecularRim', val);
     notifyListeners();
   }
 
   void resetGlassToDefault() {
-    setGlassStyle('fluid');
+    _glassStyle = 'custom';
+    _glassFluidity = 0.715;
+    _glassBaseColor = 'default';
+    _glassBlur = 28.0;
+    _glassSpecularRim = false;
+    _prefs.setString('zen_glass_style', _glassStyle);
+    _prefs.setDouble('zen_glass_fluidity', _glassFluidity);
+    _prefs.setString('zen_glass_base_color', _glassBaseColor);
+    _prefs.setDouble('zen_glass_blur', _glassBlur);
+    _prefs.setBool('zen_glass_specular_rim', _glassSpecularRim);
+    _recordChange('glassStyle', _glassStyle);
+    _recordChange('glassFluidity', _glassFluidity);
+    _recordChange('glassBaseColor', _glassBaseColor);
+    _recordChange('glassBlur', _glassBlur);
+    _recordChange('glassSpecularRim', _glassSpecularRim);
+    notifyListeners();
   }
 
   void setHapticsEnabled(bool val) {
     if (_hapticsEnabled == val) return;
     _hapticsEnabled = val;
     _prefs.setBool('zen_haptics_enabled', val);
+    _recordChange('hapticsEnabled', val);
     notifyListeners();
   }
 
@@ -1147,6 +1445,11 @@ class SettingsState extends ChangeNotifier {
   }
 
   // ==================== SYNC ENGINE ====================
+  void Function(Map<String, dynamic> settings)? onExternalSettingsLoaded;
+
+  void recordExternalSetting(String key, dynamic val) =>
+      _recordChange(key, val);
+
   final Map<String, dynamic> _pendingSync = {};
 
   void _recordChange(String key, dynamic val) {

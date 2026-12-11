@@ -8,6 +8,7 @@ import '../../../design_system/apple/apple_kit.dart';
 import '../../../design_system/apple/apple_tokens.dart';
 import '../../../models/room_models.dart';
 import '../../../services/together_service.dart';
+import '../recap/room_recap_screen.dart';
 
 // ───────────────────────── Models (server-computed, see BACKEND §9) ─────────────────────────
 
@@ -101,7 +102,8 @@ class RoomInsightsScreen extends StatefulWidget {
 
 class _RoomInsightsScreenState extends State<RoomInsightsScreen> {
   static const _ranges = ['week', 'month', 'all'];
-  int _range = 0;
+  int _range = 1;
+  int _tab = 0;
   RoomInsights? _data;
   bool _loading = true;
   bool _failed = false;
@@ -153,8 +155,8 @@ class _RoomInsightsScreenState extends State<RoomInsightsScreen> {
               ]),
             ),
           ),
-          const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(20, 16, 20, 4), child: Text('Room Together', style: AT.largeTitle))),
-          const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(20, 0, 20, 16), child: Text('Your listening, together.', style: AT.subhead))),
+          const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(20, 16, 20, 4), child: Text('History & Insights', style: AT.largeTitle))),
+          const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(20, 0, 20, 16), child: Text('Every session tells a story.', style: AT.subhead))),
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
@@ -197,15 +199,21 @@ class _RoomInsightsScreenState extends State<RoomInsightsScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('LISTENED TOGETHER', style: AT.micro.copyWith(color: AT.accent)),
             const SizedBox(height: 6),
-            Text(fmtMinutes(d.listeningMinutes), style: AT.largeTitle.copyWith(fontSize: 44)),
+            Text(fmtMinutes(d.listeningMinutes), style: AT.largeTitle.copyWith(fontSize: 32)),
             const SizedBox(height: 18),
-            SizedBox(height: 120, child: _BarChart(buckets: d.timeline)),
+            SizedBox(height: 54, child: _BarChart(buckets: d.timeline)),
+            const Divider(color: AT.hairline),
+            Row(children: [
+              Expanded(child: Text('${d.roomsJoined} rooms joined', style: AT.subhead)),
+              Expanded(child: Text('${d.tracksTogether} songs played', style: AT.subhead)),
+            ]),
           ]),
         ),
       ),
 
+      Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 12), child: PillTabs(labels: const ['History', 'Insights', 'Milestones'], index: _tab, onChanged: (i) => setState(() => _tab = i))),
       // Stat grid
-      Padding(
+      if (_tab == 1) Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
         child: GridView.count(
           crossAxisCount: 2,
@@ -228,24 +236,24 @@ class _RoomInsightsScreenState extends State<RoomInsightsScreen> {
       ),
 
       // Role distribution
-      if (d.roleMinutes.values.any((v) => v > 0))
+      if (_tab == 1 && d.roleMinutes.values.any((v) => v > 0))
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
           child: _Card(child: _RoleBar(minutes: d.roleMinutes)),
         ),
 
-      if (d.topArtists.isNotEmpty)
+      if (_tab == 1 && d.topArtists.isNotEmpty)
         GroupedSection(title: 'Favourite artists', children: [
           for (var i = 0; i < d.topArtists.length.clamp(0, 5); i++)
             AppleRow(leading: SizedBox(width: 20, child: Text('${i + 1}', style: AT.headline.copyWith(color: AT.accent))), title: d.topArtists[i].$1, trailing: Text('${d.topArtists[i].$2} plays', style: AT.subhead)),
         ]),
 
-      if (d.milestones.isNotEmpty)
+      if (_tab == 2 && d.milestones.isNotEmpty)
         GroupedSection(title: 'Milestones', children: [
           for (final m in d.milestones) AppleRow(leading: const IconTile(CupertinoIcons.rosette, color: AT.amber, size: 28), title: m),
         ]),
 
-      if (d.history.isNotEmpty)
+      if (_tab == 0 && d.history.isNotEmpty)
         GroupedSection(title: 'Session history', children: [
           for (final s in d.history)
             AppleRow(
@@ -275,6 +283,10 @@ class _RoomInsightsScreenState extends State<RoomInsightsScreen> {
           AppleRow(title: 'Tracks', trailing: Text('${s.tracks}', style: AT.subhead)),
           AppleRow(title: 'Reactions', trailing: Text('${s.reactions}', style: AT.subhead)),
         ]),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: PillButton(label: 'View Room Wrapped', expand: true, onTap: () {
+          Navigator.pop(ctx);
+          Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => RoomRecapScreen(roomRef: s.id)));
+        })),
       ]);
     });
   }

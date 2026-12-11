@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
@@ -23,6 +24,7 @@ import '../../services/settings_service.dart';
 import '../../design_system/widgets/monogram_avatar.dart';
 import '../../design_system/widgets/apple_glass.dart';
 import '../../design_system/widgets/media_action_surface.dart';
+import '../../design_system/widgets/adaptive_menu_backdrop.dart';
 import '../details/release_page_motion.dart';
 import '../shell_screen.dart' show ShellNavigationScope;
 
@@ -92,6 +94,8 @@ class DeviceScreen extends StatefulWidget {
     BuildContext context, {
     List<String>? initialTrackIds,
   }) async {
+    final sample = await AdaptiveMenuBackdrop.capture();
+    if (!context.mounted) return;
     final nameCtrl = TextEditingController();
     final svc = DeviceMediaService.instance;
     final available = [...svc.songs, ...svc.videos];
@@ -112,7 +116,9 @@ class DeviceScreen extends StatefulWidget {
           final maxH = math.max(220.0, screenH - bottomInset - topPad - 48);
           return Padding(
             padding: EdgeInsets.only(bottom: bottomInset),
-            child: MediaActionSurface(child: Padding(
+            child: AdaptiveMenuBackdrop(sample: sample, child: MediaActionSurface(child: Builder(builder: (surfaceContext) {
+            final fg = MediaActionSurface.foregroundOf(surfaceContext);
+            return Padding(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
             child: ConstrainedBox(
               constraints: BoxConstraints(
@@ -127,7 +133,7 @@ class DeviceScreen extends StatefulWidget {
                     style: AppTypography.headline.copyWith(
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
-                      color: Colors.white,
+                      color: fg,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -135,14 +141,14 @@ class DeviceScreen extends StatefulWidget {
                     height: 42,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF232326),
+                      color: fg.withValues(alpha: .09),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: TextField(
                       controller: nameCtrl,
                       style: AppTypography.headline.copyWith(
                         fontSize: 15,
-                        color: Colors.white,
+                        color: fg,
                       ),
                       cursorColor: AppColors.crimson,
                       decoration: InputDecoration(
@@ -150,7 +156,7 @@ class DeviceScreen extends StatefulWidget {
                         hintText: 'Playlist name',
                         hintStyle: AppTypography.headline.copyWith(
                           fontSize: 15,
-                          color: const Color(0x99EBEBF5),
+                          color: fg.withValues(alpha: .65),
                         ),
                       ),
                     ),
@@ -160,7 +166,7 @@ class DeviceScreen extends StatefulWidget {
                     'Select from device tracks (${selected.length} selected)',
                     style: AppTypography.headline.copyWith(
                       fontSize: 13,
-                      color: const Color(0x99EBEBF5),
+                      color: fg.withValues(alpha: .65),
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -187,15 +193,15 @@ class DeviceScreen extends StatefulWidget {
                                 : CupertinoIcons.circle,
                             color: checked
                                 ? AppColors.crimson
-                                : const Color(0x99EBEBF5),
+                                : fg.withValues(alpha: .65),
                             size: 22,
                           ),
                           title: Text(
                             item.track.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: fg,
                               fontSize: 14,
                             ),
                           ),
@@ -203,8 +209,8 @@ class DeviceScreen extends StatefulWidget {
                             item.track.artist,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Color(0x99EBEBF5),
+                            style: TextStyle(
+                              color: fg.withValues(alpha: .65),
                               fontSize: 12,
                             ),
                           ),
@@ -236,7 +242,8 @@ class DeviceScreen extends StatefulWidget {
                 ],
               ),
             ),
-          )));
+          );
+          }))));
         },
       ),
     );

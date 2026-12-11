@@ -120,6 +120,502 @@ export async function togetherV1Routes(server: FastifyInstance) {
     return sendError(reply, err);
   });
 
+  // Room Together V2: minimal, privacy-scoped read models; no private room
+  // snapshots, passwords, chat or queue contents exposed via discovery.
+  const account = async (request: FastifyRequest, reply: FastifyReply) => {
+    const actor = await resolveActor(server, request, reply, false);
+    if (actor.isGuest || !(await publicUser(actor.userId))) throw new RoomHttpError(401, 'AUTH_REQUIRED', 'Sign in to use social features.');
+    return actor;
+  };
+  const profileSelect = { id: true, username: true, displayName: true, name: true, avatarUrl: true } as const;
+  const publicUser = async (id: string) => prisma.user.findFirst({
+    where: { id, deletedAt: null, isGuest: false }, select: profileSelect,
+  });
+  const friendIds = async (id: string) => {
+    const rows = await prisma.togetherFriendship.findMany({ where: {
+      status: 'ACCEPTED', OR: [{ senderId: id }, { receiverId: id }],
+    }, take: 500 });
+    return rows.map(x => x.senderId === id ? x.receiverId : x.senderId);
+  };
+  const activeMember=async(req:FastifyRequest,reply:FastifyReply,code:string)=>{
+    const actor=await resolveActor(server,req,reply,false);
+    if(actor.isGuest){const t=req.headers['x-together-ticket'];const v=typeof t==='string'?RoomSessionService.verifyTicket(t):null;if(!v||v.userId!==actor.userId)throw new RoomHttpError(401,'AUTH_REQUIRED','Room ticket required.');}
+    const [room,member,block]=await Promise.all([prisma.togetherRoom.findUnique({where:{code}}),prisma.togetherRoomMember.findUnique({where:{roomCode_userId:{roomCode:code,userId:actor.userId}}}),prisma.togetherRoomBlock.findUnique({where:{roomCode_userId:{roomCode:code,userId:actor.userId}}})]);
+    if(!room||room.state!=='ACTIVE'||(room.expiresAt&&room.expiresAt<=new Date())||!member||member.leftAt||block)throw new RoomHttpError(403,'NOT_MEMBER','Active membership required.');
+    return {actor,room,member};
+  };
+  const voteState=async(code:string,userId:string,queue:unknown)=>{
+    const ids=Array.isArray(queue)?queue.map((q:any)=>String(q.id||'')).filter(Boolean):[];
+    const rows=await prisma.togetherQueueVote.findMany({where:{roomCode:code,itemId:{in:ids}}});
+    return {votes:ids.map(itemId=>({itemId,count:rows.filter(v=>v.itemId===itemId).length,voted:rows.some(v=>v.itemId===itemId&&v.userId===userId)}))};
+  };
+  server.get('/v2/rooms/:code/votes',async(req,reply)=>{
+    const code=String((req.params as any).code).toUpperCase();const {actor,room}=await activeMember(req,reply,code);return reply.send(await voteState(code,actor.userId,room.queue));
+  });
+  server.post('/v2/rooms/:code/votes/:itemId',async(req,reply)=>{
+    const {code:raw,itemId}=req.params as {code:string;itemId:string};const code=raw.toUpperCase();const {actor,room}=await activeMember(req,reply,code);const voted=(req.body as any)?.voted;
+    if(typeof voted!=='boolean'||!Array.isArray(room.queue)||!room.queue.some((q:any)=>q.id===itemId))throw new RoomHttpError(400,'INVALID_VOTE','Choose a current song.');
+    if(voted)await prisma.togetherQueueVote.upsert({where:{roomCode_itemId_userId:{roomCode:code,itemId,userId:actor.userId}},create:{roomCode:code,itemId,userId:actor.userId},update:{}});
+    else await prisma.togetherQueueVote.deleteMany({where:{roomCode:code,itemId,userId:actor.userId}});
+    return reply.send(await voteState(code,actor.userId,room.queue));
+  });
+  const voiceJwt=(key:string,secret:string,claims:Record<string,unknown>)=>{
+    const enc=(v:unknown)=>Buffer.from(JSON.stringify(v)).toString('base64url');const now=Math.floor(Date.now()/1000);const data=enc({alg:'HS256',typ:'JWT'})+'.'+enc({iss:key,nbf:now-5,exp:now+60,...claims});return data+'.'+crypto.createHmac('sha256',secret).update(data).digest('base64url');
+  };
+  server.post('/v2/rooms/:code/voice-token',async(req,reply)=>{
+    const code=String((req.params as any).code).toUpperCase(),{actor,room,member}=await activeMember(req,reply,code);
+    const url=process.env.LIVEKIT_URL,key=process.env.LIVEKIT_API_KEY,secret=process.env.LIVEKIT_API_SECRET;
+    if(!url||!key||!secret||!url.startsWith('wss://'))throw new RoomHttpError(503,'VOICE_UNAVAILABLE','Voice service not configured.');
+    const canSpeak=!member.isMuted&&(room.speakPolicy==='ALL'||member.canSpeak||['HOST','CO_HOST'].includes(member.role));
+    const token=voiceJwt(key,secret,{sub:actor.userId,name:member.displayName,video:{roomJoin:true,room:'zenify-'+code,canSubscribe:true,canPublish:canSpeak,canPublishSources:['microphone'],canPublishData:false}});
+    return reply.header('Cache-Control','no-store').send({url,token,canSpeak});
+  });
+  const auxState = new Map<string, { holderId: string; holderName: string; ownerId: string; ownerName: string; scope: string; expiresAtMs: number | null; remainingSongs: number | null }>();
+  const battleState = new Map<string, { id: string; djAId: string; djAName: string; djBId: string; djBName: string; rounds: number; currentRound: number; votesA: Set<string>; votesB: Set<string>; scoreA: number; scoreB: number; status: 'ACTIVE' | 'COMPLETED' }>();
+
+  server.get('/v2/rooms/:code/dj-state', async (req, reply) => {
+    const code = String((req.params as any).code || '').toUpperCase();
+    await activeMember(req, reply, code);
+    const aux = auxState.get(code) || null;
+    if (aux && aux.expiresAtMs && Date.now() > aux.expiresAtMs) {
+      auxState.delete(code);
+    }
+    const b = battleState.get(code);
+    return reply.send({
+      aux: auxState.get(code) || null,
+      battle: b
+        ? {
+            id: b.id,
+            djAId: b.djAId,
+            djAName: b.djAName,
+            djBId: b.djBId,
+            djBName: b.djBName,
+            rounds: b.rounds,
+            currentRound: b.currentRound,
+            votesA: b.votesA.size,
+            votesB: b.votesB.size,
+            scoreA: b.scoreA,
+            scoreB: b.scoreB,
+            status: b.status,
+          }
+        : null,
+    });
+  });
+
+  server.post('/v2/rooms/:code/aux', async (req, reply) => {
+    const code = String((req.params as any).code || '').toUpperCase();
+    const { actor, member } = await activeMember(req, reply, code);
+    if (!['HOST', 'CO_HOST', 'DJ'].includes(member.role)) {
+      throw new RoomHttpError(403, 'FORBIDDEN', 'Only Host, Co-host, or DJ can pass the AUX.');
+    }
+    if (battleState.has(code)) {
+      throw new RoomHttpError(409, 'BATTLE_ACTIVE', 'End the DJ Battle before passing the AUX.');
+    }
+    const body = (req.body as any) || {};
+    const targetId = String(body.targetUserId || '');
+    const scope = String(body.scope || '10m');
+    const target = await prisma.togetherRoomMember.findFirst({
+      where: { roomCode: code, userId: targetId, leftAt: null },
+    });
+    if (!target) throw new RoomHttpError(404, 'MEMBER_NOT_FOUND', 'Recipient is not in the room.');
+    const expiresAtMs = scope === '10m' ? Date.now() + 10 * 60 * 1000 : null;
+    const remainingSongs = scope === '1_song' ? 1 : scope === '3_songs' ? 3 : null;
+    const nextAux = {
+      holderId: target.userId,
+      holderName: target.displayName,
+      ownerId: actor.userId,
+      ownerName: member.displayName,
+      scope,
+      expiresAtMs,
+      remainingSongs,
+    };
+    auxState.set(code, nextAux);
+    return reply.send({ aux: nextAux });
+  });
+
+  server.post('/v2/rooms/:code/aux/end', async (req, reply) => {
+    const code = String((req.params as any).code || '').toUpperCase();
+    const { actor, member } = await activeMember(req, reply, code);
+    const aux = auxState.get(code);
+    if (!aux) return reply.send({ aux: null });
+    if (actor.userId !== aux.ownerId && actor.userId !== aux.holderId && !['HOST', 'CO_HOST'].includes(member.role)) {
+      throw new RoomHttpError(403, 'FORBIDDEN', 'Not authorized to end AUX.');
+    }
+    auxState.delete(code);
+    return reply.send({ aux: null });
+  });
+
+  server.post('/v2/rooms/:code/battles', async (req, reply) => {
+    const code = String((req.params as any).code || '').toUpperCase();
+    const { actor, member } = await activeMember(req, reply, code);
+    if (!['HOST', 'CO_HOST', 'DJ'].includes(member.role)) {
+      throw new RoomHttpError(403, 'FORBIDDEN', 'Only Host, Co-host, or DJ can start a DJ Battle.');
+    }
+    if (auxState.has(code)) {
+      throw new RoomHttpError(409, 'AUX_ACTIVE', 'End Pass the AUX before starting a DJ Battle.');
+    }
+    const body = (req.body as any) || {};
+    const opponentId = String(body.opponentUserId || '');
+    const rounds = [1, 3, 5].includes(Number(body.rounds)) ? Number(body.rounds) : 3;
+    const opponent = await prisma.togetherRoomMember.findFirst({
+      where: { roomCode: code, userId: opponentId, leftAt: null },
+    });
+    if (!opponent || opponent.userId === actor.userId) {
+      throw new RoomHttpError(400, 'INVALID_OPPONENT', 'Select another active room member.');
+    }
+    const b = {
+      id: crypto.randomUUID(),
+      djAId: actor.userId,
+      djAName: member.displayName,
+      djBId: opponent.userId,
+      djBName: opponent.displayName,
+      rounds,
+      currentRound: 1,
+      votesA: new Set<string>(),
+      votesB: new Set<string>(),
+      scoreA: 0,
+      scoreB: 0,
+      status: 'ACTIVE' as const,
+    };
+    battleState.set(code, b);
+    return reply.send({
+      battle: {
+        id: b.id,
+        djAId: b.djAId,
+        djAName: b.djAName,
+        djBId: b.djBId,
+        djBName: b.djBName,
+        rounds: b.rounds,
+        currentRound: b.currentRound,
+        votesA: 0,
+        votesB: 0,
+        scoreA: 0,
+        scoreB: 0,
+        status: b.status,
+      },
+    });
+  });
+
+  server.post('/v2/rooms/:code/battles/vote', async (req, reply) => {
+    const code = String((req.params as any).code || '').toUpperCase();
+    const { actor } = await activeMember(req, reply, code);
+    const b = battleState.get(code);
+    if (!b || b.status !== 'ACTIVE') throw new RoomHttpError(404, 'NO_BATTLE', 'No active battle.');
+    if (actor.userId === b.djAId || actor.userId === b.djBId) {
+      throw new RoomHttpError(403, 'COMPETING_DJ', 'Competing DJs cannot vote.');
+    }
+    const side = String((req.body as any)?.side || '').toUpperCase();
+    if (side === 'A') {
+      b.votesB.delete(actor.userId);
+      b.votesA.add(actor.userId);
+    } else if (side === 'B') {
+      b.votesA.delete(actor.userId);
+      b.votesB.add(actor.userId);
+    } else {
+      throw new RoomHttpError(400, 'INVALID_SIDE', 'Choose A or B.');
+    }
+    return reply.send({
+      battle: {
+        id: b.id,
+        djAId: b.djAId,
+        djAName: b.djAName,
+        djBId: b.djBId,
+        djBName: b.djBName,
+        rounds: b.rounds,
+        currentRound: b.currentRound,
+        votesA: b.votesA.size,
+        votesB: b.votesB.size,
+        scoreA: b.scoreA,
+        scoreB: b.scoreB,
+        status: b.status,
+      },
+    });
+  });
+
+  server.post('/v2/rooms/:code/battles/cancel', async (req, reply) => {
+    const code = String((req.params as any).code || '').toUpperCase();
+    const { member } = await activeMember(req, reply, code);
+    if (!['HOST', 'CO_HOST'].includes(member.role)) {
+      throw new RoomHttpError(403, 'FORBIDDEN', 'Only Host or Co-host can end the battle.');
+    }
+    battleState.delete(code);
+    return reply.send({ battle: null });
+  });
+
+  server.get('/v2/discover', async (req, reply) => {
+    const actor = await resolveActor(server, req, reply, false).catch(() => null);
+    const q = (req.query as any) || {};
+    const term = String(q.q || '').trim().slice(0, 100);
+    const friends = q.scope === 'friends' && actor && !actor.isGuest ? await friendIds(actor.userId) : null;
+    if (q.scope === 'nearby') return reply.send({ rooms: [], unavailable: 'Nearby requires location consent and a supported location service.' });
+    if (q.scope === 'friends' && friends === null) return reply.send({ rooms: [] });
+    const rooms = await prisma.togetherRoom.findMany({
+      where: { isPrivate: false, state: 'ACTIVE', OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        ...(friends ? { hostId: { in: friends } } : {}),
+        ...(term ? { name: { contains: term, mode: 'insensitive' as const } } : {}),
+        ...(['dj','collab'].includes(q.mode) ? { mode: q.mode } : {}) },
+      select: { code: true, name: true, coverUrl: true, mode: true, maxMembers: true, inviteMode: true, passwordHash: true, createdAt: true },
+      orderBy: { createdAt: 'desc' }, take: 50,
+    });
+    const blocked = actor ? await prisma.togetherRoomBlock.findMany({ where: { userId: actor.userId, roomCode: { in: rooms.map(r => r.code) } }, select: { roomCode: true } }) : [];
+    const denied = new Set(blocked.map(b => b.roomCode));
+    const list = await Promise.all(rooms.filter(r => !denied.has(r.code)).map(async r => ({
+      code: r.code, name: r.name, coverUrl: r.coverUrl, mode: r.mode, capacity: r.maxMembers,
+      inviteMode: r.inviteMode, hasPassword: Boolean(r.passwordHash),
+      count: await prisma.togetherRoomMember.count({ where: { roomCode: r.code, leftAt: null } }),
+    })));
+    return reply.send({ rooms: list });
+  });
+  server.get('/v2/preview/:code', async (req, reply) => {
+    const code = String((req.params as any).code).toUpperCase();
+    if (!/^[0-9A-HJKMNP-TV-Z]{6}$/.test(code)) throw new RoomHttpError(400, 'INVALID_CODE', 'Invalid code.');
+    const room = await prisma.togetherRoom.findUnique({ where: { code } });
+    if (!room || room.state !== 'ACTIVE' || (room.expiresAt && room.expiresAt <= new Date())) throw new RoomHttpError(404, 'ROOM_NOT_FOUND', 'Room not available.');
+    const actor = await resolveActor(server, req, reply, false).catch(() => null);
+    if (actor && await prisma.togetherRoomBlock.findUnique({ where: { roomCode_userId: { roomCode: code, userId: actor.userId } } }))
+      throw new RoomHttpError(403, 'BLOCKED', 'Room not available.');
+    if (room.isPrivate) return reply.send({ code, name: 'Private room', visibility: 'PRIVATE', inviteMode: room.inviteMode, hasPassword: Boolean(room.passwordHash) });
+    return reply.send({ code, name: room.name, coverUrl: room.coverUrl, mode: room.mode, visibility: 'PUBLIC', capacity: room.maxMembers,
+      count: await prisma.togetherRoomMember.count({where: {roomCode: code, leftAt: null}}), inviteMode: room.inviteMode, hasPassword: Boolean(room.passwordHash) });
+  });
+  server.get('/v2/social', async (req, reply) => {
+    const actor = await account(req, reply);
+    const id = actor.userId;
+    const [friends, following, followers, incoming, outgoing] = await Promise.all([
+      friendIds(id),
+      prisma.togetherFollow.findMany({where:{followerId:id},take:500}),
+      prisma.togetherFollow.findMany({where:{followedId:id},take:500}),
+      prisma.togetherFriendship.findMany({where:{receiverId:id,status:'PENDING'},take:100}),
+      prisma.togetherFriendship.findMany({where:{senderId:id,status:'PENDING'},take:100}),
+    ]);
+    const people = async (ids: string[]) => (await Promise.all(ids.map(publicUser))).filter(Boolean);
+    const rooms = await prisma.togetherRoom.findMany({where:{hostId:{in:friends},isPrivate:false,state:'ACTIVE',OR:[{expiresAt:null},{expiresAt:{gt:new Date()}}]},select:{code:true,name:true,mode:true,coverUrl:true,hostId:true},take:20});
+    const blocks=await prisma.togetherRoomBlock.findMany({where:{userId:id,roomCode:{in:rooms.map(r=>r.code)}},select:{roomCode:true}});
+    const denied=new Set(blocks.map(b=>b.roomCode));
+    const publicRooms=await Promise.all(rooms.filter(r=>!denied.has(r.code)).map(async r=>({...r,count:await prisma.togetherRoomMember.count({where:{roomCode:r.code,leftAt:null}})})));
+    return reply.send({rooms:publicRooms,friends:await people(friends), following:await people(following.map(x=>x.followedId)),
+      followers:await people(followers.map(x=>x.followerId)), requests:await people(incoming.map(x=>x.senderId)), outgoing:await people(outgoing.map(x=>x.receiverId))});
+  });
+  server.get('/v2/social/search', async (req, reply) => {
+    const actor = await account(req, reply);
+    const username = String((req.query as any)?.q || '').trim().replace(/^@/, '').slice(0, 64);
+    if (username.length < 2) return reply.send({users:[]});
+    // Exact username avoids broad enumeration of private accounts.
+    const users = await prisma.user.findMany({where:{username:{equals:username,mode:'insensitive'},id:{not:actor.userId},
+      deletedAt:null,isGuest:false,preferences:{is:{profileVisibility:'public'}}},select:profileSelect,take:5});
+    return reply.send({users});
+  });
+  server.post('/v2/social/:id/:action', async (req, reply) => {
+    const actor = await account(req, reply);
+    const {id,action} = req.params as {id:string;action:string};
+    if (id === actor.userId || !(await publicUser(id))) throw new RoomHttpError(404,'USER_NOT_FOUND','User unavailable.');
+    const me = actor.userId;
+    const both = {OR:[{senderId:me,receiverId:id},{senderId:id,receiverId:me}]};
+    if (action === 'add') {
+      const allowed = await prisma.userPreferences.findUnique({where:{userId:id},select:{profileVisibility:true,whoCanInvite:true}});
+      if (!allowed || allowed.profileVisibility !== 'public' || allowed.whoCanInvite !== 'everyone') throw new RoomHttpError(403,'PRIVATE_PROFILE','User does not accept requests.');
+      const existing = await prisma.togetherFriendship.findFirst({where:both});
+      if (!existing) await prisma.togetherFriendship.upsert({where:{senderId_receiverId:{senderId:me,receiverId:id}},create:{senderId:me,receiverId:id},update:{}});
+    } else if (action === 'accept') {
+      await prisma.togetherFriendship.updateMany({where:{senderId:id,receiverId:me,status:'PENDING'},data:{status:'ACCEPTED'}});
+    } else if (action === 'decline') {
+      await prisma.togetherFriendship.deleteMany({where:{senderId:id,receiverId:me,status:'PENDING'}});
+    } else if (action === 'remove') {
+      await prisma.togetherFriendship.deleteMany({where:both});
+    } else if (action === 'follow') {
+      const allowed = await prisma.userPreferences.findUnique({where:{userId:id},select:{profileVisibility:true}});
+      if (allowed?.profileVisibility !== 'public') throw new RoomHttpError(403,'PRIVATE_PROFILE','Profile is private.');
+      await prisma.togetherFollow.upsert({where:{followerId_followedId:{followerId:me,followedId:id}},create:{followerId:me,followedId:id},update:{}});
+    } else if (action === 'unfollow') {
+      await prisma.togetherFollow.deleteMany({where:{followerId:me,followedId:id}});
+    } else throw new RoomHttpError(400,'INVALID_ACTION','Unknown action.');
+    return reply.send({success:true});
+  });
+
+  server.get('/v2/social/:id/compatibility', async (req, reply) => {
+    const actor = await account(req, reply);
+    const targetId = String((req.params as any).id || '');
+    if (!targetId || targetId === actor.userId || !(await publicUser(targetId))) {
+      throw new RoomHttpError(404, 'USER_NOT_FOUND', 'User unavailable.');
+    }
+    const [mePrefs, otherPrefs, friends] = await Promise.all([
+      prisma.userPreferences.findUnique({ where: { userId: actor.userId }, select: { preferredGenres: true, languages: true, favoriteArtists: true } }),
+      prisma.userPreferences.findUnique({ where: { userId: targetId }, select: { preferredGenres: true, languages: true, favoriteArtists: true, profileVisibility: true } }),
+      friendIds(actor.userId),
+    ]);
+    if (!otherPrefs || (otherPrefs.profileVisibility !== 'public' && !friends.includes(targetId))) {
+      return reply.send({ available: false, reason: 'Compatibility requires public visibility or friendship.' });
+    }
+    const artistNames = (raw: unknown): string[] => {
+      if (!Array.isArray(raw)) return [];
+      return raw.map((a: any) => String(a?.name || a?.id || a || '').trim()).filter(Boolean);
+    };
+    const myArtists = artistNames(mePrefs?.favoriteArtists);
+    const otherArtists = artistNames(otherPrefs?.favoriteArtists);
+    const myGenres = mePrefs?.preferredGenres || [];
+    const otherGenres = otherPrefs?.preferredGenres || [];
+    const myLangs = mePrefs?.languages || [];
+    const otherLangs = otherPrefs?.languages || [];
+
+    if ((myArtists.length + myGenres.length + myLangs.length) === 0 || (otherArtists.length + otherGenres.length + otherLangs.length) === 0) {
+      return reply.send({ available: false, reason: 'Not enough music preferences yet.' });
+    }
+
+    const intersect = (a: string[], b: string[]) => {
+      const setB = new Set(b.map((x) => x.toLowerCase()));
+      return a.filter((x) => setB.has(x.toLowerCase()));
+    };
+    const unionSize = (a: string[], b: string[]) => new Set([...a, ...b].map((x) => x.toLowerCase())).size || 1;
+
+    const commonArtists = intersect(myArtists, otherArtists);
+    const commonGenres = intersect(myGenres, otherGenres);
+    const commonLanguages = intersect(myLangs, otherLangs);
+
+    const artistRatio = commonArtists.length / unionSize(myArtists, otherArtists);
+    const genreRatio = commonGenres.length / unionSize(myGenres, otherGenres);
+    const langRatio = commonLanguages.length / unionSize(myLangs, otherLangs);
+    const score = Math.round(Math.min(99, Math.max(12, (artistRatio * 0.5 + genreRatio * 0.35 + langRatio * 0.15) * 100)));
+
+    return reply.send({
+      available: true,
+      score,
+      commonArtists: commonArtists.slice(0, 8),
+      commonGenres: commonGenres.slice(0, 6),
+      commonLanguages: commonLanguages.slice(0, 4),
+    });
+  });
+
+  server.post('/v2/rooms/:code/group-blend', async (req, reply) => {
+    const code = String((req.params as any).code || '').toUpperCase();
+    const { room, member } = await activeMember(req, reply, code);
+    const body = (req.body as any) || {};
+    const mixPreference = ['balanced', 'common_ground', 'explore'].includes(body.mixPreference)
+      ? String(body.mixPreference)
+      : 'balanced';
+    const members = await prisma.togetherRoomMember.findMany({
+      where: { roomCode: room.code, leftAt: null },
+      select: { userId: true, displayName: true },
+    });
+    const prefs = await prisma.userPreferences.findMany({
+      where: { userId: { in: members.map((m) => m.userId) } },
+      select: { userId: true, preferredGenres: true, languages: true, favoriteArtists: true },
+    });
+    const genres = new Set<string>();
+    const artists = new Set<string>();
+    for (const p of prefs) {
+      for (const g of p.preferredGenres || []) genres.add(g);
+      if (Array.isArray(p.favoriteArtists)) {
+        for (const a of p.favoriteArtists as any[]) {
+          const n = String(a?.name || '').trim();
+          if (n) artists.add(n);
+        }
+      }
+    }
+    const artistList = [...artists].slice(0, 10);
+    const genreList = [...genres].slice(0, 8);
+    const matchedArtists = artistList.length > 0
+      ? await prisma.artist.findMany({
+          where: { name: { in: artistList, mode: 'insensitive' } },
+          select: { id: true, name: true },
+        })
+      : [];
+    const artistMap = new Map(matchedArtists.map((a) => [a.id, a.name]));
+    const whereOr: any[] = [];
+    if (matchedArtists.length > 0) {
+      whereOr.push({ artistId: { in: matchedArtists.map((a) => a.id) } });
+    }
+    if (genreList.length > 0 && mixPreference !== 'common_ground') {
+      whereOr.push({ genre: { in: genreList, mode: 'insensitive' } });
+    }
+    const rawTracks = await prisma.track.findMany({
+      where: whereOr.length > 0 ? { OR: whereOr } : {},
+      take: 30,
+      orderBy: [{ isTrending: 'desc' }, { createdAt: 'desc' }],
+    });
+    const extraArtistIds = [...new Set(rawTracks.map((t) => t.artistId).filter((id) => !artistMap.has(id)))];
+    if (extraArtistIds.length > 0) {
+      const extraArtists = await prisma.artist.findMany({
+        where: { id: { in: extraArtistIds } },
+        select: { id: true, name: true },
+      });
+      for (const a of extraArtists) artistMap.set(a.id, a.name);
+    }
+    const tracks = rawTracks.slice(0, 15).map((tr) => ({
+      id: tr.id,
+      title: tr.title,
+      artist: artistMap.get(tr.artistId) || 'Unknown Artist',
+      album: '',
+      coverUrl: tr.coverUrl || '',
+      durationSeconds: tr.duration || 0,
+      reason: mixPreference === 'common_ground'
+        ? 'Shared room favorite'
+        : mixPreference === 'explore'
+          ? 'Fresh pick for the group'
+          : (genreList.length > 0 ? `Shared interest in ${genreList[0]}` : 'Matches room taste'),
+    }));
+    return reply.send({
+      mixPreference,
+      contributorsCount: prefs.length || 1,
+      requestedBy: member.displayName,
+      tracks,
+    });
+  });
+  server.get('/v2/parties', async (req, reply) => {
+    const actor = await account(req, reply);
+    const invitations = await prisma.togetherPartyInvite.findMany({where:{userId:actor.userId,status:{not:'DECLINED'}}});
+    const parties = await prisma.togetherParty.findMany({where:{OR:[{hostId:actor.userId},{id:{in:invitations.map(i=>i.partyId)}}]},orderBy:{startsAt:'asc'},take:100});
+    return reply.send({parties:await Promise.all(parties.map(async p=>({...p, roomCode: p.hostId===actor.userId || invitations.some(i=>i.partyId===p.id && i.status==='ACCEPTED') ? p.roomCode : null, host:await publicUser(p.hostId), isHost:p.hostId===actor.userId, rsvp:invitations.find(i=>i.partyId===p.id)?.status ?? null})))});
+  });
+  server.post('/v2/parties', async (req, reply) => {
+    const actor = await account(req, reply);
+    const body = (req.body as any)||{};
+    const name = String(body.name||'').trim();
+    const startsAt = new Date(String(body.startsAt||''));
+    const durationMinutes = Number(body.durationMinutes);
+    if (!name || name.length>100 || !['dj','collab'].includes(body.mode) || !Number.isInteger(durationMinutes) || durationMinutes<30 || durationMinutes>720 || !Number.isFinite(startsAt.getTime()) || startsAt<=new Date())
+      throw new RoomHttpError(400,'INVALID_PARTY','Check name, mode, start time and duration.');
+    const party=await prisma.togetherParty.create({data:{hostId:actor.userId,name,mode:body.mode,startsAt,durationMinutes}});
+    return reply.status(201).send({party});
+  });
+  server.post('/v2/parties/:id/:action', async (req, reply) => {
+    const actor=await account(req,reply);
+    const {id,action}=req.params as {id:string;action:string};
+    const party=await prisma.togetherParty.findUnique({where:{id}});
+    if(!party) throw new RoomHttpError(404,'PARTY_NOT_FOUND','Party unavailable.');
+    const body=(req.body as any)||{};
+    if(action==='accept'||action==='decline'){
+      if(party.status!=='UPCOMING') throw new RoomHttpError(409,'PARTY_ENDED','No longer upcoming.');
+      const result=await prisma.togetherPartyInvite.updateMany({where:{partyId:id,userId:actor.userId},data:{status:action==='accept'?'ACCEPTED':'DECLINED'}});
+      if(!result.count) throw new RoomHttpError(403,'FORBIDDEN','No invitation.');
+    } else {
+      if(party.hostId!==actor.userId) throw new RoomHttpError(403,'FORBIDDEN','Host only.');
+      if(party.status!=='UPCOMING') throw new RoomHttpError(409,'PARTY_ENDED','No longer upcoming.');
+      if(action==='start'){
+        if(party.startsAt.getTime()>Date.now()) throw new RoomHttpError(409,'TOO_EARLY','The scheduled start time has not arrived.');
+        const claimed=await prisma.togetherParty.updateMany({where:{id,status:'UPCOMING'},data:{status:'STARTING'}});
+        if(!claimed.count) throw new RoomHttpError(409,'PARTY_STARTING','Party is already starting.');
+        try {
+          const result=await RoomSessionService.createRoom(actor,{mode:party.mode,name:party.name,isPrivate:true,durationMinutes:party.durationMinutes,inviteMode:'ANYONE',maxMembers:12});
+          await prisma.togetherParty.update({where:{id},data:{status:'STARTED',roomCode:result.roomCode}});
+          return reply.send(result);
+        } catch(err) {
+          // Do not retry automatically: room creation may already have committed.
+          throw err;
+        }
+      } else if(action==='cancel') await prisma.togetherParty.updateMany({where:{id,status:'UPCOMING'},data:{status:'CANCELLED'}});
+      else if(action==='invite'){
+        const target=String(body.userId||'');
+        if(!(await friendIds(actor.userId)).includes(target)) throw new RoomHttpError(403,'FORBIDDEN','Friends only.');
+        await prisma.togetherPartyInvite.upsert({where:{partyId_userId:{partyId:id,userId:target}},create:{partyId:id,userId:target},update:{}});
+      } else if(action==='reschedule'){
+        const startsAt=new Date(String(body.startsAt||''));
+        if(!Number.isFinite(startsAt.getTime())||startsAt<=new Date()) throw new RoomHttpError(400,'INVALID_PARTY','Choose a future time.');
+        await prisma.togetherParty.updateMany({where:{id,status:'UPCOMING'},data:{startsAt}});
+      } else throw new RoomHttpError(400,'INVALID_ACTION','Unknown action.');
+    }
+    return reply.send({success:true});
+  });
+
   // ---- ROOM LIFECYCLE & CONFIG ------------------------------------------------
 
   server.post('/rooms', async (request, reply) => {

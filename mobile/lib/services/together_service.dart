@@ -231,8 +231,11 @@ class TogetherService extends ChangeNotifier with TogetherRoomAdmin, TogetherPha
   // Sync health & NTP offset
   SyncHealth _syncHealth = SyncHealth.disconnected;
   int _pingMs = 0;
+  int get lastSeq => _lastSeq;
+  int _bestRttMs = 1 << 30;
   int _clockOffsetMs = 0;
   bool _leaveSync = false;
+  double _lastAppliedSpeed = 1.0;
 
   // Timers & Sockets
   WebSocket? _ws;
@@ -352,7 +355,9 @@ class TogetherService extends ChangeNotifier with TogetherRoomAdmin, TogetherPha
       _myUserId = prefs.getString(_prefUserIdKey) ?? _myUserId;
       _myUsername = prefs.getString(_prefUserNameKey) ?? _myUsername;
       final res = await apiCall('GET', '/rooms/$savedCode');
-      if (res == null || res['state'] == 'CLOSED' || res['state'] == 'EXPIRED') {
+      final members = (res?['members'] as List?)?.whereType<Map>() ?? const [];
+      final stillMember = _myUserId.isEmpty || members.any((m) => m['userId'] == _myUserId);
+      if (res == null || res['state'] == 'CLOSED' || res['state'] == 'EXPIRED' || !stillMember) {
         _ticket = null;
         await _clearSavedSession();
         return false;
@@ -537,6 +542,14 @@ class TogetherService extends ChangeNotifier with TogetherRoomAdmin, TogetherPha
     }
   }
 
+  /// Starts a scheduled party through the server-authoritative endpoint.
+  Future<bool> startScheduledParty(String id) async {
+    if (inRoom || id.isEmpty) return false;
+    final response = await apiCall('POST', '/v2/parties/${Uri.encodeComponent(id)}/start');
+    if (response == null || response['roomCode'] is! String || response['ticket'] is! String) return false;
+    return _handleJoinResponse(response);
+  }
+
   Future<bool> _handleJoinResponse(Map<String, dynamic> data, {String fallbackCode = ''}) async {
     if (data['status'] == 'WAITING_APPROVAL') {
       lastRoomError = 'WAITING_APPROVAL';
@@ -565,6 +578,7 @@ class TogetherService extends ChangeNotifier with TogetherRoomAdmin, TogetherPha
     final normalizedCode = (json['roomCode'] as String? ?? code).trim().toUpperCase();
     if (normalizedCode.isNotEmpty) _roomCode = normalizedCode;
     _inRoom = true;
+    _playerState?.enterRoomPlaybackOwnership();
     _hostId = json['hostId'] as String? ?? _hostId;
     _mode = json['mode'] as String? ?? 'dj';
     _lastSeq = (json['seq'] as num?)?.toInt() ?? _lastSeq;
@@ -686,8 +700,9 @@ class TogetherService extends ChangeNotifier with TogetherRoomAdmin, TogetherPha
         },
       );
 
+      _bestRttMs = 1 << 30;
       _startSyncTimers();
-      _sendNtpPing();
+      _startNtpBurst();
       if (_lastSeq > 0) {
         _send({'type': 'RESUME', 'lastSeq': _lastSeq});
       }
@@ -960,8 +975,18 @@ class TogetherService extends ChangeNotifier with TogetherRoomAdmin, TogetherPha
     _syncTimer?.cancel();
     _driftTimer?.cancel();
 
-    _syncTimer = Timer.periodic(const Duration(seconds: 45), (_) => _sendNtpPing());
-    _driftTimer = Timer.periodic(const Duration(seconds: 2), (_) => _auditDrift());
+    _syncTimer = Timer.periodic(const Duration(seconds: 15), (_) => _sendNtpPing());
+    _driftTimer = Timer.periodic(const Duration(milliseconds: 1000), (_) => _auditDrift());
+  }
+
+  void _startNtpBurst() {
+    for (var i = 0; i < 5; i++) {
+      Future.delayed(Duration(milliseconds: i * 150), () {
+        if (!_isDisposed && _ws?.readyState == WebSocket.open) {
+          _sendNtpPing();
+        }
+      });
+    }
   }
 
   void _sendNtpPing() {
@@ -978,8 +1003,16 @@ class TogetherService extends ChangeNotifier with TogetherRoomAdmin, TogetherPha
     final t3 = DateTime.now().millisecondsSinceEpoch;
 
     final rtt = math.max(0, t3 - t0);
+    final sampleOffset = t1 - (t0 + (rtt ~/ 2));
     _pingMs = rtt;
-    _clockOffsetMs = t1 - (t0 + (rtt ~/ 2));
+    // Prefer lowest-RTT sample to avoid network jitter spikes; decay threshold slightly over time
+    if (rtt <= _bestRttMs + 8 || _bestRttMs >= (1 << 29)) {
+      _bestRttMs = math.min(_bestRttMs, rtt);
+      _clockOffsetMs = sampleOffset;
+    } else {
+      // Gentle EWMA blend for slightly higher-RTT samples so long-session clock drift still tracks
+      _clockOffsetMs = ((_clockOffsetMs * 0.85) + (sampleOffset * 0.15)).round();
+    }
 
     notifyListeners();
   }
@@ -1020,16 +1053,39 @@ class TogetherService extends ChangeNotifier with TogetherRoomAdmin, TogetherPha
           startMs: (_positionSec * 1000).toInt(),
           source: 'room',
         );
+        _snapAfterStreamStart(_currentTrack!.id);
       });
     } else {
-      final elapsedSec = (-delayMs) / 1000.0;
+      final elapsedSec = ((-delayMs) + (_pingMs ~/ 2)) / 1000.0;
       final targetSec = _positionSec + elapsedSec;
       _playerState?.playMedia(
         _currentTrack!,
         startMs: (targetSec * 1000).toInt(),
         source: 'room',
       );
+      _snapAfterStreamStart(_currentTrack!.id);
     }
+  }
+
+  void _snapAfterStreamStart(String trackId) {
+    var attempts = 0;
+    Timer.periodic(const Duration(milliseconds: 120), (timer) {
+      attempts++;
+      if (_isDisposed || !_inRoom || !_isPlaying || _leaveSync || _currentTrack?.id != trackId || attempts > 35) {
+        timer.cancel();
+        return;
+      }
+      final ps = _playerState;
+      if (ps == null || !ps.isPlaying || ps.isBuffering) return;
+      timer.cancel();
+      final elapsedMs = currentServerTimeMs - _startedAtServerMs;
+      if (elapsedMs < 0) return;
+      final expectedSec = _positionSec + (elapsedMs / 1000.0) + (_pingMs / 2000.0);
+      final actualSec = ps.livePosition.inMilliseconds / 1000.0;
+      if ((actualSec - expectedSec).abs() > 0.06) {
+        ps.seek(Duration(milliseconds: (expectedSec * 1000).toInt()));
+      }
+    });
   }
 
   void _handlePauseAt(Map<String, dynamic> map) {
@@ -1059,9 +1115,10 @@ class TogetherService extends ChangeNotifier with TogetherRoomAdmin, TogetherPha
     }
   }
 
-  /// 3-Tier Drift Audit Loop
+  /// 3-Tier Drift Audit Loop (flicker-free deadband + throttled rate correction)
   void _auditDrift() {
     if (!_isPlaying || _leaveSync || _playerState == null || _startedAtServerMs == 0) return;
+    if (_playerState!.isBuffering || !_playerState!.isPlaying) return;
 
     final elapsedMs = currentServerTimeMs - _startedAtServerMs;
     if (elapsedMs < 0) return;
@@ -1071,26 +1128,38 @@ class TogetherService extends ChangeNotifier with TogetherRoomAdmin, TogetherPha
     final delta = actualSec - expectedSec;
     final absDelta = delta.abs();
 
-    if (absDelta < 0.15) {
+    if (absDelta < 0.08) {
+      if (_lastAppliedSpeed != 1.0) {
+        _lastAppliedSpeed = 1.0;
+        _playerState?.fxEngine.applyFx({'speed': 1.0});
+      }
       if (_syncHealth != SyncHealth.connected) {
         _syncHealth = SyncHealth.connected;
-        _playerState?.fxEngine.applyFx({'speed': 1.0});
         notifyListeners();
       }
       return;
     }
 
-    if (absDelta <= 0.80) {
-      _syncHealth = SyncHealth.syncing;
-      final speed = delta > 0 ? 0.98 : 1.02;
-      _playerState?.fxEngine.applyFx({'speed': speed});
-      notifyListeners();
+    if (absDelta <= 0.35) {
+      final speed = delta > 0 ? 0.96 : 1.04;
+      if (_lastAppliedSpeed != speed) {
+        _lastAppliedSpeed = speed;
+        _playerState?.fxEngine.applyFx({'speed': speed});
+      }
+      if (_syncHealth != SyncHealth.syncing) {
+        _syncHealth = SyncHealth.syncing;
+        notifyListeners();
+      }
       return;
     }
 
     _syncHealth = SyncHealth.outOfSync;
-    _playerState?.fxEngine.applyFx({'speed': 1.0});
-    _playerState?.seek(Duration(milliseconds: (expectedSec * 1000).toInt()));
+    if (_lastAppliedSpeed != 1.0) {
+      _lastAppliedSpeed = 1.0;
+      _playerState?.fxEngine.applyFx({'speed': 1.0});
+    }
+    final compensatedSec = expectedSec + (_pingMs / 2000.0);
+    _playerState?.seek(Duration(milliseconds: (compensatedSec * 1000).toInt()));
     notifyListeners();
   }
 
@@ -1115,6 +1184,14 @@ class TogetherService extends ChangeNotifier with TogetherRoomAdmin, TogetherPha
 
   // ────────────────────────── User Actions ──────────────────────────
 
+  Future<void> retryRoomConnection() async {
+    if(!_inRoom||_isDisposed||_syncHealth==SyncHealth.connected||_syncHealth==SyncHealth.syncing)return;
+    _reconnectTimer?.cancel();_reconnectAttempts=0;
+    if(_ticket!=null&&_ticket!.isNotEmpty)await _connectWs(_ticket!);
+    else await joinRoom(_roomCode,guestName:_myUsername);
+  }
+  bool quietReactions=false;
+  void setQuietReactions(bool v){quietReactions=v;notifyListeners();}
   void toggleLeaveSync() {
     _leaveSync = !_leaveSync;
     if (!_leaveSync) {
@@ -1188,6 +1265,7 @@ class TogetherService extends ChangeNotifier with TogetherRoomAdmin, TogetherPha
       clearPhase2State();
     }
     _inRoom = false;
+    unawaited(_playerState?.exitRoomPlaybackOwnership());
     _leaveSync = false;
     _syncHealth = SyncHealth.disconnected;
     _ticket = null;

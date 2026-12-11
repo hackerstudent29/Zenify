@@ -210,11 +210,13 @@ class UpdateService {
   }
 
   /// Displays an Apple Music / Zenify styled modal bottom sheet detailing the update.
-  void showUpdateSheet(BuildContext context, UpdateInfo info, {bool configuredMenu = false}) {
+  void showUpdateSheet(BuildContext context, UpdateInfo info, {bool configuredMenu = false, Offset? anchor}) {
     if (configuredMenu && !info.isForceUpdate) {
       ZenMenuRoute.show<void>(
         context: context,
         autoFloating: false,
+        allowAdaptive: false,
+        anchor: anchor,
         builder: (_) => _UpdateSheetContent(info: info, inMenu: true),
       );
       return;

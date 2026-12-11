@@ -37,6 +37,7 @@ class SleepTimerSheet extends StatefulWidget {
         context: context,
         anchor: anchor,
         autoFloating: false,
+        allowAdaptive: false,
         width: 360,
         builder: (_) => const SleepTimerSheet(isLandscape: true),
       );

@@ -22,6 +22,142 @@ class _BodyState extends State<_Body> {
   final _announce = TextEditingController();
   bool _saving = false;
   bool _announcing = false;
+  Map<String, dynamic>? _aux;
+  Map<String, dynamic>? _battle;
+  bool _djLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadDjState());
+  }
+
+  Future<void> _loadDjState() async {
+    final t = context.read<TogetherService>();
+    if (!t.inRoom) return;
+    final res = await t.apiCall('GET', '/v2/rooms/${t.roomCode}/dj-state');
+    if (!mounted || res == null) return;
+    setState(() {
+      _aux = res['aux'] is Map ? Map<String, dynamic>.from(res['aux'] as Map) : null;
+      _battle = res['battle'] is Map ? Map<String, dynamic>.from(res['battle'] as Map) : null;
+    });
+  }
+
+  Future<void> _passAux(TogetherService t) async {
+    final candidates = t.members.where((m) => m.userId != t.myUserId).toList();
+    if (candidates.isEmpty) {
+      appleToast(context, 'No other participants in the room');
+      return;
+    }
+    String? targetId;
+    await ZenDropdown.show<void>(
+      context: context,
+      title: 'Pass the AUX to',
+      items: [
+        for (final m in candidates)
+          ZenDropdownItem(
+            title: m.username,
+            icon: CupertinoIcons.person,
+            onTap: () => targetId = m.userId,
+          ),
+      ],
+    );
+    if (targetId == null || !mounted) return;
+    String? scope;
+    await ZenDropdown.show<void>(
+      context: context,
+      title: 'AUX duration',
+      items: [
+        ZenDropdownItem(title: '1 song', icon: CupertinoIcons.music_note, onTap: () => scope = '1_song'),
+        ZenDropdownItem(title: '3 songs', icon: CupertinoIcons.music_note_list, onTap: () => scope = '3_songs'),
+        ZenDropdownItem(title: '10 minutes', icon: CupertinoIcons.clock, onTap: () => scope = '10m'),
+        ZenDropdownItem(title: 'Until revoked', icon: CupertinoIcons.infinite, onTap: () => scope = 'manual'),
+      ],
+    );
+    if (scope == null || !mounted) return;
+    setState(() => _djLoading = true);
+    final res = await t.apiCall('POST', '/v2/rooms/${t.roomCode}/aux', {
+      'targetUserId': targetId,
+      'scope': scope,
+    });
+    if (!mounted) return;
+    setState(() {
+      _djLoading = false;
+      if (res != null) {
+        _aux = res['aux'] is Map ? Map<String, dynamic>.from(res['aux'] as Map) : null;
+      }
+    });
+    if (res == null) appleToast(context, 'Could not pass AUX');
+  }
+
+  Future<void> _endAux(TogetherService t) async {
+    setState(() => _djLoading = true);
+    await t.apiCall('POST', '/v2/rooms/${t.roomCode}/aux/end');
+    if (!mounted) return;
+    setState(() {
+      _djLoading = false;
+      _aux = null;
+    });
+  }
+
+  Future<void> _startBattle(TogetherService t) async {
+    final candidates = t.members.where((m) => m.userId != t.myUserId).toList();
+    if (candidates.isEmpty) {
+      appleToast(context, 'Need another participant for DJ Battle');
+      return;
+    }
+    String? opponentId;
+    await ZenDropdown.show<void>(
+      context: context,
+      title: 'Challenge DJ',
+      items: [
+        for (final m in candidates)
+          ZenDropdownItem(
+            title: m.username,
+            icon: CupertinoIcons.flame,
+            onTap: () => opponentId = m.userId,
+          ),
+      ],
+    );
+    if (opponentId == null || !mounted) return;
+    int? rounds;
+    await ZenDropdown.show<void>(
+      context: context,
+      title: 'Battle rounds',
+      items: [
+        for (final r in [1, 3, 5])
+          ZenDropdownItem(
+            title: '$r ${r == 1 ? 'round' : 'rounds'}',
+            icon: CupertinoIcons.flame_fill,
+            onTap: () => rounds = r,
+          ),
+      ],
+    );
+    if (rounds == null || !mounted) return;
+    setState(() => _djLoading = true);
+    final res = await t.apiCall('POST', '/v2/rooms/${t.roomCode}/battles', {
+      'opponentUserId': opponentId,
+      'rounds': rounds,
+    });
+    if (!mounted) return;
+    setState(() {
+      _djLoading = false;
+      if (res != null) {
+        _battle = res['battle'] is Map ? Map<String, dynamic>.from(res['battle'] as Map) : null;
+      }
+    });
+    if (res == null) appleToast(context, 'Could not start DJ Battle');
+  }
+
+  Future<void> _cancelBattle(TogetherService t) async {
+    setState(() => _djLoading = true);
+    await t.apiCall('POST', '/v2/rooms/${t.roomCode}/battles/cancel');
+    if (!mounted) return;
+    setState(() {
+      _djLoading = false;
+      _battle = null;
+    });
+  }
 
   @override
   void dispose() {
@@ -65,6 +201,52 @@ class _BodyState extends State<_Body> {
       SheetHeader(title: 'DJ Controls', onClose: () => Navigator.pop(context)),
       Expanded(
         child: ListView(controller: widget.scroll, padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 24), children: [
+          if (canEdit || t.can(RoomPermission.playback))
+            GroupedSection(
+              title: 'Live DJ session',
+              children: [
+                if (_aux != null)
+                  AppleRow(
+                    leading: const IconTile(CupertinoIcons.mic_circle_fill, size: 28, color: AT.green),
+                    title: 'AUX held by ${_aux!['holderName'] ?? 'Member'}',
+                    subtitle: 'Temporary playback · returns to ${_aux!['ownerName'] ?? 'DJ'}',
+                    trailing: PillButton(
+                      label: 'End AUX',
+                      compact: true,
+                      onTap: _djLoading ? null : () => _endAux(t),
+                    ),
+                  )
+                else
+                  AppleRow(
+                    leading: const IconTile(CupertinoIcons.arrow_right_arrow_left_circle, size: 28, color: AT.accent),
+                    title: 'Pass the AUX',
+                    subtitle: 'Grant temporary playback control',
+                    chevron: true,
+                    onTap: (_djLoading || _battle != null) ? null : () => _passAux(t),
+                  ),
+                if (_battle != null)
+                  AppleRow(
+                    leading: const IconTile(CupertinoIcons.flame_fill, size: 28, color: AT.amber),
+                    title: 'DJ Battle · Round ${_battle!['currentRound']}/${_battle!['rounds']}',
+                    subtitle: '${_battle!['djAName']} vs ${_battle!['djBName']}',
+                    trailing: canEdit
+                        ? PillButton(
+                            label: 'End',
+                            compact: true,
+                            onTap: _djLoading ? null : () => _cancelBattle(t),
+                          )
+                        : null,
+                  )
+                else
+                  AppleRow(
+                    leading: const IconTile(CupertinoIcons.flame, size: 28, color: AT.amber),
+                    title: 'DJ Battle',
+                    subtitle: 'Head-to-head 1, 3, or 5 round battle',
+                    chevron: true,
+                    onTap: (_djLoading || _aux != null) ? null : () => _startBattle(t),
+                  ),
+              ],
+            ),
           GroupedSection(
             title: 'Song requests',
             footer: switch (_s.requestMode) {

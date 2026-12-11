@@ -118,7 +118,9 @@ class DeviceMediaService extends ChangeNotifier {
   Map<String, String> _searchKeys = {};
   final Map<String, int> _plays = {}, _lastPlayed = {};
   final Map<String, Future<String>> _thumbnailJobs = {};
-  Future<void> _thumbnailTail = Future<void>.value();
+  final Map<String, String> _resolvedThumbnails = {};
+  int _activeThumbWorkers = 0;
+  final List<Completer<void>> _thumbWaiters = [];
   List<DeviceCollection> get artists => _artists;
   List<DeviceCollection> get albums => _albums;
   List<DeviceCollection> get folders => _folders;
@@ -207,15 +209,33 @@ class DeviceMediaService extends ChangeNotifier {
   }
   Future<String> thumbnail(DeviceMediaItem item) {
     if (item.track.coverUrl.startsWith('file://')) return Future.value(item.track.coverUrl);
-    return _thumbnailJobs.putIfAbsent(item.track.id, () {
-      final job = _thumbnailTail.then((_) async {
-        try {
-          final path = await _mediaCh.invokeMethod<String>('thumbnail', {'uri': item.uri, 'video': item.track.isVideo});
-          return path == null || path.isEmpty ? '' : Uri.file(path).toString();
-        } catch (_) { return ''; }
-      });
-      _thumbnailTail = job.then<void>((_) {});
-      return job;
+    final cached = _resolvedThumbnails[item.track.id];
+    if (cached != null && cached.startsWith('file://')) return Future.value(cached);
+    return _thumbnailJobs.putIfAbsent(item.track.id, () async {
+      while (_activeThumbWorkers >= 4) {
+        final w = Completer<void>();
+        _thumbWaiters.add(w);
+        await w.future;
+      }
+      _activeThumbWorkers++;
+      try {
+        final path = await _mediaCh.invokeMethod<String>('thumbnail', {'uri': item.uri, 'video': item.track.isVideo});
+        final uri = (path == null || path.isEmpty) ? '' : Uri.file(path).toString();
+        if (uri.startsWith('file://')) {
+          _resolvedThumbnails[item.track.id] = uri;
+        } else {
+          _thumbnailJobs.remove(item.track.id);
+        }
+        return uri;
+      } catch (_) {
+        _thumbnailJobs.remove(item.track.id);
+        return '';
+      } finally {
+        _activeThumbWorkers--;
+        if (_thumbWaiters.isNotEmpty) {
+          _thumbWaiters.removeAt(0).complete();
+        }
+      }
     });
   }
   int get minDurationSec => _minDurationSec;
@@ -408,6 +428,7 @@ class DeviceMediaService extends ChangeNotifier {
           .toList();
 
       _thumbnailJobs.clear();
+      _resolvedThumbnails.clear();
       _index();
     } catch (e) {
       _error = 'Failed to scan device media: $e';

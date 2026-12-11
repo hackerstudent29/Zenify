@@ -14,19 +14,27 @@ import '../../models/track.dart';
 import '../../services/auth_state.dart';
 import '../../services/dock_visibility.dart';
 import '../../services/innertube_service.dart';
+import '../../services/library_store.dart';
 import '../../services/player_state.dart';
+import '../search/search_data_service.dart';
+import '../search/search_models.dart';
 import '../../services/together_service.dart';
 import '../../services/user_preferences_service.dart';
-import '../../models/room_phase2_models.dart';
 import '../../services/room_deep_links.dart';
-import 'achievements/achievements_screen.dart';
-import 'bookmarks/moments_sheet.dart';
 import 'insights/room_insights_screen.dart';
+import 'achievements/achievements_screen.dart';
+import 'recommendations/recommendations_sheet.dart';
+import 'dj/dj_settings_sheet.dart';
 import 'lyrics/lyrics.dart';
 import 'lyrics/lyrics_view.dart';
 import 'recap/room_recap_screen.dart';
 import 'theme/room_theme_ui.dart';
 import 'room_config_sheet.dart';
+import 'invite/invitation_sheet.dart';
+import 'requests/requests_sheet.dart';
+import 'v2_destinations.dart';
+import 'v2_scanner.dart';
+import 'v2_voice.dart';
 import 'room_sheets.dart';
 import 'widgets/floating_reactions.dart';
 
@@ -40,17 +48,15 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
   @override
   bool get hideMiniPlayerWhileActive => true;
 
-  static const _emojis = ['❤️', '🔥', '👏', '😭', '💃', '🎧'];
-
   // Lobby
-  String _mode = 'dj';
+  final String _mode = 'dj';
   final _joinCtrl = TextEditingController();
   final _nameCtrl = TextEditingController();
-  bool _nameEdited = false;
+  final bool _nameEdited = false;
   bool _busy = false;
 
   // Live
-  int _tab = 0; // 0 Queue · 1 Chat · 2 People
+  int _tab = 0; // 0 Queue · 1 Lyrics · 2 Chat
   final _chatCtrl = TextEditingController();
   final _scroll = ScrollController();
   final _fx = GlobalKey<FloatingReactionsState>();
@@ -59,6 +65,43 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
   Map<String, int> _lastReactions = {};
   int _lastChat = 0;
   String _queueSig = '';
+  final _voice=TogetherVoice();
+  Timer? _votePoll;
+  bool _voteLoading=false;
+  String _voteRoom='';
+  Map<String,Map<String,dynamic>> _votes={};
+  Map<String,dynamic>? _auxBanner;
+  Map<String,dynamic>? _battleBanner;
+  Future<void> _loadVotes()async{
+    final t=_together;if(t==null||!t.inRoom||_voteLoading)return;
+    final code=t.roomCode;_voteLoading=true;
+    final results = await Future.wait([
+      t.apiCall('GET','/v2/rooms/$code/votes'),
+      t.apiCall('GET','/v2/rooms/$code/dj-state'),
+    ]);
+    final data = results[0];
+    final dj = results[1];
+    _voteLoading=false;
+    if(!mounted||t.roomCode!=code)return;
+    setState((){
+      if (data != null) {
+        _votes={for(final v in (data['votes'] as List? ?? []).whereType<Map>())v['itemId'].toString():Map<String,dynamic>.from(v)};
+      }
+      if (dj != null) {
+        _auxBanner = dj['aux'] is Map ? Map<String, dynamic>.from(dj['aux'] as Map) : null;
+        _battleBanner = dj['battle'] is Map ? Map<String, dynamic>.from(dj['battle'] as Map) : null;
+      }
+    });
+  }
+  Future<void> _vote(String id)async{
+    final t=_together;if(t==null||!t.inRoom||_voteLoading)return;
+    final code=t.roomCode;_voteLoading=true;
+    final data=await t.apiCall('POST','/v2/rooms/$code/votes/${Uri.encodeComponent(id)}',{'voted':_votes[id]?['voted']!=true});_voteLoading=false;
+    if(!mounted||t.roomCode!=code)return;
+    if(data==null){appleToast(context,'Vote could not be saved');return;}
+    setState(()=>_votes={for(final v in (data['votes'] as List? ?? []).whereType<Map>())v['itemId'].toString():Map<String,dynamic>.from(v)});
+  }
+
   List<String>? _pendingOrder; // optimistic reorder until server echo
 
   // Phase 2
@@ -78,6 +121,8 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
       _lastReactions = Map.of(_together!.reactions);
       _lastChat = _together!.chat.length;
       _queueSig = _sig(_together!);
+      _votePoll=Timer.periodic(const Duration(seconds:4),(_)=>_loadVotes());
+      WidgetsBinding.instance.addPostFrameCallback((_)=>_loadVotes());
       _player = context.read<PlayerState>();
       _lyrics = LyricsSession(
         repo: LyricsRepository(({required String title, required String artist, required int durationSec}) => _together!.fetchLyrics(title: title, artist: artist, durationSec: durationSec)),
@@ -91,6 +136,13 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _syncUsername();
         _syncLyrics(_together!);
+        if (_together!.inRoom && !_voice.connected && !_voice.busy) {
+          unawaited(_voice.connect(
+            _together!,
+            player: _player,
+            selfUserId: _together!.myUserId,
+          ));
+        }
         _onDeepLink();
       });
     }
@@ -139,6 +191,8 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
 
   @override
   void dispose() {
+    _votePoll?.cancel();
+    _voice.dispose();
     _together?.removeListener(_onTogether);
     _deepLinks.removeListener(_onDeepLink);
     UserPreferencesService.instance.prefsNotifier.removeListener(_syncUsername);
@@ -156,6 +210,8 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
   void _onTogether() {
     final t = _together!;
     if (t.inRoom) _lastCode = t.roomCode;
+    if(_voice.code.isNotEmpty&&(!t.inRoom||t.roomCode!=_voice.code))unawaited(_voice.disconnect());
+    if(_voteRoom!=t.roomCode){_voteRoom=t.roomCode;_votes={};_loadVotes();}
     _syncLyrics(t);
     if (!t.inRoom) {
       _lyricsKey = '';
@@ -171,7 +227,7 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
     // Peer reactions → floating burst
     for (final e in t.reactions.entries) {
       final prev = _lastReactions[e.key] ?? 0;
-      if (e.value > prev) _fx.currentState?.burst(e.key, count: math.min(3, e.value - prev));
+      if (!t.quietReactions && e.value > prev) _fx.currentState?.burst(e.key, count: math.min(3, e.value - prev));
     }
     _lastReactions = Map.of(t.reactions);
 
@@ -182,10 +238,18 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
       if (_pendingOrder != null && mounted) setState(() => _pendingOrder = null);
     }
 
+    if (t.inRoom) {
+      if (_voice.code != t.roomCode && !_voice.busy) {
+        unawaited(_voice.connect(t, player: _player, selfUserId: t.myUserId));
+      }
+    } else if (_voice.room != null || _voice.code.isNotEmpty) {
+      unawaited(_voice.disconnect());
+    }
+
     // Chat: stick to bottom only if user is already near it
     if (t.chat.length > _lastChat) {
       _lastChat = t.chat.length;
-      if (_tab == 1) {
+      if (_tab == 2) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!_scroll.hasClients) return;
           final nearBottom = _scroll.position.maxScrollExtent - _scroll.offset < 260;
@@ -197,11 +261,6 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
 
   // ───────────────────────── Actions ─────────────────────────
 
-  void _react(TogetherService t, String e, {int burst = 1}) {
-    _fx.currentState?.burst(e, count: burst);
-    t.sendReaction(e);
-  }
-
   String? get _guestName {
     final n = _nameCtrl.text.trim();
     if (n.isNotEmpty) return n;
@@ -211,10 +270,10 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
 
   Future<void> _create(TogetherService t) async {
     final hostName = _nameCtrl.text.trim().isEmpty ? _resolveAccountUsername() : _nameCtrl.text.trim();
-    final cfg = await showRoomConfigSheet(context, mode: _mode, hostName: hostName);
-    if (cfg == null || !mounted) return;
+    final cfg = await showRoomConfigPage(context, mode: _mode, hostName: hostName);
+    if (cfg == null || !mounted || t.inRoom || _busy) return;
     setState(() => _busy = true);
-    final ok = await t.createRoom(mode: _mode, guestName: _guestName, config: cfg);
+    final ok = await t.createRoom(mode: cfg.mode, guestName: _guestName, config: cfg);
     if (ok && cfg.coverPath != null) {
       // Best-effort; room already exists. Failure is surfaced, not silent.
       final up = await t.uploadRoomCover(t.roomCode, cfg.coverPath!);
@@ -230,7 +289,7 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
 
   Future<void> _join(TogetherService t, {String? password, String? inviteToken}) async {
     final code = _joinCtrl.text.trim();
-    if (code.length < 6) {
+    if (!RegExp(r'^[0-9A-HJKMNP-TV-Z]{6}$').hasMatch(code)) {
       HapticFeedback.heavyImpact();
       appleToast(context, 'Room codes have 6 characters.');
       return;
@@ -288,7 +347,7 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
 
   Future<void> _send(TogetherService t) async {
     final text = _chatCtrl.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || t.syncHealth == SyncHealth.disconnected) return;
     HapticFeedback.selectionClick();
     final reply = _replyToId;
     _chatCtrl.clear();
@@ -383,6 +442,7 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
   }
 
   void _openAdd(TogetherService t) {
+    if (!t.inRoom || t.syncHealth == SyncHealth.disconnected || !t.can(RoomPermission.queueEdit)) return;
     final mine = t.queue.where((i) => i.addedByUserId == t.myUserId).length;
     if (mine >= 3 && !t.can(RoomPermission.queueManage)) {
       HapticFeedback.heavyImpact();
@@ -397,15 +457,13 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
   @override
   Widget build(BuildContext context) {
     final t = context.watch<TogetherService>();
-    final art = t.inRoom ? (t.currentTrack?.coverUrl ?? '') : '';
 
     return Scaffold(
-      backgroundColor: AT.bg,
+      backgroundColor: const Color(0xFF0C0C0E),
       resizeToAvoidBottomInset: true,
       body: RoomThemeScope(
         theme: t.roomTheme,
         child: Stack(children: [
-          Positioned.fill(child: RoomAmbient(theme: t.inRoom ? t.roomTheme : const RoomTheme(), artworkUrl: art)),
           SafeArea(bottom: false, child: t.inRoom ? _live(t) : _lobby(t)),
           Positioned.fill(child: FloatingReactions(key: _fx)),
           if (t.inRoom) const AchievementUnlockOverlay(),
@@ -416,97 +474,64 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
 
   // ───────────────────────── Lobby ─────────────────────────
 
-  Widget _lobby(TogetherService t) {
-    return Column(children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-        child: Row(children: [CircleIconButton(icon: CupertinoIcons.chevron_left, onTap: () => Navigator.of(context).pop())]),
-      ),
-      Expanded(
-        child: ListView(
-          physics: const BouncingScrollPhysics(),
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: EdgeInsets.fromLTRB(24, 16, 24, MediaQuery.paddingOf(context).bottom + 32),
-          children: [
-            const Text('Room Together', style: AT.largeTitle),
-            const SizedBox(height: 8),
-            const Text('Listen to the same song at the same moment. Queue, chat and react together.', style: AT.subhead),
-            const SizedBox(height: 28),
-            PillTabs(labels: const ['DJ Session', 'Jam Session'], index: _mode == 'dj' ? 0 : 1, onChanged: (i) => setState(() => _mode = i == 0 ? 'dj' : 'collab')),
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 220),
-              child: Padding(
-                key: ValueKey(_mode),
-                padding: const EdgeInsets.fromLTRB(8, 10, 8, 0),
-                child: Text(_mode == 'dj' ? 'The host and chosen roles control playback. Everyone else listens and votes to skip.' : 'Everyone can play, pause and skip.', style: AT.footnote),
-              ),
-            ),
-            const SizedBox(height: 28),
-            _field(
-              controller: _nameCtrl,
-              placeholder: 'Your username',
-              icon: CupertinoIcons.person_fill,
-              capitalization: TextCapitalization.words,
-              onChanged: (v) => _nameEdited = v.trim().isNotEmpty,
-            ),
-            const SizedBox(height: 14),
-            PillButton(label: 'Create Room', icon: CupertinoIcons.plus, expand: true, loading: _busy, onTap: _busy ? null : () => _create(t)),
-            const SizedBox(height: 28),
-            Row(children: [
-              const Expanded(child: Divider(color: AT.hairline, height: 0.5)),
-              Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text('OR JOIN', style: AT.micro.copyWith(color: AT.label3))),
-              const Expanded(child: Divider(color: AT.hairline, height: 0.5)),
-            ]),
-            const SizedBox(height: 20),
-            Row(children: [
-              Expanded(
-                child: _field(
-                  controller: _joinCtrl,
-                  placeholder: 'ROOM CODE',
-                  icon: CupertinoIcons.number,
-                  formatters: [_CodeFormatter()],
-                  textStyle: AT.headline.copyWith(letterSpacing: 3),
-                  onSubmit: (_) => _busy ? null : _join(t),
-                ),
-              ),
-              const SizedBox(width: 10),
-              PillButton(label: 'Join', style: PillStyle.glass, onTap: _busy ? null : () => _join(t)),
-            ]),
-            const SizedBox(height: 36),
-            Row(children: [
-              Expanded(child: PillButton(label: 'Insights', icon: CupertinoIcons.chart_bar_fill, compact: true, style: PillStyle.glass, onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const RoomInsightsScreen())))),
-              const SizedBox(width: 10),
-              Expanded(child: PillButton(label: 'Achievements', icon: CupertinoIcons.rosette, compact: true, style: PillStyle.glass, onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const AchievementsScreen())))),
-            ]),
-          ],
-        ),
-      ),
-    ]);
+  Future<void> _joinSheet(TogetherService t,{String? scanned}) async {
+    final input = TextEditingController();
+    final raw = scanned ?? await AppleSheet.show<String>(context, initial: 0.48, builder: (ctx, scroll) => Column(children: [
+      SheetHeader(title: 'Join Room', onClose: () => Navigator.pop(ctx)),
+      Expanded(child: ListView(controller: scroll, padding: const EdgeInsets.all(20), children: [
+        const Text('Enter a room code or invitation link.', style: AT.subhead),
+        const SizedBox(height: 14),
+        CupertinoTextField(controller: input, placeholder: 'Room code or link', padding: const EdgeInsets.all(14), style: AT.body, decoration: BoxDecoration(color: AT.fill, borderRadius: BorderRadius.circular(12))),
+        const SizedBox(height: 16),
+        PillButton(label: 'Find Room', expand: true, onTap: () => Navigator.pop(ctx, input.text.trim())),
+      ])),
+    ]));
+    input.dispose();
+    if (!mounted || raw == null || raw.isEmpty || t.inRoom || _busy) return;
+    final uri = Uri.tryParse(raw);
+    final link = uri == null ? null : parseRoomLink(uri);
+    _joinCtrl.text = link?.code ?? raw.toUpperCase();
+    if (!RegExp(r'^[0-9A-HJKMNP-TV-Z]{6}$').hasMatch(_joinCtrl.text)) { appleToast(context, 'Enter a valid room code or invitation link.'); return; }
+    if (await showTogetherJoinPreview(context, t, _joinCtrl.text) && mounted && !t.inRoom) {
+      await _join(t, inviteToken: link?.token);
+    }
   }
 
-  Widget _field({
-    required TextEditingController controller,
-    required String placeholder,
-    required IconData icon,
-    List<TextInputFormatter>? formatters,
-    TextStyle? textStyle,
-    ValueChanged<String>? onSubmit,
-    ValueChanged<String>? onChanged,
-    TextCapitalization capitalization = TextCapitalization.characters,
-  }) {
-    return CupertinoTextField(
-      controller: controller,
-      placeholder: placeholder,
-      placeholderStyle: AT.callout.copyWith(color: AT.label3),
-      style: textStyle ?? AT.callout,
-      inputFormatters: formatters,
-      onSubmitted: onSubmit,
-      onChanged: onChanged,
-      textCapitalization: capitalization,
-      prefix: Padding(padding: const EdgeInsets.only(left: 16), child: Icon(icon, size: 18, color: AT.label2)),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
-      decoration: BoxDecoration(color: AT.fill, borderRadius: BorderRadius.circular(AT.rPill)),
-    );
+  void _openDestination(String title) {
+    Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => TogetherDestination(title: title, onJoin: (code) async { if (_busy || !mounted) return false; final t = context.read<TogetherService>(); if (t.inRoom) return false; _joinCtrl.text = code; await _join(t); return t.inRoom; })));
+  }
+
+  Widget _lobby(TogetherService t) {
+    return Column(children: [
+      Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: Row(children: [
+        CircleIconButton(icon: CupertinoIcons.chevron_left, onTap: () => Navigator.of(context).pop()),
+        const Spacer(),
+        CircleIconButton(icon: CupertinoIcons.bell, tooltip: 'Invitations', onTap: () => _openDestination('Invitations')),
+        const SizedBox(width: 8),
+        CircleIconButton(icon: CupertinoIcons.clock, tooltip: 'History & Insights', onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const RoomInsightsScreen()))),
+      ])),
+      Expanded(child: ListView(physics: const BouncingScrollPhysics(), padding: EdgeInsets.only(top: 12, bottom: MediaQuery.paddingOf(context).bottom + 24), children: [
+        const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Room Together', style: AT.largeTitle),
+          SizedBox(height: 4),
+          Text('Good music. Better together.', style: AT.subhead),
+          SizedBox(height: 18),
+        ])),
+        GroupedSection(children: [
+          AppleRow(leading: const IconTile(CupertinoIcons.plus, color: AT.accent), title: 'Create Room', subtitle: 'Start a listening session', chevron: true, onTap: _busy ? null : () => _create(t)),
+          AppleRow(leading: const IconTile(CupertinoIcons.person_2, color: AT.accent), title: 'Join Room', subtitle: 'Enter a code or invitation', chevron: true, onTap: _busy ? null : () => _joinSheet(t)),
+          AppleRow(leading: const IconTile(CupertinoIcons.qrcode, color: AT.accent), title: 'Scan QR Code', subtitle: 'Scan an invitation code', chevron: true, onTap: _busy ? null : () async {final raw=await scanTogetherCode(context);if(mounted&&raw!=null)await _joinSheet(t,scanned:raw.isEmpty?null:raw);}),
+        ]),
+        TogetherHubShelves(
+          service: t,
+          open: _openDestination,
+          onJoin: (code) => t.joinRoom(code, guestName: _guestName),
+        ),
+        GroupedSection(title: 'Recent rooms', children: [
+          AppleRow(leading: const IconTile(CupertinoIcons.clock), title: 'History & Insights', chevron: true, onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const RoomInsightsScreen()))),
+        ]),
+      ])),
+    ]);
   }
 
   // ───────────────────────── Live room ─────────────────────────
@@ -524,27 +549,115 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
           physics: const BouncingScrollPhysics(),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           slivers: [
+            SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 0), child: _presence(t))),
             SliverToBoxAdapter(child: _nowPlaying(t, player)),
+            SliverToBoxAdapter(child:TogetherVoiceRow(voice:_voice,service:t,player:player)),
+            if (_auxBanner != null || _battleBanner != null)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 6, 20, 2),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: AT.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AT.hairline),
+                    ),
+                    child: _battleBanner != null
+                        ? Row(
+                            children: [
+                              const Icon(CupertinoIcons.flame_fill, size: 16, color: AT.amber),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'DJ Battle R${_battleBanner!['currentRound']}/${_battleBanner!['rounds']} · ${_battleBanner!['djAName']} (${_battleBanner!['votesA']}) vs ${_battleBanner!['djBName']} (${_battleBanner!['votesB']})',
+                                  style: AT.caption.copyWith(color: AT.label),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (t.myUserId != _battleBanner!['djAId'] && t.myUserId != _battleBanner!['djBId']) ...[
+                                PillButton(
+                                  label: 'A',
+                                  compact: true,
+                                  onTap: () async {
+                                    await t.apiCall('POST', '/v2/rooms/${t.roomCode}/battles/vote', {'side': 'A'});
+                                    unawaited(_loadVotes());
+                                  },
+                                ),
+                                const SizedBox(width: 4),
+                                PillButton(
+                                  label: 'B',
+                                  compact: true,
+                                  onTap: () async {
+                                    await t.apiCall('POST', '/v2/rooms/${t.roomCode}/battles/vote', {'side': 'B'});
+                                    unawaited(_loadVotes());
+                                  },
+                                ),
+                              ],
+                            ],
+                          )
+                        : Row(
+                            children: [
+                              const Icon(CupertinoIcons.mic_circle_fill, size: 16, color: AT.green),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'AUX active: ${_auxBanner!['holderName'] ?? 'Member'} (returns to ${_auxBanner!['ownerName'] ?? 'DJ'})',
+                                  style: AT.caption.copyWith(color: AT.label),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
+                ),
+              ),
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-                child: PillTabs(
-                  labels: const ['Queue', 'Chat', 'People'],
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+                child: Row(children: [Expanded(child: PillTabs(
+                  labels: const ['Queue', 'Lyrics', 'Chat'],
                   index: _tab,
-                  badges: [t.queue.length, null, t.memberCount],
                   onChanged: (i) {
                     setState(() => _tab = i);
-                    if (i == 1) {
+                    if (i == 2) {
                       WidgetsBinding.instance.addPostFrameCallback((_) {
                         if (_scroll.hasClients) _scroll.animateTo(_scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
                       });
                     }
                   },
-                ),
+                )), const SizedBox(width: 8), CircleIconButton(
+                  icon: _tab == 0
+                      ? CupertinoIcons.plus
+                      : _tab == 1
+                          ? CupertinoIcons.arrow_up_left_arrow_down_right
+                          : CupertinoIcons.ellipsis,
+                  tooltip: _tab == 0
+                      ? 'Add music'
+                      : _tab == 1
+                          ? 'Fullscreen lyrics'
+                          : 'Room menu',
+                  onTap: _tab == 0
+                      ? (t.can(RoomPermission.queueEdit) && t.syncHealth != SyncHealth.disconnected ? () => _openAdd(t) : null)
+                      : _tab == 1
+                          ? (_lyrics != null && t.currentTrack != null
+                              ? () => openFullscreenLyrics(
+                                    context,
+                                    session: _lyrics!,
+                                    title: t.currentTrack!.title,
+                                    artist: t.currentTrack!.artist,
+                                    coverUrl: t.currentTrack!.coverUrl,
+                                    onSeek: null,
+                                  )
+                              : null)
+                          : () => showRoomMenu(context),
+                )]),
               ),
             ),
             ..._tabSlivers(t),
-            SliverToBoxAdapter(child: SizedBox(height: _tab == 1 ? 12 : bottom + 40)),
+            SliverToBoxAdapter(child: SizedBox(height: _tab == 2 ? 12 : bottom + 40)),
           ],
         ),
       ),
@@ -552,162 +665,273 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
         duration: const Duration(milliseconds: 260),
         curve: Curves.easeOutCubic,
         alignment: Alignment.bottomCenter,
-        child: _tab == 1 ? _composer(t, bottom) : const SizedBox(width: double.infinity),
+        child: _tab == 2 ? _composer(t, bottom) : const SizedBox(width: double.infinity),
       ),
     ]);
   }
 
   Widget _topBar(TogetherService t, RoomConfig? cfg) {
     final title = (cfg?.name.isNotEmpty ?? false) ? cfg!.name : 'Room Together';
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: Row(children: [
+    return Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 0), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
         CircleIconButton(icon: CupertinoIcons.chevron_down, onTap: () => Navigator.of(context).pop(), tooltip: 'Minimise'),
-        Expanded(
-          child: Column(children: [
-            Text(title, style: AT.headline, maxLines: 1, overflow: TextOverflow.ellipsis),
-            const SizedBox(height: 2),
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              _SyncDot(health: t.syncHealth),
-              const SizedBox(width: 6),
-              Text('${t.roomCode} · ${t.mode == 'collab' ? 'Jam' : 'DJ'}', style: AT.caption),
-            ]),
-          ]),
-        ),
-        CircleIconButton(icon: CupertinoIcons.ellipsis_vertical, onTap: () => showRoomMenu(context), tooltip: 'Room'),
+        const Spacer(),
+        CircleIconButton(icon: CupertinoIcons.person_badge_plus, onTap: t.can(RoomPermission.invite) ? () => showInvitationSheet(context) : null, tooltip: 'Invite'),
+        const SizedBox(width: 8),
+        CircleIconButton(icon: CupertinoIcons.ellipsis, onTap: () => showRoomMenu(context), tooltip: 'Room menu'),
       ]),
+      const SizedBox(height: 12),
+      Text(title, style: AT.largeTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+      const SizedBox(height: 4),
+      Row(children: [_SyncDot(health: t.syncHealth), const SizedBox(width: 6), Text('${t.syncHealth == SyncHealth.disconnected ? 'Reconnecting' : 'Live'} · ${t.mode == 'collab' ? 'Jam' : 'DJ'} · ${cfg?.isPublic == true ? 'Public' : 'Private'}', style: AT.footnote)]),
+    ]));
+  }
+
+  Widget _nowPlaying(TogetherService t, PlayerState player) {
+    final cur = t.currentTrack;
+    final canPlay = t.can(RoomPermission.playback) && t.syncHealth != SyncHealth.disconnected;
+    return Padding(padding: const EdgeInsets.fromLTRB(20, 14, 20, 0), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        _Artwork(url: cur?.coverUrl ?? '', size: 108),
+        const SizedBox(width: 14),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Now playing', style: AT.caption.copyWith(color: AT.accent)),
+          const SizedBox(height: 4),
+          Text(cur?.title ?? 'Nothing playing', style: AT.title3, maxLines: 2, overflow: TextOverflow.ellipsis),
+          Text(cur?.artist ?? 'Waiting for a song', style: AT.subhead, maxLines: 1, overflow: TextOverflow.ellipsis),
+          if (cur != null) Row(children: [
+            IconButton(icon: Icon(player.isLoved(cur) ? CupertinoIcons.heart_fill : CupertinoIcons.heart, color: AT.accent, size: 20), tooltip: 'Favourite', onPressed: () => player.toggleFavorite(cur)),
+            IconButton(icon: const Icon(CupertinoIcons.ellipsis, size: 20, color: AT.label), tooltip: 'Track actions', onPressed: () => _trackActions(t, cur)),
+          ]),
+        ])),
+      ]),
+      const SizedBox(height: 10),
+      _ProgressBar(
+        durationSeconds: cur?.durationSeconds ?? 0,
+        onSeek: canPlay && cur != null
+            ? (sec) async => t.hostSeek(sec.toDouble())
+            : null,
+      ),
+      _controls(t, cur, canPlay),
+      const Divider(height: 1, color: AT.hairline),
+
+    ]));
+  }
+
+  void _trackActions(TogetherService t, Track track, {TogetherQueueItem? occurrence}) {
+    final player = context.read<PlayerState>();
+    final canRemove = occurrence != null && t.syncHealth != SyncHealth.disconnected && (t.can(RoomPermission.queueManage) || occurrence.addedByUserId == t.myUserId);
+    ZenDropdown.show<void>(context: context, title: track.title, subtitle: track.artist, items: [
+      ZenDropdownItem(title: player.isLoved(track) ? 'Remove favourite' : 'Favourite', icon: CupertinoIcons.heart, onTap: () => player.toggleFavorite(track)),
+      if (canRemove) ZenDropdownItem(title: 'Remove from queue', icon: CupertinoIcons.trash, isDestructive: true, onTap: () => t.removeFromQueue(occurrence.id)),
+    ]);
+  }
+
+  void _queueManagement(TogetherService t) {
+    final canManage = t.can(RoomPermission.queueManage) && t.syncHealth != SyncHealth.disconnected;
+    AppleSheet.show<void>(context, initial: 0.64, builder: (ctx, scroll) => Column(children: [
+      SheetHeader(title: 'Queue Management', onClose: () => Navigator.pop(ctx)),
+      Expanded(child: ListView(controller: scroll, children: [
+        GroupedSection(children: [
+          AppleRow(
+            leading: const IconTile(CupertinoIcons.music_note_list, size: 28, color: AT.blue),
+            title: 'Song requests',
+            subtitle: '${t.pendingRequestCount} pending',
+            chevron: true,
+            onTap: () { Navigator.pop(ctx); showRequestsSheet(context); },
+          ),
+          AppleRow(
+            leading: const IconTile(CupertinoIcons.clock, size: 28, color: AT.surfaceHi),
+            title: 'Song history',
+            subtitle: 'Recently played in this room',
+            chevron: true,
+            onTap: () { Navigator.pop(ctx); _showSongHistory(t); },
+          ),
+          AppleRow(
+            leading: const IconTile(CupertinoIcons.sparkles, size: 28, color: AT.accent),
+            title: 'Group Blend',
+            subtitle: 'Generate shared picks for the room',
+            chevron: true,
+            onTap: () { Navigator.pop(ctx); _openGroupBlend(t); },
+          ),
+          AppleRow(
+            leading: const IconTile(CupertinoIcons.compass, size: 28, color: AT.accent),
+            title: 'Discover music together',
+            chevron: true,
+            onTap: () { Navigator.pop(ctx); showRecommendationsSheet(context); },
+          ),
+          AppleRow(
+            leading: const IconTile(CupertinoIcons.square_stack_3d_up, size: 28, color: AT.green),
+            title: 'Export shared playlist',
+            subtitle: 'Save played tracks as a private playlist',
+            chevron: true,
+            onTap: () {
+              Navigator.pop(ctx);
+              _exportSharedPlaylist(t);
+            },
+          ),
+          if (t.can(RoomPermission.queueManage))
+            AppleRow(
+              leading: const IconTile(CupertinoIcons.slider_horizontal_3, size: 28, color: AT.amber),
+              title: 'Queue rules',
+              chevron: true,
+              onTap: () { Navigator.pop(ctx); showDjSettingsSheet(context); },
+            ),
+          if (canManage)
+            const AppleRow(
+              title: 'Reorder queue',
+              subtitle: 'Use the drag handle beside each upcoming track',
+            ),
+        ]),
+        if (canManage && t.queue.isNotEmpty)
+          GroupedSection(children: [
+            AppleRow(
+              title: 'Clear upcoming songs',
+              destructive: true,
+              onTap: () async {
+                final ok = await showCupertinoDialog<bool>(
+                  context: ctx,
+                  builder: (dCtx) => CupertinoAlertDialog(
+                    title: const Text('Clear upcoming songs?'),
+                    content: const Text('Currently playing track, history, and pending requests stay intact.'),
+                    actions: [
+                      CupertinoDialogAction(onPressed: () => Navigator.pop(dCtx, false), child: const Text('Cancel')),
+                      CupertinoDialogAction(isDestructiveAction: true, onPressed: () => Navigator.pop(dCtx, true), child: const Text('Clear')),
+                    ],
+                  ),
+                );
+                if (ok == true) {
+                  for (final item in List<TogetherQueueItem>.from(t.queue)) {
+                    t.removeFromQueue(item.id);
+                  }
+                  if (ctx.mounted) Navigator.pop(ctx);
+                }
+              },
+            ),
+          ]),
+      ])),
+    ]));
+  }
+
+  void _openGroupBlend(TogetherService t) {
+    AppleSheet.show<void>(
+      context,
+      initial: 0.78,
+      builder: (ctx, sc) => _GroupBlendSheet(scroll: sc, together: t),
     );
   }
 
-  // ───────────────────────── Now playing ─────────────────────────
-
-  Widget _nowPlaying(TogetherService t, PlayerState player) {
-    final Track? cur = t.currentTrack ?? player.currentTrack;
-    final canPlay = t.can(RoomPermission.playback);
-    final size = math.min(MediaQuery.sizeOf(context).width - 72, 320.0);
-    final cover = cur?.coverUrl ?? '';
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        // Artwork: tap → full screen (shared element), double-tap → hearts
-        Center(
-          child: GestureDetector(
-            onDoubleTap: () {
-              HapticFeedback.mediumImpact();
-              _react(t, '❤️', burst: 5);
-            },
-            onTap: cover.isEmpty ? null : () => Navigator.of(context).push(PageRouteBuilder<void>(opaque: false, barrierColor: Colors.black87, transitionDuration: const Duration(milliseconds: 420), reverseTransitionDuration: const Duration(milliseconds: 320), pageBuilder: (_, a, _) => FadeTransition(opacity: a, child: _FullArtwork(url: cover)))),
-            child: Hero(
-              tag: 'room-artwork',
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 420),
-                switchInCurve: Curves.easeOutCubic,
-                transitionBuilder: (c, a) => FadeTransition(opacity: a, child: ScaleTransition(scale: Tween(begin: 0.96, end: 1.0).animate(a), child: c)),
-                child: _Artwork(key: ValueKey(cover), url: cover, size: size),
-              ),
+  void _showSongHistory(TogetherService t) {
+    final played = <Track>[
+      if (t.currentTrack != null) t.currentTrack!,
+      ...t.queue.map((e) => e.track),
+    ];
+    AppleSheet.show<void>(
+      context,
+      initial: 0.62,
+      builder: (ctx, sc) => ListView(
+        controller: sc,
+        children: [
+          SheetHeader(title: 'Song History', onClose: () => Navigator.pop(ctx)),
+          if (played.isEmpty)
+            const _Empty(
+              icon: CupertinoIcons.clock,
+              title: 'No songs played yet',
+              subtitle: 'Tracks played in this session appear here.',
+            )
+          else
+            GroupedSection(
+              children: [
+                for (final tr in played)
+                  AppleRow(
+                    leading: _Artwork(url: tr.coverUrl, size: 42),
+                    title: tr.title,
+                    subtitle: tr.artist,
+                    trailing: IconButton(
+                      icon: const Icon(CupertinoIcons.ellipsis, size: 18, color: AT.label2),
+                      onPressed: () => _trackActions(t, tr),
+                    ),
+                  ),
+              ],
             ),
-          ),
-        ),
-        const SizedBox(height: 22),
-        Text(cur?.title ?? 'Nothing playing', style: AT.title3, maxLines: 1, overflow: TextOverflow.ellipsis),
-        const SizedBox(height: 2),
-        Text(cur?.artist ?? (canPlay ? 'Add a song to start' : 'Waiting for the host'), style: AT.subhead.copyWith(fontSize: 17), maxLines: 1, overflow: TextOverflow.ellipsis),
-        const SizedBox(height: 16),
-        _ProgressBar(durationSeconds: cur?.durationSeconds ?? 0, onSeek: canPlay && cur != null ? (ms) async { final ok = await t.seekRoom(ms); if (!ok && mounted) appleToast(context, 'Could not seek.'); } : null),
-        const SizedBox(height: 14),
-        _controls(t, cur, canPlay),
-        const SizedBox(height: 16),
-        ReactionPill(emojis: _emojis, counts: t.reactions, onReact: (e) => _react(t, e)),
-        const SizedBox(height: 16),
-        if (_lyrics != null && cur != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: LyricsPreview(
-              session: _lyrics!,
-              onOpen: () => openFullscreenLyrics(context, session: _lyrics!, title: cur.title, artist: cur.artist, coverUrl: cur.coverUrl, onSeek: canPlay ? (ms) => t.seekRoom(ms) : null),
-            ),
-          ),
-        _presence(t),
-      ]),
+        ],
+      ),
     );
+  }
+
+  void _exportSharedPlaylist(TogetherService t) {
+    final tracks = <Track>[
+      if (t.currentTrack != null) t.currentTrack!,
+      ...t.queue.map((e) => e.track),
+    ];
+    if (tracks.isEmpty) {
+      appleToast(context, 'No tracks in this session yet');
+      return;
+    }
+    final name = '${t.roomConfig?.name.isNotEmpty == true ? t.roomConfig!.name : 'Room Together'} Mix';
+    LibraryStore.instance.importPlaylist(name, tracks);
+    appleToast(context, 'Saved "$name" to Playlists', icon: CupertinoIcons.checkmark_circle_fill);
   }
 
   Widget _controls(TogetherService t, Track? cur, bool canPlay) {
-    final detached = t.leaveSync;
+    final connected = t.syncHealth != SyncHealth.disconnected;
     return Row(children: [
       Expanded(
         child: Align(
           alignment: Alignment.centerLeft,
-          child: PillButton(
-            label: detached ? 'Rejoin Live' : 'Live',
-            icon: detached ? CupertinoIcons.arrow_2_circlepath : CupertinoIcons.dot_radiowaves_left_right,
-            compact: true,
-            style: detached ? PillStyle.filled : PillStyle.glass,
-            onTap: () {
-              HapticFeedback.mediumImpact();
-              t.toggleLeaveSync();
-            },
+          child: CircleIconButton(
+            icon: CupertinoIcons.slider_horizontal_3,
+            tooltip: 'Audio Mixer',
+            onTap: () => showVoiceMixer(
+              context,
+              _voice,
+              t,
+              context.read<PlayerState>(),
+            ),
           ),
         ),
       ),
-      _PlayPause(
-        playing: t.isPlaying,
-        enabled: canPlay,
-        onTap: () {
+      if (canPlay) ...[
+        _PlayPause(playing: t.isPlaying, enabled: cur != null, onTap: () {
           final pos = context.read<PlayerState>().livePosition.inMilliseconds / 1000.0;
-          if (t.isPlaying) {
-            t.hostPause(pos);
-          } else if (cur != null) {
-            t.hostPlay(cur, pos);
-          }
-        },
-        onDenied: () => appleToast(context, 'Only people with playback control can do that.', icon: CupertinoIcons.lock_fill),
-      ),
-      Expanded(
-        child: Align(
-          alignment: Alignment.centerRight,
-          child: PillButton(
-            label: canPlay ? 'Skip' : 'Skip ${t.skipVotes.length}/${t.skipVotesNeeded}',
-            icon: CupertinoIcons.forward_fill,
-            compact: true,
-            style: t.hasVotedSkip ? PillStyle.filled : PillStyle.glass,
-            onTap: () => canPlay ? t.hostSkipNext() : t.voteSkip(),
-          ),
-        ),
-      ),
+          if (t.isPlaying) { t.hostPause(pos); } else if (cur != null) { t.hostPlay(cur, pos); }
+        }, onDenied: () {}),
+        IconButton(icon: const Icon(CupertinoIcons.forward_end_fill, color: AT.label), onPressed: t.hostSkipNext, tooltip: 'Next'),
+      ] else PillButton(label: 'Vote to skip ${t.skipVotes.length}/${t.skipVotesNeeded}', compact: true, style: PillStyle.tinted, onTap: connected ? t.voteSkip : null),
+      const Spacer(),
     ]);
   }
 
   Widget _presence(TogetherService t) {
-    final shown = t.members.take(5).toList();
+    final shown = t.members.take(4).toList();
     final extra = t.members.length - shown.length;
+    final dj = t.members.where((m) => m.isHost || m.role.toUpperCase() == 'DJ').firstOrNull;
     return Row(children: [
       Expanded(
         child: SpringPressable(
-          onTap: () => setState(() => _tab = 2),
+          onTap: () => AppleSheet.show<void>(context, initial: 0.72, builder: (ctx, sc) => Column(children: [SheetHeader(title: 'People', onClose: () => Navigator.pop(ctx)), Expanded(child: ListView(controller: sc, children: [_people(t)]))])),
           child: Row(children: [
             SizedBox(
-              height: 32,
-              width: 32.0 + (shown.length - 1).clamp(0, 5) * 22 + (extra > 0 ? 22 : 0),
+              height: 28,
+              width: 28.0 + (shown.length - 1).clamp(0, 5) * 19 + (extra > 0 ? 19 : 0),
               child: Stack(children: [
                 for (var i = 0; i < shown.length; i++)
                   AnimatedPositioned(
                     key: ValueKey(shown[i].userId),
                     duration: const Duration(milliseconds: 380),
                     curve: SpringCurve(),
-                    left: i * 22.0,
+                    left: i * 19.0,
                     child: Container(
                       decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: AT.bg, width: 2)),
-                      child: Avatar(name: shown[i].username, size: 32),
+                      child: Avatar(name: shown[i].username, size: 28),
                     ),
                   ),
                 if (extra > 0)
                   Positioned(
-                    left: shown.length * 22.0,
+                    left: shown.length * 19.0,
                     child: Container(
-                      width: 32,
-                      height: 32,
+                      width: 28,
+                      height: 28,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(color: AT.surfaceHi, shape: BoxShape.circle, border: Border.all(color: AT.bg, width: 2)),
                       child: Text('+$extra', style: AT.micro.copyWith(color: AT.label)),
@@ -716,11 +940,20 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
               ]),
             ),
             const SizedBox(width: 10),
-            Text('${t.memberCount} listening', style: AT.footnote),
+            Expanded(
+              child: Text(
+                dj != null
+                    ? '${t.memberCount} listening · DJ ${dj.username}'
+                    : '${t.memberCount} listening',
+                style: AT.footnote,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ]),
         ),
       ),
-      CircleIconButton(icon: CupertinoIcons.bookmark, size: 36, iconSize: 16, tooltip: 'Moments', onTap: () => showBookmarksSheet(context, momentActionsFor(context))),
+      const Icon(CupertinoIcons.chevron_right, size: 14, color: AT.label3),
     ]);
   }
 
@@ -731,9 +964,10 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
       case 0:
         return _queue(t);
       case 1:
-        return _chat(t);
+        final cur = t.currentTrack;
+        return [SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.all(20), child: _lyrics == null || cur == null ? const Text('Nothing playing', style: AT.footnote) : LyricsPreview(session: _lyrics!, onOpen: () => openFullscreenLyrics(context, session: _lyrics!, title: cur.title, artist: cur.artist, coverUrl: cur.coverUrl, onSeek: null))))];
       default:
-        return [SliverToBoxAdapter(child: _people(t))];
+        return _chat(t);
     }
   }
 
@@ -751,14 +985,29 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
 
   List<Widget> _queue(TogetherService t) {
     final items = _orderedQueue(t);
-    final canManage = t.can(RoomPermission.queueManage);
+    final canManage = t.can(RoomPermission.queueManage) && t.syncHealth != SyncHealth.disconnected;
     return [
       SliverToBoxAdapter(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
           child: Row(children: [
-            const Expanded(child: Text('Up Next', style: AT.title3)),
-            if (t.can(RoomPermission.queueEdit)) PillButton(label: 'Add', icon: CupertinoIcons.plus, compact: true, style: PillStyle.tinted, color: RoomThemeScope.accentOf(context), onTap: () => _openAdd(t)),
+            Expanded(child: Text('${items.length} upcoming songs', style: AT.headline)),
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                PillButton(label: 'Manage', compact: true, style: PillStyle.tinted, onTap: () => _queueManagement(t)),
+                if (t.pendingRequestCount > 0)
+                  Positioned(
+                    right: -2,
+                    top: -2,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(color: AT.accent, shape: BoxShape.circle),
+                    ),
+                  ),
+              ],
+            ),
           ]),
         ),
       ),
@@ -777,7 +1026,7 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
             ),
             onReorderItem: (from, dest) {
               if (!canManage || dest == from) return;
-              final ids = items.map((e) => e.item.id as String).toList();
+              final ids = items.map((e) => e.item.id).toList();
               final moved = ids.removeAt(from);
               ids.insert(dest, moved);
               setState(() => _pendingOrder = ids);
@@ -790,7 +1039,7 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
             },
             itemBuilder: (ctx, i) {
               final it = items[i].item;
-              final canRemove = canManage || it.addedByUserId == t.myUserId;
+              final canRemove = t.syncHealth != SyncHealth.disconnected && (canManage || it.addedByUserId == t.myUserId);
               return Dismissible(
                 key: ValueKey('q-${it.id}'),
                 direction: canRemove ? DismissDirection.endToStart : DismissDirection.none,
@@ -799,7 +1048,7 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
                   HapticFeedback.mediumImpact();
                   t.removeFromQueue(it.id);
                 },
-                child: _QueueTile(index: i, item: it, reorderable: canManage, mine: it.addedByUserId == t.myUserId),
+                child: _QueueTile(voteCount:_votes[it.id]?['count'] as int?,voted:_votes[it.id]?['voted']==true,onVote:t.syncHealth==SyncHealth.disconnected?null:()=>_vote(it.id),index: i, item: it, reorderable: canManage, mine: it.addedByUserId == t.myUserId, onActions: () => _trackActions(t, it.track, occurrence: it)),
               );
             },
           ),
@@ -886,22 +1135,13 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
 
 // ═══════════════════════════ Pieces ═══════════════════════════
 
-class _CodeFormatter extends TextInputFormatter {
-  @override
-  TextEditingValue formatEditUpdate(TextEditingValue old, TextEditingValue v) {
-    var s = v.text.toUpperCase().replaceAll(RegExp(r'[^0-9A-Z]'), '');
-    if (s.length > 6) s = s.substring(0, 6);
-    return TextEditingValue(text: s, selection: TextSelection.collapsed(offset: s.length));
-  }
-}
-
 class _QItem {
   _QItem(this.item);
-  final dynamic item; // TogetherQueueItem
+  final TogetherQueueItem item;
 }
 
 class _Artwork extends StatelessWidget {
-  const _Artwork({super.key, required this.url, required this.size});
+  const _Artwork({required this.url, required this.size});
   final String url;
   final double size;
   @override
@@ -909,26 +1149,10 @@ class _Artwork extends StatelessWidget {
         width: size,
         height: size,
         clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(color: AT.surfaceHi, borderRadius: BorderRadius.circular(AT.rLg), boxShadow: const [BoxShadow(color: Color(0x80000000), blurRadius: 32, offset: Offset(0, 16))]),
+        decoration: BoxDecoration(color: AT.surfaceHi, borderRadius: BorderRadius.circular(10)),
         child: url.isEmpty
             ? const Icon(CupertinoIcons.music_note, size: 64, color: AT.label3)
             : Image.network(url, fit: BoxFit.cover, cacheWidth: 720, gaplessPlayback: true, errorBuilder: (_, _, _) => const Icon(CupertinoIcons.music_note, size: 64, color: AT.label3)),
-      );
-}
-
-class _FullArtwork extends StatelessWidget {
-  const _FullArtwork({required this.url});
-  final String url;
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-        onTap: () => Navigator.pop(context),
-        onVerticalDragEnd: (d) {
-          if ((d.primaryVelocity ?? 0).abs() > 300) Navigator.pop(context);
-        },
-        behavior: HitTestBehavior.opaque,
-        child: Center(
-          child: Hero(tag: 'room-artwork', child: _Artwork(url: url, size: MediaQuery.sizeOf(context).width - 32)),
-        ),
       );
 }
 
@@ -950,7 +1174,7 @@ class _ProgressBarState extends State<_ProgressBar> {
     // Only this widget rebuilds with playback position.
     final pos = context.watch<PlayerState>().livePosition;
     final total = widget.durationSeconds > 0 ? widget.durationSeconds : 1;
-    final live = (pos.inMilliseconds / 1000 / total).clamp(0.0, 1.0);
+    final live = widget.durationSeconds <= 0 ? 0.0 : (pos.inMilliseconds / 1000 / total).clamp(0.0, 1.0);
     final f = _drag ?? live;
     final canSeek = widget.onSeek != null && widget.durationSeconds > 0;
     final shownSec = (f * total).round();
@@ -1044,11 +1268,15 @@ class _PlayPauseState extends State<_PlayPause> with SingleTickerProviderStateMi
 }
 
 class _QueueTile extends StatelessWidget {
-  const _QueueTile({required this.index, required this.item, required this.reorderable, required this.mine});
+  const _QueueTile({this.voteCount,this.voted=false,this.onVote,required this.index, required this.item, required this.reorderable, required this.mine, required this.onActions});
+  final int? voteCount;
+  final bool voted;
+  final VoidCallback? onVote;
   final int index;
   final dynamic item;
   final bool reorderable;
   final bool mine;
+  final VoidCallback onActions;
   @override
   Widget build(BuildContext context) {
     final Track tr = item.track;
@@ -1057,8 +1285,8 @@ class _QueueTile extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
       child: Row(children: [
         Container(
-          width: tr.isVideo ? 76 : 48,
-          height: 48,
+          width: 44,
+          height: 44,
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(color: AT.surfaceHi, borderRadius: BorderRadius.circular(tr.isVideo ? 6 : AT.rSm)),
           child: tr.coverUrl.isNotEmpty ? Image.network(tr.coverUrl, fit: BoxFit.cover, cacheWidth: 200, errorBuilder: (_, _, _) => const Icon(CupertinoIcons.music_note, size: 20, color: AT.label3)) : const Icon(CupertinoIcons.music_note, size: 20, color: AT.label3),
@@ -1071,6 +1299,8 @@ class _QueueTile extends StatelessWidget {
             Text('${tr.artist} · Added by ${mine ? 'you' : item.addedByName}', style: AT.footnote, maxLines: 1, overflow: TextOverflow.ellipsis),
           ]),
         ),
+        if(voteCount!=null)SpringPressable(onTap:onVote,child:Container(padding:const EdgeInsets.symmetric(horizontal:9,vertical:6),decoration:BoxDecoration(color:voted?AT.accent.withValues(alpha:.18):AT.surface,borderRadius:BorderRadius.circular(20)),child:Row(mainAxisSize:MainAxisSize.min,children:[Icon(CupertinoIcons.chevron_up,size:13,color:voted?AT.accent:AT.label2),const SizedBox(width:4),Text('$voteCount',style:AT.micro)]))),
+        IconButton(onPressed: onActions, icon: const Icon(CupertinoIcons.ellipsis, size: 18, color: AT.label2), tooltip: 'Song actions'),
         if (reorderable)
           ReorderableDragStartListener(index: index, child: const Padding(padding: EdgeInsets.all(10), child: Icon(CupertinoIcons.line_horizontal_3, size: 18, color: AT.label3))),
       ]),
@@ -1166,7 +1396,9 @@ class _AddTrackBodyState extends State<_AddTrackBody> {
   bool _searching = false;
   Timer? _debounce;
   int _req = 0;
+  int _filterIdx = 0; // 0 Songs · 1 Videos · 2 All
   final Set<String> _added = {};
+  final Map<String, Track> _selected = {};
 
   String _key(Track t) => '${t.title}|${t.artist}';
 
@@ -1177,44 +1409,106 @@ class _AddTrackBodyState extends State<_AddTrackBody> {
     super.dispose();
   }
 
+  Future<void> _runSearch(String query) async {
+    final my = ++_req;
+    if (query.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _results = [];
+          _searching = false;
+        });
+      }
+      return;
+    }
+    setState(() => _searching = true);
+    try {
+      final filter = _filterIdx == 0
+          ? SearchFilter.songs
+          : _filterIdx == 1
+              ? SearchFilter.videos
+              : SearchFilter.all;
+      final res = await SearchDataService.instance.search(
+        query: query,
+        filter: filter,
+      );
+      if (!mounted || my != _req) return;
+      final list = <Track>[
+        ...res.songs.map((s) => s.toTrack()),
+        if (_filterIdx != 0) ...res.videos.map((v) => v.toTrack()),
+      ];
+      if (list.isEmpty) {
+        final fallback = await InnerTubeService.instance.search(query);
+        if (mounted && my == _req) setState(() => _results = fallback);
+      } else {
+        setState(() => _results = list);
+      }
+    } catch (_) {
+      if (mounted && my == _req) appleToast(context, 'Search failed. Try again.');
+    } finally {
+      if (mounted && my == _req) setState(() => _searching = false);
+    }
+  }
+
   void _onChanged(String q) {
     _debounce?.cancel();
     final query = q.trim();
     if (query.isEmpty) {
+      ++_req;
       setState(() {
         _results = [];
         _searching = false;
       });
       return;
     }
-    _debounce = Timer(const Duration(milliseconds: 350), () async {
-      final my = ++_req;
-      setState(() => _searching = true);
-      try {
-        final r = await InnerTubeService.instance.search(query);
-        if (mounted && my == _req) setState(() => _results = r);
-      } catch (_) {
-        if (mounted && my == _req) appleToast(context, 'Search failed. Try again.');
-      } finally {
-        if (mounted && my == _req) setState(() => _searching = false);
+    _debounce = Timer(const Duration(milliseconds: 300), () => _runSearch(query));
+  }
+
+  void _commitSelected() {
+    if (_selected.isEmpty) return;
+    HapticFeedback.mediumImpact();
+    for (final tr in _selected.values) {
+      if (_added.add(_key(tr))) {
+        widget.together.addToQueue(tr);
       }
-    });
+    }
+    _selected.clear();
+    Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
+    final queuedKeys = {
+      for (final q in widget.together.queue) _key(q.track),
+    };
+    final currentKey = widget.together.currentTrack != null
+        ? _key(widget.together.currentTrack!)
+        : null;
+    final canDirect = widget.together.can(RoomPermission.queueEdit);
+
     return Column(children: [
-      SheetHeader(title: 'Add to Queue', onClose: () => Navigator.pop(context)),
+      SheetHeader(title: canDirect ? 'Add Music' : 'Request Music', onClose: () => Navigator.pop(context)),
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
         child: CupertinoSearchTextField(
           controller: _ctrl,
           autofocus: true,
-          placeholder: 'Songs, artists, albums',
+          placeholder: 'Songs, artists, videos',
           style: AT.callout,
           backgroundColor: AT.fill,
           itemColor: AT.label2,
           onChanged: _onChanged,
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+        child: PillTabs(
+          labels: const ['Songs', 'Videos', 'All'],
+          index: _filterIdx,
+          onChanged: (i) {
+            setState(() => _filterIdx = i);
+            final q = _ctrl.text.trim();
+            if (q.isNotEmpty) _runSearch(q);
+          },
         ),
       ),
       Expanded(
@@ -1228,48 +1522,246 @@ class _AddTrackBodyState extends State<_AddTrackBody> {
                     itemCount: _results.length,
                     itemBuilder: (ctx, i) {
                       final tr = _results[i];
-                      final added = _added.contains(_key(tr));
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                        child: Row(children: [
-                          Container(
-                            width: 48,
-                            height: 48,
-                            clipBehavior: Clip.antiAlias,
-                            decoration: BoxDecoration(color: AT.surfaceHi, borderRadius: BorderRadius.circular(AT.rSm)),
-                            child: tr.coverUrl.isNotEmpty ? Image.network(tr.coverUrl, fit: BoxFit.cover, cacheWidth: 144, errorBuilder: (_, _, _) => const SizedBox()) : null,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text(tr.title, style: AT.body.copyWith(fontSize: 16), maxLines: 1, overflow: TextOverflow.ellipsis),
-                              Text(tr.artist, style: AT.footnote, maxLines: 1, overflow: TextOverflow.ellipsis),
-                            ]),
-                          ),
-                          AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 220),
-                            transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
-                            child: added
-                                ? const Padding(key: ValueKey('done'), padding: EdgeInsets.all(8), child: Icon(CupertinoIcons.checkmark_circle_fill, color: AT.green, size: 28))
-                                : CircleIconButton(
-                                    key: const ValueKey('add'),
-                                    icon: CupertinoIcons.plus,
-                                    size: 34,
-                                    iconSize: 16,
-                                    onTap: () {
-                                      // Mark first: blocks rapid duplicate taps.
-                                      if (!_added.add(_key(tr))) return;
-                                      setState(() {});
-                                      HapticFeedback.lightImpact();
-                                      widget.together.addToQueue(tr);
-                                    },
-                                  ),
-                          ),
-                        ]),
+                      final k = _key(tr);
+                      final isCurrent = currentKey == k;
+                      final alreadyQueued = queuedKeys.contains(k) || _added.contains(k);
+                      final isSelected = _selected.containsKey(k);
+                      return SpringPressable(
+                        onTap: (isCurrent || alreadyQueued)
+                            ? null
+                            : () {
+                                HapticFeedback.selectionClick();
+                                setState(() {
+                                  if (isSelected) {
+                                    _selected.remove(k);
+                                  } else {
+                                    _selected[k] = tr;
+                                  }
+                                });
+                              },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                          child: Row(children: [
+                            Container(
+                              width: 43,
+                              height: 43,
+                              clipBehavior: Clip.antiAlias,
+                              decoration: BoxDecoration(color: AT.surfaceHi, borderRadius: BorderRadius.circular(AT.rSm)),
+                              child: tr.coverUrl.isNotEmpty ? Image.network(tr.coverUrl, fit: BoxFit.cover, cacheWidth: 144, errorBuilder: (_, _, _) => const SizedBox()) : null,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text(tr.title, style: AT.body.copyWith(fontSize: 16), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                Text(tr.artist, style: AT.footnote, maxLines: 1, overflow: TextOverflow.ellipsis),
+                              ]),
+                            ),
+                            if (isCurrent)
+                              const Padding(
+                                padding: EdgeInsets.all(8),
+                                child: Icon(CupertinoIcons.waveform, color: AT.accent, size: 22),
+                              )
+                            else if (alreadyQueued)
+                              const Padding(
+                                padding: EdgeInsets.all(8),
+                                child: Icon(CupertinoIcons.checkmark_circle_fill, color: AT.green, size: 24),
+                              )
+                            else if (isSelected)
+                              const Padding(
+                                padding: EdgeInsets.all(8),
+                                child: Icon(CupertinoIcons.checkmark_circle_fill, color: AT.accent, size: 24),
+                              )
+                            else
+                              CircleIconButton(
+                                icon: CupertinoIcons.plus,
+                                size: 34,
+                                iconSize: 16,
+                                onTap: () {
+                                  if (!_added.add(k)) return;
+                                  setState(() {});
+                                  HapticFeedback.lightImpact();
+                                  widget.together.addToQueue(tr);
+                                },
+                              ),
+                          ]),
+                        ),
                       );
                     },
                   ),
       ),
+          if (_selected.isNotEmpty)
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+            child: PillButton(
+              label: '${canDirect ? 'Add' : 'Request'} ${_selected.length} ${_selected.length == 1 ? 'Song' : 'Songs'}',
+              expand: true,
+              onTap: _commitSelected,
+            ),
+          ),
+        ),
     ]);
+  }
+}
+
+class _GroupBlendSheet extends StatefulWidget {
+  const _GroupBlendSheet({required this.scroll, required this.together});
+  final ScrollController scroll;
+  final TogetherService together;
+  @override
+  State<_GroupBlendSheet> createState() => _GroupBlendSheetState();
+}
+
+class _GroupBlendSheetState extends State<_GroupBlendSheet> {
+  int _prefIdx = 0; // 0 Balanced · 1 Common Ground · 2 Explore
+  bool _loading = false;
+  List<Map<String, dynamic>> _tracks = [];
+  final Set<int> _selected = {};
+  String? _error;
+
+  static const _prefs = ['balanced', 'common_ground', 'explore'];
+
+  Future<void> _generate() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final res = await widget.together.apiCall(
+      'POST',
+      '/v2/rooms/${widget.together.roomCode}/group-blend',
+      {'mixPreference': _prefs[_prefIdx], 'consent': true},
+    );
+    if (!mounted) return;
+    if (res == null) {
+      setState(() {
+        _loading = false;
+        _error = 'Could not generate Group Blend right now.';
+      });
+      return;
+    }
+    final list = (res['tracks'] as List? ?? [])
+        .whereType<Map>()
+        .map((m) => Map<String, dynamic>.from(m))
+        .toList();
+    setState(() {
+      _loading = false;
+      _tracks = list;
+      _selected
+        ..clear()
+        ..addAll(List.generate(list.length, (i) => i));
+    });
+  }
+
+  void _addSelected() {
+    for (final i in _selected) {
+      if (i >= 0 && i < _tracks.length) {
+        widget.together.addToQueue(Track.fromJson(_tracks[i]));
+      }
+    }
+    Navigator.pop(context);
+    appleToast(context, 'Added ${_selected.length} blend tracks to room');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final members = widget.together.members.take(3).toList();
+    return Column(
+      children: [
+        SheetHeader(title: 'Group Blend', onClose: () => Navigator.pop(context)),
+        Expanded(
+          child: ListView(
+            controller: widget.scroll,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 68,
+                      height: 44,
+                      child: Stack(
+                        children: [
+                          for (var i = 0; i < members.length; i++)
+                            Positioned(
+                              left: i * 16.0,
+                              child: Avatar(name: members[i].username, size: 40),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        '${widget.together.memberCount} listeners in this room',
+                        style: AT.subhead,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: PillTabs(
+                  labels: const ['Balanced', 'Common', 'Explore'],
+                  index: _prefIdx,
+                  onChanged: (i) => setState(() => _prefIdx = i),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+                child: PillButton(
+                  label: _tracks.isEmpty ? 'Generate Blend' : 'Refresh Blend',
+                  loading: _loading,
+                  expand: true,
+                  onTap: _loading ? null : _generate,
+                ),
+              ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(_error!, style: AT.footnote.copyWith(color: AT.accent)),
+                ),
+              if (_tracks.isNotEmpty)
+                GroupedSection(
+                  title: 'Recommended for the room',
+                  children: [
+                    for (var i = 0; i < _tracks.length; i++)
+                      AppleRow(
+                        leading: _Artwork(
+                          url: _tracks[i]['coverUrl']?.toString() ?? '',
+                          size: 42,
+                        ),
+                        title: _tracks[i]['title']?.toString() ?? 'Track',
+                        subtitle: '${_tracks[i]['artist'] ?? ''} · ${_tracks[i]['reason'] ?? ''}',
+                        trailing: Icon(
+                          _selected.contains(i)
+                              ? CupertinoIcons.checkmark_circle_fill
+                              : CupertinoIcons.circle,
+                          color: _selected.contains(i) ? AT.accent : AT.label3,
+                        ),
+                        onTap: () => setState(() {
+                          if (!_selected.remove(i)) _selected.add(i);
+                        }),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+        if (_selected.isNotEmpty)
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+              child: PillButton(
+                label: 'Add ${_selected.length} Songs',
+                expand: true,
+                onTap: _addSelected,
+              ),
+            ),
+          ),
+      ],
+    );
   }
 }

@@ -12,6 +12,7 @@ import '../widgets/glass_surface.dart';
 import '../widgets/zen_dropdown.dart';
 import '../widgets/zen_menu_route.dart';
 import '../widgets/media_action_surface.dart';
+import '../widgets/adaptive_menu_backdrop.dart';
 
 export '../widgets/dynamic_island_header.dart' show DynamicIslandActionButton, IslandTitleFade;
 
@@ -101,7 +102,8 @@ class _AMTapState extends State<AMTap> {
 }
 
 class _Highlight extends StatefulWidget {
-  const _Highlight({required this.child, this.onTap});
+  const _Highlight({required this.child, this.onTap, this.onTapAt});
+  final ValueChanged<Offset>? onTapAt;
   final Widget child;
   final VoidCallback? onTap;
 
@@ -111,19 +113,35 @@ class _Highlight extends StatefulWidget {
 
 class _HighlightState extends State<_Highlight> {
   bool _down = false;
+  Offset? _tapPoint;
 
   @override
   Widget build(BuildContext context) {
-    if (widget.onTap == null) return widget.child;
+    if (widget.onTap == null && widget.onTapAt == null) return widget.child;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => setState(() => _down = true),
-      onTapUp: (_) => setState(() => _down = false),
-      onTapCancel: () => setState(() => _down = false),
-      onTap: widget.onTap,
+      onTapUp: (details) {
+        _tapPoint = details.globalPosition;
+        setState(() => _down = false);
+      },
+      onTapCancel: () {
+        _tapPoint = null;
+        setState(() => _down = false);
+      },
+      onTap: () {
+        final point = _tapPoint;
+        _tapPoint = null;
+        if (point != null && widget.onTapAt != null) {
+          widget.onTapAt!(point);
+        } else {
+          widget.onTap?.call();
+        }
+      },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 90),
-        color: _down ? AM.cardHi : Colors.transparent,
+        color: _down ? (AdaptiveMenuBackdrop.maybeOf(context) != null
+            ? MediaActionSurface.foregroundOf(context).withValues(alpha: .10) : AM.cardHi) : Colors.transparent,
         child: widget.child,
       ),
     );
@@ -296,7 +314,9 @@ class _Hairline extends StatelessWidget {
   const _Hairline();
   @override
   Widget build(BuildContext context) =>
-      Container(height: 0.5, margin: const EdgeInsets.only(left: 20), color: AM.sep);
+      Container(height: 0.5, margin: const EdgeInsets.only(left: 20),
+        color: AdaptiveMenuBackdrop.maybeOf(context) != null
+          ? MediaActionSurface.foregroundOf(context).withValues(alpha: .15) : AM.sep);
 }
 
 /// Rounded dark card with inset dividers, a small header above and an
@@ -317,6 +337,8 @@ class AMSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final inMenu = AdaptiveMenuBackdrop.maybeOf(context) != null;
+    final fg = MediaActionSurface.foregroundOf(context);
     final body = bare
         ? children
         : <Widget>[
@@ -337,7 +359,7 @@ class AMSection extends StatelessWidget {
           if (header != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-              child: Text(header!.toUpperCase(), style: AM.header),
+              child: Text(header!.toUpperCase(), style: inMenu ? AM.header.copyWith(color: fg.withValues(alpha: .65)) : AM.header),
             ),
           if (bare)
             Column(mainAxisSize: MainAxisSize.min, children: body)
@@ -345,14 +367,14 @@ class AMSection extends StatelessWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(AM.radius),
               child: ColoredBox(
-                color: AM.card,
+                color: inMenu ? fg.withValues(alpha: .07) : AM.card,
                 child: Column(mainAxisSize: MainAxisSize.min, children: body),
               ),
             ),
           if (footer != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 9, 16, 0),
-              child: Text(footer!, style: AM.footer),
+              child: Text(footer!, style: inMenu ? AM.footer.copyWith(color: fg.withValues(alpha: .65)) : AM.footer),
             ),
         ],
       ),
@@ -417,6 +439,8 @@ class AMRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final inMenu = AdaptiveMenuBackdrop.maybeOf(context) != null;
+    final fg = inMenu ? MediaActionSurface.foregroundOf(context) : AM.label;
     final row = ConstrainedBox(
       constraints: BoxConstraints(
         minHeight: minHeight ?? (subtitle == null ? 62 : 70),
@@ -431,11 +455,11 @@ class AMRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(title, style: AM.rowTitle.copyWith(color: titleColor ?? AM.label)),
+                Text(title, style: AM.rowTitle.copyWith(color: titleColor ?? fg)),
                 if (subtitle != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 3),
-                    child: Text(subtitle!, style: AM.sub, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    child: Text(subtitle!, style: inMenu ? AM.sub.copyWith(color: fg.withValues(alpha: .65)) : AM.sub, maxLines: 2, overflow: TextOverflow.ellipsis),
                   ),
               ],
             ),
@@ -444,19 +468,23 @@ class AMRow extends StatelessWidget {
             const SizedBox(width: 12),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 150),
-              child: Text(value!, style: AM.value, maxLines: 1, overflow: TextOverflow.ellipsis),
+              child: Text(value!, style: inMenu ? AM.value.copyWith(color: fg.withValues(alpha: .65)) : AM.value, maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
           ],
           if (trailing != null) ...[const SizedBox(width: 10), trailing!],
           if (chevron) ...[
             const SizedBox(width: 8),
-            const Icon(CupertinoIcons.chevron_forward, size: 15, color: AM.label3),
+            Icon(CupertinoIcons.chevron_forward, size: 15, color: inMenu ? fg.withValues(alpha: .5) : AM.label3),
           ],
         ],
       ),
       ),
     );
     return _Highlight(
+      onTapAt: onMenuTap == null ? null : (point) {
+        AM.tick();
+        onMenuTap!(point);
+      },
       onTap: onTap == null && onMenuTap == null
           ? null
           : () {
@@ -691,6 +719,7 @@ Future<T?> showAMSheet<T>(
   BuildContext context,
   WidgetBuilder builder, {
   Offset? anchor,
+  bool allowAdaptive = true,
 }) {
   AM.impact();
   return ZenMenuRoute.show<T>(
@@ -698,6 +727,7 @@ Future<T?> showAMSheet<T>(
     builder: builder,
     anchor: anchor,
     width: 360,
+    allowAdaptive: allowAdaptive,
     autoFloating: false,
   );
 }
@@ -731,63 +761,57 @@ class AMSheetFrame extends StatefulWidget {
   State<AMSheetFrame> createState() => _AMSheetFrameState();
 }
 
-class _AMSheetFrameState extends State<AMSheetFrame> with HideDocksMixin {
-  @override
-  bool get hideMiniPlayerWhileActive => true;
-
+class _AMSheetFrameState extends State<AMSheetFrame> {
   @override
   Widget build(BuildContext context) {
-    final height = MediaQuery.sizeOf(context).height * widget.heightFactor;
     final foreground = MediaActionSurface.foregroundOf(context);
     void close() => Navigator.of(context).pop();
-    return SizedBox(
-      height: height,
-      child: Column(
+    return LayoutBuilder(builder: (context, constraints) {
+      final height = math.min(constraints.maxHeight,
+          MediaQuery.sizeOf(context).height * widget.heightFactor);
+      final side = math.min(86.0, math.max(0.0, (constraints.maxWidth - 24) * .24));
+      Widget action(String label, VoidCallback? callback) => TextButton(
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
+          foregroundColor: foreground,
+          minimumSize: const Size(0, 44),
+        ),
+        onPressed: callback,
+        child: Text(label, textAlign: TextAlign.center,
+          maxLines: 2, overflow: TextOverflow.ellipsis,
+          style: AM.rowTitle.copyWith(fontSize: 14,
+            color: foreground.withValues(alpha: callback == null ? .38 : 1))),
+      );
+      return SizedBox(height: height, child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: Row(
-              children: [
-                if (widget.leadingLabel != null)
-                  CupertinoButton(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    onPressed: close,
-                    child: Text(widget.leadingLabel!, style: AM.rowTitle.copyWith(color: foreground)),
-                  ),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                          style: AM.navTitle.copyWith(color: foreground)),
-                      if (widget.subtitle != null)
-                        Text(widget.subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: AM.sub.copyWith(color: foreground.withValues(alpha: .65))),
-                    ],
-                  ),
-                ),
-                if (widget.actionLoading)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 14),
-                    child: CupertinoActivityIndicator(),
-                  )
-                else
-                  CupertinoButton(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    onPressed: widget.actionEnabled ? (widget.onAction ?? close) : null,
-                    child: Text(widget.actionLabel,
-                        style: AM.rowTitle.copyWith(color: foreground.withValues(
-                          alpha: widget.actionEnabled ? 1 : .38,
-                        ))),
-                  ),
-              ],
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: height * .65),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                SizedBox(width: side, child: widget.leadingLabel == null
+                    ? null : action(widget.leadingLabel!, close)),
+                Expanded(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(widget.title, textAlign: TextAlign.center,
+                    style: AM.navTitle.copyWith(color: foreground)),
+                  if (widget.subtitle?.isNotEmpty == true)
+                    Padding(padding: const EdgeInsets.only(top: 3), child:
+                      Text(widget.subtitle!, textAlign: TextAlign.center,
+                        style: AM.sub.copyWith(fontSize: 12.5,
+                          color: foreground.withValues(alpha: .65)))),
+                ])),
+                SizedBox(width: side, child: widget.actionLoading
+                    ? const Center(child: CupertinoActivityIndicator())
+                    : action(widget.actionLabel,
+                        widget.actionEnabled ? (widget.onAction ?? close) : null)),
+              ]),
             ),
           ),
-          const _Hairline(),
+          Divider(height: .5, thickness: .5, color: foreground.withValues(alpha: .12)),
           Expanded(child: widget.body),
         ],
-      ),
-    );
+      ));
+    });
   }
 }
 

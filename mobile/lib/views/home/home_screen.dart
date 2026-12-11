@@ -2477,12 +2477,10 @@ class _DiscoveryShelf extends StatelessWidget {
     final width = math.min(MediaQuery.sizeOf(context).width * .405, 210.0);
     final labelHeight = MediaQuery.textScalerOf(context).scale(15) * 2.6;
 
-    return Padding(
-      padding: const EdgeInsets.only(top: 28),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _SecHeader(title: title),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _SecHeader(title: title),
           _Shelf(
             height: width + labelHeight + 10,
             itemExtent: width + AlbumPlaylistCards.gap,
@@ -2533,8 +2531,7 @@ class _DiscoveryShelf extends StatelessWidget {
               );
             },
           ),
-        ],
-      ),
+      ],
     );
   }
 }
@@ -4051,8 +4048,13 @@ class _HomeScreenState extends State<HomeScreen> {
   // Sections are keyed on refresh only, so tapping a mood pill no longer rebuilds/resets every carousel.
   int get _seed => _refresh * 13;
 
-  Widget _sec(String key, Widget child) =>
-      SliverToBoxAdapter(key: ValueKey('$_seed-$key'), child: child);
+  Widget _sec(String key, Widget child) => SliverToBoxAdapter(
+        key: ValueKey('$_seed-$key'),
+        child: Padding(
+          padding: const EdgeInsets.only(top: 28),
+          child: child,
+        ),
+      );
 
   void _open(Widget screen) =>
       Navigator.push(context, ZenPageRoute(builder: (_) => screen));
@@ -4564,50 +4566,6 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
 
-                      // 2. Time-of-day
-                      if (_timeOfDayTracks.isNotEmpty)
-                        _sec(
-                          'time-of-day',
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _SecHeader(
-                                title: _timeOfDayMoodLabel,
-                                overline: _timeOfDayGreeting,
-                                onMore: () => Navigator.push(
-                                  context,
-                                  ZenPageRoute(
-                                    builder: (_) => CategoryScreen(
-                                      title: _timeOfDayMoodLabel,
-                                      initialTracks: _timeOfDayTracks,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              _Shelf(
-                                height: releaseWidth + labels,
-                                itemExtent: releaseExtent,
-                                classicCards: classicCards,
-                                count: _timeOfDayTracks.length,
-                                builder: (c, i) {
-                                  final t = _timeOfDayTracks[i];
-                                  final cur = player.currentTrack?.id == t.id;
-                                  return _CoverCard(
-                                    classicArtwork: classicCards,
-                                    url: t.coverUrl,
-                                    title: t.title,
-                                    subtitle: t.artist,
-                                    artists: t.resolvedArtists,
-                                    current: cur,
-                                    playing: cur && player.isPlaying,
-                                    onTap: () => play(_timeOfDayTracks, i),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-
                       // 3. Listen again (audio only)
                       if (listenAgain.isNotEmpty)
                         _sec(
@@ -4647,91 +4605,44 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
 
-                      _sec(
-                        'moods',
-                        _DiscoveryShelf('Find Your Mood', [
-                          for (final mood in _moodCards)
-                            (
-                              name: mood.name,
-                              subtitle: 'Mood',
-                              art: _ShelfArtwork(mood.color, mood.icon),
-                              open: () => playGenre(mood),
-                            ),
-                        ]),
-                      ),
-                      _sec(
-                        'station-shelf',
-                        _DiscoveryShelf('Stations for You', [
-                          for (final item in [personal, discovery])
-                            (
-                              name: item.title,
-                              subtitle: 'Radio Station',
-                              art: _ShelfArtwork(
-                                item.accent,
-                                item.stationIcon,
-                                station: true,
-                              ),
-                              open: item.onTap,
-                            ),
-                          for (final item
-                              in picks.where((item) => item.kind == _HeroKind.collage))
-                            (
-                              name: item.title,
-                              subtitle: 'Artist Mix',
-                              art: _ArtistShelfArt(
-                                item.images,
-                                background: const Color(0xFF513341),
-                              ),
-                              open: item.onTap,
-                            ),
-                        ]),
-                      ),
-                      _sec(
-                        'genres',
-                        _DiscoveryShelf('Explore Genres', [
-                          for (final index in [0, 1, 8, 9, 10, 11])
-                            (
-                              name: _genres[index].name,
-                              subtitle: 'Genre',
-                              art: _ShelfArtwork(
-                                _genres[index].color,
-                                _genres[index].icon,
-                              ),
-                              open: () => playGenre(_genres[index]),
-                            ),
-                        ]),
-                      ),
-
-                      // Dedicated "Watch again" (Music videos from listening history)
-                      if (watchAgain.isNotEmpty)
+                      // 2. Time-of-day
+                      if (_timeOfDayTracks.isNotEmpty)
                         _sec(
-                          'watch-again',
+                          'time-of-day',
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               _SecHeader(
-                                title: 'Watch again',
-                                overline: 'Recent Music Videos',
-                                onMore: () => _openSection(
-                                  title: 'Watch again',
-                                  overline: 'Recent Music Videos',
-                                  entries: _trackEntries(watchAgain),
+                                title: _timeOfDayGreeting.isNotEmpty
+                                    ? _timeOfDayGreeting
+                                    : _timeOfDayMoodLabel,
+                                onMore: () => Navigator.push(
+                                  context,
+                                  ZenPageRoute(
+                                    builder: (_) => CategoryScreen(
+                                      title: _timeOfDayMoodLabel,
+                                      initialTracks: _timeOfDayTracks,
+                                    ),
+                                  ),
                                 ),
                               ),
                               _Shelf(
-                                height: videoH,
-                                itemExtent: videoExt,
+                                height: releaseWidth + labels,
+                                itemExtent: releaseExtent,
                                 classicCards: classicCards,
-                                count: watchAgain.length,
-                                leadId: watchAgain.firstOrNull?.id,
+                                count: _timeOfDayTracks.length,
                                 builder: (c, i) {
-                                  final t = watchAgain[i];
+                                  final t = _timeOfDayTracks[i];
                                   final cur = player.currentTrack?.id == t.id;
-                                  return _HomeVideoCard(
-                                    track: t,
+                                  return _CoverCard(
+                                    classicArtwork: classicCards,
+                                    url: t.coverUrl,
+                                    title: t.title,
+                                    subtitle: t.artist,
+                                    artists: t.resolvedArtists,
                                     current: cur,
                                     playing: cur && player.isPlaying,
-                                    onTap: () => play(watchAgain, i),
+                                    onTap: () => play(_timeOfDayTracks, i),
                                   );
                                 },
                               ),
@@ -4777,6 +4688,45 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
 
+                      _sec(
+                        'station-shelf',
+                        _DiscoveryShelf('Stations for You', [
+                          for (final item in [personal, discovery])
+                            (
+                              name: item.title,
+                              subtitle: 'Radio Station',
+                              art: _ShelfArtwork(
+                                item.accent,
+                                item.stationIcon,
+                                station: true,
+                              ),
+                              open: item.onTap,
+                            ),
+                          for (final item
+                              in picks.where((item) => item.kind == _HeroKind.collage))
+                            (
+                              name: item.title,
+                              subtitle: 'Artist Mix',
+                              art: _ArtistShelfArt(
+                                item.images,
+                                background: const Color(0xFF513341),
+                              ),
+                              open: item.onTap,
+                            ),
+                        ]),
+                      ),
+                      _sec(
+                        'moods',
+                        _DiscoveryShelf('Find Your Mood', [
+                          for (final mood in _moodCards)
+                            (
+                              name: mood.name,
+                              subtitle: 'Mood',
+                              art: _ShelfArtwork(mood.color, mood.icon),
+                              open: () => playGenre(mood),
+                            ),
+                        ]),
+                      ),
                       // 5. Artists
                       if (_chartArtists.isNotEmpty)
                         _sec(
@@ -4838,41 +4788,6 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
 
-                      // Dedicated Music Videos Shelf
-                      if (_homeVideos.isNotEmpty)
-                        _sec(
-                          'music-videos',
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _SecHeader(
-                                title: 'Music Videos',
-                                onMore: () => _openSection(
-                                  title: 'Music Videos',
-                                  overline: 'Official Releases',
-                                  entries: _trackEntries(_homeVideos),
-                                ),
-                              ),
-                              _Shelf(
-                                height: videoH,
-                                itemExtent: videoExt,
-                                classicCards: classicCards,
-                                count: _homeVideos.length,
-                                builder: (c, i) {
-                                  final t = _homeVideos[i];
-                                  final cur = player.currentTrack?.id == t.id;
-                                  return _HomeVideoCard(
-                                    track: t,
-                                    current: cur,
-                                    playing: cur && player.isPlaying,
-                                    onTap: () => play(_homeVideos, i),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-
                       // 7. Your top artist
                       if (_favoriteArtist != null &&
                           _favoriteArtistTracks.isNotEmpty)
@@ -4905,162 +4820,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                     current: cur,
                                     playing: cur && player.isPlaying,
                                     onTap: () => play(_favoriteArtistTracks, i),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-
-                      // 8. Second favorite artist
-                      if (_secondFavoriteArtist != null &&
-                          _secondFavoriteArtistTracks.isNotEmpty)
-                        _sec(
-                          'similar-second',
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _SecHeader(
-                                title: _secondFavoriteArtist!,
-                                onMore: () => _openSection(
-                                  title: _secondFavoriteArtist!,
-                                  entries: _trackEntries(
-                                    _secondFavoriteArtistTracks,
-                                  ),
-                                ),
-                              ),
-                              _Shelf(
-                                height: releaseWidth + labels,
-                                itemExtent: releaseExtent,
-                                classicCards: classicCards,
-                                count: _secondFavoriteArtistTracks.length,
-                                builder: (c, i) {
-                                  final t = _secondFavoriteArtistTracks[i];
-                                  final cur = player.currentTrack?.id == t.id;
-                                  return _CoverCard(
-                                    classicArtwork: classicCards,
-                                    url: t.coverUrl,
-                                    title: t.title,
-                                    subtitle: t.artist,
-                                    artists: t.resolvedArtists,
-                                    current: cur,
-                                    playing: cur && player.isPlaying,
-                                    onTap: () =>
-                                        play(_secondFavoriteArtistTracks, i),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-
-                      // 9. Rediscover favorites (strictly audio songs in square cards)
-                      if (audioRediscover.isNotEmpty)
-                        _sec(
-                          'rediscover',
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _SecHeader(
-                                title: 'Rediscover your favorites',
-                                onMore: () => _openSection(
-                                  title: 'Rediscover your favorites',
-                                  entries: _trackEntries(audioRediscover),
-                                ),
-                              ),
-                              _Shelf(
-                                height: releaseWidth + labels,
-                                itemExtent: releaseExtent,
-                                classicCards: classicCards,
-                                count: audioRediscover.length,
-                                leadId: audioRediscover.firstOrNull?.id,
-                                builder: (c, i) {
-                                  final t = audioRediscover[i];
-                                  final cur = player.currentTrack?.id == t.id;
-                                  return _CoverCard(
-                                    classicArtwork: classicCards,
-                                    url: t.coverUrl,
-                                    title: t.title,
-                                    subtitle: t.artist,
-                                    artists: t.resolvedArtists,
-                                    current: cur,
-                                    playing: cur && player.isPlaying,
-                                    onTap: () => play(audioRediscover, i),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-
-                      // Dedicated "Rediscover music videos" (video classics from history in 16:9 cards)
-                      if (videoRediscover.isNotEmpty)
-                        _sec(
-                          'rediscover-videos',
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _SecHeader(
-                                title: 'Rediscover music videos',
-                                overline: 'Visual Classics',
-                                onMore: () => _openSection(
-                                  title: 'Rediscover music videos',
-                                  overline: 'Visual Classics',
-                                  entries: _trackEntries(videoRediscover),
-                                ),
-                              ),
-                              _Shelf(
-                                height: videoH,
-                                itemExtent: videoExt,
-                                classicCards: classicCards,
-                                count: videoRediscover.length,
-                                leadId: videoRediscover.firstOrNull?.id,
-                                builder: (c, i) {
-                                  final t = videoRediscover[i];
-                                  final cur = player.currentTrack?.id == t.id;
-                                  return _HomeVideoCard(
-                                    track: t,
-                                    current: cur,
-                                    playing: cur && player.isPlaying,
-                                    onTap: () => play(videoRediscover, i),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-
-                      // 11. Top Hits
-                      if (charts.isNotEmpty)
-                        _sec(
-                          'charts',
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _SecHeader(
-                                title: 'Top Hits in ${country.name}',
-                                onMore: () => _openSection(
-                                  title: 'Top Hits in ${country.name}',
-                                  entries: _trackEntries(charts),
-                                ),
-                              ),
-                              _Shelf(
-                                height: releaseWidth + labels,
-                                itemExtent: releaseExtent,
-                                classicCards: classicCards,
-                                count: charts.length,
-                                builder: (c, i) {
-                                  final t = charts[i];
-                                  final cur = player.currentTrack?.id == t.id;
-                                  return _CoverCard(
-                                    classicArtwork: classicCards,
-                                    url: t.coverUrl,
-                                    title: t.title,
-                                    subtitle: t.artist,
-                                    artists: t.resolvedArtists,
-                                    current: cur,
-                                    playing: cur && player.isPlaying,
-                                    onTap: () => play(charts, i),
                                   );
                                 },
                               ),
@@ -5183,6 +4942,250 @@ class _HomeScreenState extends State<HomeScreen> {
                                       sgl,
                                       useShellTab: true,
                                     ),
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+
+                      // 11. Top Hits
+                      if (charts.isNotEmpty)
+                        _sec(
+                          'charts',
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _SecHeader(
+                                title: 'Top Hits in ${country.name}',
+                                onMore: () => _openSection(
+                                  title: 'Top Hits in ${country.name}',
+                                  entries: _trackEntries(charts),
+                                ),
+                              ),
+                              _Shelf(
+                                height: releaseWidth + labels,
+                                itemExtent: releaseExtent,
+                                classicCards: classicCards,
+                                count: charts.length,
+                                builder: (c, i) {
+                                  final t = charts[i];
+                                  final cur = player.currentTrack?.id == t.id;
+                                  return _CoverCard(
+                                    classicArtwork: classicCards,
+                                    url: t.coverUrl,
+                                    title: t.title,
+                                    subtitle: t.artist,
+                                    artists: t.resolvedArtists,
+                                    current: cur,
+                                    playing: cur && player.isPlaying,
+                                    onTap: () => play(charts, i),
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+
+                      _sec(
+                        'genres',
+                        _DiscoveryShelf('Explore Genres', [
+                          for (final index in [0, 1, 8, 9, 10, 11])
+                            (
+                              name: _genres[index].name,
+                              subtitle: 'Genre',
+                              art: _ShelfArtwork(
+                                _genres[index].color,
+                                _genres[index].icon,
+                              ),
+                              open: () => playGenre(_genres[index]),
+                            ),
+                        ]),
+                      ),
+
+                      // 9. Rediscover favorites (strictly audio songs in square cards)
+                      if (audioRediscover.isNotEmpty)
+                        _sec(
+                          'rediscover',
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _SecHeader(
+                                title: 'Rediscover your favorites',
+                                onMore: () => _openSection(
+                                  title: 'Rediscover your favorites',
+                                  entries: _trackEntries(audioRediscover),
+                                ),
+                              ),
+                              _Shelf(
+                                height: releaseWidth + labels,
+                                itemExtent: releaseExtent,
+                                classicCards: classicCards,
+                                count: audioRediscover.length,
+                                leadId: audioRediscover.firstOrNull?.id,
+                                builder: (c, i) {
+                                  final t = audioRediscover[i];
+                                  final cur = player.currentTrack?.id == t.id;
+                                  return _CoverCard(
+                                    classicArtwork: classicCards,
+                                    url: t.coverUrl,
+                                    title: t.title,
+                                    subtitle: t.artist,
+                                    artists: t.resolvedArtists,
+                                    current: cur,
+                                    playing: cur && player.isPlaying,
+                                    onTap: () => play(audioRediscover, i),
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+
+                      // 8. Second favorite artist
+                      if (_secondFavoriteArtist != null &&
+                          _secondFavoriteArtistTracks.isNotEmpty)
+                        _sec(
+                          'similar-second',
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _SecHeader(
+                                title: _secondFavoriteArtist!,
+                                onMore: () => _openSection(
+                                  title: _secondFavoriteArtist!,
+                                  entries: _trackEntries(
+                                    _secondFavoriteArtistTracks,
+                                  ),
+                                ),
+                              ),
+                              _Shelf(
+                                height: releaseWidth + labels,
+                                itemExtent: releaseExtent,
+                                classicCards: classicCards,
+                                count: _secondFavoriteArtistTracks.length,
+                                builder: (c, i) {
+                                  final t = _secondFavoriteArtistTracks[i];
+                                  final cur = player.currentTrack?.id == t.id;
+                                  return _CoverCard(
+                                    classicArtwork: classicCards,
+                                    url: t.coverUrl,
+                                    title: t.title,
+                                    subtitle: t.artist,
+                                    artists: t.resolvedArtists,
+                                    current: cur,
+                                    playing: cur && player.isPlaying,
+                                    onTap: () =>
+                                        play(_secondFavoriteArtistTracks, i),
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+
+                      // Dedicated Music Videos Shelf
+                      if (_homeVideos.isNotEmpty)
+                        _sec(
+                          'music-videos',
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _SecHeader(
+                                title: 'Music Videos',
+                                onMore: () => _openSection(
+                                  title: 'Music Videos',
+                                  overline: 'Official Releases',
+                                  entries: _trackEntries(_homeVideos),
+                                ),
+                              ),
+                              _Shelf(
+                                height: videoH,
+                                itemExtent: videoExt,
+                                classicCards: classicCards,
+                                count: _homeVideos.length,
+                                builder: (c, i) {
+                                  final t = _homeVideos[i];
+                                  final cur = player.currentTrack?.id == t.id;
+                                  return _HomeVideoCard(
+                                    track: t,
+                                    current: cur,
+                                    playing: cur && player.isPlaying,
+                                    onTap: () => play(_homeVideos, i),
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+
+                      // Dedicated "Watch again" (Music videos from listening history)
+                      if (watchAgain.isNotEmpty)
+                        _sec(
+                          'watch-again',
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _SecHeader(
+                                title: 'Watch again',
+                                overline: 'Recent Music Videos',
+                                onMore: () => _openSection(
+                                  title: 'Watch again',
+                                  overline: 'Recent Music Videos',
+                                  entries: _trackEntries(watchAgain),
+                                ),
+                              ),
+                              _Shelf(
+                                height: videoH,
+                                itemExtent: videoExt,
+                                classicCards: classicCards,
+                                count: watchAgain.length,
+                                leadId: watchAgain.firstOrNull?.id,
+                                builder: (c, i) {
+                                  final t = watchAgain[i];
+                                  final cur = player.currentTrack?.id == t.id;
+                                  return _HomeVideoCard(
+                                    track: t,
+                                    current: cur,
+                                    playing: cur && player.isPlaying,
+                                    onTap: () => play(watchAgain, i),
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+
+                      // Dedicated "Rediscover music videos" (video classics from history in 16:9 cards)
+                      if (videoRediscover.isNotEmpty)
+                        _sec(
+                          'rediscover-videos',
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _SecHeader(
+                                title: 'Rediscover music videos',
+                                overline: 'Visual Classics',
+                                onMore: () => _openSection(
+                                  title: 'Rediscover music videos',
+                                  overline: 'Visual Classics',
+                                  entries: _trackEntries(videoRediscover),
+                                ),
+                              ),
+                              _Shelf(
+                                height: videoH,
+                                itemExtent: videoExt,
+                                classicCards: classicCards,
+                                count: videoRediscover.length,
+                                leadId: videoRediscover.firstOrNull?.id,
+                                builder: (c, i) {
+                                  final t = videoRediscover[i];
+                                  final cur = player.currentTrack?.id == t.id;
+                                  return _HomeVideoCard(
+                                    track: t,
+                                    current: cur,
+                                    playing: cur && player.isPlaying,
+                                    onTap: () => play(videoRediscover, i),
                                   );
                                 },
                               ),

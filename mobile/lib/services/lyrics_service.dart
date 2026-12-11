@@ -9,6 +9,7 @@ import '../models/track.dart';
 import '../utils/media_normalizer.dart';
 import 'download_service.dart';
 import 'innertube_service.dart';
+import 'settings_service.dart';
 
 part 'lyrics_resolution.dart';
 
@@ -377,6 +378,16 @@ class LyricsService {
     purgeUnsyncedCache();
   }
   static final LyricsService instance = LyricsService._();
+
+  static const Map<String, String> providerLabels = {
+    'auto': 'Auto (Best Sync)',
+    'youlyplus': 'YouLy+ (Apple / Word Sync)',
+    'lrc_red': 'LRC.red (Word Sync)',
+    'lrclib': 'LRCLIB (Community)',
+    'simpmusic': 'SimpMusic (YouTube)',
+    'youtube': 'YouTube Music',
+    'youtube_subtitle': 'YouTube Subtitles',
+  };
 
   final http.Client _client = http.Client();
   static const Duration _memCacheTtl = Duration(minutes: 30);
@@ -1307,6 +1318,114 @@ class LyricsService {
   /// [onSynced] receives provisional timed results while providers are still running.
   /// When [audioCounterpart] is provided (e.g. for a Video song linked to its
   /// normal Song track), prefers the audio song's lyrics first.
+  Future<LyricsResult?> fetchLyricsFromProvider(
+    Track track,
+    String providerId,
+  ) async {
+    final cacheKey = track.id;
+    _memCache.remove(cacheKey);
+    _rejectedTimestamps.remove(cacheKey);
+
+    if (providerId == 'auto') {
+      return fetchLyrics(track, force: true);
+    }
+
+    final cleanT = cleanTitle(track.title);
+    final cleanA = cleanArtist(track.artist);
+    final fullA = track.artist.trim();
+    final lang = track.language.trim();
+    final strictLang = Track.hasExplicitLanguageTag(track.title, track.album);
+    final videoId =
+        track.id.startsWith('yt-') ? track.id.substring(3) : track.id;
+    final hasValidYtId =
+        videoId.length == 11 &&
+        !videoId.contains(' ') &&
+        !videoId.startsWith('http');
+
+    LyricsResult? result;
+    switch (providerId) {
+      case 'youlyplus':
+        result = await _fetchYouLyPlusFast(
+          cleanT,
+          cleanA,
+          track.durationSeconds,
+          track.album,
+          hasValidYtId ? videoId : null,
+          lang,
+        );
+        break;
+      case 'lrc_red':
+        result = await _fetchLrcRedFast(
+          cleanT,
+          track.title,
+          cleanA,
+          fullA,
+          lang,
+          track.album,
+          track.durationSeconds,
+        );
+        break;
+      case 'lrclib':
+        final lr = await _fetchLrclibFast(
+          cleanT,
+          track.title,
+          cleanA,
+          fullA,
+          lang,
+          track.album,
+          track.durationSeconds,
+          strictLang: strictLang,
+        );
+        result = lr.synced ?? _textCandidate(lr.plain, 'lrclib_plain');
+        break;
+      case 'simpmusic':
+        if (hasValidYtId) {
+          result = await _fetchSimpMusicFast(videoId, track.durationSeconds);
+        }
+        break;
+      case 'youtube':
+        result = await _youtubeLyricsCandidate(
+          videoId: hasValidYtId ? videoId : '',
+          title: cleanT,
+          artist: cleanA,
+          language: lang,
+          targetDurationSeconds: track.durationSeconds,
+        );
+        break;
+      case 'youtube_subtitle':
+        if (hasValidYtId) {
+          final raw = await InnerTubeService.instance
+              .getTranscript(videoId)
+              .timeout(const Duration(milliseconds: 4500), onTimeout: () => null);
+          result = _textCandidate(raw, 'youtube_subtitle');
+        }
+        break;
+    }
+
+    if (result == null || result.isEmpty) return null;
+    if (result.synced &&
+        !isLyricsTimingCompatible(result.lines, track.durationSeconds)) {
+      return null;
+    }
+    return result.synced
+        ? _saveAndReturn(
+            cacheKey,
+            result.lines,
+            true,
+            result.source,
+            rawLrc: result.rawLrc,
+            artist: cleanA,
+            title: cleanT,
+            credits: result.credits,
+          )
+        : _returnPlainMemoryOnly(
+            cacheKey,
+            result.lines,
+            result.source,
+            credits: result.credits,
+          );
+  }
+
   Future<LyricsResult?> fetchLyrics(
     Track track, {
     bool force = false,
@@ -1556,7 +1675,8 @@ class LyricsService {
         result.lines.map((line) => line['text'] ?? '').join('\n'), lang,
       )) return;
       candidates.add(result);
-      final best = LyricsResolution.best(candidates, language: lang);
+      final pref = SettingsState.instance.preferredLyricsProvider;
+      final best = LyricsResolution.best(candidates, language: lang, preferredProvider: pref);
       if (best != null && best.synced && !identical(visible, best)) {
         visible = best;
         onSynced(best);
@@ -1582,7 +1702,11 @@ class LyricsService {
     ]).timeout(const Duration(seconds: 7), onTimeout: () => <void>[]);
     accepting = false;
 
-    final best = LyricsResolution.best(candidates, language: lang);
+    final best = LyricsResolution.best(
+      candidates,
+      language: lang,
+      preferredProvider: SettingsState.instance.preferredLyricsProvider,
+    );
     if (best == null) {
       _rejectedTimestamps[cacheKey] = DateTime.now().millisecondsSinceEpoch;
       return null;
@@ -1822,10 +1946,10 @@ class LyricsService {
     }
     if (maxStartMs <= 0) return true;
     final lastSec = maxStartMs / 1000.0;
-    final maxSlack = targetDurationSeconds < 75 ? 10 : 18;
+    final maxSlack = targetDurationSeconds < 75 ? 6 : 10;
     if (lastSec > targetDurationSeconds + maxSlack) return false;
     if (targetDurationSeconds >= 60 &&
-        lastSec < math.min(45, targetDurationSeconds * 0.30)) {
+        lastSec < math.min(55, targetDurationSeconds * 0.40)) {
       return false;
     }
     return true;

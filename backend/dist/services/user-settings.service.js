@@ -51,6 +51,8 @@ class UserSettingsService {
                 identities: user?.identities || [],
             },
             settings: {
+                // Mobile extended settings (crossfadeSeconds, glass, qualities, etc.)
+                ...(preferences?.mobileSettings || {}),
                 // Audio
                 audioQuality: preferences?.audioQuality ?? 'high',
                 cellularQuality: preferences?.cellularQuality ?? 'high',
@@ -127,10 +129,16 @@ class UserSettingsService {
             'selectedCountryName',
             'languages',
         ];
+        const existingMobileSettings = currentPrefs?.mobileSettings || {};
+        const mobileSettingsToUpdate = {
+            ...existingMobileSettings,
+        };
+        let hasMobileSettingUpdates = false;
         const prefDataToUpdate = {};
         const userDataToUpdate = {};
+        const reservedKeys = new Set(['id', 'userId', 'createdAt', 'updatedAt', 'syncTimestamps', 'mobileSettings']);
         for (const [key, value] of Object.entries(updates)) {
-            if (value === undefined)
+            if (value === undefined || reservedKeys.has(key))
                 continue;
             const incomingTimeStr = clientTimestamps[key] || nowIso;
             const incomingTime = new Date(incomingTimeStr).getTime();
@@ -149,19 +157,30 @@ class UserSettingsService {
                     userDataToUpdate['name'] = value;
                 }
             }
+            else {
+                mobileSettingsToUpdate[key] = value;
+                hasMobileSettingUpdates = true;
+            }
         }
         // 2. Perform atomic updates
         const operations = [];
-        if (Object.keys(prefDataToUpdate).length > 0 || Object.keys(updatedTimestamps).length > 0) {
+        if (Object.keys(prefDataToUpdate).length > 0 ||
+            hasMobileSettingUpdates ||
+            Object.keys(updatedTimestamps).length > 0) {
+            const mobilePatch = hasMobileSettingUpdates
+                ? { mobileSettings: mobileSettingsToUpdate }
+                : {};
             operations.push(prisma_1.prisma.userPreferences.upsert({
                 where: { userId },
                 create: {
                     userId,
                     ...prefDataToUpdate,
+                    ...mobilePatch,
                     syncTimestamps: updatedTimestamps,
                 },
                 update: {
                     ...prefDataToUpdate,
+                    ...mobilePatch,
                     syncTimestamps: updatedTimestamps,
                 },
             }));

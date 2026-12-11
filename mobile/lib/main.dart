@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'data/datasources/catalog_datasource.dart';
 import 'design_system/zen.dart';
+import 'design_system/widgets/adaptive_menu_backdrop.dart';
 import 'services/download_service.dart';
 import 'services/player_state.dart';
 import 'services/queue_state.dart';
@@ -206,7 +207,10 @@ class ZenifyMobileApp extends StatelessWidget {
           // Rubber-band scrolling + mouse/trackpad drag everywhere.
           return ScrollConfiguration(
             behavior: const ZenScrollBehavior(),
-            child: app,
+            child: RepaintBoundary(
+              key: AdaptiveMenuBackdrop.sceneKey,
+              child: app,
+            ),
           );
         },
         home: const _AppEntrance(child: ShellScreen()),

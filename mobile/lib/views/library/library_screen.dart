@@ -21,6 +21,7 @@ import '../../data/datasources/catalog_datasource.dart';
 import '../../design_system/tokens/app_typography.dart';
 import '../../design_system/widgets/apple_glass.dart';
 import '../../design_system/widgets/media_action_surface.dart';
+import '../../design_system/widgets/adaptive_menu_backdrop.dart';
 import '../../design_system/widgets/equalizer_bars.dart';
 import '../../design_system/widgets/media_navigation_sheet.dart';
 import '../../design_system/widgets/pressable_scale.dart';
@@ -374,6 +375,8 @@ Future<void> _importPlaylist(
   UserPlaylist? targetPlaylist,
 }) async {
   HapticFeedback.lightImpact();
+  final sample = await AdaptiveMenuBackdrop.capture();
+  if (!c.mounted) return;
   final imported = await DockVisibility.runModal<UserPlaylist?>(
     () => showModalBottomSheet<UserPlaylist>(
       context: c,
@@ -382,8 +385,8 @@ Future<void> _importPlaylist(
       barrierColor: Colors.black.withValues(alpha: 0.55),
       isScrollControlled: true,
       enableDrag: true,
-      builder: (ctx) =>
-          _ImportLinkBottomSheetContent(targetPlaylist: targetPlaylist),
+      builder: (ctx) => AdaptiveMenuBackdrop(sample: sample,
+          child: _ImportLinkBottomSheetContent(targetPlaylist: targetPlaylist)),
     ),
   );
   if (imported != null && c.mounted && targetPlaylist == null) {
@@ -1475,11 +1478,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   ),
                 ),
               ),
-            ),
-            ZenSearchSliver(
-              controller: _libraryQuery,
-              hint: 'Find in Library',
-              onChanged: (_) => setState(() {}),
             ),
             SliverToBoxAdapter(
               child: Padding(

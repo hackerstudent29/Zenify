@@ -375,7 +375,7 @@ class _ProfileScreenState extends State<ProfileScreen> with HideDocksMixin {
   Future<void> _showSessions(BuildContext context, {Offset? anchor}) async {
     final token = await AuthService.instance.getAccessToken();
     if (token == null || !context.mounted) return;
-    showAMSheet<void>(context, (_) => _SessionsSheet(token: token), anchor: anchor);
+    showAMSheet<void>(context, (_) => _SessionsSheet(token: token), anchor: anchor, allowAdaptive: false);
   }
 
   Future<void> _exportData(BuildContext context) async {

@@ -8,6 +8,7 @@ import '../../design_system/apple/apple_tokens.dart';
 import '../../design_system/widgets/zen_dropdown.dart';
 import '../../design_system/widgets/zen_menu_route.dart';
 import '../../models/room_models.dart';
+import '../../services/player_state.dart';
 import '../../services/together_service.dart';
 import 'achievements/achievements_screen.dart';
 import 'activity/activity_feed.dart';
@@ -45,8 +46,7 @@ class RolePill extends StatelessWidget {
 // ═══════════════════════════ Member sheet ═══════════════════════════
 
 Future<void> showMemberSheet(BuildContext context, TogetherMember m) {
-  return ZenMenuRoute.show<void>(context: context, autoFloating: false,
-    maxHeightFraction: .75, width: 330, builder: (_) => _MemberBody(member: m));
+  return AppleSheet.show<void>(context,initial:.75,builder:(ctx,sc)=>_MemberBody(member:m));
 }
 
 class _MemberBody extends StatelessWidget {
@@ -103,13 +103,7 @@ class _MemberBody extends StatelessWidget {
     }
 
     return ListView(shrinkWrap: true, padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 24), children: [
-      const SizedBox(height: 16),
-      Center(child: Avatar(name: m.username, size: 84, dot: m.lastPing > 0 ? AT.green : AT.label3)),
-      const SizedBox(height: 12),
-      Center(child: Text(isMe ? '${m.username} (You)' : m.username, style: AT.title2)),
-      const SizedBox(height: 6),
-      Center(child: RolePill(role)),
-      const SizedBox(height: 20),
+      SheetHeader(title:isMe?'${m.username} (You)':m.username,subtitle:role.label,leading:Avatar(name:m.username,size:56),onClose:()=>Navigator.pop(context)),
       GroupedSection(children: [
         AppleRow(title: 'Connection', trailing: Text(m.lastPing > 0 ? 'Online · ${m.lastPing} ms' : 'Offline', style: AT.subhead)),
         AppleRow(title: 'Role', trailing: Text(role.label, style: AT.subhead)),
@@ -287,6 +281,15 @@ class _MenuBody extends StatelessWidget {
             AppleRow(leading: const IconTile(CupertinoIcons.list_bullet_indent, size: 30, color: AT.surfaceHi), title: 'Activity', chevron: true, onTap: () => showActivitySheet(context)),
             AppleRow(leading: const IconTile(CupertinoIcons.chart_pie_fill, size: 30, color: AT.blue), title: 'Room stats', chevron: true, onTap: () => showRoomStatsSheet(context)),
             AppleRow(leading: const IconTile(CupertinoIcons.paintbrush_fill, size: 30, color: AT.accent), title: 'Theme', chevron: true, onTap: () => showThemeSheet(context)),
+            AppleRow(
+              leading: const IconTile(CupertinoIcons.tv, size: 30, color: AT.blue),
+              title: 'Party display',
+              subtitle: 'Read-only screen for big displays',
+              chevron: true,
+              onTap: () => Navigator.of(context).push(
+                CupertinoPageRoute<void>(builder: (_) => const _PartyDisplayScreen()),
+              ),
+            ),
             AppleRow(leading: const IconTile(CupertinoIcons.slider_horizontal_3, size: 30, color: AT.amber), title: 'DJ controls', chevron: true, onTap: () => showDjSettingsSheet(context)),
             if (cfg != null)
               AppleRow(
@@ -303,6 +306,88 @@ class _MenuBody extends StatelessWidget {
             const _ActivityPrivacyRow(),
           ]),
 
+          GroupedSection(title:'Connection & safety',children:[
+            AppleSwitchRow(
+              title: 'Quiet mode',
+              subtitle: 'Hide reaction animations and suppress non-essential alerts',
+              value: t.quietReactions,
+              onChanged: t.setQuietReactions,
+            ),
+            AppleRow(
+              leading: IconTile(
+                CupertinoIcons.wifi,
+                size: 30,
+                color: t.syncHealth == SyncHealth.connected
+                    ? AT.green
+                    : t.syncHealth == SyncHealth.disconnected
+                        ? AT.amber
+                        : AT.blue,
+              ),
+              title: 'Connection details',
+              subtitle: t.pingMs > 0 ? '${t.syncHealth.name} · ${t.pingMs} ms' : t.syncHealth.name,
+              chevron: true,
+              onTap: () => AppleSheet.show<void>(
+                context,
+                initial: .58,
+                builder: (ctx, sc) => Consumer<TogetherService>(
+                  builder: (ctx, t, _) => ListView(
+                    controller: sc,
+                    children: [
+                      SheetHeader(
+                        title: 'Connection Details',
+                        subtitle: 'Room ${t.roomCode}',
+                        onClose: () => Navigator.pop(ctx),
+                      ),
+                      GroupedSection(
+                        title: 'Status',
+                        children: [
+                          AppleRow(
+                            title: 'Room connection',
+                            trailing: Text(
+                              t.syncHealth == SyncHealth.disconnected ? 'Reconnecting' : 'Connected',
+                              style: AT.subhead.copyWith(
+                                color: t.syncHealth == SyncHealth.disconnected ? AT.amber : AT.green,
+                              ),
+                            ),
+                          ),
+                          AppleRow(
+                            title: 'Music sync',
+                            trailing: Text(
+                              t.pingMs > 0 ? '${t.syncHealth.name} (${t.pingMs} ms)' : t.syncHealth.name,
+                              style: AT.subhead,
+                            ),
+                          ),
+                          AppleSwitchRow(
+                            title: 'Follow room playback',
+                            value: !t.leaveSync,
+                            onChanged: (_) => t.toggleLeaveSync(),
+                          ),
+                        ],
+                      ),
+                      GroupedSection(
+                        title: 'Diagnostics',
+                        children: [
+                          AppleRow(title: 'Queue revision', trailing: Text('${t.queueRevision}', style: AT.subhead)),
+                          AppleRow(title: 'Last applied event', trailing: Text('#${t.lastSeq}', style: AT.subhead)),
+                          AppleRow(title: 'Your role', trailing: Text(t.myRole.label, style: AT.subhead)),
+                        ],
+                      ),
+                      if (t.syncHealth == SyncHealth.disconnected)
+                        Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: PillButton(
+                            label: 'Retry connection',
+                            expand: true,
+                            onTap: t.retryRoomConnection,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if(t.can(RoomPermission.manageRoles))AppleRow(title:'Blocked members',chevron:true,onTap:()=>AppleSheet.show<void>(context,initial:.65,builder:(ctx,sc)=>_BlockedMembers(scroll:sc))),
+          ]),
           // Diagnostics (existing capability preserved)
           GroupedSection(title: 'Diagnostics', children: [
             AppleRow(title: 'Sync', trailing: Text(t.syncHealth.name, style: AT.subhead)),
@@ -398,4 +483,123 @@ class _ActivityPrivacyRowState extends State<_ActivityPrivacyRow> {
           }
         },
       );
+}
+
+class _BlockedMembers extends StatefulWidget{
+ const _BlockedMembers({required this.scroll});final ScrollController scroll;
+ @override State<_BlockedMembers> createState()=>_BlockedMembersState();
+}
+class _BlockedMembersState extends State<_BlockedMembers>{
+ List<Map> items=[];bool loading=true,error=false;
+ @override void initState(){super.initState();WidgetsBinding.instance.addPostFrameCallback((_)=>load());}
+ Future<void> load()async{if(!mounted)return;setState(()=>loading=true);final t=context.read<TogetherService>();final r=await t.apiCall('GET','/rooms/${t.roomCode}/blocks');if(!mounted)return;setState((){loading=false;error=r==null;items=(r?['blocks'] as List? ?? []).whereType<Map>().toList();});}
+ Future<void> unblock(String id)async{final t=context.read<TogetherService>();final r=await t.apiCall('DELETE','/rooms/${t.roomCode}/blocks/${Uri.encodeComponent(id)}');if(!mounted)return;if(r==null)appleToast(context,'Could not unblock');await load();}
+ @override Widget build(BuildContext context)=>ListView(controller:widget.scroll,children:[SheetHeader(title:'Blocked members',onClose:()=>Navigator.pop(context)),if(loading)const Center(child:CupertinoActivityIndicator())else if(error)PillButton(label:'Retry',onTap:load)else GroupedSection(children:[if(items.isEmpty)const AppleRow(title:'No blocked members'),for(final m in items)AppleRow(title:(m['displayName']??m['userId']??'Unknown').toString(),trailing:PillButton(label:'Unblock',compact:true,onTap:()=>unblock(m['userId'].toString())))])]);
+}
+
+class _PartyDisplayScreen extends StatefulWidget {
+  const _PartyDisplayScreen();
+  @override
+  State<_PartyDisplayScreen> createState() => _PartyDisplayScreenState();
+}
+
+class _PartyDisplayScreenState extends State<_PartyDisplayScreen> {
+  bool _pureBlack = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.watch<TogetherService>();
+    final player = context.watch<PlayerState>();
+    final cur = t.currentTrack;
+    final next = t.queue.isNotEmpty ? t.queue.first.track : null;
+
+    return Scaffold(
+      backgroundColor: _pureBlack ? Colors.black : AT.bg,
+      body: Stack(
+        children: [
+          if (!_pureBlack && cur?.coverUrl.isNotEmpty == true)
+            Positioned.fill(child: ArtworkAmbient(url: cur!.coverUrl)),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      CircleIconButton(
+                        icon: CupertinoIcons.xmark,
+                        onTap: () => Navigator.pop(context),
+                        tooltip: 'Exit Party Display',
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          t.roomConfig?.name ?? 'Room Together',
+                          style: AT.headline,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      PillButton(
+                        label: _pureBlack ? 'Ambient' : 'Black',
+                        compact: true,
+                        style: PillStyle.glass,
+                        onTap: () => setState(() => _pureBlack = !_pureBlack),
+                      ),
+                    ],
+                  ),
+                  const Spacer(),
+                  if (cur != null) ...[
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: SizedBox(
+                        width: 220,
+                        height: 220,
+                        child: cur.coverUrl.isNotEmpty
+                            ? Image.network(cur.coverUrl, fit: BoxFit.cover)
+                            : const ColoredBox(color: AT.surfaceHi, child: Icon(CupertinoIcons.music_note, size: 64, color: AT.label2)),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    Text(cur.title, style: AT.largeTitle, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    const SizedBox(height: 6),
+                    Text(cur.artist, style: AT.title3.copyWith(color: AT.label2), textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    const SizedBox(height: 18),
+                    ValueListenableBuilder<Duration>(
+                      valueListenable: player.positionNotifier,
+                      builder: (_, pos, _) {
+                        final total = cur.durationSeconds > 0 ? cur.durationSeconds : 1;
+                        final frac = (pos.inSeconds / total).clamp(0.0, 1.0);
+                        return SizedBox(
+                          width: 280,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: frac,
+                              minHeight: 4,
+                              backgroundColor: Colors.white24,
+                              valueColor: const AlwaysStoppedAnimation<Color>(AT.accent),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ] else
+                    const Text('Waiting for music…', style: AT.title2),
+                  const Spacer(),
+                  if (next != null)
+                    Text(
+                      'Up next: ${next.title} · ${next.artist}',
+                      style: AT.footnote,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

@@ -59,7 +59,7 @@ class _ChipPicker extends StatelessWidget {
 // ───────────────────────── 1. Identity ─────────────────────────
 
 Future<void> showIdentityEditSheet(BuildContext context, {Offset? anchor}) =>
-    showAMSheet<void>(context, (_) => const _IdentitySheet(), anchor: anchor);
+    showAMSheet<void>(context, (_) => const _IdentitySheet(), anchor: anchor, allowAdaptive: false);
 
 class _IdentitySheet extends StatefulWidget {
   const _IdentitySheet();
@@ -222,7 +222,7 @@ Future<void> showRegionPickerSheet(BuildContext context, {Offset? anchor}) async
 // ───────────────────────── 3. Languages ─────────────────────────
 
 Future<void> showLanguagesPickerSheet(BuildContext context, {Offset? anchor}) =>
-    showAMSheet<void>(context, (_) => const _LanguagesSheet(), anchor: anchor);
+    showAMSheet<void>(context, (_) => const _LanguagesSheet(), anchor: anchor, allowAdaptive: false);
 
 class _LanguagesSheet extends StatefulWidget {
   const _LanguagesSheet();
@@ -278,7 +278,7 @@ class _LanguagesSheetState extends State<_LanguagesSheet> {
 // ───────────────────────── 4. Genres ─────────────────────────
 
 Future<void> showGenresPickerSheet(BuildContext context, {Offset? anchor}) =>
-    showAMSheet<void>(context, (_) => const _GenresSheet(), anchor: anchor);
+    showAMSheet<void>(context, (_) => const _GenresSheet(), anchor: anchor, allowAdaptive: false);
 
 class _GenresSheet extends StatefulWidget {
   const _GenresSheet();
@@ -336,7 +336,7 @@ class _GenresSheetState extends State<_GenresSheet> {
 // ───────────────────────── 5. Favorite artists ─────────────────────────
 
 Future<void> showArtistsPickerSheet(BuildContext context, {Offset? anchor}) =>
-    showAMSheet<void>(context, (_) => const _ArtistsSheet(), anchor: anchor);
+    showAMSheet<void>(context, (_) => const _ArtistsSheet(), anchor: anchor, allowAdaptive: false);
 
 class _ArtistsSheet extends StatefulWidget {
   const _ArtistsSheet();

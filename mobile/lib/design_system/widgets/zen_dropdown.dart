@@ -18,6 +18,7 @@ import '../../services/lyrics_service.dart';
 import '../../services/player_state.dart';
 import '../../services/settings_service.dart';
 import '../../services/suggest_less_service.dart';
+import '../../services/together_service.dart';
 import '../../utils/media_normalizer.dart';
 import '../../views/details/album_screen.dart';
 import '../../views/details/artist_popup.dart';
@@ -30,6 +31,7 @@ import '../../views/support/report_issue_sheet.dart';
 import '../tokens/app_colors.dart';
 import '../zen.dart';
 import 'media_action_surface.dart';
+import 'adaptive_menu_backdrop.dart';
 import 'zen_menu_route.dart';
 import 'pressable_scale.dart';
 import 'sleep_timer_sheet.dart';
@@ -62,18 +64,15 @@ class ZenDropdown {
   ZenDropdown._();
 
   /// Position a popup at the center of the control that opened it.
-  static Offset? anchorOf(BuildContext context) {
-    final box = context.findRenderObject();
-    return box is RenderBox && box.attached && box.hasSize
-        ? box.localToGlobal(box.size.center(Offset.zero))
-        : null;
-  }
+  static Offset? anchorOf(BuildContext context) => ZenMenuRoute.anchorOf(context);
 
   /// Compact option list: no duplicated header, artwork or unnecessary icons.
   static Future<T?> showCompact<T>({
     required BuildContext context,
     required List<({T value, String label})> options,
     T? selected,
+    String? title,
+    String? subtitle,
     Offset? anchor,
     bool autoFloating = true,
   }) {
@@ -88,15 +87,26 @@ class ZenDropdown {
         textDirection: Directionality.of(context),
         textScaler: scaler,
       )..layout();
-      width = math.max(width, painter.width + (selected == null ? 28 : 54));
+      width = math.max(width, painter.width + (selected == null ? 34 : 60));
       painter.dispose();
+    }
+    if (title?.trim().isNotEmpty == true) {
+      final painter = TextPainter(
+        text: TextSpan(text: title, style: const TextStyle(
+          fontFamily: 'SF Pro', fontSize: 16, fontWeight: FontWeight.w600)),
+        textDirection: Directionality.of(context), textScaler: scaler,
+      )..layout();
+      width = math.max(width, painter.width + 32);
+      painter.dispose();
+      if (subtitle?.isNotEmpty == true) width = math.max(width, 240);
     }
     return ZenMenuRoute.show<T>(
       context: context,
       anchor: anchor,
       autoFloating: autoFloating,
       width: width.clamp(104.0, 310.0).toDouble(),
-      builder: (ctx) => _CompactMenu<T>(options: options, selected: selected),
+      builder: (ctx) => _CompactMenu<T>(options: options, selected: selected,
+          title: title, subtitle: subtitle),
     );
   }
 
@@ -123,6 +133,8 @@ class ZenDropdown {
       final selected = await showCompact<int>(
         context: context,
         anchor: anchor,
+        title: showHeader == false ? null : title,
+        subtitle: showHeader == false ? null : subtitle,
         autoFloating: autoFloating ?? true,
         options: [
           for (var i = 0; i < enabled.length; i++)
@@ -158,6 +170,52 @@ class ZenDropdown {
     );
   }
 
+  /// Displays a unified liquid-glass picker for Lyrics Provider and fetches immediately if a track is playing.
+  static Future<void> showLyricsProviderPicker(
+    BuildContext context, {
+    Offset? anchor,
+    Track? track,
+    PlayerState? player,
+  }) async {
+    String? chosen;
+    final current = SettingsState.instance.preferredLyricsProvider;
+    await show<void>(
+      context: context,
+      anchor: anchor,
+      title: 'Lyrics Provider',
+      subtitle: track != null ? 'Fetch & switch lyrics for "${track.title}"' : 'Preferred lyrics source',
+      items: [
+        for (final entry in LyricsService.providerLabels.entries)
+          ZenDropdownItem(
+            title: entry.value,
+            icon: entry.key == 'auto' ? CupertinoIcons.wand_stars : CupertinoIcons.quote_bubble,
+            isSelected: entry.key == current,
+            onTap: () => chosen = entry.key,
+          ),
+      ],
+    );
+    if (chosen == null) return;
+    SettingsState.instance.setPreferredLyricsProvider(chosen!);
+    final label = LyricsService.providerLabels[chosen!] ?? chosen!;
+    if (track != null && player != null) {
+      IslandNotifier.instance.show(
+        IslandNotification(
+          id: 'lyrics_provider_fetching',
+          title: 'Fetching Lyrics',
+          body: label,
+        ),
+      );
+      final ok = await player.reloadLyricsWithProvider(chosen!);
+      IslandNotifier.instance.show(
+        IslandNotification(
+          id: 'lyrics_provider_done',
+          title: ok ? 'Lyrics Updated' : 'No Lyrics Found',
+          body: ok ? 'Loaded from $label' : '$label has no matching lyrics for this track',
+        ),
+      );
+    }
+  }
+
   /// Displays a unified liquid-glass input bottom sheet (e.g. Create / Rename Playlist).
   static Future<String?> showInputSheet({
     required BuildContext context,
@@ -168,8 +226,10 @@ class ZenDropdown {
     String confirmLabel = 'Create',
     IconData icon = CupertinoIcons.music_note_list,
     int maxLength = 40,
-  }) {
+  }) async {
     HapticFeedback.lightImpact();
+    final sample = await AdaptiveMenuBackdrop.capture();
+    if (!context.mounted) return null;
     return DockVisibility.runModal(
       () => showModalBottomSheet<String>(
         context: context,
@@ -178,7 +238,7 @@ class ZenDropdown {
         barrierColor: Colors.black.withValues(alpha: 0.55),
         isScrollControlled: true,
         enableDrag: true,
-        builder: (ctx) => _InputBottomSheetContent(
+        builder: (ctx) => AdaptiveMenuBackdrop(sample: sample, child: _InputBottomSheetContent(
           title: title,
           subtitle: subtitle,
           initialValue: initialValue,
@@ -186,7 +246,7 @@ class ZenDropdown {
           confirmLabel: confirmLabel,
           icon: icon,
           maxLength: maxLength,
-        ),
+        )),
       ),
     );
   }
@@ -198,6 +258,7 @@ class ZenDropdown {
     required String message,
     required String confirmLabel,
     bool isDestructive = true,
+    Offset? anchor,
     IconData icon = CupertinoIcons.trash,
   }) async {
     var confirmed = false;
@@ -205,6 +266,8 @@ class ZenDropdown {
       context: context,
       title: title,
       subtitle: message,
+      anchor: anchor,
+      autoFloating: false,
       showHeader: true,
       items: [
         ZenDropdownItem(
@@ -241,9 +304,10 @@ class ZenDropdown {
               child: SizedBox(
                 width: w,
                 child: MediaActionSurface(
+                  allowAdaptive: false,
                   radius: BorderRadius.circular(22),
                   maxHeight: mq.size.height - mq.padding.vertical - 24,
-                  child: builder(ctx),
+                  child: Builder(builder: builder),
                 ),
               ),
             ),
@@ -381,6 +445,7 @@ class ZenDropdown {
       context: context,
       anchor: anchor,
       selected: selected,
+      title: title,
       options: [
         for (final opt in options) (value: opt.value, label: opt.label),
       ],
@@ -402,6 +467,7 @@ class ZenDropdown {
     >
     options,
     Offset? anchor,
+    String? title,
   }) => ZenMenuRoute.show<T>(
     context: context,
     anchor: anchor,
@@ -410,9 +476,15 @@ class ZenDropdown {
     builder: (ctx) => ListView.builder(
       shrinkWrap: true,
       padding: const EdgeInsets.symmetric(vertical: 4),
-      itemCount: options.length,
+      itemCount: options.length + (title == null ? 0 : 1),
       itemBuilder: (_, i) {
-        final opt = options[i];
+        if (title != null && i == 0) {
+          return Column(mainAxisSize: MainAxisSize.min, children: [
+            _MenuMediaHeader(title: title),
+            const Divider(height: .5, thickness: .5),
+          ]);
+        }
+        final opt = options[i - (title == null ? 0 : 1)];
         return _PickerRow(
           title: opt.title,
           subtitle: opt.subtitle,
@@ -701,12 +773,43 @@ class _TrackActionSheetContentState extends State<_TrackActionSheetContent> {
             }
           },
         ),
-      // 2. Play next
-      ZenDropdownItem(
-        title: 'Play Next',
-        icon: CupertinoIcons.arrow_turn_right_up,
-        onTap: widget.onPlayNext ?? () => player?.playNext(effectiveTrack),
-      ),
+      // 3b. Switch Lyrics Provider & fetch immediately
+      if (!isVideoTrack)
+        ZenDropdownItem(
+          title: 'Lyrics Provider',
+          subtitle: LyricsService.providerLabels[SettingsState.instance.preferredLyricsProvider] ?? 'Auto',
+          icon: CupertinoIcons.wand_stars,
+          onTap: () {
+            if (widget.callerContext.mounted) {
+              ZenDropdown.showLyricsProviderPicker(
+                widget.callerContext,
+                track: effectiveTrack,
+                player: player,
+              );
+            }
+          },
+        ),
+      // 2. Room Together queue OR personal Play Next
+      if (player?.roomPlaybackLocked == true)
+        ZenDropdownItem(
+          title: 'Add to Room Queue',
+          icon: CupertinoIcons.plus_circle,
+          iconColor: const Color(0xFFE11D48),
+          onTap: () {
+            try {
+              final t = widget.callerContext.read<TogetherService>();
+              if (t.inRoom) {
+                t.addToQueue(effectiveTrack);
+              }
+            } catch (_) {}
+          },
+        )
+      else
+        ZenDropdownItem(
+          title: 'Play Next',
+          icon: CupertinoIcons.arrow_turn_right_up,
+          onTap: widget.onPlayNext ?? () => player?.playNext(effectiveTrack),
+        ),
       // Sleep Timer (10 min - 6 hrs / End of song)
       ZenDropdownItem(
         title: 'Sleep Timer',
@@ -1346,7 +1449,8 @@ class _ActionMenuRow extends StatelessWidget {
 }
 
 class _CompactMenu<T> extends StatelessWidget {
-  const _CompactMenu({required this.options, this.selected});
+  const _CompactMenu({required this.options, this.selected, this.title, this.subtitle});
+  final String? title, subtitle;
   final List<({T value, String label})> options;
   final T? selected;
   @override
@@ -1356,6 +1460,10 @@ class _CompactMenu<T> extends StatelessWidget {
       shrinkWrap: true,
       padding: const EdgeInsets.symmetric(vertical: 4),
       children: [
+        if (title?.trim().isNotEmpty == true) ...[
+          _MenuMediaHeader(title: title!, subtitle: subtitle),
+          const Divider(height: .5, thickness: .5),
+        ],
         for (final opt in options)
           InkWell(
             onTap: () => Navigator.of(context).pop(opt.value),
@@ -1363,7 +1471,7 @@ class _CompactMenu<T> extends StatelessWidget {
               constraints: const BoxConstraints(minHeight: 44),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 13,
+                  horizontal: 16,
                   vertical: 10,
                 ),
                 child: Row(
@@ -1371,8 +1479,7 @@ class _CompactMenu<T> extends StatelessWidget {
                     Expanded(
                       child: Text(
                         opt.label,
-                        maxLines: 1,
-                        softWrap: false,
+                        maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontFamily: 'SF Pro',
@@ -1477,7 +1584,7 @@ class _MenuMediaHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final fg = MediaActionSurface.foregroundOf(context);
     return Padding(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       child: Row(
         children: [
           if (coverUrl != null && coverUrl!.isNotEmpty) ...[
@@ -1508,11 +1615,9 @@ class _MenuMediaHeader extends StatelessWidget {
                 if (subtitle?.isNotEmpty == true)
                   Text(
                     subtitle!,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontFamily: 'SF Pro',
-                      fontSize: 14,
+                      fontSize: 13,
                       color: fg.withValues(alpha: .85),
                     ),
                   ),

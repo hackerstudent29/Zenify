@@ -2,6 +2,23 @@
 
 All notable user updates and improvements to Zenify are documented here.
 
+## [1.11.25] - 2026-12-11 (Stable Release — Build 2039)
+
+> 🎉 **Zenify v1.11.25 (Stable):** Room Together V2 with real LiveKit Hi-Fi voice chat, selectable synced lyrics providers & auto-advance fix, Home/Radio/Library polish, Realme Liquid Glass defaults, and Cloud Settings sync.
+
+### What's New
+- **Room Together V2 & LiveKit Real Voice Chat**:
+  - Full 8-screen social listening suite: Hub shelves, Create Room Presets, Discover & Join Preview, Live Room Stage, Social / Listening Now / Compatibility & Group Blend, Scheduled Parties, Pass the AUX & DJ Battle, Room Wrapped (`Save Session Mix`), History & Insights, and Party Display.
+  - Exclusive room playback ownership (`enterRoomPlaybackOwnership` / `exitRoomPlaybackOwnership`), Android `RECORD_AUDIO` / `CAMERA` permissions, Hi-Fi media routing (`AndroidAudioMode.normal` without voice-call downsampling), Smart Voice Ducking, seekbar scrubbing, and NTP burst + post-buffer stream sync.
+- **Optimized Synced Lyrics & Provider Picker**:
+  - Select your preferred lyrics provider (`Auto`, `YouLy+`, `LRC.red`, `LRCLIB`, `SimpMusic`, `YouTube Music`, or `YouTube Subtitles`) from the PlayerShell 3-dot menu or **Settings → Playback** with instant live reload.
+  - Fixed auto-advance lyrics not loading on mobile data (removed metered-connection block in `_loadLyricsForTrack`) and tightened duration/span timing validation (`isLyricsTimingCompatible`).
+- **Home, Radio, Library & Liquid Glass Polish**:
+  - Compact single-line Home greeting, reordered discovery sections, and bottom dock/mini-player clearance spacer.
+  - Radio (`DeviceScreen`) 4-worker concurrent local thumbnail extraction with direct `Image.file` artwork rendering.
+  - Removed the main Library root search bar while keeping sticky sub-page search fields.
+  - Realme Liquid Glass defaults across dock, mini-player, headers, and dropdowns, with a working live Glass Customizer preview and cloud settings sync (`UserPreferences.mobileSettings`).
+
 ## [1.11.24] - 2026-12-05
 
 > 🎉 **Zenify v1.11.24:** Offline local media tab, Adaptive Auto-Crossfade with visual curve previews, upgraded lyrics engine & per-track timing sync, and ArtMesh player backdrop.

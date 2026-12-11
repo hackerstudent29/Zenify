@@ -16,6 +16,7 @@ import '../../services/cache_service.dart';
 import '../../services/country_service.dart';
 import '../../services/dock_visibility.dart';
 import '../../services/download_service.dart';
+import '../../services/lyrics_service.dart';
 import '../../design_system/widgets/apple_glass.dart'
     show LiquidGlassController;
 import '../../services/player_state.dart';
@@ -283,7 +284,7 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
         .catchError((_) {});
   }
 
-  Future<void> _checkForUpdates() async {
+  Future<void> _checkForUpdates({Offset? anchor}) async {
     AM.impact();
     appleToast(
       context,
@@ -293,11 +294,13 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
     final info = await UpdateService.instance.checkForUpdate(silent: false);
     if (!mounted) return;
     if (info != null && info.hasUpdate) {
-      UpdateService.instance.showUpdateSheet(context, info, configuredMenu: true);
+      UpdateService.instance.showUpdateSheet(context, info, configuredMenu: true, anchor: anchor);
       return;
     }
     await ZenDropdown.show(
       context: context,
+      anchor: anchor,
+      autoFloating: false,
       title: 'Up to Date',
       subtitle: 'Zenify release channel',
       items: [
@@ -320,13 +323,15 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
     );
   }
 
-  void _onVersionTap() {
+  void _onVersionTap({Offset? anchor}) {
     _versionTaps++;
     if (_versionTaps >= 7) {
       _versionTaps = 0;
       HapticFeedback.heavyImpact();
       ZenDropdown.show(
         context: context,
+        anchor: anchor,
+        autoFloating: false,
         title: 'Diagnostics',
         subtitle: 'Audio & cache engine',
         items: [
@@ -676,7 +681,7 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
     );
   }
 
-  Future<void> _showStorageManagement(BuildContext context) async {
+  Future<void> _showStorageManagement(BuildContext context, {Offset? anchor}) async {
     final downloads = DownloadService.instance;
     String formatBytes(int bytes) =>
         '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MiB';
@@ -696,6 +701,8 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
     if (!context.mounted) return;
     ZenDropdown.show(
       context: context,
+      anchor: anchor,
+      autoFloating: false,
       title: 'Storage Management',
       subtitle: 'Offline tracks and streaming cache usage',
       items: [
@@ -728,9 +735,10 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
     );
   }
 
-  Future<void> _confirmClearCache() async {
+  Future<void> _confirmClearCache({Offset? anchor}) async {
     final ok = await ZenDropdown.showConfirmSheet(
       context: context,
+      anchor: anchor,
       title: 'Clear Cache',
       message:
           'This clears temporary streaming cache, cached artwork, and cached lyrics. Your downloaded offline music, playlists, and account data will not be affected.',
@@ -919,6 +927,26 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
               subtitle: 'Gentle 4s fade before stopping playback',
               value: s.sleepFadeOut,
               onChanged: s.setSleepFadeOut,
+            ),
+            AMRow(
+              title: 'Lyrics Provider',
+              subtitle: 'Preferred source for synced lyrics',
+              value: LyricsService.providerLabels[s.preferredLyricsProvider] ?? 'Auto (Best Sync)',
+              chevron: true,
+              onMenuTap: (anchor) {
+                PlayerState? p;
+                try {
+                  p = context.read<PlayerState>();
+                } catch (_) {
+                  p = null;
+                }
+                ZenDropdown.showLyricsProviderPicker(
+                  context,
+                  anchor: anchor,
+                  track: p?.currentTrack,
+                  player: p,
+                );
+              },
             ),
           ],
         ),
@@ -1161,13 +1189,13 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
               title: 'Storage Management',
               subtitle: 'Offline tracks and streaming cache usage',
               chevron: true,
-              onTap: () => _showStorageManagement(context),
+              onMenuTap: (anchor) => _showStorageManagement(context, anchor: anchor),
             ),
             AMRow(
               title: 'Clear Cache',
               subtitle: 'Temporary audio, lyrics and artwork',
               titleColor: AM.rose,
-              onTap: _confirmClearCache,
+              onMenuTap: (anchor) => _confirmClearCache(anchor: anchor),
             ),
           ],
         ),
@@ -1248,11 +1276,11 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
               chevron: true,
               onMenuTap: (anchor) => showMyReportsSheet(context, anchor: anchor),
             ),
-            AMRow(title: 'Version', value: _version, onTap: _onVersionTap),
+            AMRow(title: 'Version', value: _version, onMenuTap: (anchor) => _onVersionTap(anchor: anchor)),
             AMRow(
               title: 'Check for Updates',
               chevron: true,
-              onTap: _checkForUpdates,
+              onMenuTap: (anchor) => _checkForUpdates(anchor: anchor),
             ),
             AMRow(
               title: 'Open Source Licenses',
@@ -1298,6 +1326,7 @@ class _BackdropModeRow extends StatelessWidget {
           anchor: anchor,
           options: [for (final (value, label) in _options) (value: value, label: label)],
           selected: selected,
+          title: title,
         );
         if (value != null && context.mounted && value != selected) onSelect(value);
       },

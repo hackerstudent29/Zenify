@@ -226,6 +226,62 @@ class PlayerState extends ChangeNotifier
   final List<Track> _history = [];
   int _currentIndex = 0;
   int _consecutivePlayNextCount = 0;
+  bool _roomPlaybackLocked = false;
+  bool get roomPlaybackLocked => _roomPlaybackLocked;
+  Map<String, dynamic>? _personalSnapshot;
+
+  void enterRoomPlaybackOwnership() {
+    if (_roomPlaybackLocked) return;
+    _personalSnapshot = {
+      'queue': List<Track>.from(_queue),
+      'originalQueue': List<Track>.from(_originalQueue),
+      'currentTrack': _currentTrack,
+      'currentIndex': _currentIndex,
+      'positionMs': livePosition.inMilliseconds,
+      'shuffle': _isShuffle,
+      'autoplay': _autoplay,
+      'collectionLocked': _collectionLocked,
+    };
+    _roomPlaybackLocked = true;
+    _cancelEarlyTimers();
+    _crossfadingToNext = false;
+    _armedCrossfadeStyle = null;
+    if (!_previewActive) {
+      CrossfadeController.instance.end();
+    }
+    unawaited(_audioPlayer.setNext(null));
+    unawaited(_audioPlayer.resetCrossfadeDue());
+    unawaited(pause());
+    notifyListeners();
+  }
+
+  Future<void> exitRoomPlaybackOwnership() async {
+    if (!_roomPlaybackLocked) return;
+    _roomPlaybackLocked = false;
+    final snap = _personalSnapshot;
+    _personalSnapshot = null;
+    await pause();
+    if (snap == null) {
+      notifyListeners();
+      return;
+    }
+    final q = snap['queue'] as List<Track>;
+    final oq = snap['originalQueue'] as List<Track>;
+    final ct = snap['currentTrack'] as Track?;
+    final ci = snap['currentIndex'] as int;
+    final posMs = snap['positionMs'] as int;
+    _isShuffle = snap['shuffle'] as bool;
+    _autoplay = snap['autoplay'] as bool;
+    _collectionLocked = snap['collectionLocked'] as bool;
+    _queue = q;
+    _originalQueue = oq;
+    _currentTrack = ct;
+    _currentIndex = q.isEmpty ? 0 : ci.clamp(0, q.length - 1);
+    if (ct != null && posMs > 0) {
+      unawaited(seek(Duration(milliseconds: posMs)));
+    }
+    notifyListeners();
+  }
   int? _autoplayStartIndex;
   bool _collectionLocked = true;
   bool get isCollectionLocked => _collectionLocked;
@@ -1321,6 +1377,16 @@ class PlayerState extends ChangeNotifier
   /// shuffle setting is kept (like Apple Music).
   /// When [collectionLocked] is true (default), playback strictly stays inside
   /// [tracks] and never injects external Radio Mix / autoplay tracks.
+  void _notifyRoomPlaybackLocked() {
+    IslandNotifier.instance.show(
+      IslandNotification(
+        id: 'room_playback_locked',
+        title: 'Room Together Active',
+        body: 'Leave the room to play personal music',
+      ),
+    );
+  }
+
   Future<void> setQueue(
     List<Track> tracks, {
     int startIndex = 0,
@@ -1329,6 +1395,10 @@ class PlayerState extends ChangeNotifier
     PlaybackContext? context,
     int? startMs,
   }) async {
+    if (_roomPlaybackLocked) {
+      _notifyRoomPlaybackLocked();
+      return;
+    }
     if (tracks.isEmpty) return;
     final localQueue = tracks[startIndex.clamp(0, tracks.length - 1)].isLocal;
     if (tracks.any((t) => t.isLocal != localQueue)) return;
@@ -1440,6 +1510,10 @@ class PlayerState extends ChangeNotifier
 
   /// "Play Next": insert directly after the current song.
   void playNext(Track track) {
+    if (_roomPlaybackLocked) {
+      _notifyRoomPlaybackLocked();
+      return;
+    }
     if (_currentTrack != null && _currentTrack!.isLocal != track.isLocal) return;
     _queueState?.playNext(track);
     if (_queue.isEmpty) {
@@ -1472,6 +1546,10 @@ class PlayerState extends ChangeNotifier
   /// 2nd swiped song -> inserted directly after the 1st (#2 Up Next).
   /// 3rd swiped song -> inserted directly after the 2nd (#3 Up Next), etc.
   void enqueuePlayNextSequential(Track track) {
+    if (_roomPlaybackLocked) {
+      _notifyRoomPlaybackLocked();
+      return;
+    }
     if (_currentTrack != null && _currentTrack!.isLocal != track.isLocal) return;
     if (_queue.isEmpty) {
       setQueue([track]);
@@ -1516,6 +1594,10 @@ class PlayerState extends ChangeNotifier
 
   /// "Play Last": append to the end of Up Next.
   void playLast(Track track) {
+    if (_roomPlaybackLocked) {
+      _notifyRoomPlaybackLocked();
+      return;
+    }
     if (_currentTrack != null && _currentTrack!.isLocal != track.isLocal) return;
     _queueState?.addToQueue(track);
     if (_queue.isEmpty) {
@@ -1874,6 +1956,10 @@ class PlayerState extends ChangeNotifier
     int? startMs,
     String source = 'manual',
   }) async {
+    if (_roomPlaybackLocked && source != 'room') {
+      _notifyRoomPlaybackLocked();
+      return;
+    }
     if (track.isLocal || _currentTrack?.isLocal == true) {
       if (_currentTrack?.isLocal != track.isLocal || !_queue.any((t) => t.id == track.id)) {
         await setQueue([track], shuffle: false, collectionLocked: true, startMs: startMs);
@@ -3805,6 +3891,7 @@ class PlayerState extends ChangeNotifier
       _lyricsSynced = initialLyrics.synced;
       _lyricsUsedCounterpart = audioCounterpart != null;
       _isLoadingLyrics = false;
+      _lyricsCompletedToken = token;
       if (!deferredNotify) notifyListeners();
       _maybeTranslateActiveLyrics(track.id, token, initialLyrics.lines);
     } else if (isOffline && audioCounterpart == null) {
@@ -3816,6 +3903,61 @@ class PlayerState extends ChangeNotifier
       unawaited(
         _loadLyricsForTrack(track, token, audioCounterpart: audioCounterpart),
       );
+    }
+  }
+
+  Future<bool> reloadLyricsWithProvider(String providerId) async {
+    final track = _currentTrack;
+    final token = _playToken;
+    if (track == null || _disposed || _isLocalDeviceTrack(track)) return false;
+    _isLoadingLyrics = true;
+    notifyListeners();
+    try {
+      final lyricsRes = await LyricsService.instance.fetchLyricsFromProvider(
+        track,
+        providerId,
+      );
+      if (token != _playToken || _disposed) return false;
+      if (lyricsRes == null || lyricsRes.isEmpty) {
+        _isLoadingLyrics = false;
+        notifyListeners();
+        return false;
+      }
+      final lines = List<Map<String, dynamic>>.from(lyricsRes.lines);
+      final synced =
+          lyricsRes.synced ||
+          lines.any((l) => (l['timeMs'] ?? l['startMs']) is num);
+      if (synced) {
+        lines.sort(
+          (a, b) => (((a['timeMs'] ?? a['startMs']) ?? 0) as num).compareTo(
+            ((b['timeMs'] ?? b['startMs']) ?? 0) as num,
+          ),
+        );
+      }
+      final times = synced
+          ? lines
+              .map((l) => (((l['timeMs'] ?? l['startMs']) ?? 0) as num).toInt())
+              .toList()
+          : <int>[];
+      _clearPendingLyrics();
+      _lyricsTrackId = track.id;
+      _lyricsLines = lines;
+      _lyricsCredits = lyricsRes.credits;
+      _lyricsSynced = synced;
+      _lyricsUsedCounterpart = false;
+      _lyricTimes = times;
+      _isLoadingLyrics = false;
+      _lyricsCompletedToken = token;
+      _updateLyricIndex(livePosition);
+      notifyListeners();
+      _maybeTranslateActiveLyrics(track.id, token, lines);
+      return true;
+    } catch (_) {
+      if (token == _playToken && !_disposed) {
+        _isLoadingLyrics = false;
+        notifyListeners();
+      }
+      return false;
     }
   }
 
@@ -3836,19 +3978,6 @@ class PlayerState extends ChangeNotifier
       _isLoadingLyrics = false;
       lyricIndexNotifier.value = -1;
       if (!deferredToPending) notifyListeners();
-      return;
-    }
-    if (!userRequested &&
-        LyricsService.instance.getCachedSync(track.id) == null &&
-        DownloadService.instance.getLocalLyrics(track.id) == null &&
-        await ap.AudioPlayer.isMeteredConnection()) {
-      if (token != _playToken || _lyricsFetchingToken == token) return;
-      if (deferredToPending && _pendingLyricsToken == token) {
-        _pendingLyricsReady = true;
-      } else {
-        _isLoadingLyrics = false;
-        notifyListeners();
-      }
       return;
     }
     if (token != _playToken || _disposed) return;

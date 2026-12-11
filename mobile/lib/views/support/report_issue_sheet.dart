@@ -1377,7 +1377,7 @@ class _SubmittedView extends StatelessWidget {
 /// Shows a liquid-glass modal listing every song marked "Suggest less",
 /// letting the user click Restore anytime to undo.
 Future<void> showSuggestLessManagerSheet(BuildContext context, {Offset? anchor}) =>
-    showAMSheet<void>(context, (_) => const _SuggestLessManagerSheet(), anchor: anchor);
+    showAMSheet<void>(context, (_) => const _SuggestLessManagerSheet(), anchor: anchor, allowAdaptive: false);
 
 class _SuggestLessManagerSheet extends StatelessWidget {
   const _SuggestLessManagerSheet();
@@ -1494,7 +1494,7 @@ class _SuggestLessManagerSheet extends StatelessWidget {
 
 /// Shows user's submitted track reports & ticket statuses.
 Future<void> showMyReportsSheet(BuildContext context, {Offset? anchor}) =>
-    showAMSheet<void>(context, (_) => const _MyReportsSheet(), anchor: anchor);
+    showAMSheet<void>(context, (_) => const _MyReportsSheet(), anchor: anchor, allowAdaptive: false);
 
 class _MyReportsSheet extends StatefulWidget {
   const _MyReportsSheet();

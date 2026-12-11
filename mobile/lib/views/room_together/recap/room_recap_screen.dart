@@ -1,11 +1,11 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../../design_system/apple/apple_kit.dart';
 import '../../../design_system/apple/apple_tokens.dart';
 import '../../../models/room_phase2_models.dart';
+import '../../../services/library_store.dart';
 import '../../../services/together_service.dart';
 import '../../../utils/share_image.dart';
 
@@ -22,7 +22,6 @@ class _RoomRecapScreenState extends State<RoomRecapScreen> {
   RoomRecap? _r;
   bool _failed = false;
   int _tries = 0;
-  final _page = PageController();
   int _idx = 0;
   final _shareKey = GlobalKey();
   bool _sharing = false;
@@ -31,12 +30,6 @@ class _RoomRecapScreenState extends State<RoomRecapScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
-  }
-
-  @override
-  void dispose() {
-    _page.dispose();
-    super.dispose();
   }
 
   Future<void> _load() async {
@@ -88,159 +81,74 @@ class _RoomRecapScreenState extends State<RoomRecapScreen> {
                 ]))
               : r == null
                   ? const Center(child: CupertinoActivityIndicator())
-                  : Column(children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                        child: Row(children: [
-                          CircleIconButton(icon: CupertinoIcons.xmark, onTap: () => Navigator.pop(context)),
-                          const Spacer(),
-                          Row(children: [for (var i = 0; i < 5; i++) AnimatedContainer(duration: const Duration(milliseconds: 300), margin: const EdgeInsets.symmetric(horizontal: 3), width: i == _idx ? 18 : 6, height: 6, decoration: BoxDecoration(color: i == _idx ? AT.label : AT.label3, borderRadius: BorderRadius.circular(3)))]),
-                          const Spacer(),
-                          const SizedBox(width: 40),
-                        ]),
-                      ),
-                      Expanded(
-                        child: PageView(
-                          controller: _page,
-                          physics: const BouncingScrollPhysics(),
-                          onPageChanged: (i) {
-                            HapticFeedback.selectionClick();
-                            setState(() => _idx = i);
-                          },
-                          children: [
-                            _Hero(r: r, dur: _dur(r.durationMinutes)),
-                            _Numbers(r: r),
-                            _Tops(r: r),
-                            _People(r: r),
-                            _ShareCard(r: r, boundaryKey: _shareKey, dur: _dur(r.durationMinutes), sharing: _sharing, onShare: _share),
-                          ],
-                        ),
-                      ),
+                  : ListView(physics: const BouncingScrollPhysics(), padding: const EdgeInsets.fromLTRB(20, 8, 20, 28), children: [
+                      Row(children: [
+                        CircleIconButton(icon: CupertinoIcons.chevron_left, onTap: () => Navigator.pop(context)),
+                        const Spacer(),
+                        CircleIconButton(icon: CupertinoIcons.share, onTap: _sharing ? null : _share, tooltip: 'Share Room Wrapped'),
+                      ]),
                       const SizedBox(height: 16),
+                      Text(r.roomName, style: AT.largeTitle),
+                      const SizedBox(height: 4),
+                      const Text('Room Wrapped', style: AT.subhead),
+                      const SizedBox(height: 16),
+                      RepaintBoundary(key: _shareKey, child: Container(
+                        padding: const EdgeInsets.all(18),
+                        decoration: BoxDecoration(color: const Color(0xFF24212E), borderRadius: BorderRadius.circular(16)),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('SESSION COMPLETE', style: AT.micro.copyWith(color: AT.accent, letterSpacing: 1.2)),
+                          const SizedBox(height: 12),
+                          Row(children: [
+                            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              const Text('Together for', style: AT.subhead),
+                              Text(_dur(r.durationMinutes), style: AT.largeTitle.copyWith(fontSize: 38)),
+                              const SizedBox(height: 2),
+                              Text('A night worth remembering', style: AT.caption.copyWith(color: Colors.white60)),
+                            ])),
+                            SizedBox(width: 96, height: 96, child: Stack(alignment: Alignment.center, children: [
+                              for (final size in [96.0, 80.0, 64.0, 48.0, 32.0]) Container(width: size, height: size, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0xFF83768F), width: 1.5))),
+                              Container(width: 16, height: 16, decoration: const BoxDecoration(color: AT.accent, shape: BoxShape.circle)),
+                            ])),
+                          ]),
+                          const SizedBox(height: 12),
+                          const Divider(color: AT.hairline),
+                          Row(children: [
+                            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${r.songs}', style: AT.title3), const Text('Songs played', style: AT.footnote)])),
+                            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${r.participants}', style: AT.title3), const Text('Listeners', style: AT.footnote)])),
+                          ]),
+                        ]),
+                      )),
+                      const SizedBox(height: 16),
+                      GroupedSection(children: [
+                        AppleRow(
+                          leading: const IconTile(CupertinoIcons.music_note_list, size: 28, color: AT.accent),
+                          title: 'Save Session Mix',
+                          subtitle: 'Private playlist from this session',
+                          chevron: true,
+                          onTap: () {
+                            LibraryStore.instance.createPlaylist('${r.roomName} Mix');
+                            appleToast(context, 'Saved "${r.roomName} Mix" to Playlists', icon: CupertinoIcons.checkmark_circle_fill);
+                          },
+                        ),
+                      ]),
+                      const SizedBox(height: 12),
+                      PillTabs(labels: const ['Room', 'You'], index: _idx, onChanged: (i) => setState(() => _idx = i)),
+                      const SizedBox(height: 14),
+                      if (_idx == 0) ...[
+                        const Text('Top tracks', style: AT.title3),
+                        if (r.topTrack != null) AppleRow(leading: const IconTile(CupertinoIcons.music_note), title: r.topTrack!, subtitle: 'Most played song'),
+                        if (r.topArtist != null) AppleRow(leading: const IconTile(CupertinoIcons.person), title: r.topArtist!, subtitle: 'Most played artist'),
+                        if (r.mostReactedTrack != null) AppleRow(leading: const IconTile(CupertinoIcons.heart), title: r.mostReactedTrack!, subtitle: 'Most reacted song'),
+                        const SizedBox(height: 12),
+                        const Text('Room highlights', style: AT.title3),
+                        AppleRow(title: 'Reactions', trailing: Text('${r.reactions}', style: AT.subhead)),
+                        if (r.topDj != null) AppleRow(title: 'Top DJ', trailing: Text(r.topDj!, style: AT.subhead)),
+                        for (final highlight in r.highlights) AppleRow(title: highlight),
+                      ] else const Text('Personal session metrics are not available in this server response.', style: AT.subhead),
+                      const SizedBox(height: 12),
+                      PillButton(label: 'Share Room Wrapped', icon: CupertinoIcons.share, expand: true, loading: _sharing, onTap: _share),
                     ]),
         ),
-      ]),
-    );
-  }
-}
-
-class _CountUp extends StatelessWidget {
-  const _CountUp(this.value, {this.style});
-  final int value;
-  final TextStyle? style;
-  @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: value.toDouble()),
-        duration: MediaQuery.of(context).disableAnimations ? Duration.zero : const Duration(milliseconds: 900),
-        curve: Curves.easeOutCubic,
-        builder: (_, v, _) => Text('${v.round()}', style: style ?? AT.largeTitle.copyWith(fontSize: 88, letterSpacing: -3)),
-      );
-}
-
-class _Page extends StatelessWidget {
-  const _Page({required this.kicker, required this.children});
-  final String kicker;
-  final List<Widget> children;
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(28, 24, 28, 24),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [Text(kicker.toUpperCase(), style: AT.micro.copyWith(color: AT.accent, letterSpacing: 1.2)), const SizedBox(height: 16), ...children]),
-      );
-}
-
-class _Hero extends StatelessWidget {
-  const _Hero({required this.r, required this.dur});
-  final RoomRecap r;
-  final String dur;
-  @override
-  Widget build(BuildContext context) => _Page(kicker: 'Room recap', children: [
-        Text(r.roomName, style: AT.largeTitle.copyWith(fontSize: 44, letterSpacing: -1.5)),
-        const SizedBox(height: 12),
-        Text('You listened together for $dur.', style: AT.title3.copyWith(color: AT.label2)),
-        const SizedBox(height: 40),
-        const Text('Swipe', style: AT.footnote),
-      ]);
-}
-
-class _Numbers extends StatelessWidget {
-  const _Numbers({required this.r});
-  final RoomRecap r;
-  @override
-  Widget build(BuildContext context) => _Page(kicker: 'By the numbers', children: [
-        _CountUp(r.songs),
-        const Text('songs played', style: AT.title3),
-        const SizedBox(height: 28),
-        Row(children: [
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_CountUp(r.participants, style: AT.largeTitle.copyWith(fontSize: 48)), const Text('people', style: AT.subhead)])),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_CountUp(r.reactions, style: AT.largeTitle.copyWith(fontSize: 48)), const Text('reactions', style: AT.subhead)])),
-        ]),
-      ]);
-}
-
-Widget _fact(String label, String? value) => value == null
-    ? const SizedBox.shrink()
-    : Padding(padding: const EdgeInsets.only(bottom: 22), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label, style: AT.footnote), const SizedBox(height: 2), Text(value, style: AT.title1, maxLines: 2, overflow: TextOverflow.ellipsis)]));
-
-class _Tops extends StatelessWidget {
-  const _Tops({required this.r});
-  final RoomRecap r;
-  @override
-  Widget build(BuildContext context) => _Page(kicker: 'On repeat', children: [_fact('Most played song', r.topTrack), _fact('Most played artist', r.topArtist), _fact('Most reacted song', r.mostReactedTrack)]);
-}
-
-class _People extends StatelessWidget {
-  const _People({required this.r});
-  final RoomRecap r;
-  @override
-  Widget build(BuildContext context) => _Page(kicker: 'The crowd', children: [
-        _fact('Top DJ', r.topDj),
-        _fact('Most active', r.mostActive),
-        _fact('Most requested artist', r.mostRequestedArtist),
-        for (final h in r.highlights.take(3)) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('• $h', style: AT.subhead)),
-      ]);
-}
-
-class _ShareCard extends StatelessWidget {
-  const _ShareCard({required this.r, required this.boundaryKey, required this.dur, required this.sharing, required this.onShare});
-  final RoomRecap r;
-  final GlobalKey boundaryKey;
-  final String dur;
-  final bool sharing;
-  final VoidCallback onShare;
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
-      child: Column(children: [
-        Expanded(
-          child: Center(
-            child: AspectRatio(
-              aspectRatio: 4 / 5,
-              child: RepaintBoundary(
-                key: boundaryKey,
-                child: Container(
-                  padding: const EdgeInsets.all(26),
-                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(28), gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFFA586A), Color(0xFF6A1B9A), Color(0xFF0D0D1A)])),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('ROOM TOGETHER', style: AT.micro.copyWith(color: Colors.white70, letterSpacing: 1.4)),
-                    const SizedBox(height: 10),
-                    Text(r.roomName, style: AT.title1.copyWith(fontSize: 30), maxLines: 2, overflow: TextOverflow.ellipsis),
-                    const Spacer(),
-                    Text('${r.songs}', style: AT.largeTitle.copyWith(fontSize: 78, letterSpacing: -3)),
-                    const Text('songs together', style: AT.headline),
-                    const SizedBox(height: 18),
-                    Text('$dur · ${r.participants} people · ${r.reactions} reactions', style: AT.subhead.copyWith(color: Colors.white70)),
-                    if (r.topArtist != null) ...[const SizedBox(height: 6), Text('Most played: ${r.topArtist}', style: AT.subhead.copyWith(color: Colors.white70), maxLines: 1, overflow: TextOverflow.ellipsis)],
-                    const SizedBox(height: 18),
-                    Text('zenify', style: AT.headline.copyWith(color: Colors.white54)),
-                  ]),
-                ),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        PillButton(label: 'Share image', icon: CupertinoIcons.share, expand: true, loading: sharing, onTap: onShare),
       ]),
     );
   }

@@ -78,21 +78,19 @@ abstract final class ChromeForegrounds {
 class LiquidGlassConfig {
   GlassMode mode = GlassMode.glass;
   String solidId = 'black';
-  GlassTone tone = GlassTone.clear;
+  GlassTone tone = GlassTone.dark;
   String tintId = 'none';
   double tintStrength = .4;
 
-  double style = .88; // 0 frosted … 1 liquid
-  double blur = 6; // 0..28
-  double saturation = 1.25; // 1..1.65
-  double opacity = .10; // 0..1 fill amount
-  double refraction = .65; // spatial lens distortion 0..1
-  double rim = .7; // edge light 0..1 (0 = no edge line at all)
-  double depth = .22; // shadow 0..1
+  double style = .1573; // 0 frosted … 1 liquid
+  double blur = 28.0; // 0..28
+  double saturation = 1.0; // 1..1.65
+  double opacity = .2852; // 0..1 fill amount
+  double refraction = 0.0; // spatial lens distortion 0..1
+  double rim = 0.0; // edge light 0..1 (0 = no edge line at all)
+  double depth = 0.0; // shadow 0..1
 
-  LiquidGlassConfig() {
-    applyStyle(style);
-  }
+  LiquidGlassConfig();
 
   factory LiquidGlassConfig.musicFrost() => LiquidGlassConfig()
     ..applyStyle(.12)
@@ -236,6 +234,7 @@ enum GlassMenuPresentation {
 
 class LiquidGlassController extends ChangeNotifier {
   LiquidGlassController._() {
+    SettingsState.instance.onExternalSettingsLoaded = _applyCloudSettings;
     _load();
   }
   static final instance = LiquidGlassController._();
@@ -257,6 +256,7 @@ class LiquidGlassController extends ChangeNotifier {
   Future<void> setMenuPresentation(GlassMenuPresentation value) async {
     _menuEdited = true;
     menuPresentation.value = value;
+    SettingsState.instance.recordExternalSetting('menuPresentation', value.name);
     try {
       final p = await SharedPreferences.getInstance();
       await p.setString(_menuKey, value.name);
@@ -265,11 +265,34 @@ class LiquidGlassController extends ChangeNotifier {
 
   final ValueNotifier<bool> musicDock = ValueNotifier(true);
   final ValueNotifier<MusicDockAccent> musicDockAccent =
-      ValueNotifier(MusicDockAccent.rose);
-  String dockForegroundId = 'auto';
+      ValueNotifier(MusicDockAccent.blue);
+  String dockForegroundId = 'silver';
   String miniPlayerForegroundId = 'auto';
   String headerForegroundId = 'auto';
-  String dropdownForegroundId = 'auto';
+  String dropdownForegroundId = 'white';
+  static const dropdownForegroundChoices = <String, (String, Color?)>{
+    'adaptive': ('Adaptive', null),
+    ...ChromeForegrounds.ids,
+  };
+  bool get adaptiveDropdown => dropdownForegroundId == 'adaptive';
+
+  /// Contrast with the area behind the menu; never mutate the shared material.
+  LiquidGlassConfig adaptiveDropdownConfig(double backdropLuminance) =>
+      contrastingDropdownConfig(dropdownConfig, backdropLuminance);
+
+  static LiquidGlassConfig contrastingDropdownConfig(LiquidGlassConfig base, double backdropLuminance) {
+    final light = backdropLuminance < .30;
+    final cfg = base.clone();
+    cfg.tone = light ? GlassTone.light : GlassTone.dark;
+    cfg.tintId = 'none';
+    if (cfg.isSolid) {
+      cfg.solidId = light ? 'white' : 'black';
+    } else {
+      // A translucent menu still needs a readable foreground on mixed artwork.
+      cfg.opacity = math.max(cfg.opacity, .56);
+    }
+    return cfg;
+  }
   String dropdownTintId = 'none';
   String dropdownMaterialId = 'follow';
 
@@ -320,9 +343,10 @@ class LiquidGlassController extends ChangeNotifier {
       }
       if (!_dockEdited) musicDock.value = true;
       if (!_dockAccentEdited) {
-        musicDockAccent.value = p.getString(_dockAccentKey) == 'blue'
-            ? MusicDockAccent.blue
-            : MusicDockAccent.rose;
+        final savedAccent = p.getString(_dockAccentKey);
+        musicDockAccent.value = savedAccent == 'rose'
+            ? MusicDockAccent.rose
+            : MusicDockAccent.blue;
       }
       final df = p.getString(_fgDockKey);
       if (df != null && ChromeForegrounds.ids.containsKey(df)) {
@@ -337,7 +361,7 @@ class LiquidGlassController extends ChangeNotifier {
         headerForegroundId = hf;
       }
       final drf = p.getString(_fgDropdownKey);
-      if (drf != null && ChromeForegrounds.ids.containsKey(drf)) {
+      if (drf != null && dropdownForegroundChoices.containsKey(drf)) {
         dropdownForegroundId = drf;
       }
       final drt = p.getString(_tintDropdownKey);
@@ -369,6 +393,7 @@ class LiquidGlassController extends ChangeNotifier {
   Future<void> setMusicDockAccent(MusicDockAccent accent) async {
     _dockAccentEdited = true;
     musicDockAccent.value = accent;
+    SettingsState.instance.recordExternalSetting('musicDockAccent', accent.name);
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_dockAccentKey, musicDockAccent.value.name);
@@ -380,6 +405,7 @@ class LiquidGlassController extends ChangeNotifier {
       return;
     }
     dockForegroundId = id;
+    SettingsState.instance.recordExternalSetting('dockForegroundId', id);
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -393,6 +419,7 @@ class LiquidGlassController extends ChangeNotifier {
       return;
     }
     miniPlayerForegroundId = id;
+    SettingsState.instance.recordExternalSetting('miniPlayerForegroundId', id);
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -405,6 +432,7 @@ class LiquidGlassController extends ChangeNotifier {
       return;
     }
     headerForegroundId = id;
+    SettingsState.instance.recordExternalSetting('headerForegroundId', id);
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -413,10 +441,11 @@ class LiquidGlassController extends ChangeNotifier {
   }
 
   Future<void> setDropdownForeground(String id) async {
-    if (!ChromeForegrounds.ids.containsKey(id) || dropdownForegroundId == id) {
+    if (!dropdownForegroundChoices.containsKey(id) || dropdownForegroundId == id) {
       return;
     }
     dropdownForegroundId = id;
+    SettingsState.instance.recordExternalSetting('dropdownForegroundId', id);
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -429,6 +458,7 @@ class LiquidGlassController extends ChangeNotifier {
       return;
     }
     dropdownTintId = id;
+    SettingsState.instance.recordExternalSetting('dropdownTintId', id);
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -441,6 +471,7 @@ class LiquidGlassController extends ChangeNotifier {
       return;
     }
     dropdownMaterialId = id;
+    SettingsState.instance.recordExternalSetting('dropdownMaterialId', id);
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -448,12 +479,87 @@ class LiquidGlassController extends ChangeNotifier {
     } catch (_) {}
   }
 
+  void _applyCloudSettings(Map<String, dynamic> s) {
+    bool changed = false;
+    Future<SharedPreferences>? prefsFuture;
+    Future<SharedPreferences> prefs() =>
+        prefsFuture ??= SharedPreferences.getInstance();
+
+    if (s['menuPresentation'] is String) {
+      final name = s['menuPresentation'] as String;
+      final match = GlassMenuPresentation.values.where((v) => v.name == name);
+      if (match.isNotEmpty) {
+        menuPresentation.value = match.first;
+        unawaited(prefs().then((p) => p.setString(_menuKey, name)));
+      }
+    }
+    if (s['musicDockAccent'] is String) {
+      final name = s['musicDockAccent'] as String;
+      musicDockAccent.value =
+          name == 'rose' ? MusicDockAccent.rose : MusicDockAccent.blue;
+      unawaited(
+        prefs().then((p) => p.setString(_dockAccentKey, musicDockAccent.value.name)),
+      );
+    }
+    if (s['dockForegroundId'] is String &&
+        ChromeForegrounds.ids.containsKey(s['dockForegroundId'])) {
+      dockForegroundId = s['dockForegroundId'] as String;
+      unawaited(prefs().then((p) => p.setString(_fgDockKey, dockForegroundId)));
+      changed = true;
+    }
+    if (s['miniPlayerForegroundId'] is String &&
+        ChromeForegrounds.ids.containsKey(s['miniPlayerForegroundId'])) {
+      miniPlayerForegroundId = s['miniPlayerForegroundId'] as String;
+      unawaited(prefs().then((p) => p.setString(_fgMiniKey, miniPlayerForegroundId)));
+      changed = true;
+    }
+    if (s['headerForegroundId'] is String &&
+        ChromeForegrounds.ids.containsKey(s['headerForegroundId'])) {
+      headerForegroundId = s['headerForegroundId'] as String;
+      unawaited(prefs().then((p) => p.setString(_fgHeaderKey, headerForegroundId)));
+      changed = true;
+    }
+    if (s['dropdownForegroundId'] is String &&
+        dropdownForegroundChoices.containsKey(s['dropdownForegroundId'])) {
+      dropdownForegroundId = s['dropdownForegroundId'] as String;
+      unawaited(prefs().then((p) => p.setString(_fgDropdownKey, dropdownForegroundId)));
+      changed = true;
+    }
+    if (s['dropdownTintId'] is String &&
+        GlassTints.ids.containsKey(s['dropdownTintId'])) {
+      dropdownTintId = s['dropdownTintId'] as String;
+      unawaited(prefs().then((p) => p.setString(_tintDropdownKey, dropdownTintId)));
+      changed = true;
+    }
+    if (s['dropdownMaterialId'] is String &&
+        dropdownMaterialIds.contains(s['dropdownMaterialId'])) {
+      dropdownMaterialId = s['dropdownMaterialId'] as String;
+      unawaited(
+        prefs().then((p) => p.setString(_dropdownMaterialKey, dropdownMaterialId)),
+      );
+      changed = true;
+    }
+    if (s['liquidGlassConfig'] is Map) {
+      try {
+        c = LiquidGlassConfig.fromJson(
+          Map<String, dynamic>.from(s['liquidGlassConfig'] as Map),
+        );
+        unawaited(prefs().then((p) => p.setString(_key, jsonEncode(c.toJson()))));
+        unawaited(_syncLegacy());
+        changed = true;
+      } catch (_) {}
+    }
+    if (changed) notifyListeners();
+  }
+
   void _save() {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 260), () async {
       try {
+        final json = c.toJson();
+        SettingsState.instance.recordExternalSetting('liquidGlassConfig', json);
         final p = await SharedPreferences.getInstance();
-        await p.setString(_key, jsonEncode(c.toJson()));
+        await p.setString(_key, jsonEncode(json));
         await _syncLegacy();
       } catch (_) {}
     });
@@ -569,10 +675,18 @@ class LiquidGlassController extends ChangeNotifier {
   }
 
   void reset() {
-    dropdownForegroundId = 'auto';
-    dropdownTintId = 'none';
-    dropdownMaterialId = 'follow';
-    preset('liquid');
+    unawaited(setDockForeground('silver'));
+    unawaited(setMiniPlayerForeground('auto'));
+    unawaited(setHeaderForeground('auto'));
+    unawaited(setDropdownForeground('white'));
+    unawaited(setDropdownTint('none'));
+    unawaited(setDropdownMaterial('follow'));
+    unawaited(setMenuPresentation(GlassMenuPresentation.auto));
+    unawaited(setMusicDockAccent(MusicDockAccent.blue));
+    _edited = true;
+    c = LiquidGlassConfig();
+    notifyListeners();
+    _save();
   }
 }
 

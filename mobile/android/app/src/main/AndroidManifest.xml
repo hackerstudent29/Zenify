@@ -13,8 +13,10 @@
     <!-- Keep playback active when screen is off -->
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
 
-    <!-- Audio configuration & routing -->
+    <!-- Audio configuration, voice chat & routing -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+    <uses-permission android:name="android.permission.CAMERA"/>
 
     <!-- Bluetooth controls: accessing paired devices (Android 12+ / API 31+) -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>

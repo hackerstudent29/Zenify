@@ -25,6 +25,7 @@ Future<void> showDockAppearance(BuildContext context, {Offset? anchor}) =>
         ),
       ),
       anchor: anchor,
+      allowAdaptive: false,
     );
 
 class DockAppearanceChoices extends StatelessWidget {
@@ -142,7 +143,12 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
       ],
     ),
     body: ListenableBuilder(
-      listenable: Listenable.merge([_ctl, _settings, _ctl.musicDock]),
+      listenable: Listenable.merge([
+        _ctl,
+        _settings,
+        _ctl.musicDock,
+        _ctl.musicDockAccent,
+      ]),
       builder: (context, _) {
         final c = _ctl.c;
         final instant =
@@ -357,11 +363,19 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                             ),
                             _ForegroundPickerRow(
                               title: 'Dropdowns',
+                              palette: LiquidGlassController.dropdownForegroundChoices,
                               selectedId: _ctl.dropdownForegroundId,
                               onSelect: _ctl.setDropdownForeground,
                               instant: instant,
                             ),
                           ],
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(4, 0, 4, 12),
+                          child: Text(
+                            'Adaptive switches light/dark glass and text to contrast with the area behind each menu. Manual colours remain available.',
+                            style: TextStyle(color: Colors.white54, fontSize: 12),
+                          ),
                         ),
                         _heading('Dropdown background'),
                         _Group(
@@ -556,7 +570,7 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
             RepaintBoundary(
               child: CustomPaint(painter: _SamplePainter(_scene)),
             ),
-            if (height >= 190)
+            if (height >= 160)
               Positioned(
                 left: 14,
                 right: 14,
@@ -573,19 +587,22 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                         Icon(
                           CupertinoIcons.waveform,
                           size: 20,
-                          color: _ctl.c.foreground,
+                          color: _ctl.headerForeground,
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             'Preview',
                             style: TextStyle(
-                              color: _ctl.c.foreground,
+                              color: _ctl.headerForeground,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
-                        Icon(CupertinoIcons.ellipsis, color: _ctl.c.foreground),
+                        Icon(
+                          CupertinoIcons.ellipsis,
+                          color: _ctl.headerForeground,
+                        ),
                       ],
                     ),
                   ),
@@ -629,7 +646,7 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  color: _ctl.c.foreground,
+                                  color: _ctl.miniPlayerForeground,
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -639,7 +656,9 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  color: _ctl.c.foreground.withValues(alpha: .65),
+                                  color: _ctl.miniPlayerForeground.withValues(
+                                    alpha: .65,
+                                  ),
                                   fontSize: 11,
                                 ),
                               ),
@@ -654,7 +673,7 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                             _playing
                                 ? CupertinoIcons.pause_fill
                                 : CupertinoIcons.play_fill,
-                            color: _ctl.c.foreground,
+                            color: _ctl.miniPlayerForeground,
                             size: 22,
                           ),
                         ),
@@ -662,7 +681,7 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                           Icon(
                             CupertinoIcons.forward_fill,
                             size: 24,
-                            color: _ctl.c.foreground,
+                            color: _ctl.miniPlayerForeground,
                           ),
                           const SizedBox(width: 4),
                         ],
@@ -849,10 +868,10 @@ class _ForegroundPickerRow extends StatelessWidget {
                               color: isLight ? Colors.black : Colors.white,
                             )
                           : color == null
-                          ? const Center(
+                          ? Center(
                               child: Text(
-                                'A',
-                                style: TextStyle(
+                                id == 'adaptive' ? '◐' : 'A',
+                                style: const TextStyle(
                                   color: Colors.white70,
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,

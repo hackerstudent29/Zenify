@@ -32,7 +32,17 @@ class _LocalArtworkState extends State<_LocalArtwork> {
     final fallback = ColoredBox(color: const Color(0xFF242426), child: Center(child: Icon(widget.track.isVideo ? CupertinoIcons.play_rectangle : CupertinoIcons.music_note, color: Colors.white38, size: math.min(30.0, widget.height * .4))));
     return SizedBox(width: widget.width, height: widget.height, child: FutureBuilder<String>(future: _future, initialData: widget.track.coverUrl, builder: (_, snap) {
       final path = snap.data ?? '';
-      return path.startsWith('file://') ? ZenCachedArtwork(url: path, width: widget.width, height: widget.height, targetSize: (widget.width * 2).round().clamp(100, 800), memCacheWidth: (widget.width * 2).round().clamp(100, 800), placeholder: fallback, errorWidget: fallback) : fallback;
+      if (!path.startsWith('file://')) return fallback;
+      final file = File.fromUri(Uri.parse(path));
+      return Image.file(
+        file,
+        width: widget.width,
+        height: widget.height,
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        cacheWidth: (widget.width * 2).round().clamp(100, 800),
+        errorBuilder: (_, _, _) => fallback,
+      );
     }));
   }
 }

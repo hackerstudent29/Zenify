@@ -12,7 +12,7 @@ Stream 320kbps full-length music and 4K music videos in a **Liquid Glass, Apple 
 
 <p>
   <a href="https://github.com/hackerstudent29/Zenify/releases/latest">
-    <img src="assets/badges/badge_release.svg" alt="Zenify v1.11.24 Release" height="26">
+    <img src="assets/badges/badge_release.svg" alt="Zenify v1.11.25 Stable Release" height="26">
   </a>
   <img src="assets/badges/badge_ads.svg" alt="Zero Ads" height="26">
   <img src="assets/badges/badge_audio.svg" alt="320kbps Audio" height="26">
@@ -60,7 +60,8 @@ Stream 320kbps full-length music and 4K music videos in a **Liquid Glass, Apple 
 | Feature | What Makes It Special |
 | --- | --- |
 | **Flexible Playback Modes** | Instant **Song ↔ 4K Music Video** switching, **Gapless Playback**, **Sleep Timer** (`10m–6h`, end-of-track, +10m extend, 4s fade-out), **Volume Normalization**, and **Mono Audio**. |
-| **Adaptive Auto-Crossfade (`v1.11.24`)** | **22+ DJ & production transitions** (Bass Swap, R&B Glide, Vinyl Brake, Tape Stop, Echo Out, Frequency Bloom, Soft Landing) that pick the best blend per song pair, with live animated curve previews in Settings. |
+| **Adaptive Auto-Crossfade (`v1.11.24+`)** | **22+ DJ & production transitions** (Bass Swap, R&B Glide, Vinyl Brake, Tape Stop, Echo Out, Frequency Bloom, Soft Landing) that pick the best blend per song pair, with live animated curve previews in Settings. |
+| **Room Together V2 & Live Voice (`v1.11.25`)** | Synchronized listening rooms with real **LiveKit Hi-Fi voice chat**, Smart Voice Ducking, Pass the AUX, DJ Battle, Room Wrapped, and 0ms-style NTP sync. |
 | **Offline Tab (Local Phone Media)** | Play songs and videos stored on your Android device via `MediaStore` — **100% isolated** from online lyrics, metadata, autoplay, and history sync, using **zero internet**. |
 | **Studio FX DSP** | Built-in **3-band parametric EQ**, **8D spatial audio** rotation, room reverb, and pitch/speed controls powered natively by AndroidX Media3. |
 | **Room Together** | Host or join live **synchronized listening rooms** with a shareable code, collaborative queues, live **voice chat**, and real-time reactions. |
@@ -69,14 +70,13 @@ Stream 320kbps full-length music and 4K music videos in a **Liquid Glass, Apple 
 
 ---
 
-## What's New in `v1.11.24`
+## What's New in `v1.11.25` (Stable)
 
-- **Personalized Home & Smart Queue**: Home songs, albums, singles, and artists load live from InnerTube using your selected languages, region, genres, favorite artists, and listening history; reordered Home cards auto-scroll into view, and the Queue uses YT Music's `Related` tab with strict language, vibe, and BGM/theme guards.
-- **Offline Tab, Favorites & Menu (`DeviceScreen`)**: Scan and play local phone songs & videos with isolated Offline Favorites, local `file://` artwork, zero online lookups, and zero data usage.
-- **Silky-Smooth Lyrics Engine & Crossfade Continuation**: Eliminated word-by-word FPS drops and skipped climb animations, fixed tap-to-seek on passed lines, added live-timed crossfade next-song lyrics, and improved multi-artist/language lyrics accuracy.
-- **Adaptive Auto-Crossfade, Profile Links & Efficiency**: Pair-aware transition curves with live visual previews in Settings, `ArtMeshBackground`, Profile links for **GitHub** (Star the repo) and **Zenify Updates** (`listenzenify.vercel.app/updates`), plus storage and battery optimizations.
+- **Room Together V2 & LiveKit Real Voice Chat**: Complete 8-screen social listening suite (Hub, Create Presets, Discover & Join Preview, Live Stage, Social & Group Blend, Scheduled Parties, Pass the AUX & DJ Battle, Room Wrapped, History, and Party Display) with exclusive room playback ownership, Hi-Fi media routing (`AndroidAudioMode.normal`), Smart Voice Ducking, seekbar scrubbing, and NTP burst sync.
+- **Selectable Synced Lyrics Provider & Auto-Advance Fix**: Pick `Auto`, `YouLy+`, `LRC.red`, `LRCLIB`, `SimpMusic`, `YouTube Music`, or `YouTube Subtitles` from the PlayerShell 3-dot menu or **Settings → Playback** with instant live reload; fixed auto-advance lyrics on mobile data and tightened duration/span validation.
+- **Home, Radio, Library & Liquid Glass Polish**: Compact single-line Home greeting, reordered Home sections, bottom dock/mini-player clearance spacer, Radio 4-worker concurrent local cover extraction, removed root Library search bar, Realme Liquid Glass defaults with live customizer preview, and cloud settings sync.
 
-Read the full notes in [CHANGELOG.md](CHANGELOG.md) and [RELEASE_NOTES_v1.11.24.md](docs/releases/RELEASE_NOTES_v1.11.24.md).
+Read the full notes in [CHANGELOG.md](CHANGELOG.md) and [RELEASE_NOTES_v1.11.25.md](docs/releases/RELEASE_NOTES_v1.11.25.md).
 
 ---
 

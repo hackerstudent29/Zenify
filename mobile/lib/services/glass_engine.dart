@@ -50,20 +50,20 @@ abstract final class GlassPalette {
 @immutable
 class GlassConfig {
   const GlassConfig({
-    this.preset = 'liquid',
-    this.fluidity = 1,
-    this.blur = 18,
-    this.frost = 0,
-    this.depth = 0.6,
+    this.preset = 'frosted',
+    this.fluidity = 0.715,
+    this.blur = 28.0,
+    this.frost = 0.0,
+    this.depth = 0.0,
     this.base = 'default',
     this.tint = 'none',
-    this.tintStrength = 0.5,
-    this.rim = true,
-    this.rimStrength = 0.8,
-    this.lightAngle = 225,
-    this.prism = 0.12,
+    this.tintStrength = 0.14,
+    this.rim = false,
+    this.rimStrength = 0.0,
+    this.lightAngle = 225.0,
+    this.prism = 0.0,
     this.motion = GlassMotion.still,
-    this.speed = 1,
+    this.speed = 1.0,
   });
 
   final String preset;
