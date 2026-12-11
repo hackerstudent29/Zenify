@@ -304,6 +304,71 @@ class PlayerState extends ChangeNotifier
   Timer? _startupWatchdogTimer;
   Timer? _lyricsFetchTimer;
   int? _lyricsFetchingToken;
+  int _lyricsSourceRevision = 0;
+  int? _sourceSwitchToken;
+  LyricsSource? _activeSourceOverride;
+  String? _activeSourceTrack;
+  LyricsSource get selectedLyricsSource {
+    final id = _currentTrack?.id;
+    if (id == null) return LyricsSource.automatic;
+    return _activeSourceTrack == id && _activeSourceOverride != null
+        ? _activeSourceOverride! : LyricsService.instance.sourceFor(id);
+  }
+
+  bool get canSwitchLyricsSource {
+    final track = _currentTrack;
+    return track != null && !_isLocalDeviceTrack(track) &&
+        !DownloadService.instance.isDownloaded(track.id) &&
+        DownloadService.instance.getLocalAudioPath(track.id) == null &&
+        !_holdingCrossfadeLyrics;
+  }
+
+  Future<bool> switchLyricsSource(LyricsSource source) async {
+    final track = _currentTrack;
+    if (track == null || !canSwitchLyricsSource) return false;
+    final token = _playToken;
+    final revision = ++_lyricsSourceRevision;
+    _sourceSwitchToken = token;
+    _lyricsFetchingToken = token;
+    _isLoadingLyrics = _lyricsLines.isEmpty;
+    notifyListeners();
+    try {
+      final result = await LyricsService.instance.fetchLyrics(track, source: source)
+          .timeout(const Duration(seconds: 20), onTimeout: () => null);
+      if (_disposed || token != _playToken || revision != _lyricsSourceRevision ||
+          _holdingCrossfadeLyrics || result == null || result.isEmpty) return false;
+      final lines = List<Map<String, dynamic>>.of(result.lines);
+      if (result.synced) {
+        lines.sort((a, b) => ((a['timeMs'] ?? a['startMs'] ?? 0) as num)
+            .compareTo((b['timeMs'] ?? b['startMs'] ?? 0) as num));
+      }
+      _activeSourceTrack = track.id;
+      _activeSourceOverride = source;
+      _lyricsTrackId = track.id;
+      _lyricsLines = lines;
+      _lyricsCredits = result.credits;
+      _lyricsSynced = result.synced;
+      _lyricTimes = result.synced
+          ? lines.map((l) => ((l['timeMs'] ?? l['startMs'] ?? 0) as num).toInt()).toList()
+          : <int>[];
+      _lyricsUsedCounterpart = false;
+      _lyricsCompletedToken = token;
+      _updateLyricIndex(livePosition);
+      notifyListeners();
+      unawaited(LyricsService.instance.rememberSelection(track.id, source));
+      _maybeTranslateActiveLyrics(track.id, token, lines);
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      if (!_disposed && token == _playToken && revision == _lyricsSourceRevision) {
+        _sourceSwitchToken = null;
+        _lyricsFetchingToken = null;
+        _isLoadingLyrics = false;
+        notifyListeners();
+      }
+    }
+  }
   int? _lyricsCompletedToken;
   Timer? _radioDebounceTimer;
   bool _hasPrefetchedNext = false;
@@ -2123,7 +2188,7 @@ class PlayerState extends ChangeNotifier
         _hasPrefetchedNext = true;
         _prefetchNext();
       } else {
-        _prefetchDebounceTimer = Timer(const Duration(seconds: 1), () {
+        _prefetchDebounceTimer = Timer(const Duration(seconds: 10), () {
           if (token == _playToken && _isPlaying && !_hasPrefetchedNext) {
             _hasPrefetchedNext = true;
             _prefetchNext();
@@ -2777,7 +2842,7 @@ class PlayerState extends ChangeNotifier
           );
         }
       }
-      if (!nextIsOffline &&
+      if (LyricsService.instance.prefetchEnabled && !nextIsOffline &&
           !nextTrack.isVideo &&
           !Track.detectIsVideo(
             nextTrack.title,
@@ -3736,6 +3801,10 @@ class PlayerState extends ChangeNotifier
     required bool isVid,
     bool deferredNotify = false,
   }) {
+    if (_activeSourceTrack != track.id) {
+      _activeSourceTrack = null;
+      _activeSourceOverride = null;
+    }
     final holdForCrossfade = CrossfadeController.instance.session.value != null;
     final cachedCp = isVid ? _counterpartCache['${track.id}:v'] : null;
     final audioCounterpart = (cachedCp != null && !cachedCp.isVideo)
@@ -3827,7 +3896,8 @@ class PlayerState extends ChangeNotifier
     bool deferredToPending = false,
     Track? audioCounterpart,
   }) async {
-    if (token != _playToken) return;
+    if (token != _playToken || _sourceSwitchToken == token) return;
+    final revision = _lyricsSourceRevision;
     if (_isLocalDeviceTrack(track)) {
       _lyricsTrackId = track.id;
       _lyricsLines = [];
@@ -3842,7 +3912,7 @@ class PlayerState extends ChangeNotifier
         LyricsService.instance.getCachedSync(track.id) == null &&
         DownloadService.instance.getLocalLyrics(track.id) == null &&
         await ap.AudioPlayer.isMeteredConnection()) {
-      if (token != _playToken || _lyricsFetchingToken == token) return;
+      if (token != _playToken || revision != _lyricsSourceRevision || _lyricsFetchingToken == token) return;
       if (deferredToPending && _pendingLyricsToken == token) {
         _pendingLyricsReady = true;
       } else {
@@ -3851,7 +3921,7 @@ class PlayerState extends ChangeNotifier
       }
       return;
     }
-    if (token != _playToken || _disposed) return;
+    if (token != _playToken || revision != _lyricsSourceRevision || _disposed) return;
     final hold =
         deferredToPending &&
         CrossfadeController.instance.session.value != null &&
@@ -3888,7 +3958,7 @@ class PlayerState extends ChangeNotifier
               ? DownloadService.instance.getLocalLyrics(counterpart.id)
               : null);
       if (offlineLyrics != null && offlineLyrics.isNotEmpty) {
-        if (token != _playToken) return;
+        if (token != _playToken || revision != _lyricsSourceRevision) return;
         final offTimes = offlineLyrics.lines
             .map((l) => ((l['timeMs'] ?? l['startMs']) as num?)?.toInt() ?? 0)
             .toList();
@@ -3914,7 +3984,7 @@ class PlayerState extends ChangeNotifier
       }
 
       if (isOffline) {
-        if (token != _playToken) return;
+        if (token != _playToken || revision != _lyricsSourceRevision) return;
         if (CrossfadeController.instance.session.value != null &&
             _pendingLyricsToken == token) {
           _pendingLyricsLines = [];
@@ -3939,7 +4009,7 @@ class PlayerState extends ChangeNotifier
       LyricsResult? lyricsRes;
       var showedProvisional = false;
       void showProvisional(LyricsResult result) {
-        if (_disposed || token != _playToken || _lyricsFetchingToken != token || _lyricsTrackId != track.id ||
+        if (_disposed || token != _playToken || revision != _lyricsSourceRevision || _lyricsFetchingToken != token || _lyricsTrackId != track.id ||
             (CrossfadeController.instance.session.value != null && _pendingLyricsToken == token) ||
             (!showedProvisional && _lyricsLines.isNotEmpty)) return;
         final preview = List<Map<String, dynamic>>.of(result.lines)
@@ -3960,16 +4030,17 @@ class PlayerState extends ChangeNotifier
             .fetchLyrics(
               track,
               force: forceRetry,
+              source: selectedLyricsSource,
               audioCounterpart: counterpart,
               onSynced: showProvisional,
             )
-            .timeout(const Duration(seconds: 10), onTimeout: () => null);
-        if (token != _playToken) return;
+            .timeout(const Duration(seconds: 20), onTimeout: () => null);
+        if (token != _playToken || revision != _lyricsSourceRevision) return;
         if (lyricsRes != null && lyricsRes.lines.isNotEmpty) {
           lines = List.of(lyricsRes.lines);
         }
       } catch (_) {
-        if (token != _playToken) return;
+        if (token != _playToken || revision != _lyricsSourceRevision) return;
       }
 
       if (lines.isEmpty && _lyricsLines.isNotEmpty && !hold) {
@@ -4019,10 +4090,10 @@ class PlayerState extends ChangeNotifier
         _maybeTranslateActiveLyrics(track.id, token, lines);
       }
     } finally {
-      if (_lyricsFetchingToken == token) {
+      if (_lyricsFetchingToken == token && revision == _lyricsSourceRevision) {
         _lyricsFetchingToken = null;
       }
-      if (token == _playToken) {
+      if (token == _playToken && revision == _lyricsSourceRevision) {
         final holding =
             CrossfadeController.instance.session.value != null &&
             _pendingLyricsToken == token;

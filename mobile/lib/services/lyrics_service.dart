@@ -12,6 +12,16 @@ import 'innertube_service.dart';
 
 part 'lyrics_resolution.dart';
 
+enum LyricsSource {
+  automatic('Automatic'), lrcRed('LRC Red'), lrclib('LRCLIB'),
+  youLyPlus('YouLyPlus'), simpMusic('SimpMusic'),
+  youtubeMusic('YouTube Music'), transcript('YouTube Transcript');
+  const LyricsSource(this.label);
+  final String label;
+  static LyricsSource parse(String? value) =>
+      values.where((source) => source.name == value).firstOrNull ?? automatic;
+}
+
 /// Structured lyrics line format matching Zenify's Apple Music visual engine.
 class LyricsResult {
   const LyricsResult({
@@ -380,10 +390,100 @@ class LyricsService {
 
   final http.Client _client = http.Client();
   static const Duration _memCacheTtl = Duration(minutes: 30);
-  static const Duration _diskCacheTtl = Duration(hours: 24);
+  static const Duration _diskCacheTtl = Duration(days: 30);
   final Map<String, ({LyricsResult result, DateTime expires})> _memCache = {};
   final _lyricsInflight = <String, _LyricsLookup>{};
   final Map<String, int> _rejectedTimestamps = {};
+  SharedPreferences? _sourcePrefs;
+  Future<void> _cacheWrites = Future.value();
+  static const _songPrefix = 'zen_lyrics_source_song_';
+  Future<void> initializeSources() async { _sourcePrefs = await SharedPreferences.getInstance(); }
+  LyricsSource get defaultSource => LyricsSource.parse(_sourcePrefs?.getString('zen_lyrics_default_source'));
+  bool get rememberSource => _sourcePrefs?.getBool('zen_lyrics_remember_source') ?? true;
+  bool get preferWords => _sourcePrefs?.getBool('zen_lyrics_prefer_words') ?? true;
+  bool get allowPlain => _sourcePrefs?.getBool('zen_lyrics_plain_fallback') ?? true;
+  bool get prefetchEnabled => _sourcePrefs?.getBool('zen_lyrics_prefetch') ?? false;
+  LyricsSource sourceFor(String id) => rememberSource
+      ? LyricsSource.parse(_sourcePrefs?.getString('$_songPrefix$id') ?? defaultSource.name)
+      : defaultSource;
+  Future<void> setDefaultSource(LyricsSource source) async {
+    await (_sourcePrefs ??= await SharedPreferences.getInstance()).setString('zen_lyrics_default_source', source.name);
+  }
+  Future<void> setOption(String key, bool value) async {
+    await (_sourcePrefs ??= await SharedPreferences.getInstance()).setBool(key, value);
+  }
+  Future<void> rememberSelection(String id, LyricsSource source) async {
+    if (!rememberSource) return;
+    final prefs = _sourcePrefs ??= await SharedPreferences.getInstance();
+    await prefs.setString('$_songPrefix$id', source.name);
+    final keys = prefs.getKeys().where((k) => k.startsWith(_songPrefix)).toList();
+    if (keys.length > 2000) {
+      for (final key in keys.where((k) => k != '$_songPrefix$id').take(keys.length - 2000)) {
+        await prefs.remove(key);
+      }
+    }
+  }
+  static String _sourceKey(String id, LyricsSource source) =>
+      source == LyricsSource.automatic ? id : '$id::${source.name}';
+  static bool _offline(Track track) => track.source == 'local' ||
+      track.id.startsWith('device_') ||
+      DownloadService.instance.isDownloaded(track.id) ||
+      DownloadService.instance.getLocalAudioPath(track.id) != null ||
+      track.coverUrl.startsWith('file://');
+
+  Future<void> _persistLyrics(String key, LyricsResult result, String? artist, String? title) {
+    final payload = jsonEncode({
+      'lines': result.lines, 'synced': result.synced, 'source': result.source,
+      'rawLrc': result.rawLrc, 'credits': result.credits, 'artist': artist,
+      'title': title, 'cachedAt': DateTime.now().millisecondsSinceEpoch,
+    });
+    _cacheWrites = _cacheWrites.then((_) async {
+      final prefs = await SharedPreferences.getInstance();
+      const limit = 15 * 1024 * 1024;
+      if (utf8.encode(payload).length > limit) return;
+      await prefs.setString('$_kCachePrefix$key', payload);
+      var total = 0;
+      final entries = <({String key, int bytes, int timestamp})>[];
+      for (final k in prefs.getKeys().where((k) => k.startsWith(_kCachePrefix))) {
+        final value = prefs.getString(k);
+        if (value == null) continue;
+        final length = utf8.encode(value).length;
+        var timestamp = 0;
+        try { timestamp = ((jsonDecode(value) as Map)['cachedAt'] as num?)?.toInt() ?? 0; } catch (_) {}
+        total += length;
+        entries.add((key: k, bytes: length, timestamp: timestamp));
+      }
+      entries.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+      for (final entry in entries) {
+        if (total <= limit) break;
+        await prefs.remove(entry.key);
+        total -= entry.bytes;
+      }
+    }).catchError((Object _) {});
+    return _cacheWrites;
+  }
+
+  Future<LyricsResult?> _readProviderCache(String key, Track track, String lang) async {
+    final mem = _memCache[key];
+    if (mem != null && DateTime.now().isBefore(mem.expires)) return mem.result;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('$_kCachePrefix$key');
+      if (raw == null) return null;
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      final timestamp = (data['cachedAt'] as num?)?.toInt() ?? 0;
+      if (DateTime.now().millisecondsSinceEpoch - timestamp > _diskCacheTtl.inMilliseconds) return null;
+      final artist = data['artist'] as String?;
+      if (artist != null && !isArtistMatch(artist, track.artist)) return null;
+      final lines = (data['lines'] as List).cast<Map<String, dynamic>>();
+      if (lines.isEmpty || !isLanguageCompatible(lines.map((l) => l['text'] ?? '').join('\n'), lang)) return null;
+      final result = LyricsResult(lines: lines, synced: data['synced'] == true,
+          source: data['source'] as String? ?? 'cache', rawLrc: data['rawLrc'] as String?,
+          credits: (data['credits'] as List?)?.map((e) => e.toString()).toList() ?? const []);
+      _rememberLyrics(key, result);
+      return result;
+    } catch (_) { return null; }
+  }
 
   static String cleanTitle(String title) {
     if (title.trim().isEmpty) return '';
@@ -1174,7 +1274,9 @@ class LyricsService {
   /// Completely clears all in-memory and on-disk cached lyrics so tracks re-resolve
   /// fresh word-level / syllable synced lyrics from Better Lyrics & Unison.
   Future<void> clearAllLyricsCache() async {
+    await _cacheWrites;
     _memCache.clear();
+    _translationMemCache.clear();
     _rejectedTimestamps.clear();
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -1312,25 +1414,29 @@ class LyricsService {
     bool force = false,
     Track? audioCounterpart,
     ValueChanged<LyricsResult>? onSynced,
+    LyricsSource? source,
   }) {
+    if (_offline(track)) return Future.value(DownloadService.instance.getLocalLyrics(track.id));
+    final selected = source ?? sourceFor(track.id);
     if (audioCounterpart != null &&
         !audioCounterpart.isVideo &&
         audioCounterpart.id != track.id) {
-      return fetchLyrics(audioCounterpart, force: force, onSynced: onSynced).then((res) {
+      return _fetchDirectLyrics(audioCounterpart, force: force, onSynced: onSynced, source: selected).then((res) {
         if (res != null && res.isNotEmpty) {
-          _rememberLyrics(track.id, res);
+          _rememberLyrics(_sourceKey(track.id, selected), res);
           return res;
         }
-        return _fetchDirectLyrics(track, force: force, onSynced: onSynced);
+        return _fetchDirectLyrics(track, force: force, onSynced: onSynced, source: selected);
       });
     }
-    return _fetchDirectLyrics(track, force: force, onSynced: onSynced);
+    return _fetchDirectLyrics(track, force: force, onSynced: onSynced, source: selected);
   }
 
   Future<LyricsResult?> _fetchDirectLyrics(
     Track track, {
     bool force = false,
     ValueChanged<LyricsResult>? onSynced,
+    required LyricsSource source,
   }) {
     // Fast path: Offline / Downloaded songs must NEVER hit network!
     // Check if offline lyrics exist on disk, otherwise return null immediately.
@@ -1344,7 +1450,7 @@ class LyricsService {
       return Future.value(localLyrics);
     }
 
-    final cacheKey = track.id;
+    final cacheKey = _sourceKey(track.id, source);
     if (force) {
       _rejectedTimestamps.remove(cacheKey);
     } else {
@@ -1357,7 +1463,7 @@ class LyricsService {
     final lookup = _lyricsInflight.putIfAbsent(cacheKey, () {
       final pending = _LyricsLookup();
       pending.future = _doFetchLyrics(
-        track, cacheKey, force: force, onSynced: pending.publish,
+        track, cacheKey, force: force, onSynced: pending.publish, source: source,
       ).whenComplete(() => _lyricsInflight.remove(cacheKey));
       return pending;
     });
@@ -1369,15 +1475,16 @@ class LyricsService {
   }
 
   void clearRejected(String trackId) {
-    _rejectedTimestamps.remove(trackId);
+    _rejectedTimestamps.removeWhere((key, _) => key == trackId || key.startsWith('$trackId::'));
   }
 
   /// Synchronously returns in-memory cached lyrics if already loaded for [trackId].
   LyricsResult? getCachedSync(String trackId) {
-    final entry = _memCache[trackId];
+    final key = _sourceKey(trackId, sourceFor(trackId));
+    final entry = _memCache[key];
     if (entry == null) return null;
     if (DateTime.now().isAfter(entry.expires)) {
-      _memCache.remove(trackId);
+      _memCache.remove(key);
       return null;
     }
     return entry.result;
@@ -1388,6 +1495,7 @@ class LyricsService {
     String cacheKey, {
     bool force = false,
     required ValueChanged<LyricsResult> onSynced,
+    required LyricsSource source,
   }) async {
     var track = rawTrack;
     final rawArtistLower = track.artist.trim().toLowerCase();
@@ -1422,7 +1530,7 @@ class LyricsService {
           _memCache.remove(cacheKey);
         } else {
           final mem = memEntry.result;
-          if (mem.synced &&
+          if ((mem.synced || source != LyricsSource.automatic || allowPlain) &&
               (!strictLang ||
                   lang.isEmpty ||
                   mem.rawLrc == null ||
@@ -1497,98 +1605,79 @@ class LyricsService {
     final videoId =
         track.id.startsWith('yt-') ? track.id.substring(3) : track.id;
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // PARALLEL TIERED RESOLUTION (Launch all providers together)
-    // ─────────────────────────────────────────────────────────────────────────
-    final hasValidYtId =
-        videoId.length == 11 &&
-        !videoId.contains(' ') &&
-        !videoId.startsWith('http');
-    final lrcRedFuture = _fetchLrcRedFast(
-      cleanT,
-      track.title,
-      cleanA,
-      fullA,
-      lang,
-      track.album,
-      track.durationSeconds,
-    );
-    final lrclibFuture = _fetchLrclibFast(
-      cleanT,
-      track.title,
-      cleanA,
-      fullA,
-      lang,
-      track.album,
-      track.durationSeconds,
-      strictLang: strictLang,
-    );
-    final youLyPlusFuture = _fetchYouLyPlusFast(
-      cleanT,
-      cleanA,
-      track.durationSeconds,
-      track.album,
-      hasValidYtId ? videoId : null,
-      lang,
-    );
-    final simpMusicFuture = hasValidYtId
-        ? _fetchSimpMusicFast(videoId, track.durationSeconds)
-        : Future<LyricsResult?>.value(null);
-    final ytFuture = _youtubeLyricsCandidate(
-      videoId: hasValidYtId ? videoId : '',
-      title: cleanT,
-      artist: cleanA,
-      language: lang,
-      targetDurationSeconds: track.durationSeconds,
-    );
-    final ytTranscript = hasValidYtId
-        ? InnerTubeService.instance.getTranscript(videoId)
-            .timeout(const Duration(milliseconds: 4500), onTimeout: () => null)
-        : Future<String?>.value(null);
-
+    final hasValidYtId = videoId.length == 11 &&
+        !videoId.contains(' ') && !videoId.startsWith('http');
     final candidates = <LyricsResult>[];
-    var accepting = true;
-    LyricsResult? visible;
-    void add(LyricsResult? result) {
-      if (!accepting || result == null || result.isEmpty) return;
-      if (result.synced && !isLyricsTimingCompatible(result.lines, track.durationSeconds)) return;
-      if (lang.isNotEmpty && !isLanguageCompatible(
-        result.lines.map((line) => line['text'] ?? '').join('\n'), lang,
-      )) return;
-      candidates.add(result);
-      final best = LyricsResolution.best(candidates, language: lang);
-      if (best != null && best.synced && !identical(visible, best)) {
-        visible = best;
-        onSynced(best);
+    final automatic = source == LyricsSource.automatic;
+    final order = automatic
+        ? (const {'ta','hi','te','ml','kn'}.contains(lang)
+            ? [LyricsSource.lrcRed, LyricsSource.youLyPlus, LyricsSource.simpMusic,
+               LyricsSource.lrclib, LyricsSource.youtubeMusic, LyricsSource.transcript]
+            : [LyricsSource.lrcRed, LyricsSource.lrclib, LyricsSource.youLyPlus,
+               LyricsSource.simpMusic, LyricsSource.youtubeMusic, LyricsSource.transcript])
+        : [source];
+    final deadline = DateTime.now().add(const Duration(seconds: 18));
+    Future<LyricsResult?> lookup(LyricsSource provider) async {
+      switch (provider) {
+        case LyricsSource.lrcRed:
+          return _fetchLrcRedFast(cleanT, track.title, cleanA, fullA, lang, track.album, track.durationSeconds);
+        case LyricsSource.lrclib:
+          final found = await _fetchLrclibFast(cleanT, track.title, cleanA, fullA, lang,
+              track.album, track.durationSeconds, strictLang: strictLang);
+          return found.synced ?? _textCandidate(found.plain, 'lrclib_plain');
+        case LyricsSource.youLyPlus:
+          return _fetchYouLyPlusFast(cleanT, cleanA, track.durationSeconds, track.album,
+              hasValidYtId ? videoId : null, lang);
+        case LyricsSource.simpMusic:
+          if (!hasValidYtId) return null;
+          return _fetchSimpMusicFast(videoId, track.durationSeconds);
+        case LyricsSource.youtubeMusic:
+          return _youtubeLyricsCandidate(videoId: hasValidYtId ? videoId : '', title: cleanT,
+              artist: cleanA, language: lang, targetDurationSeconds: track.durationSeconds);
+        case LyricsSource.transcript:
+          return hasValidYtId
+              ? _textCandidate(await InnerTubeService.instance.getTranscript(videoId)
+                  .timeout(const Duration(milliseconds: 4500), onTimeout: () => null), 'youtube_subtitle')
+              : null;
+        case LyricsSource.automatic:
+          return null;
       }
     }
-
-    Future<void> collect(Future<LyricsResult?> request) async {
-      try { add(await request); } catch (_) { /* Keep the other providers available. */ }
+    for (final provider in order) {
+      final remaining = deadline.difference(DateTime.now());
+      if (remaining <= Duration.zero) break;
+      final providerKey = _sourceKey(track.id, provider);
+      LyricsResult? result;
+      if (!force) result = await _readProviderCache(providerKey, track, lang);
+      if (result == null) {
+        try {
+          final ceiling = automatic ? const Duration(seconds: 4) : const Duration(seconds: 15);
+          final budget = remaining < ceiling ? remaining : ceiling;
+          result = await lookup(provider).timeout(budget, onTimeout: () => null);
+        } catch (_) {}
+      }
+      if (result == null || result.isEmpty) continue;
+      if (result.synced && !isLyricsTimingCompatible(result.lines, track.durationSeconds)) continue;
+      if (lang.isNotEmpty && !isLanguageCompatible(
+          result.lines.map((line) => line['text'] ?? '').join('\n'), lang)) continue;
+      if (!result.synced && automatic && !allowPlain) continue;
+      _rememberLyrics(providerKey, result);
+      if (result.synced && automatic) unawaited(_persistLyrics(providerKey, result, cleanA, cleanT));
+      candidates.add(result);
+      final best = LyricsResolution.best(candidates, language: lang);
+      if (best != null && best.synced) onSynced(best);
+      if (!automatic || (best != null && best.synced &&
+          (!preferWords || LyricsResolution.hasWords(best)))) break;
     }
-
-    Future<void> collectLrclib() async {
-      try {
-        final result = await lrclibFuture;
-        add(result.synced);
-        add(_textCandidate(result.plain, 'lrclib_plain'));
-      } catch (_) { /* LRCLIB is optional. */ }
-    }
-
-    await Future.wait([
-      collect(lrcRedFuture), collectLrclib(), collect(youLyPlusFuture),
-      collect(simpMusicFuture), collect(ytFuture),
-      collect(ytTranscript.then((raw) => _textCandidate(raw, 'youtube_subtitle'))),
-    ]).timeout(const Duration(seconds: 7), onTimeout: () => <void>[]);
-    accepting = false;
-
     final best = LyricsResolution.best(candidates, language: lang);
     if (best == null) {
       _rejectedTimestamps[cacheKey] = DateTime.now().millisecondsSinceEpoch;
+      if (_rejectedTimestamps.length > 256) _rejectedTimestamps.remove(_rejectedTimestamps.keys.first);
       return null;
     }
     return best.synced
-        ? _saveAndReturn(cacheKey, best.lines, true, best.source, rawLrc: best.rawLrc, artist: cleanA, title: cleanT, credits: best.credits)
+        ? _saveAndReturn(cacheKey, best.lines, true, best.source, rawLrc: best.rawLrc,
+            artist: cleanA, title: cleanT, credits: best.credits)
         : _returnPlainMemoryOnly(cacheKey, best.lines, best.source, credits: best.credits);
   }
 
@@ -1760,7 +1849,10 @@ class LyricsService {
       } catch (_) { /* Mirrors can fail independently. */ }
     }
 
-    await Future.wait(servers.map(fetchMirror));
+    for (final server in servers) {
+      await fetchMirror(server);
+      if (candidates.any((result) => result.synced)) break;
+    }
     return LyricsResolution.best(candidates, language: lang);
   }
 
@@ -2586,26 +2678,7 @@ class LyricsService {
     );
     _rememberLyrics(cacheKey, result);
 
-    // Cache persistently on disk only when synced
-    if (synced) {
-      SharedPreferences.getInstance()
-          .then((prefs) {
-            prefs.setString(
-              '$_kCachePrefix$cacheKey',
-              jsonEncode({
-                'lines': finalLines,
-                'synced': true,
-                'source': source,
-                'rawLrc': rawLrc,
-                if (credits.isNotEmpty) 'credits': credits,
-                'artist': artist,
-                'title': title,
-                'cachedAt': DateTime.now().millisecondsSinceEpoch,
-              }),
-            );
-          })
-          .catchError((_) {});
-    }
+    if (synced) unawaited(_persistLyrics(cacheKey, result, artist, title));
 
     return result;
   }
@@ -2623,10 +2696,7 @@ class LyricsService {
       credits: credits,
     );
     // In-memory cache only; do NOT lock disk into plain lyrics permanently!
-    _memCache[cacheKey] = (
-      result: result,
-      expires: DateTime.now().add(const Duration(minutes: 5)),
-    );
+    _rememberLyrics(cacheKey, result);
     return result;
   }
 }

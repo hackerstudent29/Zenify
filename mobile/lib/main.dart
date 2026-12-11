@@ -24,6 +24,7 @@ import 'services/artist_service.dart';
 import 'services/room_deep_links.dart';
 import 'services/settings_service.dart';
 import 'services/cache_migration.dart';
+import 'services/lyrics_service.dart';
 import 'services/library_store.dart';
 import 'services/zenify_audio_handler.dart';
 import 'services/system_notification_service.dart';
@@ -68,6 +69,7 @@ void main() async {
   await UserPreferencesService.instance.init();
   await ListeningHistoryService.instance.init();
   await SettingsState.instance.initialize();
+  await LyricsService.instance.initializeSources();
   await ListeningTrackerService.instance.initialize();
   await ArtistService.instance.init();
   final authState = AuthState();

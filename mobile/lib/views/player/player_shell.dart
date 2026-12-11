@@ -36,6 +36,7 @@ import '../../services/library_store.dart';
 import '../../services/device_media_service.dart';
 import '../device/device_screen.dart';
 import '../../services/lyrics_sync_service.dart';
+import '../../services/lyrics_service.dart';
 import '../../services/media_router.dart';
 import '../../utils/media_normalizer.dart';
 import '../shell_screen.dart' show ShellNavigationScope;
@@ -2225,6 +2226,15 @@ class PlayerShellState extends State<PlayerShell>
         anchor: anchor,
         showHeader: false,
         playbackQuality: quality ?? 'Unavailable',
+        extraItems: [
+          ZenDropdownItem(
+            title: 'Lyrics Source',
+            icon: CupertinoIcons.music_note_list,
+            subtitle: player.selectedLyricsSource.label,
+            enabled: player.canSwitchLyricsSource,
+            onTap: () => unawaited(_showLyricsSourceMenu(player, t.id)),
+          ),
+        ],
         onGoToArtist: (isLocal || t.resolvedArtists.length > 1)
             ? null
             : () => _openArtist(t.artist),
@@ -2233,6 +2243,24 @@ class PlayerShellState extends State<PlayerShell>
     } finally {
       _trackMenuOpen = false;
     }
+  }
+
+  Future<void> _showLyricsSourceMenu(PlayerState player, String trackId) async {
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    if (!mounted || player.currentTrack?.id != trackId || !player.canSwitchLyricsSource) return;
+    final source = await ZenDropdown.showCompact<LyricsSource>(
+      context: context, selected: player.selectedLyricsSource,
+      options: [for (final item in LyricsSource.values) (value: item, label: item.label)],
+    );
+    if (!mounted || source == null || player.currentTrack?.id != trackId) return;
+    final success = await player.switchLyricsSource(source);
+    if (!mounted || player.currentTrack?.id != trackId) return;
+    IslandNotifier.instance.show(IslandNotification(
+      id: 'lyrics_source_${DateTime.now().millisecondsSinceEpoch}',
+      title: success ? 'Lyrics Source' : 'Lyrics unavailable',
+      body: success ? source.label : '${source.label} · Previous lyrics kept',
+      leading: const Icon(CupertinoIcons.music_note_list, color: Colors.white),
+    ));
   }
 
   Future<void> _showVideoQualityMenu(PlayerState player) async {

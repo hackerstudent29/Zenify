@@ -9,6 +9,7 @@ import '../../design_system/apple/apple_music_kit.dart';
 import '../../design_system/widgets/pressable_scale.dart';
 import '../../design_system/widgets/sleep_timer_sheet.dart';
 import '../../design_system/widgets/zen_dropdown.dart';
+import '../../services/lyrics_service.dart';
 import '../../design_system/widgets/zen_menu_route.dart';
 import '../../design_system/widgets/media_action_surface.dart';
 import '../../services/auth_state.dart';
@@ -855,6 +856,58 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
           ],
         ),
 
+        AMSection(
+          header: 'Lyrics',
+          children: [
+            AMRow(
+              title: 'Default Lyrics Source',
+              value: LyricsService.instance.defaultSource.label,
+              chevron: true,
+              onMenuTap: (anchor) async {
+                final service = LyricsService.instance;
+                final value = await ZenDropdown.showCompact<LyricsSource>(
+                  context: context, anchor: anchor, selected: service.defaultSource,
+                  options: [for (final source in LyricsSource.values) (value: source, label: source.label)],
+                );
+                if (value == null || !mounted) return;
+                await service.setDefaultSource(value);
+                if (mounted) setState(() {});
+              },
+            ),
+            AMSwitchRow(
+              title: 'Remember Song Source',
+              value: LyricsService.instance.rememberSource,
+              onChanged: (value) async {
+                await LyricsService.instance.setOption('zen_lyrics_remember_source', value);
+                if (mounted) setState(() {});
+              },
+            ),
+            AMSwitchRow(
+              title: 'Prefer Word-level Lyrics',
+              value: LyricsService.instance.preferWords,
+              onChanged: (value) async {
+                await LyricsService.instance.setOption('zen_lyrics_prefer_words', value);
+                if (mounted) setState(() {});
+              },
+            ),
+            AMSwitchRow(
+              title: 'Allow Plain Lyrics',
+              value: LyricsService.instance.allowPlain,
+              onChanged: (value) async {
+                await LyricsService.instance.setOption('zen_lyrics_plain_fallback', value);
+                if (mounted) setState(() {});
+              },
+            ),
+            AMSwitchRow(
+              title: 'Prefetch Next Lyrics',
+              value: LyricsService.instance.prefetchEnabled,
+              onChanged: (value) async {
+                await LyricsService.instance.setOption('zen_lyrics_prefetch', value);
+                if (mounted) setState(() {});
+              },
+            ),
+          ],
+        ),
         // 3. Playback
         AMSection(
           header: 'Playback',
