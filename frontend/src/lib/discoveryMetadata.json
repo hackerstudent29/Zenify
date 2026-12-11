@@ -1,0 +1,18 @@
+{
+  "/": {
+    "title": "Zenify | Free Ad-Free Music App for Android",
+    "description": "Listen to music ad-free with Zenify for Android. Follow synced lyrics, download songs and music videos for offline playback, and listen with friends."
+  },
+  "/download": {
+    "title": "Download Zenify APK for Android | Official Download",
+    "description": "Download the free Zenify Android APK. Choose ARM64 or Universal and install Zenify for synced lyrics, offline music and video, and listening rooms."
+  },
+  "/faq": {
+    "title": "Zenify Android FAQ | Installation, Offline Music and Lyrics",
+    "description": "Find out how to install the Zenify APK, listen offline, use synced lyrics, discover regional charts, and join listening rooms on Android."
+  },
+  "/updates": {
+    "title": "Zenify Android Updates | Release Notes and Screenshots",
+    "description": "See what’s new in Zenify for Android, browse app screenshots, and find the latest APK, release notes, and changelog."
+  }
+}
