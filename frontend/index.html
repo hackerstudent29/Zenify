@@ -62,94 +62,93 @@
     <link rel="dns-prefetch" href="https://va.vercel-scripts.com" />
     
     <script>
-      (function() {
-        // Clean up URL query if recovery cache-bust was triggered
-        try {
-          if (window.location.search.includes('_zenify_bust=')) {
-            const cleanUrl = new URL(window.location.href);
-            cleanUrl.searchParams.delete('_zenify_bust');
-            window.history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
-          }
-        } catch (_) {}
+      (function () {
+        var recoveryParam = '_zenify_bust';
+        var recoveryKey = 'zenify_asset_recovery_v2';
+        var recovering = false;
 
-        // Proactively delete any stale HTML documents precached by legacy service workers
-        if ('caches' in window) {
-          caches.keys().then(function(names) {
-            names.forEach(function(name) {
-              if (name.includes('precache') || name.includes('workbox')) {
-                caches.open(name).then(function(c) {
-                  c.delete('/');
-                  c.delete('/index.html');
-                  c.delete('index.html');
-                }).catch(function() {});
-              }
-            });
-          }).catch(function() {});
-        }
+        async function recoverFromStaleAssets(reason) {
+          if (recovering || navigator.onLine === false) return;
+          var url = new URL(window.location.href);
+          if (url.searchParams.has(recoveryParam)) return;
+          try {
+            if (sessionStorage.getItem(recoveryKey)) return;
+            sessionStorage.setItem(recoveryKey, '1');
+          } catch (_) {}
+          recovering = true;
+          document.documentElement.dataset.zenifyRecovering = 'true';
+          console.warn('[Zenify] Recovering build assets:', reason);
 
-        function recoverFromStaleAssets(reason) {
-          const RECOVERY_KEY = 'zenify_last_asset_recovery_ts';
-          const now = Date.now();
-          const lastRecovery = parseInt(sessionStorage.getItem(RECOVERY_KEY) || '0', 10);
-          // Prevent infinite reload loops: allow auto-recovery at most once every 12 seconds
-          if (now - lastRecovery < 12000) return;
-          sessionStorage.setItem(RECOVERY_KEY, String(now));
-
-          console.warn('[Zenify Self-Healing] Stale build asset detected (' + reason + '). Purging caches & reloading fresh...');
-
+          // Unregister before clearing precaches, and finish both before navigation.
+          // Keep user data and unrelated runtime caches intact.
           if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.getRegistrations().then(function(regs) {
-              for (var i = 0; i < regs.length; i++) {
-                try { regs[i].unregister(); } catch (_) {}
-              }
-            }).catch(function() {});
+            try {
+              var registrations = await navigator.serviceWorker.getRegistrations();
+              await Promise.allSettled(registrations.filter(function (reg) {
+                return reg.scope === new URL('/', location.origin).href;
+              }).map(function (reg) { return reg.unregister(); }));
+            } catch (_) {}
           }
-
           if ('caches' in window) {
-            caches.keys().then(function(keys) {
-              for (var j = 0; j < keys.length; j++) {
-                try { caches.delete(keys[j]); } catch (_) {}
-              }
-            }).catch(function() {});
+            try {
+              var names = await caches.keys();
+              await Promise.allSettled(names.filter(function (name) {
+                return /workbox|precache/i.test(name);
+              }).map(function (name) { return caches.delete(name); }));
+            } catch (_) {}
           }
-
-          setTimeout(function() {
-            var sep = window.location.href.indexOf('?') !== -1 ? '&' : '?';
-            window.location.replace(window.location.href + sep + '_zenify_bust=' + now);
-          }, 80);
+          url.searchParams.set(recoveryParam, String(Date.now()));
+          location.replace(url.href);
         }
 
-        // Capture phase listener for <link> and <script> failures (MIME type mismatch or 404)
-        window.addEventListener('error', function(e) {
-          var target = e.target;
-          if (target && (target.tagName === 'LINK' || target.tagName === 'SCRIPT')) {
-            var resourceUrl = target.src || target.href || '';
-            if (resourceUrl && (resourceUrl.indexOf('/assets/') !== -1 || resourceUrl.indexOf('index-') !== -1)) {
-              recoverFromStaleAssets('Missing asset: ' + resourceUrl);
-              return;
-            }
+        function isChunkError(message) {
+          return /dynamically imported module|loading chunk|MIME type|strict MIME checking|Unable to preload CSS/i.test(message || '');
+        }
+
+        window.addEventListener('error', function (event) {
+          var target = event.target;
+          var resource = target && (target.src || target.href);
+          if (resource && (target.tagName === 'SCRIPT' ||
+              (target.tagName === 'LINK' && /stylesheet|modulepreload/.test(target.rel)))) {
+            try {
+              var asset = new URL(resource, location.href);
+              if (asset.origin === location.origin && asset.pathname.startsWith('/assets/')) {
+                recoverFromStaleAssets(asset.pathname);
+                return;
+              }
+            } catch (_) {}
           }
-          var msg = e.message || '';
-          if (
-            msg.indexOf('Failed to fetch dynamically imported module') !== -1 ||
-            msg.indexOf('MIME type') !== -1 ||
-            msg.indexOf('strict MIME checking') !== -1 ||
-            msg.indexOf('Loading chunk') !== -1
-          ) {
-            recoverFromStaleAssets('Script error: ' + msg);
-          }
+          if (isChunkError(event.message)) recoverFromStaleAssets(event.message);
         }, true);
 
-        // Capture dynamic import rejection errors
-        window.addEventListener('unhandledrejection', function(e) {
-          var reason = (e && e.reason && (e.reason.message || String(e.reason))) || '';
-          if (
-            reason.indexOf('dynamically imported module') !== -1 ||
-            reason.indexOf('error loading dynamically imported module') !== -1 ||
-            reason.indexOf('MIME type') !== -1 ||
-            reason.indexOf('Loading chunk') !== -1
-          ) {
-            recoverFromStaleAssets('Promise rejection: ' + reason);
+        window.addEventListener('unhandledrejection', function (event) {
+          var reason = event.reason && (event.reason.message || String(event.reason));
+          if (isChunkError(reason)) recoverFromStaleAssets(reason);
+        });
+        window.addEventListener('vite:preloadError', function () {
+          recoverFromStaleAssets('Vite preload error');
+        });
+
+        // Detect missing Tailwind utilities even when a stylesheet returns HTTP 200.
+        window.addEventListener('load', function () {
+          if (recovering) return;
+          var probe = document.createElement('div');
+          probe.className = 'flex fixed';
+          probe.style.visibility = 'hidden';
+          probe.setAttribute('aria-hidden', 'true');
+          document.body.appendChild(probe);
+          var style = getComputedStyle(probe);
+          var valid = style.display === 'flex' && style.position === 'fixed';
+          probe.remove();
+          if (!valid) {
+            recoverFromStaleAssets('Layout utilities missing');
+            return;
+          }
+          try { sessionStorage.removeItem(recoveryKey); } catch (_) {}
+          var url = new URL(location.href);
+          if (url.searchParams.has(recoveryParam)) {
+            url.searchParams.delete(recoveryParam);
+            history.replaceState(history.state, '', url.href);
           }
         });
       })();

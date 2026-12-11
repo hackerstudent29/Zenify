@@ -10,6 +10,7 @@ import { HelmetProvider } from 'react-helmet-async';
 // Deferred Service Worker registration with prompt update check
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
+    if (document.documentElement.dataset.zenifyRecovering === 'true') return;
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).then((reg) => {
       reg.update().catch(() => {});
       reg.onupdatefound = () => {
@@ -47,23 +48,6 @@ if (typeof window !== 'undefined' && window.location.hash) {
     const finalSearch = queryPart ? `?${queryPart}` : window.location.search;
     window.history.replaceState(null, '', `${cleanPath}${finalSearch}`);
   }
-}
-
-// Automatically reload and bust stale caches when a new Vite build is deployed
-if (typeof window !== 'undefined') {
-  window.addEventListener('vite:preloadError', async () => {
-    try {
-      if ('serviceWorker' in navigator) {
-        const regs = await navigator.serviceWorker.getRegistrations();
-        for (const reg of regs) await reg.unregister();
-      }
-      if ('caches' in window) {
-        const keys = await caches.keys();
-        for (const key of keys) await caches.delete(key);
-      }
-    } catch (_) {}
-    window.location.reload();
-  });
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
