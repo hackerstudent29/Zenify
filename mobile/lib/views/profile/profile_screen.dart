@@ -40,6 +40,7 @@ class _ProfileScreenState extends State<ProfileScreen> with HideDocksMixin {
   static const String _githubRepoUrl =
       'https://github.com/hackerstudent29/Zenify';
   static const String _updatesUrl = 'https://listenzenify.vercel.app/updates';
+  static const String _sponsorUrl = 'https://github.com/sponsors/hackerstudent29';
 
   Future<void> _openExternalUrl(BuildContext context, String rawUrl) async {
     final uri = Uri.tryParse(rawUrl);
@@ -316,6 +317,11 @@ class _ProfileScreenState extends State<ProfileScreen> with HideDocksMixin {
                   title: 'Zenify Updates',
                   trailing: const Icon(CupertinoIcons.arrow_up_right, size: 14, color: AM.rose),
                   onTap: () => _openExternalUrl(context, _updatesUrl),
+                ),
+                AMRow(
+                  title: 'Sponsor Zenify',
+                  trailing: const Icon(CupertinoIcons.heart_fill, size: 14, color: AM.rose),
+                  onTap: () => _openExternalUrl(context, _sponsorUrl),
                 ),
               ],
             ),
