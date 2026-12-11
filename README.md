@@ -72,9 +72,11 @@ Stream 320kbps full-length music and 4K music videos in a **Liquid Glass, Apple 
 
 ## What's New in `v1.11.25` (Stable)
 
-- **Room Together V2 & LiveKit Real Voice Chat**: Complete 8-screen social listening suite (Hub, Create Presets, Discover & Join Preview, Live Stage, Social & Group Blend, Scheduled Parties, Pass the AUX & DJ Battle, Room Wrapped, History, and Party Display) with exclusive room playback ownership, Hi-Fi media routing (`AndroidAudioMode.normal`), Smart Voice Ducking, seekbar scrubbing, and NTP burst sync.
-- **Selectable Synced Lyrics Provider & Auto-Advance Fix**: Pick `Auto`, `YouLy+`, `LRC.red`, `LRCLIB`, `SimpMusic`, `YouTube Music`, or `YouTube Subtitles` from the PlayerShell 3-dot menu or **Settings → Playback** with instant live reload; fixed auto-advance lyrics on mobile data and tightened duration/span validation.
-- **Home, Radio, Library & Liquid Glass Polish**: Compact single-line Home greeting, reordered Home sections, bottom dock/mini-player clearance spacer, Radio 4-worker concurrent local cover extraction, removed root Library search bar, Realme Liquid Glass defaults with live customizer preview, and cloud settings sync.
+- **Room Together V2 & Hi-Fi Live Voice Chat**: A complete 8-screen social listening experience with live voice chat that keeps music sounding rich, smart voice ducking, Pass the AUX, DJ Battle, Group Blend, Scheduled Parties, and Room Wrapped.
+- **Artist Animated Video Banners & Charts**: Artist pages now feature animated Apple Music motion video banners and accurate Featured On & Playlists shelves, while Charts pages include Music Videos and Featured Artists.
+- **Redesigned Home, Library, Radio & Playlists**: Shorter Home greeting, cleaner Library header, sticky search inside sub-pages, automatic cover art for local phone songs on Radio, and redesigned Playlist pages.
+- **Selectable Synced Lyrics & Mobile Data Fix**: Switch between 7 lyrics sources right from the player menu or Settings with instant reload, plus fixed automatic lyrics loading when songs change on mobile data.
+- **Liquid Glass, Cloud Settings Sync & Fresh Start**: Smoother dock animations, custom dropdown glass & colors, live Glass Customizer preview, cloud-synced preferences across logins, and a clean cache reset (keeping your history, downloads, and favorites safe).
 
 Read the full notes in [CHANGELOG.md](CHANGELOG.md) and [RELEASE_NOTES_v1.11.25.md](docs/releases/RELEASE_NOTES_v1.11.25.md).
 

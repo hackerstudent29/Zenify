@@ -203,7 +203,7 @@ class MotionArtworkService {
     List<Track> seeds, {
     required bool Function() isActive,
   }) async {
-    if (await AudioPlayer.isMeteredConnection() || !isActive()) return null;
+    if (!isActive()) return null;
 
     final dedicated = await _cachedResolve(
       jsonEncode(['artist', name.trim()]),

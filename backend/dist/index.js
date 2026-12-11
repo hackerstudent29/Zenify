@@ -360,38 +360,36 @@ const defaultRemoteConfig = {
         homeFeed: false,
     },
     minAppVersion: '1.0.12',
-    latestAppVersion: '1.11.24',
+    latestAppVersion: '1.11.25',
     isForceUpdate: false,
-    releaseDate: 'December 5, 2026',
-    releaseTime: '11:10 PM IST',
-    updateUrl: 'https://github.com/hackerstudent29/Zenify/releases/download/v1.11.24/zenify-v1.11.24.apk',
+    releaseDate: 'December 11, 2026',
+    releaseTime: '06:35 PM IST',
+    updateUrl: 'https://github.com/hackerstudent29/Zenify/releases/download/v1.11.25/zenify-v1.11.25.apk',
     features: [
-        'Offline Tab, Favorites & Menu: Scan and play local phone songs & videos via Android MediaStore with isolated Offline Favorites and Three-Dot Menu, zero internet usage',
-        'Personalized Home & Smart Queue: Home songs, albums, singles, and artists now load live from InnerTube using your languages, region, genres, favorite artists, and listening history, alongside YT Music Related-tab queue radio',
-        'Adaptive Auto-Crossfade & Visual Preview: 22+ transition curves (Bass Swap, R&B Glide, Vinyl Brake, Tape Stop, Echo Out, Frequency Bloom & more) with live animated curve previews in Settings',
-        'Upgraded Lyrics Engine & Crossfade Continuation: Smoother word-by-word climbing animations, tap-to-seek on any passed line, live-timed next-song lyrics during crossfade, and persistent per-track timing offsets',
-        'Profile Zenify Links: Quick access to Zenify\'s GitHub repository (Star the repo) and listenzenify.vercel.app/updates right below your profile',
+        'Room Together V2 & Live Voice Chat: Brand-new 8-screen social listening experience with Room Presets, Live Stage, Friends & Music Compatibility, Group Blend, Scheduled Parties, Pass the AUX, DJ Battle, Room Wrapped, and crystal-clear voice chat that keeps your music sounding rich',
+        'Animated Artist Video Banners & Redesigned Charts: Artist pages now feature animated Apple Music motion video banners, and Charts pages match Zenify\'s clean hero layout with Music Videos and Featured Artists',
+        'Redesigned Home, Search, Library, Radio & Playlists: Shorter Home greeting, sticky search bars inside Library sub-pages, automatic cover art for your local phone songs on Radio, and a cleaner Playlist page',
+        'Selectable Synced Lyrics Sources: Switch between 7 lyrics sources right from the player menu or Settings with instant reload',
+        'Ambient Color Default & Cloud Settings Sync: Artist, Album, Singles, and Playlist pages now default to the clean Ambient Color background, and your settings, profile, and lyrics preferences sync to your account across logins',
     ],
     fixes: [
-        'Fixed Home shelves showing generic feeds instead of your selected language, region, genre, artist, and listening history preferences, and auto-scrolled reordered Home cards back to the first slot',
-        'Fixed Smart Queue pulling wrong languages or BGM/hero-entry tracks after calm or romantic songs by adding WatchNext Related-tab matching, vibe inference, and strict BGM/language guards',
-        'Fixed dense word-by-word lyrics lag, skipped climb animations, and tap-to-seek not returning to passed lines',
-        'Fixed cross-language lyrics mismatches on multi-artist tracks and isolated local device media from online lookups, telemetry, or autoplay mixing',
-        'Fixed modal sheet layering, Crossfade settings overflows, Bluetooth pause controls, and local file:// artwork rendering',
+        'Fixed lyrics not loading automatically when the next song plays on mobile data',
+        'Fixed local phone songs and videos missing cover art on the Radio tab',
+        'Fixed voice chat lowering music quality to a telephone-call sound and improved seekbar sync in Room Together',
+        'Fixed Tamil and Arabic lyrics spacing and readability',
     ],
     improvements: [
-        'Optimized lyrics rendering by memoizing unchanged lyric rows, clamping offscreen blur layers, and stabilizing climb durations',
-        'Applied storage & battery optimizations with bounded media/artwork disk caches and reduced background polling',
-        'Refined Home Moods & Genres poster cards, PlayerShell, QueuePanel, and Search history handling',
-        'Enjoying Zenify? Share the app with your friends and help Zenify reach a global audience!',
+        'Lighter, ultra-compressed 28.9 MB download (down from 101.9 MB) with on-demand motion artwork',
+        'Smoother floating dock animations, updated Liquid Glass look across menus and dropdowns, and a live preview in the Glass Customizer',
+        'Fresh-start cache cleanup on update while keeping all your listening history, downloads, favorites, and playlists safe',
     ],
-    releaseNotes: '🎉 Zenify v1.11.24 is now live!\n• Live InnerTube Home personalization (languages, region, genres, artists & history) + auto-scroll to promoted cards\n• Smarter Queue via YT Music Related tab with strict language, vibe & BGM/theme filtering\n• Silky-smooth word-by-word lyrics (fixed FPS lag, climb transitions, tap-to-seek on passed lines & crossfade continuation)\n• Offline Tab with isolated Favorites & menu, Adaptive Auto-Crossfade (22+ styles), and Profile GitHub/Updates links\n• Storage & battery optimizations across audio, video, and artwork caches\n\n🌍 Loving Zenify? Share the app with your friends so we can reach a global audience!',
-    message: 'Update to Zenify v1.11.24 for live InnerTube Home & Queue personalization, lag-free word-by-word lyrics with fixed tap-to-seek, Offline Favorites, Adaptive Auto-Crossfade, and battery/storage optimizations.',
+    releaseNotes: '🎉 Zenify v1.11.25 (Stable Release) is here!\n• Room Together V2: Full 8-screen social experience with crystal-clear Live Voice Chat, Pass the AUX, DJ Battle, Group Blend & Room Wrapped\n• Animated Artist Video Banners & Redesigned Charts, Home, Library, Radio & Playlists\n• Pick your Lyrics Source anytime + fixed automatic lyrics on mobile data\n• Ambient Color default background, smoother Liquid Glass & Cloud Settings Sync across logins\n• Lighter 28.9 MB Stable APK + fresh cache start (keeps your history, downloads & favorites safe)\n\n✨ Update now to the latest Stable version of Zenify!',
+    message: 'Zenify v1.11.25 (Stable) is now available! Update for Room Together V2 with Live Voice Chat, animated Artist video banners, redesigned Home/Library/Radio/Playlists, selectable lyrics sources, Cloud Settings Sync, and a much lighter 28.9 MB download.',
 };
 server.get('/download/app', async (request, reply) => {
     const apkPath = path_1.default.join(__dirname, '../public/downloads/zenify.apk');
     if (fs_1.default.existsSync(apkPath)) {
-        reply.header('Content-Disposition', 'attachment; filename="zenify-v1.11.24.apk"');
+        reply.header('Content-Disposition', 'attachment; filename="zenify-v1.11.25.apk"');
         reply.header('Content-Type', 'application/vnd.android.package-archive');
         return reply.sendFile('downloads/zenify.apk');
     }
@@ -400,7 +398,7 @@ server.get('/download/app', async (request, reply) => {
 server.get('/api/download/app', async (request, reply) => {
     const apkPath = path_1.default.join(__dirname, '../public/downloads/zenify.apk');
     if (fs_1.default.existsSync(apkPath)) {
-        reply.header('Content-Disposition', 'attachment; filename="zenify-v1.11.24.apk"');
+        reply.header('Content-Disposition', 'attachment; filename="zenify-v1.11.25.apk"');
         reply.header('Content-Type', 'application/vnd.android.package-archive');
         return reply.sendFile('downloads/zenify.apk');
     }
@@ -415,7 +413,7 @@ server.get('/api/config', async () => {
 server.get('/', async () => {
     return {
         name: 'Zenify API',
-        version: '1.11.24',
+        version: '1.11.25',
         status: 'ok',
         message: 'Zenify API is running 🎵',
         website: 'https://listenzenify.vercel.app',

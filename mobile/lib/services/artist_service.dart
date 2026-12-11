@@ -866,14 +866,19 @@ class ArtistService {
           return null;
         }
         String? artistLinkUrl;
+        String? fallbackLinkUrl;
         for (final item in results) {
           if (item is! Map) continue;
+          final link = item['artistLinkUrl']?.toString();
+          if (link == null || link.isEmpty) continue;
+          fallbackLinkUrl ??= link;
           if ((item['artistName'] ?? '').toString().trim().toLowerCase() ==
               key) {
-            artistLinkUrl = item['artistLinkUrl']?.toString();
+            artistLinkUrl = link;
             break;
           }
         }
+        artistLinkUrl ??= fallbackLinkUrl;
         if (artistLinkUrl == null || artistLinkUrl.isEmpty) {
           _rememberArtwork(_appleArtistVideoCache, key, null);
           return null;

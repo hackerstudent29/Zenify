@@ -151,13 +151,13 @@ class SettingsState extends ChangeNotifier {
   bool get fullBleedArtworkPlayer => _fullBleedArtworkPlayer;
 
   // 'art_mesh' | 'color' | 'black'
-  String _albumBackdropMode = 'art_mesh';
+  String _albumBackdropMode = 'color';
   String get albumBackdropMode => _albumBackdropMode;
 
-  String _artistBackdropMode = 'art_mesh';
+  String _artistBackdropMode = 'color';
   String get artistBackdropMode => _artistBackdropMode;
 
-  String _playlistBackdropMode = 'art_mesh';
+  String _playlistBackdropMode = 'color';
   String get playlistBackdropMode => _playlistBackdropMode;
 
   /// Returns the shared mode when Album, Artist, and Playlist all match,
@@ -1050,7 +1050,7 @@ class SettingsState extends ChangeNotifier {
       case 'art_mesh':
         return raw!;
       default:
-        return 'art_mesh';
+        return 'color';
     }
   }
 

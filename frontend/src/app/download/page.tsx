@@ -87,7 +87,7 @@ export default function DownloadPage() {
                 operatingSystem: "Android",
                 softwareVersion: "1.11.25",
                 datePublished: "2026-12-11",
-                fileSize: "101.9 MB",
+                fileSize: "28.9 MB",
                 applicationCategory: "MultimediaApplication",
                 applicationSubCategory: "Music & Audio",
                 downloadUrl: "https://listenzenify.vercel.app/downloads/zenify.apk",
@@ -96,7 +96,7 @@ export default function DownloadPage() {
                 offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
                 publisher: { "@id": "https://listenzenify.vercel.app/#organization" },
                 releaseNotes:
-                  "v1.11.25 (Stable, Build 2039): Room Together V2 with real LiveKit Hi-Fi voice chat & Smart Voice Ducking, selectable synced lyrics providers with instant reload, auto-advance lyrics fix on mobile data, Radio 4-worker cover art extraction, Realme Liquid Glass defaults, Cloud Settings sync, and fresh-start cache reset.",
+                  "v1.11.25 (Stable, Build 2039): Room Together V2 with Live Voice Chat, animated Artist video banners, redesigned Home, Charts, Library, Radio & Playlists, selectable lyrics sources, Ambient Color default background, Cloud Settings Sync, and a lighter 28.9 MB download.",
                 featureList: [
                   "Pristine 320kbps Clean CDN Audio",
                   "Sound Atlas Interactive Map (177 Countries, 76 Cities, 11 Live Country Charts)",
@@ -189,7 +189,7 @@ export default function DownloadPage() {
                     className="h-12 px-6 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-brand text-xs font-bold uppercase tracking-widest transition-all active:scale-95 flex items-center justify-center gap-3 cursor-pointer shadow-lg hover:border-brand/40"
                   >
                     <Download size={18} className="text-brand shrink-0" />
-                    <span>Download APK ({latestRelease.arm64Size || "101.9 MB"})</span>
+                    <span>Download APK ({latestRelease.arm64Size || "28.9 MB"})</span>
                   </a>
 
                   <a
@@ -199,7 +199,7 @@ export default function DownloadPage() {
                     className="h-12 px-5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/90 text-xs font-semibold tracking-wider transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <Download size={15} className="text-zinc-400" />
-                    <span>Universal ({latestRelease.universalSize || "142.5 MB"})</span>
+                    <span>Universal ({latestRelease.universalSize || "56.3 MB"})</span>
                   </a>
 
                   <Link
@@ -528,7 +528,7 @@ export default function DownloadPage() {
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
                 <span className="text-zinc-500 font-medium">File Size</span>
-                <span className="text-white">101.9 MB (ARM64) • 142.5 MB (Universal)</span>
+                <span className="text-white">28.9 MB (ARM64) • 56.3 MB (Universal)</span>
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
                 <span className="text-zinc-500 font-medium">ARM64 Package</span>
@@ -549,7 +549,7 @@ export default function DownloadPage() {
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
                 <span className="text-zinc-500 font-medium">What&apos;s Included in v1.11.25</span>
                 <span className="text-zinc-300 leading-relaxed">
-                  Room Together V2 (8-screen social listening suite) with real LiveKit Hi-Fi voice chat &amp; Smart Voice Ducking, selectable synced lyrics providers with instant live reload &amp; auto-advance mobile data fix, Radio 4-worker local cover extraction, compact Home &amp; Library search polish, Realme Liquid Glass defaults, Cloud Settings sync, and non-destructive fresh-start cache reset.
+                  Room Together V2 (8-screen social listening experience) with crystal-clear Live Voice Chat, animated Artist video banners, redesigned Home, Charts, Library, Radio &amp; Playlists, selectable synced lyrics sources, Ambient Color default backgrounds, smoother Liquid Glass, Cloud Settings Sync across logins, and a clean cache reset.
                 </span>
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">

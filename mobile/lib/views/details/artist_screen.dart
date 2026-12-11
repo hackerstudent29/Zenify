@@ -1725,8 +1725,7 @@ class _ArtistScreenState extends State<ArtistScreen>
   }
 
   Future<void> _initHeroVideo(String url) async {
-    if (await AudioPlayer.isMeteredConnection() ||
-        !mounted ||
+    if (!mounted ||
         !_canShowMotion ||
         _heroVideo != null) {
       return;
@@ -1737,7 +1736,7 @@ class _ArtistScreenState extends State<ArtistScreen>
     );
     _heroVideo = controller;
     try {
-      await controller.initialize().timeout(const Duration(seconds: 6));
+      await controller.initialize().timeout(const Duration(seconds: 10));
       if (!mounted || _heroVideo != controller) return;
       await controller.setLooping(true);
       if (!mounted || _heroVideo != controller) return;
