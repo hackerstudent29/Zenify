@@ -14,10 +14,10 @@ export class MailService {
         const ips = await dns.resolve4(config.SMTP_HOST);
         if (ips && ips.length > 0) {
           resolvedHost = ips[0];
-          console.log(`[Mail] Resolved ${config.SMTP_HOST} to ${resolvedHost} for IPv4 SMTP`);
+          console.log('[Mail] Resolved IPv4 SMTP host successfully');
         }
       } catch (dnsErr: any) {
-        console.warn(`[Mail] DNS resolution failed for ${config.SMTP_HOST}, falling back: ${dnsErr.message}`);
+        console.warn('[Mail] SMTP DNS resolution failed, falling back to default host');
       }
     }
 

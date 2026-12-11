@@ -114,9 +114,13 @@ export class BillingService {
             console.log(`[Security] HMAC Signature verified for order: ${orderId}`);
 
             // 2. Double-Check Status with ZenPay Production API
+            if (!/^[A-Za-z0-9_-]{1,128}$/.test(orderId)) {
+                console.error('[Security Alert] Invalid orderId format');
+                return false;
+            }
             const authToken = config.ZENWALLET_MERCHANT_JWT || this.apiKey;
             try {
-                const res = await axios.get(`${this.baseUrl}/orders/${orderId}`, {
+                const res = await axios.get(`${this.baseUrl}/orders/${encodeURIComponent(orderId)}`, {
                     headers: { 'Authorization': `Bearer ${authToken}` }
                 });
                 const orderData = res.data?.data || res.data;
