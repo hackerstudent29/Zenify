@@ -154,12 +154,42 @@ export const APP_SCREENSHOTS: AppScreenshot[] = [
 
 export const APP_UPDATE_POSTS: AppUpdatePost[] = [
   {
+    id: "v1.11.25",
+    version: "v1.11.25",
+    build: "Build 2039",
+    date: "December 11, 2026",
+    tag: "Stable Release",
+    isLatest: true,
+    title: "Room Together V2, LiveKit Hi-Fi Voice Chat, Selectable Lyrics Providers & Cloud Sync",
+    summary:
+      "Stable release introducing the full 8-screen Room Together V2 social suite with real LiveKit Hi-Fi voice chat and Smart Voice Ducking, selectable synced lyrics providers with instant live reload, auto-advance lyrics fix on mobile data, Radio 4-worker cover art extraction, Realme Liquid Glass defaults, Cloud Settings sync, and a non-destructive fresh-start cache reset.",
+    arm64Size: "101.9 MB",
+    universalSize: "142.5 MB",
+    apkUrl: "https://github.com/hackerstudent29/Zenify/releases/download/v1.11.25/zenify-v1.11.25.apk",
+    universalApkUrl:
+      "https://github.com/hackerstudent29/Zenify/releases/download/v1.11.25/zenify-v1.11.25-universal.apk",
+    releaseUrl: "https://github.com/hackerstudent29/Zenify/releases/tag/v1.11.25",
+    highlights: [
+      "Room Together V2 (8-Screen Suite): Hub shelves, Create Room Presets, Discover & Join Preview, Live Stage, Social & Group Blend, Scheduled Parties, Pass the AUX & DJ Battle, Room Wrapped (Save Session Mix), History & Insights, and Party Display.",
+      "LiveKit Real Voice Chat & Hi-Fi Audio: Exclusive room playback ownership, Android RECORD_AUDIO/CAMERA permissions, Hi-Fi media routing (AndroidAudioMode.normal without voice-call downsampling), Smart Voice Ducking, seekbar scrubbing, and NTP burst + post-buffer stream sync.",
+      "Selectable Lyrics Provider Picker: Choose Auto, YouLy+, LRC.red, LRCLIB, SimpMusic, YouTube Music, or YouTube Subtitles from the PlayerShell 3-dot menu or Settings → Playback with instant live reload.",
+      "Home, Radio, Library & Liquid Glass Polish: Compact single-line Home greeting, reordered sections, bottom dock/mini-player clearance, Radio 4-worker local cover extraction, removed root Library search bar, Realme Liquid Glass defaults with live Glass Customizer preview, and Cloud Settings sync.",
+      "Fresh-Start Cache Reset: Automatically clears stale lyrics, song stream, artwork, and discovery caches on upgrade while preserving listening history, downloads, favorites, and playlists.",
+    ],
+    fixes: [
+      "Fixed auto-advance lyrics failing to load on mobile data by removing the metered-connection block and tightening duration/span timing validation.",
+      "Fixed Radio local song artwork not appearing by using 4-worker concurrent thumbnail extraction and direct Image.file rendering.",
+      "Fixed Room Together playback flickering, low-quality telephone-call voice routing, and seekbar scrubbing delays.",
+      "Fixed Library main page header by removing the redundant root search bar while retaining sticky sub-page search fields.",
+    ],
+  },
+  {
     id: "v1.11.24",
     version: "v1.11.24",
     build: "Build 2038",
     date: "December 5, 2026",
-    tag: "Latest Release",
-    isLatest: true,
+    tag: "Previous Release",
+    isLatest: false,
     title: "Live InnerTube Personalization, Offline Tab, Adaptive Crossfade & Smooth Lyrics",
     summary:
       "Home and Smart Queue now personalize live from InnerTube using your languages, region, genres, artists, and listening history; enjoy lag-free word-by-word lyrics with fixed tap-to-seek, fluid last-6s crossfade title/artist animations, isolated Offline Favorites, and Profile GitHub & Updates links.",

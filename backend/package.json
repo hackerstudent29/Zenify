@@ -1,7 +1,7 @@
 {
   "name": "backend",
-  "version": "1.11.24",
-  "description": "Zenify Backend API (v1.11.24) — Fastify 5, TypeScript, Prisma, Redis, 320kbps full-track audio resolver, 50+ language lyrics orchestrator, and real-time Room Together WebSocket engine.",
+  "version": "1.11.25",
+  "description": "Zenify Backend API (v1.11.25) — Fastify 5, TypeScript, Prisma, Redis, 320kbps full-track audio resolver, 50+ language lyrics orchestrator, and real-time Room Together WebSocket engine.",
   "homepage": "https://listenzenify.vercel.app",
   "repository": {
     "type": "git",

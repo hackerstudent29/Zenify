@@ -115,29 +115,23 @@ mobile/android/.gradle/
 mobile/all_time_index.json
 mobile/android/*.log
 *.apk
-!frontend/public/downloads/zenify.apk
 !frontend/public/downloads/zenify-v1.1.22.apk
 !frontend/public/downloads/zenify-v1.1.22-universal.apk
 !frontend/public/downloads/zenify-v1.11.23.apk
 !frontend/public/downloads/zenify-v1.11.23-universal.apk
 !frontend/public/downloads/zenify-v1.11.24.apk
 !frontend/public/downloads/zenify-v1.11.24-universal.apk
-!frontend/public/downloads/zenify-universal.apk
-!backend/public/downloads/zenify-universal.apk
 backend/public/downloads/*
-!backend/public/downloads/zenify-universal.apk
 mobile/
 frontend/dist/
 frontend/src/
 frontend/public/downloads/*
-!frontend/public/downloads/zenify.apk
 !frontend/public/downloads/zenify-v1.1.22.apk
 !frontend/public/downloads/zenify-v1.1.22-universal.apk
 !frontend/public/downloads/zenify-v1.11.23.apk
 !frontend/public/downloads/zenify-v1.11.23-universal.apk
 !frontend/public/downloads/zenify-v1.11.24.apk
 !frontend/public/downloads/zenify-v1.11.24-universal.apk
-!frontend/public/downloads/zenify-universal.apk
 /room_together_guide/
 *.aab
 *.ipa
@@ -176,3 +170,6 @@ all_time_index.json
 __pycache__/
 claude creator and notify page design/
 claude*design/
+design-assets/
+*.dmg
+*.sketch

@@ -269,6 +269,7 @@ import { libraryRoutes } from './routes/library.routes';
 import { discoveryRoutes } from './routes/discovery.routes';
 import { databaseAdminRoutes } from './routes/database-admin.routes';
 import { lyricsPipelineRoutes } from './routes/lyrics-pipeline.routes';
+import { tidalRoutes } from './routes/tidal.routes';
 import { feedbackRoutes } from './routes/feedback.routes';
 
 server.register(authMiddleware);
@@ -335,6 +336,7 @@ server.register(feedbackRoutes, { prefix: '/api/me' });
 server.register(discoveryRoutes, { prefix: '/api/discover' });
 server.register(databaseAdminRoutes, { prefix: '/api/admin/database' });
 server.register(lyricsPipelineRoutes, { prefix: '/api' });
+server.register(tidalRoutes, { prefix: '/api/tidal' });
 
 server.get('/health', async () => {
     return { status: 'ok' };
@@ -388,39 +390,37 @@ const defaultRemoteConfig = {
         homeFeed: false,
     },
     minAppVersion: '1.0.12',
-    latestAppVersion: '1.11.24',
+    latestAppVersion: '1.11.25',
     isForceUpdate: false,
-    releaseDate: 'December 5, 2026',
-    releaseTime: '11:10 PM IST',
-    updateUrl: 'https://github.com/hackerstudent29/Zenify/releases/download/v1.11.24/zenify-v1.11.24.apk',
+    releaseDate: 'December 11, 2026',
+    releaseTime: '05:45 PM IST',
+    updateUrl: 'https://github.com/hackerstudent29/Zenify/releases/download/v1.11.25/zenify-v1.11.25.apk',
     features: [
-        'Offline Tab, Favorites & Menu: Scan and play local phone songs & videos via Android MediaStore with isolated Offline Favorites and Three-Dot Menu, zero internet usage',
-        'Personalized Home & Smart Queue: Home songs, albums, singles, and artists now load live from InnerTube using your languages, region, genres, favorite artists, and listening history, alongside YT Music Related-tab queue radio',
-        'Adaptive Auto-Crossfade & Visual Preview: 22+ transition curves (Bass Swap, R&B Glide, Vinyl Brake, Tape Stop, Echo Out, Frequency Bloom & more) with live animated curve previews in Settings',
-        'Upgraded Lyrics Engine & Crossfade Continuation: Smoother word-by-word climbing animations, tap-to-seek on any passed line, live-timed next-song lyrics during crossfade, and persistent per-track timing offsets',
-        'Profile Zenify Links: Quick access to Zenify\'s GitHub repository (Star the repo) and listenzenify.vercel.app/updates right below your profile',
+        'Room Together V2 & LiveKit Real Voice Chat: Full 8-screen social listening suite with Hub shelves, Create Room Presets, Discover & Join Preview, Live Stage, Social & Group Blend, Scheduled Parties, Pass the AUX & DJ Battle, Room Wrapped, and Party Display',
+        'Hi-Fi Room Audio & Synced Playback: Exclusive room playback ownership, Android RECORD_AUDIO/CAMERA permissions, Hi-Fi media routing without voice-call downsampling, Smart Voice Ducking, seekbar scrubbing, and NTP burst + post-buffer stream sync',
+        'Selectable Synced Lyrics Provider: Pick Auto, YouLy+, LRC.red, LRCLIB, SimpMusic, YouTube Music, or YouTube Subtitles from the PlayerShell 3-dot menu or Settings → Playback with instant live reload',
+        'Cloud Settings Sync & Realme Liquid Glass: Sync your playback, appearance, glass style, and lyrics provider settings to your account across logins, with updated Liquid Glass defaults and live Glass Customizer preview',
+        'Fresh-Start Cache Reset: Automatically clears stale lyrics, song stream, artwork, and discovery caches on upgrade while preserving your listening history, downloads, favorites, and playlists',
     ],
     fixes: [
-        'Fixed Home shelves showing generic feeds instead of your selected language, region, genre, artist, and listening history preferences, and auto-scrolled reordered Home cards back to the first slot',
-        'Fixed Smart Queue pulling wrong languages or BGM/hero-entry tracks after calm or romantic songs by adding WatchNext Related-tab matching, vibe inference, and strict BGM/language guards',
-        'Fixed dense word-by-word lyrics lag, skipped climb animations, and tap-to-seek not returning to passed lines',
-        'Fixed cross-language lyrics mismatches on multi-artist tracks and isolated local device media from online lookups, telemetry, or autoplay mixing',
-        'Fixed modal sheet layering, Crossfade settings overflows, Bluetooth pause controls, and local file:// artwork rendering',
+        'Fixed auto-advance lyrics not loading on mobile data by removing the metered-connection block and tightening duration/span timing validation',
+        'Fixed Radio local cover art extraction using 4-worker concurrent thumbnail generation and direct Image.file rendering',
+        'Fixed Room Together audio flickering, low-quality telephone-call voice routing, and seekbar scrubbing delays',
+        'Fixed main Library root header by removing the redundant search bar while keeping sticky sub-page search fields',
     ],
     improvements: [
-        'Optimized lyrics rendering by memoizing unchanged lyric rows, clamping offscreen blur layers, and stabilizing climb durations',
-        'Applied storage & battery optimizations with bounded media/artwork disk caches and reduced background polling',
-        'Refined Home Moods & Genres poster cards, PlayerShell, QueuePanel, and Search history handling',
+        'Refined Home screen with compact single-line greeting, reordered discovery sections, and bottom dock/mini-player clearance',
+        'Upgraded Android release packaging with 101.9 MB ARM64 split and 142.5 MB Universal Stable builds',
         'Enjoying Zenify? Share the app with your friends and help Zenify reach a global audience!',
     ],
-    releaseNotes: '🎉 Zenify v1.11.24 is now live!\n• Live InnerTube Home personalization (languages, region, genres, artists & history) + auto-scroll to promoted cards\n• Smarter Queue via YT Music Related tab with strict language, vibe & BGM/theme filtering\n• Silky-smooth word-by-word lyrics (fixed FPS lag, climb transitions, tap-to-seek on passed lines & crossfade continuation)\n• Offline Tab with isolated Favorites & menu, Adaptive Auto-Crossfade (22+ styles), and Profile GitHub/Updates links\n• Storage & battery optimizations across audio, video, and artwork caches\n\n🌍 Loving Zenify? Share the app with your friends so we can reach a global audience!',
-    message: 'Update to Zenify v1.11.24 for live InnerTube Home & Queue personalization, lag-free word-by-word lyrics with fixed tap-to-seek, Offline Favorites, Adaptive Auto-Crossfade, and battery/storage optimizations.',
+    releaseNotes: '🎉 Zenify v1.11.25 (Stable — Build 2039) is now live!\n• Room Together V2 & Real LiveKit Hi-Fi Voice Chat (8-screen social suite, Pass the AUX, DJ Battle, Room Wrapped, Smart Voice Ducking & NTP sync)\n• Selectable Synced Lyrics Provider (Auto, YouLy+, LRC.red, LRCLIB, SimpMusic, YouTube Music, YouTube Subtitles) + auto-advance mobile data fix\n• Home compact greeting, Radio 4-worker local cover art, Library search cleanup & Realme Liquid Glass defaults\n• Cloud Settings Sync across logins + non-destructive fresh-start cache reset (preserves history, downloads & favorites)\n\n🌍 Loving Zenify? Share the app with your friends so we can reach a global audience!',
+    message: 'Update to Zenify v1.11.25 (Stable) for Room Together V2 with Hi-Fi LiveKit voice chat, selectable synced lyrics providers, auto-advance lyrics fix, Radio cover art extraction, Cloud Settings sync, and a fresh cache reset.',
 };
 
 server.get('/download/app', async (request, reply) => {
     const apkPath = path.join(__dirname, '../public/downloads/zenify.apk');
     if (fs.existsSync(apkPath)) {
-        reply.header('Content-Disposition', 'attachment; filename="zenify-v1.11.24.apk"');
+        reply.header('Content-Disposition', 'attachment; filename="zenify-v1.11.25.apk"');
         reply.header('Content-Type', 'application/vnd.android.package-archive');
         return reply.sendFile('downloads/zenify.apk');
     }
@@ -430,7 +430,7 @@ server.get('/download/app', async (request, reply) => {
 server.get('/api/download/app', async (request, reply) => {
     const apkPath = path.join(__dirname, '../public/downloads/zenify.apk');
     if (fs.existsSync(apkPath)) {
-        reply.header('Content-Disposition', 'attachment; filename="zenify-v1.11.24.apk"');
+        reply.header('Content-Disposition', 'attachment; filename="zenify-v1.11.25.apk"');
         reply.header('Content-Type', 'application/vnd.android.package-archive');
         return reply.sendFile('downloads/zenify.apk');
     }
@@ -448,7 +448,7 @@ server.get('/api/config', async () => {
 server.get('/', async () => {
     return {
         name: 'Zenify API',
-        version: '1.11.24',
+        version: '1.11.25',
         status: 'ok',
         message: 'Zenify API is running 🎵',
         website: 'https://listenzenify.vercel.app',
