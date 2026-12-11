@@ -142,6 +142,25 @@ class _ProfileScreenState extends State<ProfileScreen> with HideDocksMixin {
                 ],
               ),
 
+            // 1b. Support Zenify (Solo Student Developer)
+            AMSection(
+              header: 'Built by One Student',
+              footer:
+                  'Zenify is solo-built by one student since Feb 2026 (10+ months & counting). Your sponsorship helps keep Zenify alive, covers maintenance, supports my college education, and helps me buy a better laptop.',
+              children: [
+                AMRow(
+                  title: 'Sponsor Me',
+                  subtitle: 'Support Zenify on GitHub Sponsors',
+                  trailing: const Icon(
+                    CupertinoIcons.heart_fill,
+                    size: 15,
+                    color: AM.rose,
+                  ),
+                  onTap: () => _openExternalUrl(context, _sponsorUrl),
+                ),
+              ],
+            ),
+
             // 2. Music Preferences
             AMSection(
               header: 'Music Preferences',

@@ -243,10 +243,26 @@ export default function AboutPage() {
                 </AnimatePresence>
               </motion.button>
             </div>
+            <div className="flex items-center justify-between gap-4 py-3.5 border-t border-white/[0.06]">
+              <div className="min-w-0">
+                <p className="text-xs text-white/45">Built by One Student (10+ Months · Feb–Dec 2026)</p>
+                <p className="text-[14px] text-white/80 mt-0.5 leading-relaxed">
+                  Solo-built by Ramanathan S. Sponsorship helps keep Zenify alive, covers maintenance, supports college education, and helps buy a better laptop.
+                </p>
+              </div>
+              <a
+                href="https://github.com/sponsors/hackerstudent29"
+                target="_blank"
+                rel="noreferrer"
+                className="h-8 shrink-0 rounded-full border border-rose-500/40 bg-rose-500/15 hover:bg-rose-500/25 px-3.5 text-[13px] font-medium text-rose-200 inline-flex items-center"
+              >
+                Sponsor Me
+              </a>
+            </div>
           </Section>
 
           <motion.p variants={rise} className="mt-12 text-xs text-white/30">
-            Version 1.11.25
+            Version 1.11.25 · Developed by One Student
           </motion.p>
         </motion.main>
       </div>

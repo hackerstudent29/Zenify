@@ -430,14 +430,24 @@ export default function AboutZenifyPage() {
           </Section>
 
           {/* Footer */}
-          <motion.div variants={rise} className="pt-8 border-t border-white/10 flex items-center justify-between">
+          <motion.div variants={rise} className="pt-8 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
             <div>
-              <p className="text-[13px] text-white/40">Version 1.1.22 (Build 2036)</p>
-              <p className="text-[12px] text-white/30 mt-1">Built with ❤️ by Ramanathan S</p>
+              <p className="text-[13px] text-white/40">Version 1.11.25 (Stable · Build 2039)</p>
+              <p className="text-[12px] text-white/45 mt-1">Solo-built by one student (Ramanathan S) · 10+ months (Feb–Dec 2026)</p>
             </div>
-            <div className="text-right">
-              <p className="text-[12px] text-white/30">MIT License</p>
-              <p className="text-[12px] text-white/30 mt-1">© 2026 Zenify</p>
+            <div className="flex items-center gap-4">
+              <a
+                href="https://github.com/sponsors/hackerstudent29"
+                target="_blank"
+                rel="noreferrer"
+                className="h-9 px-4 rounded-full bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-200 text-xs font-semibold inline-flex items-center"
+              >
+                Sponsor Me
+              </a>
+              <div className="text-right">
+                <p className="text-[12px] text-white/30">MIT License</p>
+                <p className="text-[12px] text-white/30 mt-1">© 2026 Zenify</p>
+              </div>
             </div>
           </motion.div>
         </motion.main>

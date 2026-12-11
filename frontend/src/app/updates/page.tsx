@@ -371,9 +371,14 @@ export default function AndroidUpdatesPage() {
               <a href="#screenshots" className="hover:text-white transition-colors">Screenshots</a>
               <a href="#releases" className="hover:text-white transition-colors">Releases</a>
             </nav>
-            <a href={latest.apkUrl} target="_blank" rel="noreferrer" className={`${PRIMARY} !h-9 !px-4`}>
-              <Download size={14} /> Get APK
-            </a>
+            <div className="flex items-center gap-2">
+              <a href="https://github.com/sponsors/hackerstudent29" target="_blank" rel="noreferrer" className={`${GHOST} !h-9 !px-3.5 !border-rose-500/40 !bg-rose-500/15 !text-rose-200`}>
+                Sponsor
+              </a>
+              <a href={latest.apkUrl} target="_blank" rel="noreferrer" className={`${PRIMARY} !h-9 !px-4`}>
+                <Download size={14} /> Get APK
+              </a>
+            </div>
           </div>
         </header>
 
@@ -652,9 +657,12 @@ export default function AndroidUpdatesPage() {
           <div aria-hidden className="absolute inset-0" style={{ background: "radial-gradient(50% 60% at 50% 100%, rgba(244,63,94,0.35), transparent 70%)" }} />
           <motion.div initial={{ opacity: 0, y: 40 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.8 }} className="relative mx-auto max-w-3xl">
             <h2 className={`${D} text-5xl sm:text-7xl font-extrabold tracking-tight leading-none text-white`}>Install Zenify {latest.version} in two minutes</h2>
-            <p className="mx-auto mt-6 max-w-lg text-zinc-400">Scan the QR code, check the SHA-256 hash, or follow the sideload guide.</p>
+            <p className="mx-auto mt-6 max-w-xl text-zinc-400">
+              Built by one student over 10+ months (Feb–Dec 2026). Sponsorship helps keep Zenify alive, covers server maintenance, supports my college education, and helps me buy a better laptop.
+            </p>
             <div className="mt-9 flex flex-wrap justify-center gap-3">
               <Link href="/download" className={PRIMARY}>Open download page <ArrowRight size={16} /></Link>
+              <a href="https://github.com/sponsors/hackerstudent29" target="_blank" rel="noreferrer" className={GHOST}>Sponsor Solo Developer 💗</a>
             </div>
           </motion.div>
         </section>

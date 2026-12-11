@@ -109,6 +109,16 @@ export function AppMigrationNotice({
               <span>Star Repo on GitHub</span>
               <ExternalLink className="h-3 w-3 text-zinc-500" />
             </a>
+
+            <a
+              href="https://github.com/sponsors/hackerstudent29"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="h-10 px-5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-200 text-[10px] font-bold uppercase tracking-widest transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span>Sponsor Solo Student Dev</span>
+              <ExternalLink className="h-3 w-3 text-rose-300" />
+            </a>
           </div>
         </motion.aside>
       </AnimatePresence>
@@ -185,6 +195,15 @@ export function AppMigrationNotice({
           >
             <Star className="h-3.5 w-3.5 text-amber-400" />
             <span>Star ⭐</span>
+          </a>
+
+          <a
+            href="https://github.com/sponsors/hackerstudent29"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="h-9 px-4 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-200 text-[10px] font-bold uppercase tracking-widest transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <span>Sponsor 💗</span>
           </a>
         </div>
       </motion.aside>
