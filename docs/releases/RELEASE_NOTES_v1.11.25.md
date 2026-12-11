@@ -1,32 +1,35 @@
-# Zenify v1.11.25 (Stable — Build 2039)
+# Zenify v1.11.25 (Stable Release — Build 2039)
 
 **Release Date:** December 11, 2026  
 **Stability:** Stable Release  
-**Application ID:** `com.zenify.mobile`
 
 ---
 
 ## Downloads
 
-| Package | Architecture | File Size | SHA-1 |
-| --- | --- | --- | --- |
-| `zenify-v1.11.25.apk` | ARM64 (`arm64-v8a`, recommended) | **101.9 MB** (`106,814,663 bytes`) | See GitHub Release asset |
-| `zenify-v1.11.25-universal.apk` | Universal (Multi-ABI) | **142.5 MB** (`149,376,443 bytes`) | See GitHub Release asset |
+| Package | Who It's For | File Size |
+| --- | --- | --- |
+| `zenify-v1.11.25.apk` | Most modern Android phones (Recommended) | **28.9 MB** (`30,283,405 bytes`) |
+| `zenify-v1.11.25-universal.apk` | Works on all 32-bit & 64-bit ARM Android phones | **56.3 MB** (`59,059,250 bytes`) |
 
 ---
 
 ## What's New in v1.11.25
 
-### 1. Room Together V2 & Real LiveKit Hi-Fi Voice Chat
-- **8-Screen Social Listening Suite:** Hub shelves, Create Room Presets, Discover & Join Preview, Live Room Stage, Social / Listening Now / Compatibility & Group Blend, Scheduled Parties, Pass the AUX & DJ Battle, Room Wrapped (`Save Session Mix`), History & Insights, and Party Display.
-- **Hi-Fi Audio & Voice Mixing:** Exclusive room playback ownership (`enterRoomPlaybackOwnership` / `exitRoomPlaybackOwnership`), Android `RECORD_AUDIO` and `CAMERA` runtime permissions, Hi-Fi media routing (`AndroidAudioMode.normal`, `manageAudioFocus: false`) without telephone-style voice-call downsampling, Smart Voice Ducking, seekbar scrubbing, and NTP burst + post-buffer stream synchronization.
+### 1. Room Together V2 & Live Voice Chat
+- **Full 8-Screen Social Experience:** Browse the Room Hub, pick a Create Room Preset, preview rooms before joining, listen together on the Live Stage, connect with Friends & Music Compatibility, create a Group Blend, schedule parties, Pass the AUX or start a DJ Battle, save your Room Wrapped session as a playlist, and switch to Party Display.
+- **Crystal-Clear Voice Chat:** Talk with friends while keeping your music rich and full (no telephone-call sound drop), with automatic smart voice ducking, instant sync, and smooth seekbar scrubbing.
 
-### 2. Optimized Synced Lyrics & Selectable Provider Picker
-- **Lyrics Provider Picker:** Switch between `Auto`, `YouLy+`, `LRC.red`, `LRCLIB`, `SimpMusic`, `YouTube Music`, and `YouTube Subtitles` directly from the PlayerShell three-dot menu or **Settings → Playback** with instant live reload (`PlayerState.reloadLyricsWithProvider`).
-- **Auto-Advance Mobile Data Fix:** Removed the metered-connection block in `_loadLyricsForTrack` so synced lyrics load automatically on track transitions over mobile data, and tightened duration/span timing validation (`isLyricsTimingCompatible`).
+### 2. Animated Artist Video Banners & Redesigned Charts
+- **Artist Pages:** Connected Apple Music animated motion video banners with smooth full-screen fading as you scroll, plus accurate **Featured On** and **Playlists** shelves.
+- **Charts Pages:** Global, India, and City Charts now use Zenify's clean hero layout with Play, Shuffle, and Add to Queue buttons, plus Music Videos and Featured Artists sections.
 
-### 3. Home, Radio, Library, Liquid Glass & Cloud Settings Sync
-- **Home & Library Polish:** Compact single-line Home greeting, reordered discovery sections, bottom dock/mini-player clearance spacer, and removal of the main Library root search bar while retaining sticky sub-page search fields.
-- **Radio Cover Art Extraction:** Added 4-worker concurrent local thumbnail extraction and direct `Image.file` artwork rendering on the Radio device library screen.
-- **Realme Liquid Glass & Cloud Sync:** Updated default Liquid Glass styling across dock, mini-player, headers, and dropdowns with a working live Glass Customizer preview, and synchronized mobile preferences (`UserPreferences.mobileSettings`) to your account across logins.
-- **Fresh-Start Cache Reset:** Non-destructive `cache_schema = 11` migration automatically clears stale lyrics, song stream, artwork, and discovery caches on first launch while strictly preserving listening history, downloads, favorites, and playlists.
+### 3. Redesigned Home, Search, Library, Radio & Playlists
+- **Home:** Shorter greeting, cleaner section order, and extra space at the bottom so nothing hides behind the mini-player or floating dock.
+- **Search & Library:** Unified sticky search bar inside Artists, Albums, Favourites, Downloads, and Playlists, a cleaner Library home header, and a redesigned Playlist page with quick Add Songs and Import Link actions.
+- **Radio (Offline Phone Media):** Automatically loads cover artwork from your phone's local songs and videos with stable headers while scrolling.
+
+### 4. Synced Lyrics, Liquid Glass & Cloud Settings Sync
+- **Pick Your Lyrics Source:** Choose from 7 lyrics sources (**Auto**, **YouLy+**, **LRC.red**, **LRCLIB**, **SimpMusic**, **YouTube Music**, or **YouTube Subtitles**) right from the player menu or **Settings → Playback**, plus fixed automatic lyrics loading when songs change on mobile data and clearer Tamil & Arabic lyrics.
+- **Ambient Color Default & Cloud Sync:** Artist, Album, Singles, and Playlist pages now use the clean **Ambient Color** background by default (changeable anytime in Settings), and all your Settings, Profile, and Lyrics preferences automatically save to your account and locally.
+- **Liquid Glass & Fresh Start:** Smoother dock animations, custom dropdown glass & color options, a working live Glass Customizer preview, and a clean cache reset on update that keeps your history, downloads, and favorites safe.
