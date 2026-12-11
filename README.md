@@ -41,7 +41,7 @@ Stream 320kbps full-length music and 4K music videos in a **Liquid Glass, Apple 
 
 <br>
 
-[![Watch Zenify v1.11.25 Showcase Video](https://img.shields.io/badge/▶_Watch_v1.11.25_Showcase_Video-9E2339?style=for-the-badge)](https://github.com/hackerstudent29/Zenify/raw/main/assets/videos/flower%20in%20a%20hurricane.mp4) · [Explore All 21+ Screenshots on Updates](https://listenzenify.vercel.app/updates)
+[![Watch Zenify v1.11.25 Showcase Video](https://img.shields.io/badge/▶_Play_v1.11.25_Showcase_Video-9E2339?style=for-the-badge)](https://listenzenify.vercel.app/download#showcase-video) · [![See All Screenshots](https://img.shields.io/badge/See_All_21_Screenshots-18181B?style=for-the-badge)](https://listenzenify.vercel.app/updates#screenshots)
 
 </div>
 

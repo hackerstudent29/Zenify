@@ -12,6 +12,7 @@ export interface AppScreenshot {
   caption: string;
   category: Exclude<ScreenshotCategory, "All">;
   featured?: boolean;
+  landscape?: boolean;
 }
 
 export interface AppUpdatePost {
@@ -143,6 +144,7 @@ export const APP_SCREENSHOTS: AppScreenshot[] = [
     caption: "Full-screen 16:9 music video with floating syllable-synced lyric captions.",
     category: "Video & Landscape",
     featured: true,
+    landscape: true,
   },
   {
     id: "v11125-landscape-player",
@@ -150,6 +152,7 @@ export const APP_SCREENSHOTS: AppScreenshot[] = [
     title: "1080p Landscape Video Theater",
     caption: "Full-screen video controls with ±10s seek, quality selector, and zero ads.",
     category: "Video & Landscape",
+    landscape: true,
   },
   {
     id: "v11125-liquid-glass",
@@ -187,122 +190,6 @@ export const APP_SCREENSHOTS: AppScreenshot[] = [
     title: "Replay & Listening Insights",
     caption: "Track listening minutes, streaks, top artists, and play stats across Week, Month, Year & All Time.",
     category: "Sound Atlas & FX",
-  },
-  {
-    id: "hero-player",
-    src: "/images/app/hero_player.jpg",
-    title: "Now Playing (Hi-Res)",
-    caption: "320kbps Clean CDN audio, dynamic artwork bleed, and instant Song ↔ Music Video toggle.",
-    category: "Player & Lyrics",
-    featured: true,
-  },
-  {
-    id: "hero-lyrics",
-    src: "/images/app/hero_lyrics.jpg",
-    title: "Syllable-Synced Lyrics",
-    caption: "Sub-second karaoke lyrics in 50+ languages with Catamaran Tamil & SF Pro typography.",
-    category: "Player & Lyrics",
-    featured: true,
-  },
-  {
-    id: "hero-video",
-    src: "/images/app/hero_video.jpg",
-    title: "16:9 Music Video Theater",
-    caption: "Seamless portrait-to-video switching with background playback and offline .mp4 saving.",
-    category: "Video & Landscape",
-    featured: true,
-  },
-  {
-    id: "feature-landscape-lyrics",
-    src: "/images/app/feature_landscape_lyrics.jpg",
-    title: "Landscape Video Lyrics & Syncer",
-    caption: "Full-screen landscape video with frosted-glass - 0.0s + live timing syncer.",
-    category: "Video & Landscape",
-  },
-  {
-    id: "feature-landscape-player",
-    src: "/images/app/feature_landscape_player.jpg",
-    title: "Immersive Landscape Player",
-    caption: "System-bar-free 90° rotation with swipe-to-skip gestures, ±10s seek, and fit/fill zoom.",
-    category: "Video & Landscape",
-  },
-  {
-    id: "feature-video-fullscreen",
-    src: "/images/app/feature_video_fullscreen.jpg",
-    title: "4K Video Fullscreen",
-    caption: "Hardware SurfaceTexture rendering up to 4K 60fps with zero ads.",
-    category: "Video & Landscape",
-  },
-  {
-    id: "feature-liquid-glass",
-    src: "/images/app/feature_liquid_glass.jpg",
-    title: "Liquid Glass Interface",
-    caption: "Frosted translucent sheets, floating dock, and responsive spring physics.",
-    category: "Player & Lyrics",
-  },
-  {
-    id: "feature-bleed-artwork",
-    src: "/images/app/feature_bleed_artwork.jpg",
-    title: "Dynamic Bleed Artwork",
-    caption: "Custom artmesh.frag shader adapting ambient colors from every album cover.",
-    category: "Player & Lyrics",
-  },
-  {
-    id: "hero-album",
-    src: "/images/app/hero_album.jpg",
-    title: "Album & Soundtrack View",
-    caption: "Accurate movie soundtrack metadata, Song Credits, and persistent MiniPlayer.",
-    category: "Player & Lyrics",
-  },
-  {
-    id: "feature-sound-atlas",
-    src: "/images/app/feature_sound_atlas.jpg",
-    title: "Sound Atlas (177 Countries)",
-    caption: "Explore regional charts, 76 global music cities, and local scenes on an interactive globe.",
-    category: "Sound Atlas & FX",
-    featured: true,
-  },
-  {
-    id: "feature-studio-fx",
-    src: "/images/app/feature_studio_fx.jpg",
-    title: "Native Studio FX DSP",
-    caption: "Hardware-accelerated 16-bit PCM 3-band EQ, 8D spatial panning, and reverb.",
-    category: "Sound Atlas & FX",
-  },
-  {
-    id: "feature-crossfade",
-    src: "/images/app/feature_crossfade.jpg",
-    title: "20 DJ Crossfade Styles",
-    caption: "Dual-buffer gapless transitions from 1s to 12s powered by Media3 ExoPlayer 1.9.2.",
-    category: "Sound Atlas & FX",
-  },
-  {
-    id: "feature-downloads",
-    src: "/images/app/feature_downloads.jpg",
-    title: "Offline Audio & Video",
-    caption: "Save full-length tracks and .mp4 music videos locally for offline listening.",
-    category: "Sound Atlas & FX",
-  },
-  {
-    id: "feature-room-hub",
-    src: "/images/app/feature_room_hub.jpg",
-    title: "Room Together Hub",
-    caption: "Host or join synchronized listening rooms for up to 100 listeners via 6-char codes.",
-    category: "Room Together",
-  },
-  {
-    id: "feature-room-live",
-    src: "/images/app/feature_room_live.jpg",
-    title: "Live Synced Room",
-    caption: "Collaborative queue, floating reactions, live chat, and timestamped Story Moments.",
-    category: "Room Together",
-  },
-  {
-    id: "feature-artist-page",
-    src: "/images/app/feature_artist_page.jpg",
-    title: "Verified Artist Profiles",
-    caption: "Complete discographies, singles, albums, and top tracks with instant playback.",
-    category: "Player & Lyrics",
   },
 ];
 
@@ -378,9 +265,9 @@ export const APP_UPDATE_POSTS: AppUpdatePost[] = [
       "Applied storage & battery optimizations across audio, video, and artwork caches, plus fixed modal sheet layering and Crossfade settings overflows.",
     ],
     screenshots: [
-      "/images/app/feature_crossfade.jpg",
-      "/images/app/hero_lyrics.jpg",
-      "/images/app/feature_bleed_artwork.jpg",
+      "/images/app/v11125_crossfade_curve.jpg",
+      "/images/app/v11125_lyrics_peaches.jpg",
+      "/images/app/v11125_player_espresso.jpg",
     ],
   },
   {
@@ -415,9 +302,9 @@ export const APP_UPDATE_POSTS: AppUpdatePost[] = [
       "Fixed false OTA update prompt on current Build 2037 and added Star Repo on GitHub button to the update sheet.",
     ],
     screenshots: [
-      "/images/app/hero_player.jpg",
-      "/images/app/feature_landscape_lyrics.jpg",
-      "/images/app/feature_bleed_artwork.jpg",
+      "/images/app/v11125_player_hurricane.jpg",
+      "/images/app/v11125_landscape_lyrics.jpg",
+      "/images/app/v11125_replay_insights.jpg",
     ],
   },
   {
@@ -448,8 +335,8 @@ export const APP_UPDATE_POSTS: AppUpdatePost[] = [
       "Kept Dock & MiniPlayer persistent across Credits, View Lyrics, Artist, and Album pages with unified bottom scroll clearance.",
     ],
     screenshots: [
-      "/images/app/hero_album.jpg",
-      "/images/app/feature_downloads.jpg",
+      "/images/app/v11125_album_ambient.jpg",
+      "/images/app/v11125_radio_offline.jpg",
     ],
   },
   {
@@ -472,7 +359,7 @@ export const APP_UPDATE_POSTS: AppUpdatePost[] = [
     fixes: [
       "Instant tap-to-play from Search History without triggering redundant re-searches.",
     ],
-    screenshots: ["/images/app/feature_queue.jpg"],
+    screenshots: ["/images/app/v11125_search_results.jpg"],
   },
   {
     id: "v1.1.20",
@@ -495,8 +382,8 @@ export const APP_UPDATE_POSTS: AppUpdatePost[] = [
       "Eliminated playback stalls across regional and live streams.",
     ],
     screenshots: [
-      "/images/app/feature_sound_atlas.jpg",
-      "/images/app/feature_room_live.jpg",
+      "/images/app/v11125_sound_atlas.jpg",
+      "/images/app/v11125_replay_insights.jpg",
     ],
   },
 ];
