@@ -37,7 +37,11 @@ Stream 320kbps full-length music and 4K music videos in a **Liquid Glass, Apple 
 
 <br>
 
-<img src="assets/screenshots/hero_showcase.png" alt="Zenify for Android — Apple Music–style Now Playing, Album View, 4K Music Video, and Synced Lyrics" width="760">
+<img src="assets/screenshots/v11125_home.jpg" alt="Zenify v1.11.25 Home" width="180">&nbsp;&nbsp;<img src="assets/screenshots/v11125_player_hurricane.jpg" alt="Zenify v1.11.25 Now Playing" width="180">&nbsp;&nbsp;<img src="assets/screenshots/v11125_lyrics_peaches.jpg" alt="Zenify v1.11.25 Synced Lyrics" width="180">&nbsp;&nbsp;<img src="assets/screenshots/v11125_artist_olivia.jpg" alt="Zenify v1.11.25 Artist View" width="180">
+
+<br>
+
+[![Watch Zenify v1.11.25 Showcase Video](https://img.shields.io/badge/▶_Watch_v1.11.25_Showcase_Video-9E2339?style=for-the-badge)](https://github.com/hackerstudent29/Zenify/raw/main/assets/videos/flower%20in%20a%20hurricane.mp4) · [Explore All 21+ Screenshots on Updates](https://listenzenify.vercel.app/updates)
 
 </div>
 
