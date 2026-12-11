@@ -512,51 +512,62 @@ export default function DownloadPage() {
           </Section>
 
           {/* v1.11.25 Showcase Video & Screenshots */}
-          <Section title="Zenify v1.11.25 in Action">
-            <div className="space-y-6 pt-4">
-              <div className="rounded-2xl overflow-hidden border border-white/10 bg-black/60 shadow-2xl">
-                <video
-                  src="/videos/zenify-showcase.mp4"
-                  controls
-                  autoPlay
-                  muted
-                  loop
-                  playsInline
-                  poster="/images/app/v11125_player_hurricane.jpg"
-                  className="w-full max-h-[540px] object-contain bg-black"
-                />
-              </div>
+          <div id="showcase-video" className="scroll-mt-24">
+            <Section title="Zenify v1.11.25 in Action">
+              <div className="space-y-6 pt-4">
+                <div className="rounded-2xl overflow-hidden border border-white/10 bg-black/80 shadow-2xl p-2 sm:p-4 flex justify-center">
+                  <video
+                    src="/videos/zenify-showcase.mp4"
+                    controls
+                    autoPlay
+                    muted
+                    loop
+                    playsInline
+                    poster="/images/app/v11125_player_hurricane.jpg"
+                    className="w-auto max-w-full max-h-[82vh] rounded-xl object-contain bg-black"
+                  />
+                </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {[
-                  { src: "/images/app/v11125_home.jpg", label: "Redesigned Home" },
-                  { src: "/images/app/v11125_player_hurricane.jpg", label: "Now Playing" },
-                  { src: "/images/app/v11125_lyrics_peaches.jpg", label: "Synced Lyrics" },
-                  { src: "/images/app/v11125_artist_olivia.jpg", label: "Artist View" },
-                  { src: "/images/app/v11125_chart_usa.jpg", label: "Top Charts" },
-                  { src: "/images/app/v11125_liquid_glass.jpg", label: "Liquid Glass" },
-                  { src: "/images/app/v11125_studio_fx.jpg", label: "Studio FX" },
-                  { src: "/images/app/v11125_sound_atlas.jpg", label: "Sound Atlas" },
-                ].map((shot) => (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {[
+                    { src: "/images/app/v11125_home.jpg", label: "Redesigned Home" },
+                    { src: "/images/app/v11125_player_hurricane.jpg", label: "Now Playing" },
+                    { src: "/images/app/v11125_lyrics_peaches.jpg", label: "Synced Lyrics" },
+                    { src: "/images/app/v11125_artist_olivia.jpg", label: "Artist View" },
+                    { src: "/images/app/v11125_chart_usa.jpg", label: "Top Charts" },
+                    { src: "/images/app/v11125_liquid_glass.jpg", label: "Liquid Glass" },
+                    { src: "/images/app/v11125_studio_fx.jpg", label: "Studio FX" },
+                    { src: "/images/app/v11125_sound_atlas.jpg", label: "Sound Atlas" },
+                  ].map((shot) => (
+                    <Link
+                      key={shot.src}
+                      href="/updates#screenshots"
+                      className="group rounded-xl overflow-hidden border border-white/10 bg-zinc-900/50 hover:border-brand/40 transition-colors"
+                    >
+                      <img
+                        src={shot.src}
+                        alt={shot.label}
+                        loading="lazy"
+                        className="w-full h-auto object-cover"
+                      />
+                      <div className="px-2.5 py-2 text-[11px] font-medium text-zinc-300 group-hover:text-white truncate">
+                        {shot.label}
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+
+                <div className="flex justify-center pt-1">
                   <Link
-                    key={shot.src}
-                    href="/updates"
-                    className="group rounded-xl overflow-hidden border border-white/10 bg-zinc-900/50 hover:border-brand/40 transition-colors"
+                    href="/updates#screenshots"
+                    className="h-10 px-5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-brand text-[11px] font-bold uppercase tracking-widest transition-all active:scale-95 inline-flex items-center justify-center gap-2"
                   >
-                    <img
-                      src={shot.src}
-                      alt={shot.label}
-                      loading="lazy"
-                      className="w-full h-auto object-cover"
-                    />
-                    <div className="px-2.5 py-2 text-[11px] font-medium text-zinc-300 group-hover:text-white truncate">
-                      {shot.label}
-                    </div>
+                    <span>See All 21 Screenshots</span>
                   </Link>
-                ))}
+                </div>
               </div>
-            </div>
-          </Section>
+            </Section>
+          </div>
 
           {/* Technical Specifications Table */}
           <Section title="Technical Package Information">

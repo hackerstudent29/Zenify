@@ -225,11 +225,14 @@ function Gallery({ onOpen }: { onOpen: (id: string) => void }) {
   const midY = useTransform(scrollYProgress, [0, 1], [-25, 25]);
   const rightY = useTransform(scrollYProgress, [0, 1], [55, -55]);
 
+  const landscapeShots = useMemo(() => shots.filter((s) => s.landscape), [shots]);
+  const portraitShots = useMemo(() => shots.filter((s) => !s.landscape), [shots]);
+
   const lanes = useMemo(() => {
     const l: AppScreenshot[][] = [[], [], []];
-    shots.forEach((s, i) => l[i % 3].push(s));
+    portraitShots.forEach((s, i) => l[i % 3].push(s));
     return l;
-  }, [shots]);
+  }, [portraitShots]);
 
   const laneMotion = [leftY, midY, rightY];
 
@@ -268,6 +271,35 @@ function Gallery({ onOpen }: { onOpen: (id: string) => void }) {
           })}
         </div>
       </div>
+
+      {landscapeShots.length > 0 && (
+        <div className="space-y-6 mb-10">
+          {landscapeShots.map((s) => (
+            <motion.button
+              key={s.id}
+              type="button"
+              onClick={() => onOpen(s.id)}
+              initial={{ opacity: 0, y: 24 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: "-60px" }}
+              whileHover={{ y: -4 }}
+              transition={{ duration: 0.45 }}
+              className="group block w-full text-left rounded-2xl border border-white/10 bg-white/[0.02] p-3 hover:border-rose-500/50 transition-colors cursor-pointer"
+            >
+              <div className="relative overflow-hidden rounded-xl bg-zinc-950">
+                <img src={s.src} alt={s.title} loading="lazy" className="w-full h-auto block" />
+                <span className="absolute top-3 left-3 rounded-full bg-black/75 backdrop-blur px-3 py-1 text-[11px] font-semibold text-zinc-200 border border-white/10">
+                  {s.category}
+                </span>
+              </div>
+              <p className="mt-3 text-base font-bold text-white group-hover:text-rose-400 transition-colors">
+                {s.title}
+              </p>
+              <p className="mt-1 text-xs text-zinc-400 leading-relaxed">{s.caption}</p>
+            </motion.button>
+          ))}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-start">
         {lanes.map((lane, laneIdx) => (
