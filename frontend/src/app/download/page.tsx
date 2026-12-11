@@ -628,7 +628,7 @@ export default function DownloadPage() {
             <p className="text-xs sm:text-sm text-zinc-400 max-w-md mx-auto">
               Download the APK package right now and start listening to millions of ad-free tracks with high fidelity.
             </p>
-            <div className="pt-2 flex justify-center">
+            <div className="pt-2 flex flex-wrap justify-center gap-3">
               <a
                 href={apkDownloadUrl}
                 target="_blank"
@@ -637,6 +637,15 @@ export default function DownloadPage() {
               >
                 <Download size={16} className="text-brand" />
                 <span>Download Zenify APK ({latestRelease.version})</span>
+              </a>
+              <a
+                href="https://github.com/sponsors/hackerstudent29"
+                target="_blank"
+                rel="noreferrer"
+                className="h-11 px-6 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white text-xs font-bold uppercase tracking-widest transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Sparkles size={15} className="text-rose-400" />
+                <span>Sponsor on GitHub</span>
               </a>
             </div>
           </motion.div>

@@ -21,6 +21,9 @@ Stream 320kbps full-length music and 4K music videos in a **Liquid Glass, Apple 
   <a href="LICENSE">
     <img src="assets/badges/badge_license.svg" alt="MIT License" height="26">
   </a>
+  <a href="https://github.com/sponsors/hackerstudent29">
+    <img src="https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Sponsor hackerstudent29" height="26">
+  </a>
 </p>
 
 <p>
@@ -56,7 +59,7 @@ Stream 320kbps full-length music and 4K music videos in a **Liquid Glass, Apple 
 
 ---
 
-> **Help Zenify Reach a Global Audience:** If you love Zenify, please **star this repository** and **share the app with your friends, family, and music communities** around the world.
+> **Help Zenify Reach a Global Audience:** If you love Zenify, please **star this repository**, **share the app with your friends and music communities**, or **[Sponsor the Solo Developer](https://github.com/sponsors/hackerstudent29)** to support ongoing development.
 
 ---
 
