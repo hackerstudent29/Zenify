@@ -33,9 +33,8 @@ async function main() {
     });
 
     try {
-        const response = await s3Client.send(command);
-        console.log('Successfully set CORS policy on R2 bucket:', config.R2_BUCKET_NAME);
-        console.log('Response:', response);
+        await s3Client.send(command);
+        console.log('Successfully set CORS policy on configured R2 bucket.');
     } catch (error) {
         console.error('Failed to set CORS policy:', error);
     }
