@@ -150,6 +150,7 @@ model UserPreferences {
   defaultRoomMode     String   @default("dj") @map("default_room_mode")
   whoCanInvite        String   @default("everyone") @map("who_can_invite")
   autoHideDetails     Boolean  @default(true) @map("auto_hide_details")
+  mobileSettings      Json?    @map("mobile_settings")
   syncTimestamps      Json?    @map("sync_timestamps")
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
@@ -1360,3 +1361,51 @@ model UserLyricsSync {
   @@map("user_lyrics_sync")
 }
 
+
+model TogetherFriendship {
+  senderId String @db.VarChar(64)
+  receiverId String @db.VarChar(64)
+  status String @default("PENDING") @db.VarChar(16)
+  createdAt DateTime @default(now())
+  @@id([senderId, receiverId])
+  @@index([receiverId, status])
+}
+
+model TogetherFollow {
+  followerId String @db.VarChar(64)
+  followedId String @db.VarChar(64)
+  createdAt DateTime @default(now())
+  @@id([followerId, followedId])
+  @@index([followedId])
+}
+
+model TogetherParty {
+  id String @id @default(uuid())
+  hostId String @db.VarChar(64)
+  name String @db.VarChar(100)
+  mode String @db.VarChar(16)
+  startsAt DateTime
+  durationMinutes Int
+  status String @default("UPCOMING") @db.VarChar(16)
+  roomCode String? @db.VarChar(12)
+  createdAt DateTime @default(now())
+  @@index([hostId, startsAt])
+}
+
+model TogetherPartyInvite {
+  partyId String
+  userId String @db.VarChar(64)
+  status String @default("PENDING") @db.VarChar(16)
+  createdAt DateTime @default(now())
+  @@id([partyId, userId])
+  @@index([userId, status])
+}
+
+model TogetherQueueVote {
+  roomCode String @db.VarChar(12)
+  itemId String @db.VarChar(128)
+  userId String @db.VarChar(64)
+  createdAt DateTime @default(now())
+  @@id([roomCode, itemId, userId])
+  @@index([roomCode, itemId])
+}
