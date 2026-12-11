@@ -26,6 +26,11 @@ export const isPublicRoute = (pathname?: string | null): boolean => {
     current.startsWith("/privacy") ||
     current.startsWith("/updates") ||
     current.startsWith("/download") ||
+    current.startsWith("/android") ||
+    current.startsWith("/app") ||
+    current.startsWith("/faq") ||
+    current.startsWith("/features") ||
+    current.startsWith("/videos") ||
     current.startsWith("/about") ||
     current.startsWith("/creator") ||
     
