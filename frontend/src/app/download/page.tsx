@@ -215,11 +215,11 @@ export default function DownloadPage() {
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2 text-[11px] text-zinc-400">
                   <div className="flex flex-col">
                     <span className="text-zinc-500 uppercase font-bold tracking-wider text-[9px]">Version</span>
-                    <span className="text-white font-medium">v1.1.22 (Build 2036)</span>
+                    <span className="text-white font-medium">v1.11.25 (Stable · Build 2039)</span>
                   </div>
                   <div className="flex flex-col">
                     <span className="text-zinc-500 uppercase font-bold tracking-wider text-[9px]">Package Size</span>
-                    <span className="text-white font-medium">16.2 MB (ARM64)</span>
+                    <span className="text-white font-medium">28.9 MB (ARM64)</span>
                   </div>
                   <div className="flex flex-col">
                     <span className="text-zinc-500 uppercase font-bold tracking-wider text-[9px]">Compatibility</span>
@@ -338,7 +338,7 @@ export default function DownloadPage() {
                     <h3 className="text-base font-semibold text-white mt-1">Notification or Files</h3>
                   </div>
                   <p className="text-[14px] leading-relaxed text-zinc-400">
-                    Once the 16.2 MB download completes, tap <strong className="text-white">Open</strong> from your notification drawer, or launch your phone&apos;s <strong className="text-white">Files</strong> / <strong className="text-white">Downloads</strong> application and tap <code className="px-1.5 py-0.5 rounded bg-white/10 text-white text-xs">zenify.apk</code>.
+                    Once the 28.9 MB download completes, tap <strong className="text-white">Open</strong> from your notification drawer, or launch your phone&apos;s <strong className="text-white">Files</strong> / <strong className="text-white">Downloads</strong> application and tap <code className="px-1.5 py-0.5 rounded bg-white/10 text-white text-xs">zenify.apk</code>.
                   </p>
                 </div>
 
@@ -451,61 +451,61 @@ export default function DownloadPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 py-4">
               <div className="p-5 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-2">
                 <div className="flex items-center gap-2.5 text-brand font-bold text-sm">
-                  <Music size={18} />
-                  <span>320kbps Akamai CDN Audio</span>
+                  <Users size={18} />
+                  <span>Room Together V2 &amp; Live Voice</span>
                 </div>
                 <p className="text-xs text-zinc-400 leading-relaxed">
-                  High-bitrate, crystal clear sound resolved directly from low-latency content delivery networks. Instant seeking and zero buffering.
-                </p>
-              </div>
-
-              <div className="p-5 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-2">
-                <div className="flex items-center gap-2.5 text-brand font-bold text-sm">
-                  <Sliders size={18} />
-                  <span>Hardware Audio FX & 8D</span>
-                </div>
-                <p className="text-xs text-zinc-400 leading-relaxed">
-                  Native 3-band parametric equalizer, dynamic bass boost, spatial 8D headphone rotation, and speed/pitch warper.
+                  Full 8-screen social listening experience with crystal-clear Hi-Fi voice chat, smart voice ducking, Pass the AUX, DJ Battle, Group Blend, and Room Wrapped.
                 </p>
               </div>
 
               <div className="p-5 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-2">
                 <div className="flex items-center gap-2.5 text-brand font-bold text-sm">
                   <Mic2 size={18} />
-                  <span>Syllable-Synced Karaoke Lyrics</span>
+                  <span>Selectable Synced Lyrics (50+ Languages)</span>
                 </div>
                 <p className="text-xs text-zinc-400 leading-relaxed">
-                  Real-time karaoke highlighting with automatic instrumental break indicators across multilingual releases (Tamil, Hindi, English & more).
+                  Word-by-word karaoke highlighting with 7 selectable lyrics sources right from the player menu, plus crisp Tamil Sangam, Arabic, and SF Pro typography.
+                </p>
+              </div>
+
+              <div className="p-5 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-2">
+                <div className="flex items-center gap-2.5 text-brand font-bold text-sm">
+                  <Sparkles size={18} />
+                  <span>Liquid Glass &amp; Animated Banners</span>
+                </div>
+                <p className="text-xs text-zinc-400 leading-relaxed">
+                  Animated Apple Music motion video banners on Artist pages, Ambient Color default backdrops, custom Liquid Glass presets, and Cloud Settings Sync across logins.
+                </p>
+              </div>
+
+              <div className="p-5 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-2">
+                <div className="flex items-center gap-2.5 text-brand font-bold text-sm">
+                  <Sliders size={18} />
+                  <span>Studio FX &amp; 22+ Adaptive Crossfades</span>
+                </div>
+                <p className="text-xs text-zinc-400 leading-relaxed">
+                  Real-time 3-band EQ, 8D spatial audio, Night Mode, and 22+ DJ transition curves with live curve previews in Settings.
                 </p>
               </div>
 
               <div className="p-5 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-2">
                 <div className="flex items-center gap-2.5 text-brand font-bold text-sm">
                   <HardDrive size={18} />
-                  <span>Offline Cache & Local Files</span>
+                  <span>Radio &amp; Offline Device Library</span>
                 </div>
                 <p className="text-xs text-zinc-400 leading-relaxed">
-                  Cache tracks for offline listening on planes or commutes, or play your personal device MP3/FLAC collection privately without uploads.
-                </p>
-              </div>
-
-              <div className="p-5 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-2">
-                <div className="flex items-center gap-2.5 text-brand font-bold text-sm">
-                  <Users size={18} />
-                  <span>Room Together & Live Voice</span>
-                </div>
-                <p className="text-xs text-zinc-400 leading-relaxed">
-                  Host persistent real-time listening rooms with LiveKit spatial voice chat, synced karaoke lyrics, reactions, pinned moments, song requests, and PNG recaps.
+                  Play your local phone songs and videos with automatic cover artwork extraction, isolated Offline Favourites, and zero internet usage.
                 </p>
               </div>
 
               <div className="p-5 rounded-xl bg-white/[0.03] border border-white/[0.06] space-y-2">
                 <div className="flex items-center gap-2.5 text-brand font-bold text-sm">
                   <Radio size={18} />
-                  <span>SF Pro & Dynamic Island</span>
+                  <span>Sound Atlas &amp; 4K Video Theater</span>
                 </div>
                 <p className="text-xs text-zinc-400 leading-relaxed">
-                  Bundled native SF Pro typography, Dynamic Island live ticker notifications, redesigned Search, and spring-animated OTP & Onboarding sheets.
+                  Explore trending music across 177 countries and 76 global cities, and switch effortlessly between 320kbps audio and 16:9 music videos.
                 </p>
               </div>
             </div>

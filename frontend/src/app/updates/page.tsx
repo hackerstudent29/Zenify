@@ -42,28 +42,8 @@ const BTN_BASE = "h-11 px-6 rounded-full text-sm font-semibold transition-all ac
 const PRIMARY = `${BTN_BASE} bg-rose-500 hover:bg-rose-400 text-white shadow-[0_0_40px_-8px_rgba(244,63,94,0.9)]`;
 const GHOST = `${BTN_BASE} bg-white/[0.05] hover:bg-white/[0.1] border border-white/12 text-zinc-100`;
 
-/* ── Vertical marquee column used behind the hero ── */
-function MarqueeColumn({ shots, reverse, duration }: { shots: AppScreenshot[]; reverse?: boolean; duration: number }) {
-  const list = [...shots, ...shots];
-  return (
-    <div className="w-40 sm:w-52 shrink-0 overflow-hidden">
-      <motion.div
-        className="flex flex-col gap-4"
-        animate={{ y: reverse ? ["-50%", "0%"] : ["0%", "-50%"] }}
-        transition={{ duration, ease: "linear", repeat: Infinity }}
-      >
-        {list.map((s, i) => (
-          <img key={`${s.id}-${i}`} src={s.src} alt="" aria-hidden loading="lazy" className="w-full h-auto rounded-2xl border border-white/10" />
-        ))}
-      </motion.div>
-    </div>
-  );
-}
-
-/* ── Interactive Scrollytelling Chapter Stage ── */
+/* ── Interactive Chapter Stage (zero scroll-jacking) ── */
 function Story({ onOpen }: { onOpen: (id: string) => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
   const [chapter, setChapter] = useState(0);
   const [frame, setFrame] = useState(0);
 
@@ -75,139 +55,135 @@ function Story({ onOpen }: { onOpen: (id: string) => void }) {
     []
   );
 
-  useMotionValueEvent(scrollYProgress, "change", (v) => {
-    const n = CHAPTERS.length;
-    const p = Math.min(0.999, Math.max(0, v)) * n;
-    const ch = Math.floor(p);
-    setChapter(ch);
-    setFrame(Math.floor((p - ch) * shotsByChapter[ch].length));
-  });
-
-  const phoneY = useTransform(scrollYProgress, [0, 1], [18, -18]);
-  const phoneScale = useTransform(scrollYProgress, [0, 0.5, 1], [0.96, 1.02, 0.98]);
-  const shot = shotsByChapter[chapter][frame] ?? shotsByChapter[chapter][0];
+  const chapterShots = shotsByChapter[chapter];
+  const shot = chapterShots[frame % chapterShots.length] ?? chapterShots[0];
   const chapterGlows = [
-    "rgba(244,63,94,0.30)",
-    "rgba(168,85,247,0.26)",
-    "rgba(249,115,22,0.24)",
-    "rgba(56,189,248,0.24)",
+    "rgba(244,63,94,0.26)",
+    "rgba(168,85,247,0.22)",
+    "rgba(249,115,22,0.20)",
+    "rgba(56,189,248,0.20)",
   ];
 
   return (
-    <section ref={ref} id="story" className="relative" style={{ height: `${CHAPTERS.length * 105}vh` }}>
-      <div className="sticky top-0 h-screen flex items-center overflow-hidden">
-        <motion.div
-          aria-hidden
-          animate={{
-            background: `radial-gradient(640px circle at 70% 50%, ${chapterGlows[chapter]}, transparent 70%)`,
-          }}
-          transition={{ duration: 0.7 }}
-          className="absolute inset-0 pointer-events-none"
-        />
+    <section id="story" className="relative py-20 sm:py-28 overflow-hidden scroll-mt-16">
+      <div
+        aria-hidden
+        style={{
+          background: `radial-gradient(640px circle at 70% 50%, ${chapterGlows[chapter]}, transparent 70%)`,
+        }}
+        className="absolute inset-0 pointer-events-none transition-all duration-500"
+      />
 
-        <div className="relative mx-auto max-w-6xl w-full px-5 grid lg:grid-cols-12 gap-10 items-center">
-          <div className="lg:col-span-6 space-y-6">
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-bold uppercase tracking-[0.22em] text-rose-400">
-                Chapter 0{chapter + 1} / 0{CHAPTERS.length}
-              </span>
-              <div className="flex items-end gap-0.5 h-3.5" aria-hidden>
-                {[0.5, 1, 0.7, 0.9, 0.6].map((h, idx) => (
-                  <motion.span
-                    key={idx}
-                    className="w-0.5 rounded-full bg-rose-500"
-                    animate={{ height: [`${h * 6}px`, `${h * 14}px`, `${h * 6}px`] }}
-                    transition={{ duration: 0.9 + idx * 0.15, repeat: Infinity, ease: "easeInOut" }}
-                  />
-                ))}
-              </div>
-            </div>
+      <div className="relative mx-auto max-w-6xl w-full px-5 grid lg:grid-cols-12 gap-10 items-center">
+        <div className="lg:col-span-6 space-y-6">
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-bold uppercase tracking-[0.22em] text-rose-400">
+              Chapter 0{chapter + 1} / 0{CHAPTERS.length}
+            </span>
+          </div>
 
-            <div className="min-h-[210px] sm:min-h-[230px]">
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={chapter}
-                  initial={{ opacity: 0, y: 24, filter: "blur(6px)" }}
-                  animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                  exit={{ opacity: 0, y: -20, filter: "blur(6px)" }}
-                  transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+          <div className="min-h-[180px] sm:min-h-[200px]">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={chapter}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.25 }}
+              >
+                <p className="text-xs font-semibold uppercase tracking-widest text-zinc-400">
+                  {CHAPTERS[chapter].cat}
+                </p>
+                <h2 className={`${D} mt-2.5 text-4xl sm:text-5xl font-extrabold tracking-tight leading-[1.04] text-white`}>
+                  {CHAPTERS[chapter].title}
+                </h2>
+                <p className="mt-4 max-w-md text-sm sm:text-base text-zinc-400 leading-relaxed">
+                  {CHAPTERS[chapter].text}
+                </p>
+              </motion.div>
+            </AnimatePresence>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">
+            {CHAPTERS.map((c, i) => {
+              const active = i === chapter;
+              return (
+                <button
+                  key={c.cat}
+                  type="button"
+                  onClick={() => {
+                    setChapter(i);
+                    setFrame(0);
+                  }}
+                  className={`text-left rounded-xl px-3 py-2.5 border transition-all cursor-pointer ${
+                    active
+                      ? "bg-rose-500/15 border-rose-500/50 text-white"
+                      : "bg-white/[0.03] border-white/10 text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.06]"
+                  }`}
                 >
-                  <p className="text-xs font-semibold uppercase tracking-widest text-zinc-400">
-                    {CHAPTERS[chapter].cat}
-                  </p>
-                  <h2 className={`${D} mt-2.5 text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.02] text-white`}>
-                    {CHAPTERS[chapter].title}
-                  </h2>
-                  <p className="mt-4 max-w-md text-sm sm:text-base text-zinc-400 leading-relaxed">
-                    {CHAPTERS[chapter].text}
-                  </p>
-                </motion.div>
-              </AnimatePresence>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">
-              {CHAPTERS.map((c, i) => {
-                const active = i === chapter;
-                return (
-                  <button
-                    key={c.cat}
-                    type="button"
-                    onClick={() => {
-                      setChapter(i);
-                      setFrame(0);
-                    }}
-                    className={`text-left rounded-xl px-3 py-2.5 border transition-all cursor-pointer ${
-                      active
-                        ? "bg-rose-500/15 border-rose-500/50 text-white"
-                        : "bg-white/[0.03] border-white/10 text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.06]"
-                    }`}
-                  >
-                    <span className="block text-[10px] font-bold uppercase tracking-widest text-rose-400">
-                      0{i + 1}
-                    </span>
-                    <span className="block mt-0.5 text-xs font-semibold truncate">{c.cat}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="lg:col-span-6 flex justify-center">
-            <motion.button
-              type="button"
-              onClick={() => onOpen(shot.id)}
-              style={{ y: phoneY, scale: phoneScale }}
-              whileHover={{ scale: 1.03 }}
-              transition={{ type: "spring", stiffness: 120, damping: 18 }}
-              className="group relative cursor-pointer focus:outline-none"
-            >
-              <div className="relative rounded-[2.2rem] border border-white/15 bg-zinc-950/90 p-2.5 shadow-[0_40px_120px_-30px_rgba(244,63,94,0.45)]">
-                <AnimatePresence mode="wait">
-                  <motion.img
-                    key={shot.id}
-                    src={shot.src}
-                    alt={shot.title}
-                    initial={{ opacity: 0, scale: 0.96 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.96 }}
-                    transition={{ duration: 0.35 }}
-                    className="max-h-[60vh] w-auto h-auto rounded-[1.7rem] block"
-                  />
-                </AnimatePresence>
-                <div className="mt-2.5 flex items-center justify-between gap-3 px-2 pb-1 text-left">
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-white truncate group-hover:text-rose-400 transition-colors">
-                      {shot.title}
-                    </p>
-                    <p className="text-[11px] text-zinc-500 truncate">{shot.category}</p>
-                  </div>
-                  <span className="shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-semibold text-zinc-200">
-                    Expand
+                  <span className="block text-[10px] font-bold uppercase tracking-widest text-rose-400">
+                    0{i + 1}
                   </span>
-                </div>
-              </div>
-            </motion.button>
+                  <span className="block mt-0.5 text-xs font-semibold truncate">{c.cat}</span>
+                </button>
+              );
+            })}
           </div>
+
+          {chapterShots.length > 1 && (
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setFrame((f) => (f - 1 + chapterShots.length) % chapterShots.length)}
+                className="h-8 px-3 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs text-zinc-300 cursor-pointer"
+              >
+                Prev Screen
+              </button>
+              <button
+                type="button"
+                onClick={() => setFrame((f) => (f + 1) % chapterShots.length)}
+                className="h-8 px-3 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs text-zinc-300 cursor-pointer"
+              >
+                Next Screen ({(frame % chapterShots.length) + 1}/{chapterShots.length})
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="lg:col-span-6 flex justify-center">
+          <button
+            type="button"
+            onClick={() => onOpen(shot.id)}
+            className="group relative cursor-pointer focus:outline-none transition-transform hover:scale-[1.02]"
+          >
+            <div className="relative rounded-[2.2rem] border border-white/15 bg-zinc-950/90 p-2.5 shadow-[0_30px_90px_-25px_rgba(244,63,94,0.4)]">
+              <div
+                className={`overflow-hidden rounded-[1.7rem] bg-black ${
+                  shot.landscape
+                    ? "w-[310px] sm:w-[440px] aspect-[16/9]"
+                    : "w-[235px] sm:w-[265px] aspect-[9/19.5]"
+                }`}
+              >
+                <img
+                  key={shot.id}
+                  src={shot.src}
+                  alt={shot.title}
+                  className="w-full h-full object-cover object-top block"
+                />
+              </div>
+              <div className="mt-2.5 flex items-center justify-between gap-3 px-2 pb-1 text-left">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-white truncate group-hover:text-rose-400 transition-colors">
+                    {shot.title}
+                  </p>
+                  <p className="text-[11px] text-zinc-500 truncate">{shot.category}</p>
+                </div>
+                <span className="shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-semibold text-zinc-200">
+                  Expand
+                </span>
+              </div>
+            </div>
+          </button>
         </div>
       </div>
     </section>
@@ -216,28 +192,14 @@ function Story({ onOpen }: { onOpen: (id: string) => void }) {
 
 /* ── 3-Lane Parallax Uncropped Screenshot Stage ── */
 function Gallery({ onOpen }: { onOpen: (id: string) => void }) {
-  const ref = useRef<HTMLDivElement>(null);
   const [cat, setCat] = useState<ScreenshotCategory>("All");
   const shots = useMemo(() => (cat === "All" ? APP_SCREENSHOTS : APP_SCREENSHOTS.filter((s) => s.category === cat)), [cat]);
-
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end start"] });
-  const leftY = useTransform(scrollYProgress, [0, 1], [40, -40]);
-  const midY = useTransform(scrollYProgress, [0, 1], [-25, 25]);
-  const rightY = useTransform(scrollYProgress, [0, 1], [55, -55]);
 
   const landscapeShots = useMemo(() => shots.filter((s) => s.landscape), [shots]);
   const portraitShots = useMemo(() => shots.filter((s) => !s.landscape), [shots]);
 
-  const lanes = useMemo(() => {
-    const l: AppScreenshot[][] = [[], [], []];
-    portraitShots.forEach((s, i) => l[i % 3].push(s));
-    return l;
-  }, [portraitShots]);
-
-  const laneMotion = [leftY, midY, rightY];
-
   return (
-    <section ref={ref} id="screenshots" className="relative mx-auto max-w-6xl px-5 py-24 scroll-mt-16">
+    <section id="screenshots" className="relative mx-auto max-w-6xl px-5 py-20 scroll-mt-16">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.22em] text-rose-400">Visual Tour</p>
@@ -301,38 +263,25 @@ function Gallery({ onOpen }: { onOpen: (id: string) => void }) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-start">
-        {lanes.map((lane, laneIdx) => (
-          <motion.div
-            key={laneIdx}
-            style={{ y: laneMotion[laneIdx] }}
-            className={`space-y-6 ${laneIdx === 1 ? "md:mt-10" : ""}`}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 items-start">
+        {portraitShots.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            onClick={() => onOpen(s.id)}
+            className="group block w-full text-left rounded-2xl border border-white/10 bg-white/[0.02] p-3 hover:border-rose-500/50 transition-all hover:-translate-y-1 cursor-pointer"
           >
-            {lane.map((s) => (
-              <motion.button
-                key={s.id}
-                type="button"
-                onClick={() => onOpen(s.id)}
-                initial={{ opacity: 0, y: 24 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: "-60px" }}
-                whileHover={{ y: -6 }}
-                transition={{ duration: 0.45 }}
-                className="group block w-full text-left rounded-2xl border border-white/10 bg-white/[0.02] p-3 hover:border-rose-500/50 transition-colors cursor-pointer"
-              >
-                <div className="relative overflow-hidden rounded-xl bg-zinc-950">
-                  <img src={s.src} alt={s.title} loading="lazy" className="w-full h-auto block" />
-                  <span className="absolute top-2.5 left-2.5 rounded-full bg-black/75 backdrop-blur px-2.5 py-0.5 text-[10px] font-semibold text-zinc-200 border border-white/10">
-                    {s.category}
-                  </span>
-                </div>
-                <p className="mt-3 text-sm font-bold text-white group-hover:text-rose-400 transition-colors">
-                  {s.title}
-                </p>
-                <p className="mt-1 text-xs text-zinc-500 leading-relaxed">{s.caption}</p>
-              </motion.button>
-            ))}
-          </motion.div>
+            <div className="relative overflow-hidden rounded-xl bg-zinc-950">
+              <img src={s.src} alt={s.title} loading="lazy" className="w-full h-auto block" />
+              <span className="absolute top-2.5 left-2.5 rounded-full bg-black/75 backdrop-blur px-2.5 py-0.5 text-[10px] font-semibold text-zinc-200 border border-white/10">
+                {s.category}
+              </span>
+            </div>
+            <p className="mt-3 text-sm font-bold text-white group-hover:text-rose-400 transition-colors">
+              {s.title}
+            </p>
+            <p className="mt-1 text-xs text-zinc-500 leading-relaxed">{s.caption}</p>
+          </button>
         ))}
       </div>
     </section>
@@ -429,26 +378,10 @@ export default function AndroidUpdatesPage() {
         </header>
 
         {/* ── HERO ── */}
-        <section
-          ref={heroRef}
-          onMouseMove={(e) => {
-            const r = e.currentTarget.getBoundingClientRect();
-            mx.set(((e.clientX - r.left) / r.width) * 100);
-            my.set(((e.clientY - r.top) / r.height) * 100);
-          }}
-          className="relative min-h-screen overflow-hidden flex items-center"
-        >
-          <div aria-hidden className="absolute inset-0 flex justify-center gap-4 opacity-40 [mask-image:radial-gradient(70%_70%_at_50%_50%,transparent_20%,black_90%)]" style={{ transform: "rotate(-12deg) scale(1.35)" }}>
-            <MarqueeColumn shots={cols[0]} duration={60} />
-            <MarqueeColumn shots={cols[1]} duration={75} reverse />
-            <MarqueeColumn shots={cols[2]} duration={65} />
-            <div className="hidden md:block"><MarqueeColumn shots={cols[1]} duration={70} /></div>
-            <div className="hidden lg:block"><MarqueeColumn shots={cols[0]} duration={80} reverse /></div>
-          </div>
-          <motion.div aria-hidden style={{ background: spot }} className="absolute inset-0 pointer-events-none" />
-          <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-[#060507]/60 via-transparent to-[#060507]" />
+        <section className="relative pt-32 pb-20 overflow-hidden flex items-center">
+          <div aria-hidden className="absolute inset-0 bg-[radial-gradient(65%_55%_at_50%_20%,rgba(244,63,94,0.22),transparent_70%)] pointer-events-none" />
 
-          <motion.div style={{ y: heroY, opacity: heroFade }} className="relative mx-auto max-w-4xl px-5 pt-28 pb-20 text-center">
+          <div className="relative mx-auto max-w-4xl px-5 text-center">
             <motion.p
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
@@ -505,7 +438,7 @@ export default function AndroidUpdatesPage() {
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.6 }} className="mt-14 flex items-center justify-center gap-2 text-xs text-zinc-500">
               <MousePointer2 size={14} className="text-rose-400" /> Scroll to see it in motion
             </motion.div>
-          </motion.div>
+          </div>
         </section>
 
         {/* ── TICKER ── */}
