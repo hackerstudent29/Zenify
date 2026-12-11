@@ -617,16 +617,19 @@ export default function DownloadPage() {
             </div>
           </Section>
 
-          {/* Final Call to Action */}
+          {/* Solo Student Developer & Sponsor Callout */}
           <motion.div
             variants={rise}
             className="mt-16 text-center space-y-4 p-8 rounded-2xl bg-zinc-900/40 border border-white/5"
           >
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-500/10 border border-rose-500/25 text-rose-300 text-[11px] font-bold uppercase tracking-wider">
+              <span>Built by One Student · 10+ Months (Feb–Dec 2026)</span>
+            </div>
             <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
-              Ready to Upgrade Your Music Experience?
+              Help Keep Zenify Alive &amp; Ad-Free
             </h2>
-            <p className="text-xs sm:text-sm text-zinc-400 max-w-md mx-auto">
-              Download the APK package right now and start listening to millions of ad-free tracks with high fidelity.
+            <p className="text-xs sm:text-sm text-zinc-400 max-w-xl mx-auto leading-relaxed">
+              Zenify is solo-developed by one student (Ramanathan S) balancing college studies and late-night engineering for over 10 months. If Zenify brings you joy, even the smallest sponsorship genuinely helps keep Zenify running, covers server maintenance, supports my education, and helps me buy a better laptop.
             </p>
             <div className="pt-2 flex flex-wrap justify-center gap-3">
               <a
@@ -642,10 +645,10 @@ export default function DownloadPage() {
                 href="https://github.com/sponsors/hackerstudent29"
                 target="_blank"
                 rel="noreferrer"
-                className="h-11 px-6 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white text-xs font-bold uppercase tracking-widest transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
+                className="h-11 px-6 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-200 text-xs font-bold uppercase tracking-widest transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Sparkles size={15} className="text-rose-400" />
-                <span>Sponsor on GitHub</span>
+                <span>Sponsor Me on GitHub</span>
               </a>
             </div>
           </motion.div>

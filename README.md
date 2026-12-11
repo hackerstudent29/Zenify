@@ -59,7 +59,7 @@ Stream 320kbps full-length music and 4K music videos in a **Liquid Glass, Apple 
 
 ---
 
-> **Help Zenify Reach a Global Audience:** If you love Zenify, please **star this repository**, **share the app with your friends and music communities**, or **[Sponsor the Solo Developer](https://github.com/sponsors/hackerstudent29)** to support ongoing development.
+> **Built by One Student (10+ Months · Feb–Dec 2026):** Zenify is solo-built by one student developer balancing college studies, late-night debugging, and big dreams. If Zenify brings you joy, **[Sponsor Me on GitHub](https://github.com/sponsors/hackerstudent29)** — every contribution helps keep Zenify alive, covers server & infrastructure maintenance, supports my college education, and helps me save up for a better laptop. Can't sponsor? A **star** and sharing Zenify with friends means the world! 🫶
 
 ---
 
