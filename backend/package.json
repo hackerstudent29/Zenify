@@ -114,5 +114,8 @@
   },
   "prisma": {
     "seed": "node -r ts-node/register prisma/seed.ts"
+  },
+  "overrides": {
+    "css-what": "8.1.0"
   }
 }
