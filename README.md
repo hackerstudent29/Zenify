@@ -15,7 +15,7 @@ Stream music without ads or a subscription. Follow lyrics word by word, play fil
 <p>
   <img src="assets/screenshots/v11125_player_espresso.jpg" width="30%" alt="Zenify player with album artwork and playback controls">
   <img src="assets/screenshots/v11125_lyrics_peaches.jpg" width="30%" alt="Synced lyrics with the current words highlighted">
-  <img src="assets/screenshots/v11125_sound_atlas.jpg" width="30%" alt="Sound Atlas globe for exploring regional music charts">
+  <img src="assets/screenshots/v11125_artist_olivia.jpg" width="30%" alt="Olivia Rodrigo’s artist profile in Zenify">
 </p>
 
 </div>
