@@ -144,7 +144,27 @@ export function PremiumMobilePlayer({ hidePlayer = false }: { hidePlayer?: boole
 
   const dirRef = useRef(1);
   const [isUserScrollingLyrics, setIsUserScrollingLyrics] = useState(false);
-  const idle = false;
+  const [idleTimerExpired, setIdleTimerExpired] = useState(false);
+  const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const resetIdleTimer = useCallback(() => {
+    setIdleTimerExpired(false);
+    if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    if (showSheet && isLyricsOpen) {
+      idleTimerRef.current = setTimeout(() => {
+        setIdleTimerExpired(true);
+      }, 3000);
+    }
+  }, [showSheet, isLyricsOpen]);
+
+  useEffect(() => {
+    resetIdleTimer();
+    return () => {
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    };
+  }, [resetIdleTimer]);
+
+  const idle = isLyricsOpen && (idleTimerExpired || isUserScrollingLyrics);
 
   const [vp, setVp] = useState({ w: 0, h: 0, safeTop: 0, safeBottom: 0 });
   const chrome = chromeMetrics(vp.w || 390);
@@ -464,9 +484,15 @@ export function PremiumMobilePlayer({ hidePlayer = false }: { hidePlayer?: boole
 
       {/* Full-screen sheet translates as one fixed-size layer, separate from flying cover. */}
       {showSheet && (
-        <motion.div key="sheet-shell" className="fixed inset-0 z-[1100] select-none zen-native-sheet" style={{y:m.sheetY,pointerEvents:m.sheetPE as any,fontFamily:FONT_STACK,WebkitFontSmoothing:"antialiased"}}>
+        <motion.div
+          key="sheet-shell"
+          className="fixed inset-0 z-[1100] select-none zen-native-sheet"
+          style={{y:m.sheetY,pointerEvents:m.sheetPE as any,fontFamily:FONT_STACK,WebkitFontSmoothing:"antialiased"}}
+          onPointerDownCapture={resetIdleTimer}
+          onTouchStartCapture={resetIdleTimer}
+        >
           <div className="absolute inset-0 overflow-hidden">
-            <div className="absolute inset-0 flex flex-col overscroll-none zen-native-portrait" style={{
+            <div className={cn("absolute inset-0 flex flex-col overscroll-none zen-native-portrait", idle && "zen-lyrics-expanded")} style={{
               width:vp.w||"100vw",height:vp.h||"100dvh",
               "--zen-art-top":`${portrait.top}px`,"--zen-art-size":`${portrait.art}px`,"--zen-inset":`${portrait.inset}px`,"--zen-meta-top":`${portrait.metaTop}px`,"--zen-meta-h":`${portrait.metaH}px`,"--zen-seek-top":`${portrait.seekTop}px`,"--zen-transport-top":`${portrait.transportCenter-portrait.transportH/2}px`,"--zen-transport-h":`${portrait.transportH}px`,"--zen-transport-w":`${portrait.transportW}px`,"--zen-tools-bottom":`${portrait.toolsBottom}px`,"--zen-tools-w":`${portrait.toolsW}px`,overscrollBehavior:"none",touchAction:isLyricsOpen?"pan-y":"none",
             } as React.CSSProperties}>

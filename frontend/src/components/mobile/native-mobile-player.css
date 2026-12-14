@@ -1,5 +1,6 @@
 /* Portrait audio geometry from Flutter _PortraitAudioGeo. */
-.zen-native-portrait .zen-native-region { position:absolute; inset:calc(env(safe-area-inset-top,0px) + 29px) 0 auto; height:max(70px,calc(var(--zen-seek-top) - env(safe-area-inset-top,0px) - 29px)); }
+.zen-native-portrait .zen-native-region { position:absolute; inset:calc(env(safe-area-inset-top,0px) + 29px) 0 auto; height:max(70px,calc(var(--zen-seek-top) - env(safe-area-inset-top,0px) - 29px)); transition:height 320ms cubic-bezier(.32,.72,0,1); }
+.zen-native-portrait.zen-lyrics-expanded .zen-native-region { height:calc(100% - env(safe-area-inset-top,0px) - 29px); }
 .zen-native-portrait .zen-native-art-slot { position:absolute; left:50%; top:calc(var(--zen-art-top) - env(safe-area-inset-top,0px) - 29px); translate:-50% 0; }
 .zen-native-portrait .zen-native-controls { position:absolute; inset:0; pointer-events:none; }
 .zen-native-portrait .zen-native-meta,.zen-native-portrait .zen-native-seek,.zen-native-portrait .zen-native-transport { position:absolute; left:var(--zen-inset); right:var(--zen-inset); pointer-events:none; }
