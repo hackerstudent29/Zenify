@@ -10,6 +10,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useLocation, useNavigationType } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Sidebar } from "@/components/sidebar";
+import { Glass } from "@/components/ui/glass";
 import { PlayerBar } from "@/components/player-bar";
 import { TopBar } from "@/components/top-bar";
 import { MobileNav } from "@/components/mobile-nav";
@@ -500,7 +501,16 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     data-tour="player"
     className="zenify-mini-shell pointer-events-auto relative mx-auto"
     >
-      <div className="zenify-mini-glass" aria-hidden="true" />
+      <div
+        className="absolute inset-0 pointer-events-none rounded-full overflow-hidden backdrop-blur-lg bg-black/10 border border-white/10"
+        style={{
+          boxShadow: "0 12px 28px -10px rgba(0,0,0,0.45)",
+        }}
+      >
+        <div className="absolute -inset-1">
+          <Glass className="w-full h-full" />
+        </div>
+      </div>
 
       <div className="relative z-10 w-full h-full">
         <PlayerBar />
