@@ -418,7 +418,7 @@ export function PremiumMobilePlayer({ hidePlayer = false }: { hidePlayer?: boole
               >
               </div>
 
-              <div className="relative ml-3 h-full min-w-0 flex-1">
+              <div className="relative ml-3 h-full min-w-0 flex-1 overflow-hidden">
                 <AnimatePresence mode="popLayout" initial={false} custom={dirRef.current}>
                   <motion.div
                     key={currentTrack.id}
