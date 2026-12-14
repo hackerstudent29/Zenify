@@ -438,7 +438,7 @@ export function PremiumMobilePlayer({ hidePlayer = false }: { hidePlayer?: boole
               >
               </div>
 
-              <div className="relative ml-3.5 h-full min-w-0 flex-1 overflow-hidden">
+              <div className="relative h-full min-w-0 flex-1 overflow-hidden" style={{ marginLeft: 16 }}>
                 <AnimatePresence mode="popLayout" initial={false} custom={dirRef.current}>
                   <motion.div
                     key={currentTrack.id}
@@ -460,7 +460,7 @@ export function PremiumMobilePlayer({ hidePlayer = false }: { hidePlayer?: boole
                         className="pl-px text-[12px] leading-[14.4px] text-white/65"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <ArtistLinks track={currentTrack} maxArtists={3} linkClassName={artistGrey} />
+                        <ArtistLinks track={currentTrack} maxArtists={3} showRoles={false} linkClassName={artistGrey} />
                       </span>
                     </Marquee>
                   </motion.div>
