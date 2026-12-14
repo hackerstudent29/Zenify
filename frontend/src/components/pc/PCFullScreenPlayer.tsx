@@ -9,11 +9,11 @@ import api from "@/lib/api";
 import { cleanTitle, getTrackCover } from "@/lib/utils";
 import { ArtistLinks } from "@/components/shared/ArtistLinks";
 import { TrackActionsDropdown } from "@/components/shared/TrackActionsDropdown";
-import { SwiftUIQueue } from "@/components/ui/SwiftUIIcons";
+import { SwiftUIQueue, SwiftUIBackward, SwiftUIForward } from "@/components/ui/SwiftUIIcons";
 import { DynamicBackground } from "../shared/DynamicBackground";
 import { LyricsView } from "../shared/LyricsView";
 import { MobileScrubber, FullScreenVolume } from "../player/PlayerProgress";
-import { FONT_STACK, PlayerStyles, SpringButton, PlayPauseButton, Marquee, SFFx, SFMore, SFShuffle, SFRepeat, useTrackLike } from "../player/PlayerKit";
+import { FONT_STACK, PlayerStyles, SpringButton, PlayPauseButton, Marquee, SFFx, SFMore, SFShuffle, SFRepeat, SFLyrics, useTrackLike } from "../player/PlayerKit";
 import "./fullscreen-player.css";
 
 // Reference-only glyphs. Do not alter the shared mobile icon library.
@@ -75,9 +75,9 @@ export function PCFullScreenPlayer() {
         <div className="zfp-seek"><MobileScrubber isLyricsOpen={lyrics} desktopReference/></div>
         <div className="zfp-transport">
           <SpringButton className="zfp-minor" aria-pressed={shuffled} title="Shuffle" onClick={shuffle}><SFShuffle size={20}/></SpringButton>
-          <SpringButton className="zfp-skip" title="Previous" onClick={prev}><ReferenceSkip backward/></SpringButton>
+          <SpringButton className="zfp-skip" title="Previous" onClick={prev}><SwiftUIBackward size={28} fill="currentColor"/></SpringButton>
           <PlayPauseButton className="zfp-play" size={44} isPlaying={playing} onToggle={togglePlay}/>
-          <SpringButton className="zfp-skip" title="Next" onClick={()=>next(true)}><ReferenceSkip/></SpringButton>
+          <SpringButton className="zfp-skip" title="Next" onClick={()=>next(true)}><SwiftUIForward size={28} fill="currentColor"/></SpringButton>
           <SpringButton className="zfp-minor relative" aria-pressed={repeat!=="off"} title={`Repeat: ${repeat}`} onClick={toggleRepeat}><SFRepeat size={20}/>{(repeat==="one"||repeat==="two")&&<span className="absolute text-[8px] font-bold">{repeat==="one"?1:2}</span>}</SpringButton>
         </div>
         <div className="zfp-volume zfp-volume-with-tools">
@@ -88,7 +88,7 @@ export function PCFullScreenPlayer() {
       </section>
       <AnimatePresence initial={false}>{lyrics && <motion.section key="lyrics-panel" className="zfp-lyric-panel" aria-label="Lyrics" initial={{opacity:0,x:12}} animate={{opacity:1,x:0}} exit={{opacity:0,x:8,transition:{duration:.11,ease:"easeIn"}}} transition={{opacity:{duration:.24,delay:.16,ease:"easeOut"},x:{type:"spring",stiffness:300,damping:34.6,mass:1}}}><LyricsView trackId={track.id} title={cleanTitle(track.title)} artist={track.artist?.name} rawLyrics={track.lyrics} duration={duration} isLyricsOpen={lyrics} isFullscreen isIdle={idle} transparent onClose={()=>setLyrics(false)}/></motion.section>}</AnimatePresence>
       <div className="zfp-tools" aria-label="Player tools">
-        <SpringButton className="zfp-lyrics-toggle" title="Lyrics" aria-pressed={lyrics} onClick={()=>setLyrics(!lyrics)}><ReferenceQuote/></SpringButton>
+        <SpringButton className="zfp-lyrics-toggle" title="Lyrics" aria-pressed={lyrics} onClick={()=>setLyrics(!lyrics)}><SFLyrics size={28}/></SpringButton>
       </div>
     </motion.div>
   </MotionConfig>;

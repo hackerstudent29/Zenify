@@ -64,7 +64,7 @@ export function MobileScrubber({ isLyricsOpen, referenceStyle = false, desktopRe
           performSeek(val[0]);
         }}
       >
-        <Slider.Track className={cn("relative grow rounded-full h-[5px]",referenceStyle ? "bg-white/30" : "bg-white/35", desktopReference && "zfp-slider-track")}>
+        <Slider.Track className={cn("relative grow rounded-full overflow-hidden h-[5px] group-hover:h-[7px] group-active:h-[7px] transition-[height,background-color] duration-200", referenceStyle ? "bg-white/25 group-hover:bg-white/35" : "bg-white/25 group-hover:bg-white/35", desktopReference && "zfp-slider-track")}>
           <Slider.Range className="opacity-0" />
           <motion.div 
             className="absolute top-0 left-0 bottom-0 bg-white rounded-full pointer-events-none"
@@ -74,7 +74,7 @@ export function MobileScrubber({ isLyricsOpen, referenceStyle = false, desktopRe
             transition={isLyricsOpen ? undefined : { type: "tween", duration: 0.15, ease: "easeOut" }}
           />
         </Slider.Track>
-        <Slider.Thumb aria-label="Playback position" className={cn("block h-[14px] w-[14px] rounded-full bg-white shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-white",desktopReference && "zfp-slider-thumb")} />
+        <Slider.Thumb aria-label="Playback position" className="block h-px w-px opacity-0 pointer-events-none" />
       </Slider.Root>
       <div className={cn("flex justify-between mt-0 tabular-nums text-[13px] font-medium",referenceStyle ? "text-white/45" : "text-white/60")}>
         <span>{formatTime(localTime)}</span>

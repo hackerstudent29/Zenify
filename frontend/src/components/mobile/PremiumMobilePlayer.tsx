@@ -730,18 +730,18 @@ export function PremiumMobilePlayer({ hidePlayer = false }: { hidePlayer?: boole
                     className="mx-auto w-full max-w-[420px] overflow-hidden"
                     style={{ pointerEvents: hideTransport ? "none" : "auto" }}
                   >
-                    <div className="flex items-center justify-between zen-native-transport-row">
-                      <SpringButton whileTap={NATIVE_PRESS} transition={NATIVE_RELEASE} onClick={handlePrev} className="h-[78px] w-[78px] max-w-[33%] text-white" title="Previous">
-                        <SwiftUIBackward size={44} fill="currentColor" />
+                    <div className="flex items-center justify-center gap-6 zen-native-transport-row">
+                      <SpringButton whileTap={NATIVE_PRESS} transition={NATIVE_RELEASE} onClick={handlePrev} className="h-[64px] w-[60px] text-white" title="Previous">
+                        <SwiftUIBackward size={40} fill="currentColor" />
                       </SpringButton>
                       <PlayPauseButton
                         isPlaying={isPlaying}
                         onToggle={togglePlay}
-                        size={58}
-                        className="h-[90px] w-[90px] max-w-[34%]"
+                        size={54}
+                        className="h-[72px] w-[72px]"
                       />
-                      <SpringButton whileTap={NATIVE_PRESS} transition={NATIVE_RELEASE} onClick={handleNext} className="h-[78px] w-[78px] max-w-[33%] text-white" title="Next">
-                        <SwiftUIForward size={44} fill="currentColor" />
+                      <SpringButton whileTap={NATIVE_PRESS} transition={NATIVE_RELEASE} onClick={handleNext} className="h-[64px] w-[60px] text-white" title="Next">
+                        <SwiftUIForward size={40} fill="currentColor" />
                       </SpringButton>
                     </div>
 

@@ -180,7 +180,7 @@ export const SpringButton = React.forwardRef<HTMLButtonElement, HTMLMotionProps<
 });
 
 const INACTIVE = "text-white/65 hover:text-white";
-const ACTIVE = "text-white";
+const ACTIVE = "text-[#50caff]";
 
 /** macOS-style toggle: rounded plate that fills when on, icon pops on change. */
 export function PlateButton({
@@ -195,7 +195,7 @@ export function PlateButton({
       style={{ width: size, height: size }}
       className={cn(
         "rounded-[10px] transition-[background-color,color] duration-300",
-        active ? "bg-white/[0.18] " + ACTIVE : "bg-transparent " + INACTIVE,
+        active ? "bg-transparent " + ACTIVE : "bg-transparent " + INACTIVE,
         className
       )}
       {...props}
