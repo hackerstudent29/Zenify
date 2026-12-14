@@ -418,7 +418,7 @@ export function PremiumMobilePlayer({ hidePlayer = false }: { hidePlayer?: boole
           <div className="absolute inset-0 rounded-full" style={glassSurface} />
           
 
-          <div className="relative flex h-full items-center gap-2 pl-[14px] pr-[10px]">
+          <div className="relative flex h-full items-center gap-2 pl-[14px] pr-[18px]">
             <motion.div
               style={{ x: miniX }}
               className="flex h-full min-w-0 flex-1 cursor-pointer items-center overflow-hidden"
@@ -438,7 +438,7 @@ export function PremiumMobilePlayer({ hidePlayer = false }: { hidePlayer?: boole
               >
               </div>
 
-              <div className="relative h-full min-w-0 flex-1 overflow-hidden" style={{ marginLeft: 16 }}>
+              <div className="relative h-full min-w-0 flex-1 overflow-hidden" style={{ marginLeft: 22 }}>
                 <AnimatePresence mode="popLayout" initial={false} custom={dirRef.current}>
                   <motion.div
                     key={currentTrack.id}
@@ -473,8 +473,8 @@ export function PremiumMobilePlayer({ hidePlayer = false }: { hidePlayer?: boole
               onClick={(e) => e.stopPropagation()}
               onPointerDown={(e) => e.stopPropagation()}
             >
-              <PlayPauseButton isPlaying={isPlaying} onToggle={togglePlay} size={24} className="h-11 w-9" />
-              <SpringButton whileTap={NATIVE_PRESS} transition={NATIVE_RELEASE} onClick={handleNext} className="h-11 w-9 text-white" title="Next">
+              <PlayPauseButton isPlaying={isPlaying} onToggle={togglePlay} size={24} className="h-11 w-8" />
+              <SpringButton whileTap={NATIVE_PRESS} transition={NATIVE_RELEASE} onClick={handleNext} className="h-11 w-8 text-white" title="Next">
                 <SwiftUIForward size={24} fill="currentColor" />
               </SpringButton>
             </div>
