@@ -1,5 +1,6 @@
 "use client";
 
+import { getArtistProfileImage } from "@/lib/utils";
 import React, { useState, useRef, useEffect } from 'react';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
@@ -25,7 +26,7 @@ export function ShareSheet() {
 
   const title = track?.title || album?.name || album?.title || artist?.name || 'Zenify';
   const subtitle = track ? formatArtists(track.artists || track.artist) : (album?.artist?.name || 'Music');
-  const coverUrl = track ? getTrackCover(track) : (album?.coverUrl || artist?.imageUrl || '/images/placeholder.png');
+  const coverUrl = track ? getTrackCover(track) : (album?.coverUrl || (artist && getArtistProfileImage(artist)) || '/images/placeholder.png');
 
   // Server share URL
   const entityType = sharePayload.type === 'lyrics' ? 'track' : sharePayload.type;
@@ -70,7 +71,7 @@ export function ShareSheet() {
     ctx.fillRect(0, 0, width, height);
 
     // 3. Load cover art via CORS proxy
-    const proxyUrl = `${getApiBaseUrl()}/utils/proxy-image?url=${encodeURIComponent(coverUrl)}`;
+    const proxyUrl = artist && !track && !album ? coverUrl : `${getApiBaseUrl()}/utils/proxy-image?url=${encodeURIComponent(coverUrl)}`;
     const img = new Image();
     img.crossOrigin = 'anonymous';
 

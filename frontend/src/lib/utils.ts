@@ -121,6 +121,8 @@ export function getMediaUrl(
     return '/logo.png';
   }
 
+  if (trimmedPath.startsWith(portraitEndpoint())) return trimmedPath;
+
   // Already-proxied or API backend URLs — ensure correct BASE_ORIGIN and return directly
   if (trimmedPath.includes('/proxy-audio') || trimmedPath.includes('/stream-youtube') || trimmedPath.includes('/proxy-image') || trimmedPath.includes('/tracks/stream')) {
     let finalUrl = trimmedPath;
@@ -277,104 +279,16 @@ export function getTrackCover(track: any): string {
   return getMediaUrl(cover, 'image') || "/logo.png";
 }
 
-// Universal High-Resolution Unmasked Artist Visuals Dictionary (JioSaavn CDN & Deezer 1000x1000)
-// STRICT ARCHITECTURAL RULE: Never use Apple Music circular arch masks (cw.png, _cropped.png)
-export const CANONICAL_APPLE_ARTISTS: Record<string, string> = {
-  "arrahman": "https://c.saavncdn.com/artists/AR_Rahman_002_20210120084455_500x500.jpg",
-  "rahman": "https://c.saavncdn.com/artists/AR_Rahman_002_20210120084455_500x500.jpg",
-  "arr": "https://c.saavncdn.com/artists/AR_Rahman_002_20210120084455_500x500.jpg",
-  "anirudhravichander": "https://c.saavncdn.com/artists/Anirudh_Ravichander_003_20260121134149_500x500.jpg",
-  "anirudh": "https://c.saavncdn.com/artists/Anirudh_Ravichander_003_20260121134149_500x500.jpg",
-  "hiphoptamizha": "https://c.saavncdn.com/artists/Hiphop_Tamizha_002_20230315131424_500x500.jpg",
-  "hiphoptamizhaaadhi": "https://c.saavncdn.com/artists/Hiphop_Tamizha_002_20230315131424_500x500.jpg",
-  "hiphopaadhi": "https://c.saavncdn.com/artists/Hiphop_Tamizha_002_20230315131424_500x500.jpg",
-  "aadhi": "https://c.saavncdn.com/artists/Hiphop_Tamizha_002_20230315131424_500x500.jpg",
-  "gvprakashkumar": "https://c.saavncdn.com/artists/G_V__Prakash_Kumar_003_20251113063655_500x500.jpg",
-  "gvprakash": "https://c.saavncdn.com/artists/G_V__Prakash_Kumar_003_20251113063655_500x500.jpg",
-  "gvp": "https://c.saavncdn.com/artists/G_V__Prakash_Kumar_003_20251113063655_500x500.jpg",
-  "thamans": "https://c.saavncdn.com/artists/Thaman_S__007_20231106094011_500x500.jpg",
-  "thaman": "https://c.saavncdn.com/artists/Thaman_S__007_20231106094011_500x500.jpg",
-  "sthaman": "https://c.saavncdn.com/artists/Thaman_S__007_20231106094011_500x500.jpg",
-  "santhoshnarayanan": "https://c.saavncdn.com/artists/Santhosh_Narayanan_002_20250527101718_500x500.jpg",
-  "santhosh": "https://c.saavncdn.com/artists/Santhosh_Narayanan_002_20250527101718_500x500.jpg",
-  "sana": "https://c.saavncdn.com/artists/Santhosh_Narayanan_002_20250527101718_500x500.jpg",
-  "sidsriram": "https://cdn-images.dzcdn.net/images/artist/fbe3e1d17fc6958e047f011f74233f82/1000x1000-000000-80-0-0.jpg",
-  "yuvanshankarraja": "https://cdn-images.dzcdn.net/images/artist/1dbf7d81a2e964d9c707e53478407974/1000x1000-000000-80-0-0.jpg",
-  "yuvan": "https://cdn-images.dzcdn.net/images/artist/1dbf7d81a2e964d9c707e53478407974/1000x1000-000000-80-0-0.jpg",
-  "u1": "https://cdn-images.dzcdn.net/images/artist/1dbf7d81a2e964d9c707e53478407974/1000x1000-000000-80-0-0.jpg",
-  "harrisjayaraj": "https://c.saavncdn.com/artists/Harris_Jayaraj_002_20230718071330_500x500.jpg",
-  "harris": "https://c.saavncdn.com/artists/Harris_Jayaraj_002_20230718071330_500x500.jpg",
-  "dimman": "https://is1-ssl.mzstatic.com/image/thumb/Music123/v4/31/09/b2/3109b228-528d-c03c-e305-7987f515d667/886443574151.jpg/600x600bb.jpg",
-  "imman": "https://is1-ssl.mzstatic.com/image/thumb/Music123/v4/31/09/b2/3109b228-528d-c03c-e305-7987f515d667/886443574151.jpg/600x600bb.jpg",
-  "samcs": "https://is1-ssl.mzstatic.com/image/thumb/Features124/v4/51/3b/b8/513bb8d5-f934-0da8-9650-be89a3a3c37f/mza_3068448473619100532.png/600x600bb.jpg",
-  "ilaiyaraaja": "https://c.saavncdn.com/artists/Ilaiyaraaja_001_20251020081419_500x500.jpg",
-  "ilayaraja": "https://c.saavncdn.com/artists/Ilaiyaraaja_001_20251020081419_500x500.jpg",
-  "seanroldan": "https://c.saavncdn.com/artists/Sean_Roldan_000_20220601072935_500x500.jpg",
-  "ghibran": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/80/3a/b8/803ab878-4d72-5183-fa15-e0b1ad2c4288/pr_source.png/600x600bb.jpg",
-  "saiabhyankkar": "https://c.saavncdn.com/artists/Sai_Abhyankkar_003_20250707122433_500x500.jpg",
-  "deva": "https://is1-ssl.mzstatic.com/image/thumb/Music128/v4/71/61/2d/71612d86-487b-2f1f-8414-b8a3ed8b53eb/191773236113.jpg/600x600bb.jpg",
-  "devisriprasad": "https://c.saavncdn.com/artists/Devi_Sri_Prasad_008_20250619062824_500x500.jpg",
-  "dsp": "https://c.saavncdn.com/artists/Devi_Sri_Prasad_008_20250619062824_500x500.jpg",
-  "sushinshyam": "https://c.saavncdn.com/artists/Sushin_Shyam_002_20250707125538_500x500.jpg",
-  "sushin": "https://c.saavncdn.com/artists/Sushin_Shyam_002_20250707125538_500x500.jpg",
-  "justinbieber": "https://c.saavncdn.com/artists/Justin_Bieber_005_20201127112218_500x500.jpg",
-  "theweeknd": "https://c.saavncdn.com/artists/The_Weeknd_002_20241003071400_500x500.jpg",
-  "thekidlaroi": "https://cdn-images.dzcdn.net/images/artist/ced3d1693e8b8add20a9e40bd01eeb2e/1000x1000-000000-80-0-0.jpg",
-  "taylorswift": "https://cdn-images.dzcdn.net/images/artist/cc2495870fe1a792ad0cdb05501ad5ec/1000x1000-000000-80-0-0.jpg",
-  "edsheeran": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/13/c5/40/13c54093-b9dc-0677-fc9e-a86dca50a977/mza_12702714472282215835.png/600x600bb.jpg",
-  "billieeilish": "https://cdn-images.dzcdn.net/images/artist/8eab1a9a644889aabaca1e193e05f984/1000x1000-000000-80-0-0.jpg",
-  "arianagrande": "https://cdn-images.dzcdn.net/images/artist/721d8fab84b315502de422b8d0901509/1000x1000-000000-80-0-0.jpg",
-  "drake": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/64/0d/17/640d1706-e78b-07b4-3fa0-bfb9c46ce1eb/mza_10332306733333333333.png/600x600bb.jpg",
-  "lilnasx": "https://cdn-images.dzcdn.net/images/artist/1ca412353f85efec0825c88cc1a5f24c/1000x1000-000000-80-0-0.jpg",
-  "elliegoulding": "https://cdn-images.dzcdn.net/images/artist/e3611824a11b28e07bc5a363c629dcb4/1000x1000-000000-80-0-0.jpg"
-};
+function portraitEndpoint() {
+  const base = getApiBaseUrl().replace(/\/+$/, "").replace(/\/api$/, "");
+  return base + "/api/artists/portrait?name=";
+}
 
-/**
- * Universal helper to get the best possible profile picture for an artist.
- * Strictly uses official Apple Music artist portraits (mzstatic.com).
- * STRICTLY BANNED: Falling back to song covers (e.g. Golden Sparrow) or concert photos.
- */
-export function getArtistProfileImage(artist: any, fallbackSongCover?: string | null): string {
-  if (!artist) return "/logo.png";
-
-  const name = typeof artist === "string" ? artist : (artist.name || "");
-  const normKey = name.toLowerCase().replace(/[^a-z0-9]/g, "");
-
-  // Priority 1: Match canonical Apple Music official portrait
-  if (normKey && CANONICAL_APPLE_ARTISTS[normKey]) {
-    return CANONICAL_APPLE_ARTISTS[normKey];
-  }
-
-  const rawImage = typeof artist === "string" ? artist : artist.imageUrl;
-  const isJunkOrSongCover = rawImage && (
-    rawImage.includes('/albums/') ||
-    rawImage.includes('cover.jpg') ||
-    rawImage.includes('Cover.jpg') ||
-    rawImage.includes('Golden_Sparrow') ||
-    rawImage.includes('golden-sparrow') ||
-    rawImage.includes('mza_16722262254049312592') ||
-    rawImage.includes('150x150') ||
-    rawImage.includes('50x50')
-  );
-
-  const hasValidImage = rawImage && 
-    typeof rawImage === "string" && 
-    rawImage.trim().length > 0 && 
-    !rawImage.includes("placeholder") && 
-    !rawImage.includes("ui-avatars.com") &&
-    !rawImage.includes("default_avatar") &&
-    !rawImage.includes("share-image") &&
-    !rawImage.includes("artist-default") &&
-    !rawImage.includes("_i/") &&
-    !isJunkOrSongCover;
-
-  // Priority 2: Use provided image if it is an official Apple Music visual or valid portrait
-  if (hasValidImage) {
-    return getMediaUrl(rawImage, "image");
-  }
-
-  // Priority 3: Fall back to clean avatar logo (NEVER song covers)
-  return `https://ui-avatars.com/api/?name=${encodeURIComponent(name || "Artist")}&background=18181b&color=e11d48&size=512`;
+// Use the same artist identity for cached searches, saved artists and catalogue cards.
+export function getArtistProfileImage(artist: { name?: string; title?: string } | string | null | undefined): string {
+  const name = (typeof artist === "string" ? artist : artist?.name || artist?.title || "").normalize("NFKC").trim().replace(/\s+/g, " ");
+  if (!name || name.length > 160 || /^https?:/i.test(name)) return "/logo.png";
+  return portraitEndpoint() + encodeURIComponent(name);
 }
 
 export function cleanTitle(title?: string | null): string {

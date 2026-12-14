@@ -32,7 +32,7 @@ const coreFeatures = [
   {
     icon: Mic2,
     title: "AI-Powered Synced Lyrics",
-    body: "Karaoke-grade synchronized lyrics and stationary plain lyrics with Deepgram AI onset alignment for sub-second accuracy. Features word-level timing, instrumental gap detection (• • •), and 50+ languages with script romanization.",
+    body: "Karaoke-grade synchronized lyrics and stationary plain lyrics with provider-supplied timing for accurate playback. Features word-level timing, instrumental gap detection (• • •), and 50+ languages with script romanization.",
   },
   {
     icon: Headphones,

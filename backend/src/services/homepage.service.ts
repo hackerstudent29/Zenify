@@ -84,7 +84,7 @@ export class HomepageService {
             const fetchLimit = Math.max(limit * 3, 30);
             const [historyEntries, userStats] = await Promise.all([
                 prisma.history.findMany({
-                    where: { userId, track: { deletedAt: null } },
+                    where: { userId, platform: 'web', track: { deletedAt: null } },
                     orderBy: { playedAt: 'desc' },
                     take: fetchLimit,
                     include: { track: { select: SLIM_SELECT } }
@@ -197,7 +197,9 @@ export class HomepageService {
             moods,
             topArtists,
             topAlbums,
-            featured
+            featured,
+            heavyRotation,
+            becauseYouListened,
         ] = await Promise.all([
             userId ? this.getRecentlyPlayedRow(userId) : Promise.resolve([]),
             this.getNewReleasesRow(),
@@ -209,6 +211,8 @@ export class HomepageService {
             this.getTopArtistsRow(),
             this.getTopAlbumsRow(),
             this.getFeaturedRow(),
+            userId ? this.getHeavyRotationRow(userId) : Promise.resolve([]),
+            userId ? this.getBecauseYouListenedRow(userId) : Promise.resolve(null),
         ]);
 
         // 1. Featured Now
@@ -244,6 +248,26 @@ export class HomepageService {
                 subtitle: 'BASED ON YOUR SONIC PREFERENCES',
                 type: 'personalized',
                 items: personalized,
+            });
+        }
+
+        // 4b. Heavy Rotation (based on web listening history)
+        if (heavyRotation && heavyRotation.length > 0) {
+            sections.push({
+                title: 'Heavy Rotation',
+                subtitle: 'YOUR MOST PLAYED ON WEB',
+                type: 'heavy_rotation',
+                items: heavyRotation,
+            });
+        }
+
+        // 4c. Because You Listened to [Artist]
+        if (becauseYouListened && becauseYouListened.items.length > 0) {
+            sections.push({
+                title: becauseYouListened.title,
+                subtitle: 'INSPIRED BY YOUR LISTENING HISTORY',
+                type: 'because_you_like',
+                items: becauseYouListened.items,
             });
         }
 
@@ -607,7 +631,7 @@ export class HomepageService {
     private async getRecentlyPlayedRow(userId: string) {
         try {
             const history = await prisma.history.findMany({
-                where: { userId },
+                where: { userId, platform: 'web' },
                 orderBy: { playedAt: 'desc' },
                 take: 15,
                 include: {
@@ -630,6 +654,75 @@ export class HomepageService {
         } catch (err) {
             console.error('Recently played row failed:', err);
             return [];
+        }
+    }
+
+    // ========================================================
+    // ROW: Heavy Rotation (Web Listening History)
+    // ========================================================
+    private async getHeavyRotationRow(userId: string) {
+        try {
+            const grouped = await prisma.history.groupBy({
+                by: ['trackId'],
+                where: { userId, platform: 'web' },
+                _count: { trackId: true },
+                orderBy: { _count: { trackId: 'desc' } },
+                take: 15,
+            });
+            if (!grouped.length) return [];
+            const ids = grouped.map((g) => g.trackId);
+            const tracks = await prisma.track.findMany({
+                where: { id: { in: ids }, deletedAt: null },
+                select: SLIM_SELECT,
+            });
+            const byId = new Map(tracks.map((t) => [t.id, t]));
+            return ids.map((id) => byId.get(id)).filter(Boolean).map(formatTrack).slice(0, 12);
+        } catch (err) {
+            console.error('Heavy rotation row failed:', err);
+            return [];
+        }
+    }
+
+    // ========================================================
+    // ROW: Because You Listened To [Artist] (Web Listening History)
+    // ========================================================
+    private async getBecauseYouListenedRow(userId: string): Promise<{ title: string; items: any[] } | null> {
+        try {
+            const recent = await prisma.history.findFirst({
+                where: { userId, platform: 'web', track: { deletedAt: null } },
+                orderBy: { playedAt: 'desc' },
+                include: { track: { include: { artist: true } } },
+            });
+            if (!recent?.track) return null;
+
+            const seedArtistId = recent.track.artistId;
+            const seedArtistName = recent.track.artist?.name;
+            const seedGenre = recent.track.genre;
+            const seedLang = recent.track.language;
+
+            const recs = await prisma.track.findMany({
+                where: {
+                    deletedAt: null,
+                    id: { not: recent.trackId },
+                    OR: [
+                        ...(seedArtistId ? [{ artistId: seedArtistId }] : []),
+                        ...(seedGenre ? [{ genre: seedGenre }] : []),
+                        ...(seedLang ? [{ language: seedLang }] : []),
+                    ],
+                },
+                orderBy: { streams: 'desc' },
+                take: 15,
+                select: SLIM_SELECT,
+            });
+
+            if (!recs.length) return null;
+            return {
+                title: seedArtistName ? `Because You Listened to ${seedArtistName}` : 'More Like Your Recent Listens',
+                items: recs.map(formatTrack).slice(0, 12),
+            };
+        } catch (err) {
+            console.error('Because you listened row failed:', err);
+            return null;
         }
     }
 

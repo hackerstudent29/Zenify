@@ -1,0 +1,37 @@
+/* Reference units are measured at 1920px. See frontend/DESIGN.md. */
+:root {
+  --music-unit: clamp(.8px, .05208333vw, 1px);
+  --music-gap: clamp(16px, 1.302083vw, 25px);
+  --music-gutter: clamp(24px, 2.604167vw, 50px);
+  --music-page: calc(42 * var(--music-unit));
+  --music-section: calc(22 * var(--music-unit));
+  --music-copy: calc(15 * var(--music-unit));
+  --music-leading: calc(19 * var(--music-unit));
+  --music-radius: calc(8 * var(--music-unit));
+  --music-row: calc(69 * var(--music-unit));
+  --music-thumb: calc(50 * var(--music-unit));
+  --music-bg: #202020;
+  --music-heading: #ededed;
+  --music-name: #dedede;
+  --music-meta: #a7a7a7;
+  --music-inset: rgba(255, 255, 255, 0.12);
+  --music-separator: rgba(255, 255, 255, 0.10);
+}
+@media (max-width: 767px) {
+  :root { --music-unit: 1px; --music-gutter: 20px; --music-gap: 14px; --music-page: 34px; --music-section: 21px; }
+}
+.music-card-copy, .music-card-meta, .music-card-meta :is(p, a, span, div) {
+  font: 500 var(--music-copy)/var(--music-leading) var(--font-ui);
+  letter-spacing: -.015em;
+}
+.music-card-meta { height: var(--music-leading); color: #a7a7a7; }
+
+/* Standard page and shelf headings inside routed content only. */
+.music-page-title, main .am-layout-transition h1:is(.text-xl,.text-2xl,.text-3xl,.text-4xl,.text-5xl):not(.sr-only) {
+  font: 700 var(--music-page)/1.19 var(--font-display);
+  letter-spacing: -.02em;
+}
+.music-section-title, main .am-layout-transition h2:is(.text-lg,.text-xl,.text-2xl):not(.sr-only) {
+  font: 700 var(--music-section)/1.2273 var(--font-display);
+  letter-spacing: -.02em;
+}

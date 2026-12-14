@@ -1,550 +1,146 @@
 "use client";
-import React, { useEffect, useRef } from "react";
-import { cn, getMediaUrl } from "@/lib/utils";
 
-/* ─────────────────────────────────────────────────────────────────────────────
- * ArtworkMeshBackground — Apple Music style fluid artwork mesh
- *
- * How it stays smooth AND cheap:
- *  1. Colour grading + blur are baked ONCE per cover into small soft-edged
- *     "blob" tiles. Nothing like CSS blur()/saturate() runs per frame (that was
- *     the biggest GPU/battery cost in the old version).
- *  2. The canvas is tiny (~130–190px long side). The compositor's bilinear
- *     upscale gives the liquid softness for free.
- *  3. Motion is real spring physics (semi-implicit, sub-stepped, dt-clamped):
- *     every blob chases a wandering waypoint with under-damped springs, so it
- *     accelerates / decelerates / overshoots like liquid instead of looping a sine.
- *  4. Zero React re-renders while animating. Everything lives in refs.
- *  5. The loop fully STOPS (0% CPU/GPU) when: tab hidden, scrolled off-screen,
- *     paused + eased to rest, or reduced-motion is on. No setInterval polling.
- *  6. Adaptive governor: if real frame intervals slip, it lowers resolution and
- *     then fps by itself. Low battery (not charging, ≤20%) caps to 30fps.
- * ───────────────────────────────────────────────────────────────────────────── */
+import React, { useEffect, useRef } from 'react';
+import { cn, getMediaUrl, getApiBaseUrl } from '@/lib/utils';
+import { EXTENT, OVERSCAN, SIGMA, PAD, FRAME_MS, TEXTURE_FADE_MS, PALETTE_FADE_MS, NEUTRAL, SATURATION_MATRIX, dimensions, coverLayers, ease, blend, retainLayers, contentSquare, blurOpaque, type Weighted } from './nativeArtMeshMath';
 
+/** Single shared port of the CURRENT Flutter BleedBackdrop / PlayerArtworkBackdropPainter.
+ * The removed web spring blobs were not the painter used by the mobile PlayerShell.
+ */
 export type ArtworkMeshBackgroundProps = {
-  coverUrl?: string | null;
-  covers?: string[];
-  /** Eases motion to a stop (and stops the render loop). Resumes smoothly. */
+  coverUrl?: string | null; covers?: string[]; palette?: unknown; className?: string;
+  /** True stops flow, not the cover transition. Playback pause does NOT set this. */
   paused?: boolean;
-  /** Global motion multiplier. 1 = default calm flow. */
-  speed?: number;
-  /**
-   * Live energy 0..1 (audio level / beat / loudness). Makes the mesh breathe and
-   * flow faster. Pass a number, or a ref object ({ current }) to avoid re-renders
-   * when driving it from an audio analyser at 60Hz.
-   */
-  intensity?: number | { current: number };
-  /** Subtle pointer / touch parallax. */
-  interactive?: boolean;
-  /** Tiny static noise layer that removes gradient banding on dark colours. */
-  dither?: boolean;
-  className?: string;
 };
-
-type Tile = { layers: HTMLCanvasElement[]; avg: string };
-
-type NodeCfg = {
-  ax: number; ay: number;      // anchor (0..1)
-  rx: number; ry: number;      // wander radius around anchor
-  size: number; osc: number;   // size (× longest canvas side) and its random variation
-  alpha: number;
-  spin: number;                // rad/s (signed)
-  v: number;                   // which artwork crop layer to use
-  k: number; z: number;        // spring stiffness / damping ratio (<1 = slight overshoot)
-  hold: [number, number];      // seconds between new waypoints
-  w1: number; w2: number;      // idle swirl frequencies
-  ph: number;                  // phase
-  depth: number;               // pointer parallax depth
-};
-
-const NODES: NodeCfg[] = [
-  { ax: 0.70, ay: 0.28, rx: 0.22, ry: 0.20, size: 2.1, osc: 0.16, alpha: 0.92, spin:  0.26, v: 0, k: 2.0, z: 0.74, hold: [5, 9],  w1: 0.21, w2: 0.17, ph: 0.0, depth: 1.0 },
-  { ax: 0.30, ay: 0.72, rx: 0.24, ry: 0.20, size: 2.3, osc: 0.16, alpha: 0.88, spin: -0.30, v: 1, k: 2.4, z: 0.80, hold: [6, 10], w1: 0.18, w2: 0.23, ph: 1.8, depth: 0.7 },
-  { ax: 0.26, ay: 0.26, rx: 0.20, ry: 0.22, size: 1.9, osc: 0.18, alpha: 0.80, spin:  0.34, v: 2, k: 2.8, z: 0.70, hold: [4, 8],  w1: 0.26, w2: 0.19, ph: 3.2, depth: 1.2 },
-  { ax: 0.76, ay: 0.74, rx: 0.20, ry: 0.20, size: 2.0, osc: 0.16, alpha: 0.82, spin: -0.36, v: 1, k: 2.2, z: 0.78, hold: [5, 9],  w1: 0.17, w2: 0.24, ph: 4.5, depth: 0.5 },
-  { ax: 0.50, ay: 0.50, rx: 0.24, ry: 0.24, size: 2.6, osc: 0.14, alpha: 0.70, spin:  0.18, v: 0, k: 1.6, z: 0.85, hold: [7, 12], w1: 0.14, w2: 0.16, ph: 5.8, depth: 0.3 },
-];
-
-/** Quality ladder used by the adaptive governor. */
-const LEVELS = [
-  { fps: 60, res: 1.0 },
-  { fps: 60, res: 0.72 },
-  { fps: 30, res: 0.6 },
-];
-
-// Tile baking constants
-const SAMPLE = 32;     // colour sampling resolution (this is what gives the blur)
-const TILE = 128;      // final tile resolution
-const SAT = 1.9;
-const CON = 1.08;
-const BRI = 1.05;
-
-const FALLBACK_BG = "#121214";
-
-/* ───────────────────────────── helpers ───────────────────────────── */
-
-function mulberry32(a: number) {
-  return () => {
-    a |= 0; a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
-
-function loadImage(src: string, cors: boolean) {
-  return new Promise<HTMLImageElement>((res, rej) => {
-    const i = new Image();
-    if (cors) i.crossOrigin = "anonymous";
-    i.decoding = "async";
-    i.onload = () => res(i);
-    i.onerror = () => rej(new Error("image load failed"));
-    i.src = src;
+type Texture = {kind:'art';tile:HTMLCanvasElement; matrixTile?:HTMLCanvasElement} | {kind:'palette';colors:string[]};
+const neutral:Texture={kind:'palette',colors:[NEUTRAL]};
+const cache=new Map<string,Texture>();
+const pending=new Map<string,Promise<Texture>>();
+const paletteCache=new Map<string,Texture>();
+const canvas=()=>document.createElement('canvas');
+function resize(c:HTMLCanvasElement,w:number,h:number){if(c.width!==w||c.height!==h){c.width=w;c.height=h;}}
+function context(c:HTMLCanvasElement,read=false){return c.getContext('2d',{alpha:false,willReadFrequently:read});}
+function remember<K,V>(map:Map<K,V>,key:K,value:V,max:number){map.delete(key);map.set(key,value);while(map.size>max){const first=map.keys().next();if(first.done)break;map.delete(first.value);}}
+function paletteTexture(value:unknown):Texture{
+  if(!Array.isArray(value))return neutral;
+  const colors=value.slice(0,8).flatMap(c=>{
+    if(typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c))return[c];
+    if(c&&typeof c==='object'&&[c.r,c.g,c.b].every(x=>typeof x==='number'&&Number.isFinite(x)))return [`rgb(${[c.r,c.g,c.b].map(x=>Math.max(0,Math.min(255,Math.round(x)))).join(',')})`];
+    return [];
   });
+  if(!colors.length)return neutral;
+  const key=colors.join('|');const hit=paletteCache.get(key);if(hit)return hit;
+  const result:Texture={kind:'palette',colors};remember(paletteCache,key,result,32);return result;
 }
-
-function mkCanvas(size: number) {
-  const c = document.createElement("canvas");
-  c.width = c.height = size;
-  return c;
-}
-
-/** Step-wise resample (halves quality loss vs one big jump and avoids aliasing). */
-function resample(src: HTMLCanvasElement, size: number) {
-  const c = mkCanvas(size);
-  const x = c.getContext("2d")!;
-  x.imageSmoothingEnabled = true;
-  x.imageSmoothingQuality = "high";
-  x.drawImage(src, 0, 0, size, size);
-  return c;
-}
-
-const CROPS = [
-  { cx: 0.5, cy: 0.5, z: 1.0 },   // whole artwork
-  { cx: 0.5, cy: 0.5, z: 0.55 },  // zoomed centre — different colour mix
-  { cx: 0.3, cy: 0.7, z: 0.6 },   // off-centre detail
-];
-
-/** Bake one crop: downsample → vibrancy-aware grade → smooth upscale → soft round mask. */
-function makeLayer(img: HTMLImageElement, crop: (typeof CROPS)[number], tainted: boolean) {
-  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
-  const side = Math.max(2, Math.min(iw, ih) * crop.z);
-  const sx = clamp(crop.cx * iw - side / 2, 0, Math.max(0, iw - side));
-  const sy = clamp(crop.cy * ih - side / 2, 0, Math.max(0, ih - side));
-
-  // two-step downsample for a clean average
-  const mid = mkCanvas(SAMPLE * 4);
-  const mc = mid.getContext("2d")!;
-  mc.imageSmoothingEnabled = true; mc.imageSmoothingQuality = "high";
-  mc.drawImage(img, sx, sy, side, side, 0, 0, mid.width, mid.height);
-
-  const small = mkCanvas(SAMPLE);
-  const sc = small.getContext("2d", { willReadFrequently: true })!;
-  sc.imageSmoothingEnabled = true; sc.imageSmoothingQuality = "high";
-  if (tainted && "filter" in sc) (sc as any).filter = `saturate(${SAT}) contrast(${CON})`;
-  sc.drawImage(mid, 0, 0, SAMPLE, SAMPLE);
-
-  let avg = FALLBACK_BG;
-  if (!tainted) {
-    try {
-      const id = sc.getImageData(0, 0, SAMPLE, SAMPLE);
-      const d = id.data;
-      let ar = 0, ag = 0, ab = 0, n = 0;
-      for (let i = 0; i < d.length; i += 4) {
-        const r = d[i], g = d[i + 1], b = d[i + 2];
-        ar += r; ag += g; ab += b; n++;
-        const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-        const sat = mx ? (mx - mn) / mx : 0;
-        // already-vivid colours get less boost → no clipping, muted art gets lifted
-        const boost = 1 + (SAT - 1) * (1 - sat * 0.55);
-        const l = 0.299 * r + 0.587 * g + 0.114 * b;
-        d[i]     = ((l + (r - l) * boost - 128) * CON + 128) * BRI;
-        d[i + 1] = ((l + (g - l) * boost - 128) * CON + 128) * BRI;
-        d[i + 2] = ((l + (b - l) * boost - 128) * CON + 128) * BRI;
-      }
-      sc.putImageData(id, 0, 0);
-      avg = `rgb(${((ar / n) * 0.42) | 0},${((ag / n) * 0.42) | 0},${((ab / n) * 0.42) | 0})`;
-    } catch { /* ignore, keep ungraded */ }
+function image(src:string):Promise<HTMLImageElement>{return new Promise((resolve,reject)=>{
+  const img=new Image();img.crossOrigin='anonymous';img.decoding='async';
+  const timeout=window.setTimeout(()=>finish(new Error('Artwork decode timeout')),5000);
+  function finish(error?:Error){window.clearTimeout(timeout);img.onload=null;img.onerror=null;if(error){img.src='';reject(error);}else resolve(img);}
+  img.onload=()=>finish();img.onerror=()=>finish(new Error('Artwork unavailable'));img.src=src;
+});}
+async function decode(src:string):Promise<Texture>{
+  let img:HTMLImageElement;
+  try{img=await image(src);}catch(error){
+    // Reuse the existing public-image proxy only when the CDN disallows CORS.
+    if(!/^https?:\/\//i.test(src)||src.includes('/proxy-image'))throw error;
+    img=await image(`${getApiBaseUrl()}/utils/proxy-image?url=${encodeURIComponent(src)}`);
   }
-
-  // smooth upscale (32 → 64 → 128)
-  const tile = resample(resample(small, TILE / 2), TILE);
-
-  // soft circular alpha mask → blobs blend with no hard edges, no CSS blur needed
-  const tc = tile.getContext("2d")!;
-  const g = tc.createRadialGradient(TILE / 2, TILE / 2, 0, TILE / 2, TILE / 2, TILE / 2);
-  g.addColorStop(0, "rgba(0,0,0,1)");
-  g.addColorStop(0.42, "rgba(0,0,0,0.92)");
-  g.addColorStop(0.75, "rgba(0,0,0,0.35)");
-  g.addColorStop(1, "rgba(0,0,0,0)");
-  tc.globalCompositeOperation = "destination-in";
-  tc.fillStyle = g;
-  tc.fillRect(0, 0, TILE, TILE);
-
-  return { tile, avg };
-}
-
-async function loadTile(src: string): Promise<Tile> {
-  let img: HTMLImageElement;
-  let tainted = false;
-  try {
-    img = await loadImage(src, true);
-  } catch {
-    img = await loadImage(src, false); // no CORS headers → still drawable, just can't read pixels
-    tainted = true;
+  if(img.currentSrc.endsWith('/logo.png')&&!src.endsWith('/logo.png'))throw new Error('Fallback logo is not album artwork');
+  const w=img.naturalWidth,h=img.naturalHeight;if(!w||!h)throw new Error('Empty artwork');
+  let crop=contentSquare(w,h);
+  if(Math.abs(w-h)>4&&w>=32&&h>=32){
+    const temp=canvas();
+    // Native uses the complete source pixels; cap very large photos to bound memory.
+    const k=Math.min(1,2048/Math.max(w,h)),sw=Math.max(1,Math.round(w*k)),sh=Math.max(1,Math.round(h*k));
+    resize(temp,sw,sh);const tc=context(temp,true);
+    if(tc){tc.drawImage(img,0,0,sw,sh);const c=contentSquare(sw,sh,tc.getImageData(0,0,sw,sh).data);crop={x:c.x*w/sw,y:c.y*h/sh,side:Math.min(c.side*w/sw,c.side*h/sh)};}
+    resize(temp,1,1);
   }
-  const layers: HTMLCanvasElement[] = [];
-  let avg = FALLBACK_BG;
-  CROPS.forEach((c, i) => {
-    const r = makeLayer(img, c, tainted);
-    layers.push(r.tile);
-    if (i === 0) avg = r.avg;
-  });
-  return { layers, avg };
+  const tile=canvas();resize(tile,EXTENT,EXTENT);const ctx=context(tile);if(!ctx)throw new Error('Canvas unavailable');
+  ctx.imageSmoothingQuality='medium';ctx.drawImage(img,crop.x,crop.y,crop.side,crop.side,0,0,EXTENT,EXTENT);
+  return {kind:'art',tile};
 }
-
-const tileCache = new Map<string, Tile>();
-async function getTile(src: string): Promise<Tile> {
-  const hit = tileCache.get(src);
-  if (hit) return hit;
-  const t = await loadTile(src);
-  tileCache.set(src, t);
-  if (tileCache.size > 6) tileCache.delete(tileCache.keys().next().value as string);
-  return t;
+function getTexture(src:string){const hit=cache.get(src);if(hit){remember(cache,src,hit,32);return Promise.resolve(hit);}const inFlight=pending.get(src);if(inFlight)return inFlight;
+  const task=decode(src).then(t=>{remember(cache,src,t,32);return t;}).finally(()=>pending.delete(src));pending.set(src,task);return task;
 }
-
-let noiseUrl: string | null = null;
-function getNoise() {
-  if (noiseUrl !== null) return noiseUrl;
-  if (typeof document === "undefined") return "";
-  try {
-    const c = mkCanvas(96);
-    const x = c.getContext("2d")!;
-    const id = x.createImageData(96, 96);
-    for (let i = 0; i < id.data.length; i += 4) {
-      const v = (Math.random() * 255) | 0;
-      id.data[i] = id.data[i + 1] = id.data[i + 2] = v;
-      id.data[i + 3] = 255;
+function hasFilter(ctx:CanvasRenderingContext2D){if(!('filter' in ctx))return false;ctx.filter='blur(1px)';const yes=ctx.filter==='blur(1px)';ctx.filter='none';return yes;}
+function matrixTile(texture:Extract<Texture,{kind:'art'}>){
+  if(texture.matrixTile)return texture.matrixTile;
+  const out=canvas();resize(out,EXTENT,EXTENT);const ctx=context(out,true)!;ctx.drawImage(texture.tile,0,0);
+  const img=ctx.getImageData(0,0,EXTENT,EXTENT),a=img.data,m=SATURATION_MATRIX;
+  for(let i=0;i<a.length;i+=4){const r=a[i],g=a[i+1],b=a[i+2];a[i]=m[0]*r+m[1]*g+m[2]*b;a[i+1]=m[3]*r+m[4]*g+m[5]*b;a[i+2]=m[6]*r+m[7]*g+m[8]*b;}
+  ctx.putImageData(img,0,0);return texture.matrixTile=out;
+}
+function paint(ctx:CanvasRenderingContext2D,texture:Texture,w:number,h:number,elapsed:number,filter:boolean){
+  if(texture.kind==='palette'){
+    const colors=texture.colors;if(colors.length===1)ctx.fillStyle=colors[0];else{const g=ctx.createLinearGradient(0,0,w,h);colors.forEach((c,i)=>g.addColorStop(i/(colors.length-1),c));ctx.fillStyle=g;}ctx.fillRect(0,0,w,h);return;
+  }
+  ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
+  const {side,layers}=coverLayers(w,h,elapsed);const tile=filter?texture.tile:matrixTile(texture);
+  for(const l of layers){ctx.save();ctx.translate(w/2,h/2);ctx.rotate(l.orbit);ctx.translate(l.x,l.y);ctx.rotate(l.rotation);if(filter)ctx.filter='saturate(2.5)';ctx.imageSmoothingQuality='medium';ctx.drawImage(tile,-side/2,-side/2,side,side);ctx.restore();}
+  ctx.fillStyle='rgba(0,0,0,0.30196078431372547)';ctx.fillRect(0,0,w,h);
+  ctx.fillStyle='rgba(255,255,255,0.10196078431372549)';ctx.fillRect(0,0,w,h);
+}
+export const ArtworkMeshBackground=React.memo(function ArtworkMeshBackground({coverUrl,covers,palette,className,paused=false}:ArtworkMeshBackgroundProps){
+  const host=useRef<HTMLDivElement>(null),output=useRef<HTMLCanvasElement>(null);
+  const apply=useRef<(t:Texture)=>void>(()=>{}),syncRef=useRef<()=>void>(()=>{});
+  const pausedRef=useRef(paused);pausedRef.current=paused;
+  const src=getMediaUrl(coverUrl||covers?.[0],'image')||'';
+  const fallback=paletteTexture(palette);
+  // Cache is shared across desktop, mobile, sidebar and release pages.
+  useEffect(()=>{
+    const wrap=host.current,out=output.current;if(!wrap||!out)return;
+    const scene=canvas(),layer=canvas(),padded=canvas();
+    const ctx=context(out),lc=context(layer),pc=context(padded);
+    if(!ctx||!lc||!pc)return;
+    const filter=hasFilter(ctx)&&hasFilter(lc);
+    const sc=context(scene,!filter);if(!sc)return;
+    let from:Weighted<Texture>[]=[],target:Texture=cache.get(src)||fallback,progress=1,fadeMs=TEXTURE_FADE_MS,elapsed=0;
+    let w=8,h=8,raf=0,lastMotion=0,lastFade=0,visible=true,disposed=false,overscanned=false;
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
+    const shown=()=>blend(from,target,ease(progress));
+    function draw(){
+      // Flutter paints the neutral/palette fallback directly, without overscan or blur.
+      const layers=shown();
+      if(layers.length===1&&layers[0].texture.kind==='palette'){
+        if(overscanned){out!.style.inset='0';out!.style.width='100%';out!.style.height='100%';overscanned=false;}paint(ctx!,layers[0].texture,w,h,elapsed,filter);return;
+      }
+      if(!overscanned){out!.style.inset='-15%';out!.style.width='130%';out!.style.height='130%';overscanned=true;}
+      let total=0;
+      for(const item of layers){paint(lc!,item.texture,w,h,elapsed,filter);total+=item.weight;sc!.globalAlpha=item.weight/total;sc!.drawImage(layer,0,0);}
+      sc!.globalAlpha=1;
+      if(!filter){const pixels=sc!.getImageData(0,0,w,h);blurOpaque(pixels.data,w,h);ctx!.putImageData(pixels,0,0);return;}
+      // Edge replication implements Flutter TileMode.clamp, avoiding dark borders.
+      pc!.drawImage(scene,PAD,PAD);pc!.drawImage(scene,0,0,w,1,PAD,0,w,PAD);pc!.drawImage(scene,0,h-1,w,1,PAD,PAD+h,w,PAD);
+      pc!.drawImage(scene,0,0,1,h,0,PAD,PAD,h);pc!.drawImage(scene,w-1,0,1,h,PAD+w,PAD,PAD,h);
+      for(const [sx,sy,dx,dy] of [[0,0,0,0],[w-1,0,PAD+w,0],[0,h-1,0,PAD+h],[w-1,h-1,PAD+w,PAD+h]])pc!.drawImage(scene,sx,sy,1,1,dx,dy,PAD,PAD);
+      ctx!.filter=`blur(${SIGMA}px)`;ctx!.drawImage(padded,-PAD,-PAD);ctx!.filter='none';
     }
-    x.putImageData(id, 0, 0);
-    noiseUrl = c.toDataURL("image/png");
-  } catch { noiseUrl = ""; }
-  return noiseUrl;
-}
-
-/* ───────────────────────────── component ───────────────────────────── */
-
-export const ArtworkMeshBackground = React.memo(function ArtworkMeshBackground({
-  coverUrl, covers, paused = false, speed = 1, intensity = 0, interactive = true, dither = true, className,
-}: ArtworkMeshBackgroundProps) {
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const ditherRef = useRef<HTMLDivElement>(null);
-  const wakeRef = useRef<() => void>(() => {});
-
-  // live props → refs (so changing them never tears down the engine)
-  const pausedRef = useRef(paused); pausedRef.current = paused;
-  const speedRef = useRef(speed); speedRef.current = speed;
-  const intensityRef = useRef(intensity); intensityRef.current = intensity;
-  const interactiveRef = useRef(interactive); interactiveRef.current = interactive;
-
-  const st = useRef<{ cur: Tile | null; prev: Tile | null; fade: number }>({ cur: null, prev: null, fade: 1 });
-
-  const rawSrc = coverUrl || covers?.[0] || "";
-  const src = getMediaUrl(rawSrc) || "/logo.png";
-
-  /* ── engine (mounted once) ── */
-  useEffect(() => {
-    const canvas = canvasRef.current, wrap = wrapRef.current;
-    if (!canvas || !wrap) return;
-    const ctx = canvas.getContext("2d", { alpha: false });
-    if (!ctx) return;
-
-    const mqReduce = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let reduce = mqReduce.matches;
-
-    let raf = 0, last = 0, t = 0;
-    let visible = true;
-    let ts = reduce ? 0 : 1;           // eased time-scale (pause / resume)
-    let energy = 0;                    // eased intensity
-    let px = 0, py = 0, ptx = 0, pty = 0; // eased pointer
-    let level = 0, lowPower = false;
-    let frameMs = 1000 / 60;
-    let gSum = 0, gN = 0;              // governor window
-
-    const rand = mulberry32(0x9e3779b1);
-    const nodes = NODES.map((c, i) => ({
-      x: c.ax, y: c.ay, vx: 0, vy: 0, tx: c.ax, ty: c.ay,
-      s: c.size, sv: 0, ts: c.size,
-      r: c.ph, rv: c.spin, rt: c.spin,
-      next: rand() * c.hold[0],
-      _i: i,
-    }));
-    const retarget = (n: (typeof nodes)[number], c: NodeCfg) => {
-      n.tx = c.ax + (rand() * 2 - 1) * c.rx;
-      n.ty = c.ay + (rand() * 2 - 1) * c.ry;
-      n.ts = c.size * (1 + (rand() * 2 - 1) * c.osc);
-      n.rt = c.spin * (0.55 + rand() * 0.9);
-      n.next = t + c.hold[0] + rand() * (c.hold[1] - c.hold[0]);
-    };
-    nodes.forEach((n, i) => retarget(n, NODES[i]));
-
-    const canRun = () => visible && !document.hidden && document.visibilityState === "visible" && !pausedRef.current;
-    const readIntensity = () => {
-      const v = intensityRef.current;
-      return clamp(typeof v === "number" ? v : v?.current ?? 0, 0, 1);
-    };
-
-    const applyLevel = () => {
-      const L = LEVELS[level];
-      frameMs = 1000 / (lowPower ? Math.min(30, L.fps) : L.fps);
-    };
-
-    const applySize = () => {
-      const w = wrap.clientWidth || 1, h = wrap.clientHeight || 1;
-      const mobile = window.innerWidth <= 768;
-      const long = (mobile ? 128 : 190) * LEVELS[level].res * (lowPower ? 0.85 : 1);
-      const k = Math.max(w, h) / long;
-      const cw = Math.max(16, Math.round(w / k)), ch = Math.max(16, Math.round(h / k));
-      if (canvas.width !== cw || canvas.height !== ch) {
-        canvas.width = cw; canvas.height = ch; // resets ctx state
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = "medium";
-      }
-    };
-
-    /* physics: semi-implicit Euler spring, sub-stepped for stability */
-    const step = (h: number, e: number) => {
-      for (let i = 0; i < nodes.length; i++) {
-        const c = NODES[i], n = nodes[i];
-        const k = c.k * (1 + e * 1.2);
-        const d = 2 * c.z * Math.sqrt(k);
-        n.vx += (k * (n.tx - n.x) - d * n.vx) * h; n.x += n.vx * h;
-        n.vy += (k * (n.ty - n.y) - d * n.vy) * h; n.y += n.vy * h;
-        const ks = 1.3, ds = 2 * 0.9 * Math.sqrt(ks);
-        n.sv += (ks * (n.ts - n.s) - ds * n.sv) * h; n.s += n.sv * h;
-        n.rv += (n.rt - n.rv) * (1 - Math.exp(-h * 1.5));
-        n.r += n.rv * h;
-      }
-    };
-
-    const scene = (tile: Tile, a: number) => {
-      const W = canvas.width, H = canvas.height, m = Math.max(W, H);
-      for (let i = 0; i < nodes.length; i++) {
-        const c = NODES[i], n = nodes[i];
-        const sx = Math.sin(t * c.w1 + c.ph) * 0.035;
-        const sy = Math.cos(t * c.w2 + c.ph * 1.3) * 0.035;
-        const x = (n.x + sx + px * c.depth * 0.05) * W;
-        const y = (n.y + sy + py * c.depth * 0.05) * H;
-        const sz = m * n.s * (1 + energy * 0.08 * Math.sin(t * 1.7 + c.ph));
-        const cs = Math.cos(n.r), sn = Math.sin(n.r);
-        ctx.globalAlpha = a * c.alpha;
-        ctx.setTransform(cs, sn, -sn, cs, x, y);
-        ctx.drawImage(tile.layers[c.v], -sz / 2, -sz / 2, sz, sz);
-      }
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-    };
-
-    const render = () => {
-      const s = st.current;
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = s.cur?.avg ?? FALLBACK_BG;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      const f = s.fade, a = f * f * (3 - 2 * f); // smoothstep crossfade
-      if (s.prev && f < 1) scene(s.prev, 1);
-      if (s.cur) scene(s.cur, a);
-      ctx.globalAlpha = 1;
-    };
-
-    const frame = (now: number) => {
-      raf = 0;
-      const elapsed = now - last;
-      if (elapsed < frameMs - 2) { raf = requestAnimationFrame(frame); return; } // fps cap (tolerant of vsync jitter)
-      last = now;
-      const dt = Math.min(elapsed / 1000, 0.05);
-
-      // adaptive governor — only trust normal-looking intervals
-      if (elapsed < 250) {
-        gSum += elapsed; gN++;
-        if (gN >= 90) {
-          const avg = gSum / gN; gSum = gN = 0;
-          if (level < LEVELS.length - 1 && avg > frameMs * 1.45) { level++; applyLevel(); applySize(); }
-        }
-      }
-
-      // ease pause/resume + intensity + pointer
-      const I = readIntensity();
-      const tsTarget = pausedRef.current || reduce ? 0 : 1;
-      ts += (tsTarget - ts) * (1 - Math.exp(-dt * 3.2));
-      if (tsTarget === 0 && ts < 0.002) ts = 0;
-      energy += (I - energy) * (1 - Math.exp(-dt * 6));
-      const pk = 1 - Math.exp(-dt * 3);
-      px += (ptx - px) * pk; py += (pty - py) * pk;
-
-      // advance simulation
-      const simDt = dt * speedRef.current * ts * (1 + energy * 0.6);
-      if (simDt > 0) {
-        t += simDt;
-        for (let i = 0; i < nodes.length; i++) if (t >= nodes[i].next) retarget(nodes[i], NODES[i]);
-        const n = Math.max(1, Math.ceil(simDt / (1 / 90)));
-        const h = simDt / n;
-        for (let i = 0; i < n; i++) step(h, energy);
-      }
-
-      const s = st.current;
-      if (s.fade < 1) { s.fade = Math.min(1, s.fade + dt / 0.9); if (s.fade >= 1) s.prev = null; }
-
-      render();
-
-      const settled =
-        ts === 0 && s.fade >= 1 &&
-        Math.abs(energy - I) < 0.002 &&
-        Math.abs(px - ptx) < 0.002 && Math.abs(py - pty) < 0.002;
-
-      if (!settled && canRun()) raf = requestAnimationFrame(frame); // otherwise: loop sleeps at 0 cost
-    };
-
-    const halt = () => { if (raf) { cancelAnimationFrame(raf); raf = 0; } };
-    const wake = () => {
-      if (!canRun()) {
-        const s = st.current;
-        if (s.cur) { s.fade = 1; s.prev = null; render(); }
-        return;
-      }
-      if (raf) return;
-      last = performance.now(); gSum = gN = 0;
-      raf = requestAnimationFrame(frame);
-    };
-    wakeRef.current = wake;
-
-    applyLevel();
-    applySize();
-    render();
-
-    const ro = new ResizeObserver(() => { applySize(); render(); wake(); });
-    ro.observe(wrap);
-
-    const io = new IntersectionObserver(([e]) => {
-      visible = e?.isIntersecting ?? true;
-      visible ? wake() : halt();
-    }, { rootMargin: "120px" });
-    io.observe(wrap);
-
-    const onVis = () => {
-      if (document.hidden || document.visibilityState !== "visible") {
-        halt();
-      } else if (canRun()) {
-        wake();
-      }
-    };
-    document.addEventListener("visibilitychange", onVis);
-    window.addEventListener("pagehide", halt);
-    window.addEventListener("freeze", halt);
-
-    const onReduce = (e: MediaQueryListEvent) => { reduce = e.matches; wake(); };
-    mqReduce.addEventListener?.("change", onReduce);
-
-    let lastPointer = 0;
-    const onPointer = (e: PointerEvent) => {
-      if (!interactiveRef.current || reduce || pausedRef.current || !canRun()) return;
-      const now = performance.now();
-      if (now - lastPointer < 50) return; // throttle pointer sampling
-      lastPointer = now;
-      ptx = (e.clientX / window.innerWidth - 0.5) * 2;
-      pty = (e.clientY / window.innerHeight - 0.5) * 2;
-      wake();
-    };
-    wrap.addEventListener("pointermove", onPointer, { passive: true });
-
-    // low-battery cap (Chromium only; silently ignored elsewhere)
-    let bat: any = null, dead = false;
-    const onBat = () => {
-      const lp = !!bat && !bat.charging && bat.level <= 0.2;
-      if (lp !== lowPower) { lowPower = lp; applyLevel(); applySize(); render(); }
-    };
-    (navigator as any).getBattery?.().then((b: any) => {
-      if (dead) return;
-      bat = b; onBat();
-      b.addEventListener("chargingchange", onBat);
-      b.addEventListener("levelchange", onBat);
-    }).catch(() => {});
-
-    wake();
-
-    return () => {
-      dead = true;
-      halt();
-      wakeRef.current = () => {};
-      ro.disconnect(); io.disconnect();
-      document.removeEventListener("visibilitychange", onVis);
-      window.removeEventListener("pagehide", halt);
-      window.removeEventListener("freeze", halt);
-      mqReduce.removeEventListener?.("change", onReduce);
-      wrap.removeEventListener("pointermove", onPointer);
-      if (bat) {
-        bat.removeEventListener("chargingchange", onBat);
-        bat.removeEventListener("levelchange", onBat);
-      }
-    };
-  }, []);
-
-  /* ── load + crossfade when the cover changes ── */
-  useEffect(() => {
-    let dead = false;
-    const apply = (tile: Tile, instant = false) => {
-      if (dead) return;
-      const s = st.current;
-      if (s.cur === tile) return;
-      s.prev = instant ? null : s.cur;
-      s.cur = tile;
-      s.fade = instant ? 1 : 0;
-      wakeRef.current();
-    };
-    const cached = tileCache.get(src);
-    if (cached) apply(cached, !st.current.cur); // remount (reopen) → mesh is there on the first frame
-    else {
-      getTile(src).then((t) => apply(t)).catch(() => {
-        if (src !== "/logo.png") getTile("/logo.png").then((t) => apply(t)).catch(() => {});
-      });
+    function size(){const d=dimensions(wrap!.clientWidth,wrap!.clientHeight);w=d.w;h=d.h;for(const c of [out!,scene,layer])resize(c,w,h);resize(padded,w+2*PAD,h+2*PAD);draw();}
+    function stop(){if(raf)cancelAnimationFrame(raf);raf=0;lastMotion=0;lastFade=0;}
+    const canRun=()=>!disposed&&!document.hidden&&visible&&!reduced.matches&&(progress<1||(!pausedRef.current&&target.kind==='art'));
+    function tick(now:number){
+      raf=0;if(!canRun()){lastMotion=lastFade=0;return;}
+      if(!lastMotion)lastMotion=now;if(!lastFade)lastFade=now;
+      let repaint=false;
+      const dt=now-lastMotion;
+      // Native Ticker samples flow at 20fps; its AnimationController repaints fades at vsync.
+      if(dt>=FRAME_MS){lastMotion=now;if(!pausedRef.current){elapsed+=Math.min(dt,100)/1000;repaint=true;}}
+      if(progress<1){progress=Math.min(1,progress+(now-lastFade)/fadeMs);if(progress===1)from=[];repaint=true;}
+      lastFade=now;if(repaint)draw();if(canRun())raf=requestAnimationFrame(tick);
     }
-    return () => { dead = true; };
-  }, [src]);
-
-  /* ── wake the loop when live props change while it was asleep ── */
-  useEffect(() => { wakeRef.current(); }, [paused, speed, intensity]);
-
-  /* ── static noise layer (set client-side to avoid hydration mismatch) ── */
-  useEffect(() => {
-    if (!dither || !ditherRef.current) return;
-    const u = getNoise();
-    if (u) ditherRef.current.style.backgroundImage = `url(${u})`;
-  }, [dither]);
-
-  return (
-    <div
-      ref={wrapRef}
-      aria-hidden
-      className={cn("absolute inset-0 z-0 overflow-hidden pointer-events-none select-none bg-[#121214] h-full w-full min-h-[100dvh]", className)}
-      style={{ contain: "layout paint style" }}
-    >
-      <canvas
-        ref={canvasRef}
-        className="absolute inset-0 h-full w-full"
-        style={{ transform: "translateZ(0)" }}
-      />
-      <div
-        className="absolute inset-0 pointer-events-none"
-        style={{ background: "linear-gradient(to bottom, rgba(0,0,0,0.15) 0%, rgba(0,0,0,0.3) 60%, rgba(18,18,20,0.65) 100%)" }}
-      />
-      {dither && (
-        <div
-          ref={ditherRef}
-          className="absolute inset-0 pointer-events-none"
-          style={{ opacity: 0.035, backgroundSize: "96px 96px" }}
-        />
-      )}
-    </div>
-  );
+    function sync(){stop();if(reduced.matches||document.hidden||!visible){if(progress<1){progress=1;from=[];draw();}return;}if(canRun())raf=requestAnimationFrame(tick);}
+    apply.current=t=>{if(target===t)return;from=retainLayers(shown(),target);target=t;progress=reduced.matches?1:0;fadeMs=t.kind==='art'?TEXTURE_FADE_MS:PALETTE_FADE_MS;if(progress===1)from=[];draw();sync();};syncRef.current=sync;
+    const ro=new ResizeObserver(size);ro.observe(wrap);const io=new IntersectionObserver(([e])=>{visible=e?.isIntersecting??true;sync();});io.observe(wrap);
+    document.addEventListener('visibilitychange',sync);window.addEventListener('pagehide',stop);window.addEventListener('pageshow',sync);reduced.addEventListener('change',sync);size();sync();
+    return()=>{disposed=true;stop();ro.disconnect();io.disconnect();document.removeEventListener('visibilitychange',sync);window.removeEventListener('pagehide',stop);window.removeEventListener('pageshow',sync);reduced.removeEventListener('change',sync);apply.current=()=>{};syncRef.current=()=>{};};
+  },[]);
+  const fallbackRef=useRef(fallback);fallbackRef.current=fallback;
+  const failedSource=useRef<string|null>(null);
+  useEffect(()=>{let stale=false;failedSource.current=null;if(!src){apply.current(fallbackRef.current);return;}
+    const cached=cache.get(src);if(cached)apply.current(cached);else getTexture(src).then(t=>{if(!stale)apply.current(t);}).catch(()=>{if(!stale){failedSource.current=src;apply.current(fallbackRef.current);}});return()=>{stale=true;};
+  },[src]);
+  useEffect(()=>{if(!src||failedSource.current===src)apply.current(fallback);},[fallback,src]);
+  useEffect(()=>syncRef.current(),[paused]);
+  return <div ref={host} aria-hidden="true" className={cn('absolute inset-0 overflow-hidden pointer-events-none select-none',className)} style={{background:NEUTRAL,contain:'layout paint style'}}><canvas ref={output} style={{position:'absolute',inset:0,width:'100%',height:'100%',display:'block'}}/></div>;
 });

@@ -3,9 +3,11 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { MediaCard, MEDIA_CARD_WIDTH } from "./MediaCard";
-import { Track } from "@/store/player";
+import { MediaCard } from "./MediaCard";
+import { UniversalMediaCover } from "./UniversalMediaCover";
+import type { Track } from "@/store/player";
 import { cn } from "@/lib/utils";
+import "@/app/home-layout.css";
 
 interface ContentRowProps {
   title: string;
@@ -14,142 +16,76 @@ interface ContentRowProps {
   className?: string;
   seeAllHref?: string;
   isLoading?: boolean;
+  variant?: "artwork" | "featured";
+  categories?: string[];
+  dailyFlow?: boolean;
+  dailyFirst?: boolean;
 }
 
-/**
- * How the "cards slide under the sidebar / queue / lyrics" effect works
- * ---------------------------------------------------------------------
- * The layout puts padding-left: var(--sb-w) and padding-right: var(--rp-w) on the page content.
- * This row cancels both with matching NEGATIVE margins, so the scroller is always the full width
- * of the viewport (and therefore physically sits behind the glass panels).
- * It then re-adds the same amounts as scroller PADDING, so the first card still starts right next
- * to the sidebar and scroll-snap lands cards in the visible area.
- * All four values transition with the same duration/easing, so everything moves as one piece.
- */
-const EDGE_L = "calc(var(--sb-w) + var(--row-gutter))";
-const EDGE_R = "calc(var(--rp-w) + var(--row-gutter))";
-
-const CARD_W = MEDIA_CARD_WIDTH;
-
-export function ContentRow({ title, subtitle, items, className, seeAllHref, isLoading }: ContentRowProps) {
+/** Container-relative shelf, shared by phone and desktop. Only presentation changes. */
+export function ContentRow({ title, subtitle, items, className, seeAllHref, isLoading, variant = "artwork", categories, dailyFlow, dailyFirst }: ContentRowProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(false);
-
+  const [canLeft, setCanLeft] = useState(false);
+  const [canRight, setCanRight] = useState(false);
+  const featured = variant === "featured";
   const checkScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
-    setCanScrollLeft(el.scrollLeft > 4);
-    setCanScrollRight(el.scrollLeft < el.scrollWidth - el.clientWidth - 4);
+    setCanLeft(el.scrollLeft > 2);
+    setCanRight(el.scrollLeft < el.scrollWidth - el.clientWidth - 2);
   }, []);
-
   useEffect(() => {
     checkScroll();
     const el = scrollRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(checkScroll);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [items, checkScroll]);
-
-  const scroll = (dir: "left" | "right") => {
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(checkScroll);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [items, isLoading, dailyFlow, checkScroll]);
+  const scroll = (direction: number) => {
     const el = scrollRef.current;
     if (!el) return;
-    // Scroll by the *visible* width, not the full bleed width
-    const style = getComputedStyle(el);
-    const visible = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    el.scrollBy({ left: (dir === "left" ? -1 : 1) * Math.max(visible * 0.85, 240), behavior: "smooth" });
+    const gutter = parseFloat(getComputedStyle(el).paddingLeft) || 0;
+    el.scrollBy({ left: direction * Math.max(el.clientWidth - gutter * 2, 150), behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
-
-  if (items.length === 0 && !isLoading) return null;
-
-  const arrowBase =
-    "am-glass-chip absolute top-[calc(50%-28px)] z-30 hidden h-12 w-9 -translate-y-1/2 items-center justify-center " +
-    "rounded-full text-white shadow-[0_8px_24px_rgba(0,0,0,0.45)] opacity-0 outline-none md:flex " +
-    "transition-[opacity,transform] duration-300 ease-[var(--spring)] hover:scale-105 active:scale-90 " +
-    "group-hover/row:opacity-100 focus-visible:opacity-100 cursor-pointer";
-
+  if (!items.length && !isLoading && !dailyFlow) return null;
+  // Never pass collection/artist navigation objects into the playback queue.
+  const playbackTracks = items.filter(item => {
+    const media = item as Track & { isArtist?: boolean; isAlbum?: boolean; isPlaylist?: boolean; isMood?: boolean; type?: string };
+    return !media.isArtist && !media.isAlbum && !media.isPlaylist && !media.isMood && !["artist", "album", "playlist"].includes(media.type || "");
+  });
   return (
-    <section className={cn("group/row w-full", className)}>
-      {/* Heading: "Updated Playlists >" */}
-      <div className="mb-3 flex items-end justify-between" style={{ paddingInline: "var(--row-gutter)" }}>
-        <div className="min-w-0">
-          {seeAllHref ? (
-            <Link
-              href={seeAllHref}
-              className="group/title inline-flex items-center gap-0.5 text-[22px] font-bold leading-tight tracking-[-0.022em] text-white outline-none"
-            >
-              <span className="truncate">{title}</span>
-              <ChevronRight
-                size={20}
-                strokeWidth={2.6}
-                className="mt-0.5 shrink-0 text-white/40 transition-transform duration-300 ease-[var(--spring)] group-hover/title:translate-x-0.5 group-hover/title:text-white/70"
-              />
-            </Link>
-          ) : (
-            <h2 className="truncate text-[22px] font-bold leading-tight tracking-[-0.022em] text-white">
-              {title}
-            </h2>
-          )}
-          {subtitle && <p className="mt-0.5 text-[13px] font-normal text-white/50">{subtitle}</p>}
-        </div>
+    <section className={cn("zen-home-shelf", featured && "zen-home-shelf-featured", className)} aria-label={title}>
+      <div className="zen-home-section-heading">
+        <h2>{seeAllHref ? <Link href={seeAllHref} state={seeAllHref.includes("shelf=") ? { shelfFrom: true } : undefined}>{title}<ChevronRight size={20} strokeWidth={2.6} aria-hidden="true" /></Link> : title}</h2>
+        {subtitle && <p>{subtitle}</p>}
       </div>
-
-      {/* Full-bleed wrapper (cancels the layout padding) */}
-      <div
-        className="am-layout-transition relative"
-        style={{ marginLeft: "calc(var(--sb-w) * -1)", marginRight: "calc(var(--rp-w) * -1)" }}
-      >
-        {canScrollLeft && (
-          <button
-            onClick={() => scroll("left")}
-            aria-label="Scroll left"
-            className={cn(arrowBase, "am-layout-transition")}
-            style={{ left: "calc(var(--sb-w) + 12px)" }}
-          >
-            <ChevronLeft size={22} strokeWidth={2.4} />
-          </button>
-        )}
-        {canScrollRight && (
-          <button
-            onClick={() => scroll("right")}
-            aria-label="Scroll right"
-            className={cn(arrowBase, "am-layout-transition")}
-            style={{ right: "calc(var(--rp-w) + 12px)" }}
-          >
-            <ChevronRight size={22} strokeWidth={2.4} />
-          </button>
-        )}
-
-        <div
-          ref={scrollRef}
-          onScroll={checkScroll}
-          className="am-layout-transition no-scrollbar flex snap-x snap-mandatory gap-5 overflow-x-auto overscroll-x-contain pb-6 pt-1"
-          style={{
-            paddingLeft: EDGE_L,
-            paddingRight: EDGE_R,
-            scrollPaddingLeft: EDGE_L,
-            scrollPaddingRight: EDGE_R,
-            WebkitOverflowScrolling: "touch",
-          }}
-        >
-          {isLoading
-            ? Array.from({ length: 8 }).map((_, i) => (
-                <div key={i} className={cn("shrink-0 snap-start animate-pulse", CARD_W)}>
-                  <div className="aspect-square w-full rounded-[8px] bg-white/[0.07]" />
-                  <div className="mt-2.5 h-3.5 w-3/4 rounded bg-white/[0.08]" />
-                  <div className="mt-1.5 h-3 w-1/2 rounded bg-white/[0.05]" />
-                </div>
-              ))
-            : (Array.isArray(items) ? items : []).map((item, index) => (
-                <MediaCard
-                  key={`${item.id || "item"}-${index}`}
-                  track={item}
-                  index={index}
-                  contextTracks={Array.isArray(items) ? items : []}
-                  className={cn("shrink-0 snap-start", CARD_W)}
-                />
-              ))}
+      <div className="zen-home-shelf-wrap">
+        {canLeft && <button type="button" className="zen-home-arrow zen-home-arrow-left" aria-label={`Scroll ${title} left`} onClick={() => scroll(-1)}><ChevronLeft size={24} /></button>}
+        {canRight && <button type="button" className="zen-home-arrow zen-home-arrow-right" aria-label={`Scroll ${title} right`} onClick={() => scroll(1)}><ChevronRight size={24} /></button>}
+        <div ref={scrollRef} onScroll={checkScroll} className="zen-home-scroll no-scrollbar" aria-busy={!!isLoading}>
+          {isLoading ? Array.from({ length: featured ? 4 : 6 }, (_, i) => (
+            <div className="zen-home-cell zen-home-placeholder" key={i} aria-hidden="true"><div /><span /><span /></div>
+          )) : <>
+            {Array.from({ length: items.length + (dailyFlow ? 1 : 0) }, (_, position) => {
+              const flowAt = dailyFirst ? 0 : Math.min(3, items.length);
+              if (dailyFlow && position === flowAt) return <div key="daily-flow" className="zen-home-cell"><Link href="/day-mix" className="zen-home-daily">
+                <div className="zen-home-daily-art" aria-hidden="true"><span/><span/><span/><span/></div>
+                <div className="zen-home-daily-info"><p className="zen-home-category">Made for You</p><p className="zen-home-daily-title">Your Daily Flow</p><p>Music for your morning, afternoon, evening and night.</p></div>
+              </Link></div>;
+              const index = dailyFlow && position > flowAt ? position - 1 : position;
+              const item = items[index];
+              const portrait = dailyFirst && featured && index === 0 && item.artist?.name;
+              return <div className="zen-home-cell" key={`${item.id}-${index}`}>
+                <MediaCard track={item} index={index} contextTracks={playbackTracks} appearance={featured ? "home-featured" : "home-artwork"} category={categories?.[index]} />
+                {portrait && (
+                  <div className="zen-home-portrait" aria-hidden="true">
+                    <UniversalMediaCover track={{...item.artist, isArtist:true}} />
+                  </div>
+                )}
+              </div>;
+            })}
+          </>}
         </div>
       </div>
     </section>

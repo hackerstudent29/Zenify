@@ -1,159 +1,178 @@
 "use client";
-
 import React from "react";
-import { motion, type MotionValue } from "framer-motion";
+import { type MotionValue } from "framer-motion";
 import { cn } from "@/lib/utils";
-import { springCurve } from "@/components/player/PlayerKit";
+import { accentFor, clamp, dotFrame, LIFT, normalMotion, waveSample, WAVE_RELEASE } from "./nativeLyricsMotion";
 
-/* ------------------------------------------------------------------ */
-/*  CSS: Direct Hardware-Accelerated Clip Fill + No Jumping Animation  */
-/* ------------------------------------------------------------------ */
-const LY_CSS = `
-.ly-in {
-  transition-property: transform, opacity, filter;
-  transition-duration: 560ms, 420ms, 520ms;
-  transition-timing-function: cubic-bezier(.32,.72,0,1);
-}
-@supports (transition-timing-function: linear(0, 1)) {
-  .ly-in {
-    transition-duration: 760ms, 420ms, 520ms;
-    transition-timing-function: ${springCurve(0.82, 760)}, ease, ease;
-  }
-}
-/* Sidebar: slightly livelier spring (a little overshoot), softer opacity/blur fades */
-@supports (transition-timing-function: linear(0, 1)) {
-  .ly-in.ly-in-sb {
-    transition-duration: 820ms, 480ms, 560ms;
-    transition-timing-function: ${springCurve(0.72, 820)}, cubic-bezier(.3,.6,.2,1), cubic-bezier(.3,.6,.2,1);
-  }
-}
-.ly-word {
-  position: relative;
-  display: inline-block;
-  white-space: normal;
-  word-break: break-word;
-  overflow-wrap: anywhere;
-  max-width: 100%;
-}
-.ly-word-hyphen {
-  margin-right: -0.24em;
-}
-.ly-base {
-  color: rgba(255, 255, 255, 0.42);
-  transition: color 200ms ease;
-  word-break: break-word;
-  overflow-wrap: anywhere;
-}
-.ly-fill {
-  position: absolute;
-  inset: 0;
-  color: #ffffff;
-  font-weight: 700;
-  pointer-events: none;
-  user-select: none;
-  will-change: clip-path, opacity;
-  word-break: break-word;
-  overflow-wrap: anywhere;
-}
-.ly-glow {
-  position: absolute;
-  inset: 0;
-  color: #ffffff;
-  font-weight: 700;
-  filter: blur(4px);
-  pointer-events: none;
-  user-select: none;
-  transition: opacity 150ms ease;
-  word-break: break-word;
-  overflow-wrap: anywhere;
-}
-.ly-dot {
-  background: #ffffff;
-  border-radius: 999px;
-  will-change: transform, opacity, box-shadow;
-  transition: transform 120ms cubic-bezier(.2,.8,.3,1), opacity 150ms ease, box-shadow 180ms ease;
-}
-.ly-sb .ly-dot {
-  transition: transform 120ms cubic-bezier(.2,.8,.3,1), opacity 150ms ease, box-shadow 180ms ease;
-}
-@media (hover: hover) {
-  .ly-row:not(.ly-nohover):hover {
-    background: rgba(255, 255, 255, 0.07);
-  }
-  .ly-row.ly-sb:not(.ly-nohover):hover {
-    background: rgba(255, 255, 255, 0.06);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ly-in {
-    transition-duration: 1ms !important;
-  }
-}
+const CSS = `
+.ly-row { border-radius:18px; -webkit-tap-highlight-color:transparent; }
+.ly-in { transition:opacity 280ms cubic-bezier(.215,.61,.355,1), transform 420ms cubic-bezier(.2,.75,.25,1); }
+.ly-row[data-lyrics-active=true] .ly-in { transition-duration:280ms,340ms; }
+.ly-fold { display:grid;grid-template-rows:1fr;transition:grid-template-rows 350ms ease,opacity 350ms ease,transform 350ms ease; }
+.ly-fold > div { min-height:0;overflow:clip; }
+.ly-fold[data-closed=true] { grid-template-rows:0fr;opacity:0;pointer-events:none;transform:translateY(-5px) scale(.975);transition-duration:320ms; }
+.ly-fold[data-lyrics-interlude=true] { transition-duration:620ms;transition-timing-function:cubic-bezier(.18,.85,.28,1); }
+.ly-fold[data-lyrics-interlude=true][data-closed=true] { transition-duration:520ms;transform:none; }
+.ly-row:not(.ly-nohover):active .ly-press { background:rgba(255,255,255,.14);transform:scale(.975);transition-duration:120ms,90ms; }
+.ly-press { border-radius:18px;transition:transform 360ms cubic-bezier(.2,.75,.25,1),background 320ms ease; }
+.ly-word { position:relative;display:inline-block;max-width:100%;overflow-wrap:anywhere;transform-origin:center bottom; }
+.ly-base { color:rgba(255,255,255,.20); }
+.ly-static-past .ly-base { color:white; }
+.ly-static-past.ly-backing .ly-base { color:rgba(255,255,255,.74); }
+@media(prefers-reduced-motion:no-preference){.ly-static-past:not(.ly-backing) .ly-word{transform:translateY(-2.2px)}}
+.ly-fill { position:absolute;inset:0;pointer-events:none;color:white;opacity:0;user-select:none; }
+.ly-wave { position:absolute;left:-7px;top:-7px;width:calc(100% + 14px);height:calc(100% + 14px);pointer-events:none;visibility:hidden; }
+.ly-dot { position:absolute;top:calc(50% - 5.46px);width:10.92px;height:10.92px;border-radius:50%;background:#fff;opacity:0; }
+.ly-backing .ly-base { color:rgba(255,255,255,.30); }
+.ly-backing .ly-fill { color:rgba(255,255,255,.74); }
+@media(prefers-reduced-motion:reduce){.ly-in,.ly-press,.ly-fold{transition:none!important}.ly-row:not(.ly-nohover):active .ly-press{transform:none}}
 `;
-
 export function LyricsStyles() {
-  return <style>{LY_CSS}</style>;
+  return <style>{CSS}</style>;
 }
-
-/* ------------------------------------------------------------------ */
-/*  Depth curve (Apple Music styling)                                  */
-/* ------------------------------------------------------------------ */
-type Depth = { o: number; b: number; s: number };
-const AFTER: Depth[] = [
-  { o: 0.62, b: 0, s: 0.97 },
-  { o: 0.40, b: 1.2, s: 0.94 },
-  { o: 0.24, b: 2.6, s: 0.92 },
-  { o: 0.14, b: 4.0, s: 0.90 },
-];
-const BEFORE: Depth[] = [
-  { o: 0.35, b: 0.8, s: 0.96 },
-  { o: 0.22, b: 2.2, s: 0.93 },
-  { o: 0.12, b: 3.8, s: 0.90 },
-];
-
-/* Sidebar curve: compact column → stronger scale-down + earlier blur, so the active line pops */
-const AFTER_SB: Depth[] = [
-  { o: 0.55, b: 0.4, s: 0.95 },
-  { o: 0.34, b: 1.5, s: 0.92 },
-  { o: 0.20, b: 2.8, s: 0.90 },
-  { o: 0.11, b: 4.2, s: 0.88 },
-];
-const BEFORE_SB: Depth[] = [
-  { o: 0.30, b: 1.0, s: 0.93 },
-  { o: 0.17, b: 2.5, s: 0.90 },
-  { o: 0.09, b: 4.0, s: 0.88 },
-];
-
-function depthFor(
-  dist: number,
-  current: boolean,
-  manual: boolean,
-  unsynced: boolean,
-  reduce: boolean,
-  mobile: boolean,
-  sidebar: boolean
-): Depth {
-  if (current || unsynced) return { o: 1, b: 0, s: 1 };
-  if (manual) return sidebar ? { o: 0.82, b: 0, s: 0.96 } : { o: 0.86, b: 0, s: 0.97 };
-  const after = sidebar ? AFTER_SB : AFTER;
-  const before = sidebar ? BEFORE_SB : BEFORE;
-  const d = dist > 0 ? after[Math.min(dist, after.length) - 1] : before[Math.min(-dist, before.length) - 1];
-  return { o: d.o, b: reduce ? 0 : d.b * (mobile ? 0.75 : 1), s: reduce ? 1 : d.s };
+export function lyricRuns(text: string) {
+  return text.split(/([\u0900-\u0DFF\u200C\u200D]+|[\u0590-\u08FF]+|[\u0E00-\u0FFF]+)/u).map((run, i) =>
+    !run ? null : /[\u0900-\u0DFF]/u.test(run) ? (
+      <span key={i} className="lyric-indic-run">
+        {run}
+      </span>
+    ) : /[\u0590-\u08FF\u0E00-\u0FFF]/u.test(run) ? (
+      <span key={i} className="lyric-complex-run">
+        {run}
+      </span>
+    ) : (
+      run
+    ),
+  );
 }
-
-/* ------------------------------------------------------------------ */
-/*  Line Props & Component                                             */
-/* ------------------------------------------------------------------ */
+type Word = { word: string; time: number; endTime?: number; accent?: number; newLine?: boolean };
+type Token = { text: string; s: number; e: number; accent: number; space: string };
+function tokensFor(text: string, words: Word[] | undefined, start: number, end: number): Token[] {
+  // Map provider syllables into the original phrase, retaining punctuation and whitespace.
+  const result: Token[] = [];
+  let cursor = 0;
+  const lower = text.toLowerCase(),
+    sep = /^[\s.,!?;:…'’"“”()[\]{}–—-]*$/;
+  if (words?.length) {
+    for (let i = 0; i < (words?.length ?? 0); i++) {
+      const w = words![i],
+        token = (w.word ?? "").replace(/<[^>]+>|[()[\]{}]/g, "").trim(),
+        a = lower.indexOf(token.toLowerCase(), cursor);
+      if (
+        !token ||
+        a < 0 ||
+        !sep.test(text.slice(cursor, a)) ||
+        !Number.isFinite(w.time) ||
+        Math.abs(words![0].time - start) > 3
+      ) {
+        result.length = 0;
+        break;
+      }
+      let b = a + token.length;
+      while (b < text.length && /[.,!?;:…'’"“”–—]/.test(text[b])) b++;
+      const prefix = text.slice(cursor, a);
+      const nextTime = words![i + 1]?.time;
+      const rawEnd = Number.isFinite(w.endTime) ? w.endTime! : (nextTime ?? end);
+      const e = Math.max(w.time + (rawEnd <= w.time ? 0.16 : 0.085), rawEnd);
+      result.push({
+        text: (i === 0 ? prefix : "") + text.slice(a, b),
+        s: w.time,
+        e,
+        accent: accentFor(token, rawEnd - w.time, i === words!.length - 1, w.accent),
+        space: i === 0 ? "" : w.newLine ? "\n" : prefix,
+      });
+      cursor = b;
+    }
+  }
+  if (result.length && sep.test(text.slice(cursor))) {
+    result[result.length - 1].text += text.slice(cursor);
+    return result;
+  }
+  const ts = text.match(/\S+/g) ?? [],
+    weights = ts.map((w, i) => Math.max(1, Array.from(w).length) * (i === ts.length - 1 ? 1.32 : 1)),
+    total = weights.reduce((a, b) => a + b, 0) || 1;
+  let n = 0;
+  return ts.map((w, i) => {
+    const s = start + ((end - start) * n) / total;
+    n += weights[i];
+    return { text: w, s, e: start + ((end - start) * n) / total, accent: 0, space: i ? " " : "" };
+  });
+}
+// Rasterize a complete Latin word once, then draw adjacent strips from the same texture.
+// Complex scripts retain shaped DOM text instead of splitting grapheme clusters.
+type Texture = { ink: HTMLCanvasElement; w: number; h: number; dpr: number };
+function bake(base: HTMLSpanElement, word: string): Texture | null {
+  const w = base.parentElement?.offsetWidth || base.offsetWidth,
+    h = base.parentElement?.offsetHeight || base.offsetHeight;
+  if (!w || !h || w > 700 || h > 160) return null;
+  const dpr = Math.min(2, window.devicePixelRatio || 1),
+    ink = document.createElement("canvas");
+  ink.width = Math.ceil((w + 14) * dpr);
+  ink.height = Math.ceil((h + 14) * dpr);
+  const ctx = ink.getContext("2d");
+  if (!ctx) return null;
+  const css = getComputedStyle(base);
+  ctx.scale(dpr, dpr);
+  ctx.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+  ctx.fillStyle = "#fff";
+  ctx.textBaseline = "alphabetic";
+  const m = ctx.measureText(word);
+  const ascent = m.fontBoundingBoxAscent ?? parseFloat(css.fontSize) * 0.8,
+    descent = m.fontBoundingBoxDescent ?? parseFloat(css.fontSize) * 0.2;
+  ctx.translate(7, 7 + (h - ascent - descent) / 2 + ascent);
+  ctx.scale(w / Math.max(1, m.width), 1);
+  ctx.fillText(word, 0, 0);
+  return { ink, w, h, dpr };
+}
+function drawWave(
+  canvas: HTMLCanvasElement,
+  texture: Texture,
+  p: number,
+  age: number,
+  span: number,
+  accent: number,
+) {
+  const { ink, w, h, dpr } = texture;
+  if (canvas.width !== ink.width || canvas.height !== ink.height) {
+    canvas.width = ink.width;
+    canvas.height = ink.height;
+  }
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return false;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w + 14, h + 14);
+  const strips = Math.round(clamp(Math.ceil((w + 14) / 2.8), 18, 48));
+  for (let i = 0; i < strips; i++) {
+    const x = ((w + 14) * i) / strips,
+      width = (w + 14) / strips,
+      u = clamp((x + width / 2 - 7) / w),
+      s = waveSample(u, p, age, span, accent, w);
+    const top = 7 + h - (7 + h) * s.scale + s.lift;
+    ctx.globalAlpha = s.alpha;
+    ctx.drawImage(ink, x * dpr, 0, width * dpr, ink.height, x, top, width + 0.15, (h + 14) * s.scale);
+    if (s.glow > 0.002) {
+      ctx.globalAlpha = s.glow;
+      ctx.shadowColor = "white";
+      ctx.shadowBlur = 3 * dpr;
+      ctx.drawImage(ink, x * dpr, 0, width * dpr, ink.height, x, top, width + 0.15, (h + 14) * s.scale);
+      ctx.shadowBlur = 0;
+    }
+  }
+  ctx.globalAlpha = 1;
+  return true;
+}
 export interface LiquidLyricsLineProps {
   text: string;
   isCurrent: boolean;
   isPast: boolean;
   dist: number;
-  y: MotionValue<number>;
+  closed?: boolean;
+  reserve?: number;
+  followedByBacking?: boolean;
   smoothTimeValue: MotionValue<number>;
   lineStartTime: number;
   lineEndTime: number;
-  words?: Array<{ word: string; time: number; endTime?: number }>;
+  words?: Word[];
   isFullscreen?: boolean;
   isMobile?: boolean;
   isSidebar?: boolean;
@@ -162,20 +181,20 @@ export interface LiquidLyricsLineProps {
   isUnsynced?: boolean;
   isUserScrolling?: boolean;
   inWindow?: boolean;
+  reduced: boolean;
+  isBacking?: boolean;
+  isWarm?: boolean;
+  alignment?: string;
+  translation?: string;
   rowRef?: (el: HTMLDivElement | null) => void;
   onClick?: (e: React.MouseEvent) => void;
 }
-
-const prefersReduce = () =>
-  typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-
-export const LiquidLyricsLine = React.memo(function LiquidLyricsLine(props: LiquidLyricsLineProps) {
+export const LiquidLyricsLine = React.memo(function LiquidLyricsLine(p: LiquidLyricsLineProps) {
   const {
     text,
     isCurrent,
     isPast,
     dist,
-    y,
     smoothTimeValue,
     lineStartTime,
     lineEndTime,
@@ -189,309 +208,299 @@ export const LiquidLyricsLine = React.memo(function LiquidLyricsLine(props: Liqu
     inWindow,
     rowRef,
     onClick,
-  } = props;
-
-  const sb = !!isSidebar;
-
-  // Lyrics are always left aligned on the left side
-  const left = !isInterlude;
-  const reduce = prefersReduce();
-  const dp = depthFor(dist, isCurrent, !!isUserScrolling, !!isUnsynced, reduce, !!isMobile, sb);
-  // waterfall: lines below the active one trail slightly behind (sidebar uses a tighter, longer cascade)
-  const delay = !isCurrent && dist > 0 && !isUserScrolling
-    ? sb
-      ? Math.min(dist, 6) * 32
-      : Math.min(dist, 5) * 36
-    : 0;
-
-  const fontSize = isFullscreen
-    ? isMobile
-      ? "clamp(22px, 5.5vw, 28px)"
-      : "clamp(28px, 2.8vw, 42px)"
-    : isMobile
-    ? "clamp(18px, 5vw, 22px)"
-    : isSidebar
-    ? "clamp(19px, 1.6vw, 23px)"
-    : "clamp(19px, 1.8vw, 23px)";
-
+    isWarm,
+    translation,
+  } = p;
+  const backing = !!p.isBacking || /^\s*[(\[].*[)\]]\s*$/.test(text),
+    interlude = !!isInterlude || text === "• • •";
   const cleaned = React.useMemo(
     () =>
-      (text || "")
-        .replace(/<[^>]+>/g, " ")
-        .replace(/\[\d{1,2}:\d{2}[^\]]*\]/g, " ")
-        .replace(/([,;:!?])([A-Za-z0-9\u0B80-\u0D7F])/g, "$1 $2")
+      text
+        .replace(/<[^>]+>|[()[\]{}]/g, "")
         .replace(/\s+/g, " ")
         .trim(),
-    [text]
+    [text],
   );
-
-  // Tokenize words, breaking hyphenated syllables while preserving hyphens so long lyrics wrap naturally
-  const tokens = React.useMemo(() => {
-    const rawTokens = cleaned.split(" ").filter(Boolean);
-    const result: { text: string; endsWithHyphen: boolean }[] = [];
-    for (const tok of rawTokens) {
-      if (tok.includes("-") && tok.length > 5) {
-        const parts = tok.split(/(?<=-)/);
-        parts.forEach((p, idx) => {
-          if (p) {
-            result.push({
-              text: p,
-              endsWithHyphen: p.endsWith("-") && idx < parts.length - 1
-            });
-          }
-        });
-      } else {
-        result.push({ text: tok, endsWithHyphen: false });
-      }
-    }
-    return result;
-  }, [cleaned]);
-
-  /* Timing per word */
-  const timing = React.useMemo(() => {
-    const start = Number.isFinite(lineStartTime) ? lineStartTime : 0;
-    const end = Number.isFinite(lineEndTime) && lineEndTime > start ? lineEndTime : start + 3.5;
-    const dur = end - start;
-    const total = tokens.reduce((a, w) => a + w.text.length, 0) || 1;
-    let acc = 0;
-    return tokens.map((w, i) => {
-      const ex = words?.[i];
-      const cs = acc / total;
-      acc += w.text.length;
-      const ce = acc / total;
-      if (
-        ex &&
-        Number.isFinite(ex.time) &&
-        ex.time > 0 &&
-        ex.endTime !== undefined &&
-        Number.isFinite(ex.endTime) &&
-        ex.endTime > ex.time
-      ) {
-        return { s: ex.time, e: ex.endTime };
-      }
-      return { s: start + cs * dur, e: start + ce * dur };
-    });
-  }, [tokens, words, lineStartTime, lineEndTime]);
-
-  const fillEls = React.useRef<(HTMLSpanElement | null)[]>([]);
-  const glowEls = React.useRef<(HTMLSpanElement | null)[]>([]);
-  const dotEls = React.useRef<(HTMLSpanElement | null)[]>([]);
-
-  const setWordFill = (i: number, p: number) => {
-    const fill = fillEls.current[i];
-    const glow = glowEls.current[i];
-    if (!fill) return;
-
-    const clipPct = Math.max(0, Math.min(100, p * 100));
-    const insetVal = `inset(0 ${100 - clipPct}% 0 0)`;
-    fill.style.clipPath = insetVal;
-    (fill.style as any).webkitClipPath = insetVal;
-    fill.style.opacity = clipPct > 0 ? "1" : "0";
-
-    if (glow) {
-      glow.style.opacity = clipPct > 0 && clipPct < 100 ? (sb ? "0.55" : "0.65") : clipPct >= 100 ? "0.2" : "0";
-    }
-  };
-
-  const interlude = !!isInterlude || cleaned === "• • •";
-
-  /* Animation loop: only active line binds to time value */
+  const tokens = React.useMemo(
+    () => tokensFor(cleaned, words, lineStartTime, Math.max(lineStartTime + 0.05, lineEndTime)),
+    [cleaned, words, lineStartTime, lineEndTime],
+  );
+  const refs = React.useRef<
+    {
+      wrap: HTMLSpanElement | null;
+      base: HTMLSpanElement | null;
+      fill: HTMLSpanElement | null;
+      canvas: HTMLCanvasElement | null;
+    }[]
+  >([]);
+  const dots = React.useRef<(HTMLSpanElement | null)[]>([]);
+  const textures = React.useRef(new Map<number, Texture>());
+  const reduced = p.reduced;
   React.useLayoutEffect(() => {
-    if (interlude) {
-      const drawDots = (t: number) => {
-        const s = lineStartTime;
-        const e = lineEndTime > s ? lineEndTime : s + 3.5;
-        const elapsed = t - s;
-        // Tempo-synced wave frequency (~120bpm)
-        const freq = 4.0;
-        const baseT = elapsed * freq;
-
-        dotEls.current.forEach((d, i) => {
-          if (!d) return;
-          if (isCurrent) {
-            // Fluid undulating harmonic wave with acoustic pill morphing
-            const phase = baseT - i * 0.95;
-            const wave = Math.sin(phase);
-            const intensity = Math.max(0, wave); // 0 to 1
-            const yShift = -wave * (sb ? 3.5 : 5.0); // Smooth floating wave
-            const scaleY = 1.0 + intensity * (sb ? 0.45 : 0.6); // Liquid pill elongation
-            const scaleX = 1.0 - intensity * 0.15; // Elastic volume conservation
-            const glow = (8 + intensity * 18).toFixed(1);
-            const glowAlpha = (0.55 + intensity * 0.45).toFixed(2);
-
-            d.style.transform = `translate3d(0, ${yShift.toFixed(2)}px, 0) scale(${scaleX.toFixed(2)}, ${scaleY.toFixed(2)})`;
-            d.style.opacity = String(Math.max(0.45, 0.5 + 0.5 * intensity));
-            d.style.boxShadow = `0 0 ${glow}px rgba(255, 255, 255, ${glowAlpha})`;
-          } else if (isPast) {
-            d.style.transform = "scale(0.82)";
-            d.style.opacity = "0.28";
-            d.style.boxShadow = "none";
-          } else {
-            // Upcoming interlude: calm ambient breathing
-            const idleWave = Math.sin(t * 1.6 - i * 0.7);
-            d.style.transform = `scale(${(0.82 + 0.12 * Math.max(0, idleWave)).toFixed(2)})`;
-            d.style.opacity = String((0.2 + 0.15 * Math.max(0, idleWave)).toFixed(2));
-            d.style.boxShadow = "none";
-          }
-        });
-      };
-
-      if (isCurrent && smoothTimeValue?.on) {
-        drawDots(smoothTimeValue.get());
-        return smoothTimeValue.on("change", drawDots);
+    textures.current.clear();
+  }, [tokens, isMobile, isSidebar, isFullscreen]);
+  React.useLayoutEffect(() => {
+    if (inWindow === false) {
+      textures.current.clear();
+      for (const ref of refs.current) {
+        if (ref?.wrap) ref.wrap.style.removeProperty("transform");
+        if (ref?.base) ref.base.style.removeProperty("visibility");
       }
-      dotEls.current.forEach((d, i) => {
-        if (!d) return;
-        if (isCurrent) {
-          d.style.transform = "translate3d(0, -2px, 0) scale(1.15, 1.25)";
-          d.style.opacity = "0.9";
-          d.style.boxShadow = "0 0 14px rgba(255, 255, 255, 0.75)";
-        } else if (isPast) {
-          d.style.transform = "scale(0.82)";
-          d.style.opacity = "0.28";
-          d.style.boxShadow = "none";
-        } else {
-          d.style.transform = "scale(0.82)";
-          d.style.opacity = "0.22";
-          d.style.boxShadow = "none";
-        }
-      });
       return;
     }
+    const live = isCurrent || isWarm;
+    const widths = live ? refs.current.map((r) => r?.wrap?.offsetWidth || 1) : [];
+    const phases: number[] = [];
+    const updateWidths = () => {
+      textures.current.clear();
+      refs.current.forEach((r, i) => {
+        widths[i] = r?.wrap?.offsetWidth || 1;
+      });
+      phases.length = 0;
+      draw(smoothTimeValue.get());
+    };
+    const draw = (t: number) => {
+      if (interlude) {
+        dots.current.forEach((el, i) => {
+          if (!el) return;
+          const d = dotFrame(t, lineStartTime, lineEndTime, i, reduced);
+          el.style.opacity = String(d.alpha);
+          el.style.transform = `translate3d(${d.x}px,${d.y}px,0) scale(${d.scale})`;
+          el.style.boxShadow = d.glow > 0.01 ? `0 0 7px rgba(255,255,255,${d.glow})` : "none";
+        });
+        return;
+      }
+      for (let i = 0; i < tokens.length; i++) {
+        const tok = tokens[i],
+          r = refs.current[i];
+        if (!r?.wrap || !r.base || !r.fill) continue;
 
-    const drawWords = (t: number) => {
-      for (let i = 0; i < timing.length; i++) {
-        const { s, e } = timing[i];
-        const p = t <= s ? 0 : t >= e ? 1 : (t - s) / Math.max(0.001, e - s);
-        setWordFill(i, p);
+        const age = t - tok.s,
+          span = Math.max(0.001, tok.e - tok.s),
+          q = isUnsynced || isPast ? 1 : clamp(age / span),
+          wave =
+            !reduced && !backing && tok.accent >= 0.18 && age >= 0 && age < span + WAVE_RELEASE && !!r.canvas;
+        // Only touch a word while its bend, fill or held note is changing.
+        const phase = age < -0.11 ? -1 : age >= Math.max(0.285, span + (wave ? WAVE_RELEASE : 0)) ? 1 : 0;
+        if (phase && phases[i] === phase) continue;
+        phases[i] = phase;
+        let rendered = false;
+        if (wave && r.canvas) {
+          let texture = textures.current.get(i);
+          if (!texture) {
+            texture = bake(r.base, tok.text) ?? undefined;
+            if (texture) textures.current.set(i, texture);
+          }
+          if (texture) rendered = drawWave(r.canvas, texture, q, age, span, tok.accent);
+        }
+        if (r.canvas) r.canvas.style.visibility = rendered ? "visible" : "hidden";
+        r.base.style.visibility = rendered ? "hidden" : "visible";
+        if (rendered) {
+          r.fill.style.opacity = "0";
+          r.wrap.style.transform = "none";
+          continue;
+        }
+        const m = normalMotion(isPast ? 999 : tok.accent >= 0.18 && r.canvas && age < 0 ? -1 : age),
+          lead = reduced || backing || isUnsynced ? 0 : m.leading * LIFT,
+          trail = reduced || backing || isUnsynced ? 0 : m.trailing * LIFT;
+        const rtl = /^[\u0590-\u08ff]/u.test(tok.text),
+          shear = Math.atan2((lead - trail) * (rtl ? -1 : 1), Math.max(1, widths[i] || tok.text.length * 12));
+        r.wrap.style.transform =
+          lead || trail ? `translate3d(0,${-(lead + trail) / 2}px,0) skewY(${shear}rad)` : "none";
+        r.fill.style.opacity = q > 0 ? "1" : "0";
+        const feather = clamp((widths[i] || 12) * 0.26, 3, 24);
+        const frontStart = (q - 1) * feather,
+          frontEnd = q * feather;
+        const mask =
+          q <= 0 || q >= 1
+            ? "none"
+            : `linear-gradient(${rtl ? "to left" : "to right"},#000 calc(${q * 100}% - ${-frontStart}px),transparent calc(${q * 100}% + ${frontEnd}px))`;
+        r.fill.style.maskImage = mask;
+        r.fill.style.webkitMaskImage = mask;
       }
     };
-
-    if (isCurrent && smoothTimeValue?.on) {
-      drawWords(smoothTimeValue.get());
-      return smoothTimeValue.on("change", drawWords);
+    if (!isCurrent && !isWarm) textures.current.clear();
+    draw(isCurrent || isWarm ? smoothTimeValue.get() : isPast ? lineEndTime + 1 : lineStartTime - 2);
+    if (live) {
+      const off = smoothTimeValue.on("change", draw);
+      window.addEventListener("resize", updateWidths);
+      return () => {
+        off();
+        window.removeEventListener("resize", updateWidths);
+      };
     }
-
-    const staticP = isPast || isUnsynced ? 1 : 0;
-    for (let i = 0; i < timing.length; i++) {
-      setWordFill(i, staticP);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isCurrent, isPast, interlude, timing, smoothTimeValue, isUnsynced, lineStartTime, lineEndTime, sb]);
-
-  // Clean Apple Music alignment: left-aligned across full width, backing vocals right-aligned
-  let alignClass = "justify-start text-left";
-  const dynamicStyleIndent: React.CSSProperties = {};
-
-  if (sb && !interlude) {
-    const isBackingVocal = cleaned.startsWith("(") && cleaned.endsWith(")");
-    if (isBackingVocal) {
-      alignClass = "justify-end text-right italic";
-    }
-  }
-
+  }, [
+    tokens,
+    isCurrent,
+    isWarm,
+    isPast,
+    isUnsynced,
+    inWindow,
+    interlude,
+    backing,
+    reduced,
+    lineStartTime,
+    lineEndTime,
+    smoothTimeValue,
+  ]);
+  const center =
+      p.alignment === "center" ||
+      (!backing &&
+        /^(?:yeah|oh yeah|yeah yeah|ooh|ooh yeah|woah|whoa|hey|hey hey|la la|la la la|na na|na na na|oh oh|oh oh oh|woo|ay|yo)[!?,.]*$/i.test(
+          cleaned,
+        )),
+    right = !center && (backing || p.alignment === "right");
+  const opacity =
+    isCurrent || isUnsynced
+      ? 1
+      : isUserScrolling
+        ? isPast
+          ? 0.62
+          : 0.9
+        : isPast
+          ? 0.2
+          : backing
+            ? 0.85 * [0.94, 0.74, 0.55, 0.39, 0.27, 0.17][Math.min(5, Math.max(0, dist - 1))]
+            : 1;
+  const fontSize = backing
+    ? (isSidebar ? 17 : 18)
+    : isFullscreen
+      ? (isMobile ? 32 : "clamp(30px, 2.1vw, 40px)")
+      : isSidebar
+        ? 22
+        : 24;
+  const fold = interlude || backing;
   return (
-    <motion.div
-      ref={rowRef as any}
+    <div
+      ref={rowRef}
+      data-closed={!!p.closed}
+      aria-hidden={p.closed || undefined}
       data-lyrics-line="true"
-      style={{
-        y,
-        fontSize,
-        padding: isFullscreen ? "0.44em 0.5em" : sb ? "0.26em 0.35em" : isMobile ? "0.32em 0.25em" : "0.35em 0.5em",
-        willChange: inWindow ? "transform" : undefined,
-      }}
+      data-lyrics-active={isCurrent}
+      data-lyrics-interlude={interlude}
+      style={{ fontSize, padding: isSidebar ? "0 4px" : "0 12px", minHeight: p.reserve }}
       onClick={onClick}
       className={cn(
         "ly-row relative w-full",
-        sb ? "ly-sb rounded-xl" : "rounded-2xl",
-        interlude || isUnsynced ? "ly-nohover cursor-default" : "cursor-pointer"
+        fold && "ly-fold",
+        isPast && inWindow === false && "ly-static-past",
+        interlude || isUnsynced ? "ly-nohover cursor-default" : "cursor-pointer",
+        backing && "ly-backing",
       )}
     >
-      <div
-        className={cn(
-          "ly-in flex min-w-0 max-w-full",
-          sb && "ly-in-sb",
-          alignClass
-        )}
-        style={{
-          fontFamily: '"SF Pro Display", -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif',
-          lineHeight: isFullscreen ? 1.24 : sb ? 1.28 : 1.26,
-          fontWeight: 800,
-          letterSpacing: isFullscreen ? "-0.02em" : sb ? "-0.015em" : "-0.01em",
-          opacity: dp.o,
-          filter: dp.b > 0 ? `blur(${dp.b}px)` : "none",
-          transform: `scale(${dp.s}) translateZ(0)`,
-          transformOrigin: alignClass.includes("justify-center") ? "center center" : alignClass.includes("justify-end") ? "right center" : "left center",
-          transitionDelay: `${delay}ms`,
-          ...dynamicStyleIndent,
-        }}
-      >
-        {interlude ? (
-          <div className={cn("flex items-center justify-start py-[0.42em] pl-1", sb ? "gap-[0.65em]" : "gap-[0.75em]")}>
-            {[0, 1, 2].map((i) => (
-              <span
-                key={i}
-                ref={(el) => {
-                  dotEls.current[i] = el;
-                }}
-                className={cn(
-                  "ly-dot block rounded-full",
-                  sb ? "h-[0.48em] w-[0.48em]" : "h-[0.52em] w-[0.52em]"
-                )}
-              />
-            ))}
-          </div>
-        ) : (
+      <div>
+        <div
+          className="ly-press"
+          style={{
+            padding: interlude
+              ? "18px 16px"
+              : backing
+                ? "0 16px 12px"
+                : p.followedByBacking
+                  ? "5px 16px 8px"
+                  : translation
+                    ? "5px 16px 28px"
+                    : "5px 16px 24px",
+          }}
+        >
           <div
-            className={cn(
-              "flex min-w-0 max-w-full flex-wrap items-baseline",
-              alignClass
-            )}
+            className="ly-in"
             style={{
-              columnGap: sb ? "0.26em" : "0.28em",
-              rowGap: sb ? "0.08em" : "0.08em",
-              overflowWrap: "anywhere",
-              wordBreak: "break-word",
-              wordSpacing: "0.02em",
-              maxWidth: "100%",
-              textWrap: sb ? ("balance" as any) : undefined,
+              fontFamily:
+                '"SF Pro", var(--font-display), "Tamil Sangam MN", "Noto Sans Tamil", Catamaran, sans-serif',
+              fontWeight: backing ? 700 : 800,
+              fontVariationSettings: backing ? undefined : '"wght" 780',
+              lineHeight: 1.2,
+              letterSpacing: "-.55px",
+              opacity,
+              transform: isCurrent && !backing && !reduced ? "scale(1.025)" : "scale(1)",
+              transformOrigin: center ? "center" : right ? "right center" : "left center",
+              textAlign: center ? "center" : right ? "right" : "left",
+              unicodeBidi: "plaintext",
             }}
           >
-            {tokens.map((tokObj, i) => (
-              <span
-                key={i}
-                className={cn("ly-word", tokObj.endsWithHyphen && "ly-word-hyphen")}
+            {interlude ? (
+              <div style={{ position: "relative", width: 74, height: 16, marginInline: "auto" }}>
+                {[0, 1, 2].map((i) => (
+                  <span
+                    key={i}
+                    ref={(el) => {
+                      dots.current[i] = el;
+                    }}
+                    className="ly-dot"
+                    style={{ left: 37 + (i - 1) * 17.36 - 5.46 }}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div>
+                {tokens.map((tok, i) => (
+                  <React.Fragment key={i}>
+                    {tok.space === "\n" ? <br /> : tok.space}
+                    <span
+                      dir="auto"
+                      className="ly-word"
+                      ref={(el) => {
+                        (refs.current[i] ??= { wrap: null, base: null, fill: null, canvas: null }).wrap = el;
+                      }}
+                    >
+                      <span
+                        className="ly-base"
+                        ref={(el) => {
+                          (refs.current[i] ??= { wrap: null, base: null, fill: null, canvas: null }).base = el;
+                        }}
+                      >
+                        {lyricRuns(tok.text)}
+                      </span>
+                      {inWindow !== false && (
+                        <>
+                          <span
+                            aria-hidden="true"
+                            className="ly-fill"
+                            ref={(el) => {
+                              (refs.current[i] ??= { wrap: null, base: null, fill: null, canvas: null }).fill =
+                                el;
+                            }}
+                          >
+                            {lyricRuns(tok.text)}
+                          </span>
+                          {tok.accent >= 0.18 && /^[A-Za-z0-9’'\-]+[,.!?]?$/.test(tok.text) && (
+                            <canvas
+                              aria-hidden="true"
+                              className="ly-wave"
+                              ref={(el) => {
+                                (refs.current[i] ??= {
+                                  wrap: null,
+                                  base: null,
+                                  fill: null,
+                                  canvas: null,
+                                }).canvas = el;
+                              }}
+                            />
+                          )}
+                        </>
+                      )}
+                    </span>
+                  </React.Fragment>
+                ))}
+              </div>
+            )}
+            {translation && (
+              <div
+                style={{
+                  fontSize: 15,
+                  fontWeight: 500,
+                  letterSpacing: ".15px",
+                  marginTop: 4,
+                  color: isCurrent ? "#ffffffc2" : "#ffffff7a",
+                }}
               >
-                {/* Base dim text */}
-                <span className="ly-base">{tokObj.text}</span>
-
-                {/* Left-to-right filling text */}
-                <span
-                  ref={(el) => {
-                    fillEls.current[i] = el;
-                  }}
-                  className="ly-fill"
-                  aria-hidden="true"
-                >
-                  {tokObj.text}
-                </span>
-
-                {/* Soft glow highlight during active fill */}
-                <span
-                  ref={(el) => {
-                    glowEls.current[i] = el;
-                  }}
-                  className="ly-glow"
-                  aria-hidden="true"
-                >
-                  {tokObj.text}
-                </span>
-              </span>
-            ))}
-            <span className="sr-only">{cleaned}</span>
+                {translation}
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </div>
-    </motion.div>
+    </div>
   );
 });

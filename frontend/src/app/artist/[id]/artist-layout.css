@@ -1,0 +1,179 @@
+/* Apple-reference artist layout. All component styling is scoped to the artist page. */
+.zen-artist {
+  --artist-gutter: var(--music-gutter);
+  --artist-gap: var(--music-gap);
+  --artist-section-gap: calc(56 * var(--music-unit));
+  --artist-bg: color-mix(in srgb, rgb(var(--artist-rgb, 85, 85, 85)) 20%, #080b0c);
+  --artist-card: calc((100cqw - var(--artist-gutter) - 5 * var(--artist-gap) - 25px) / 5);
+  --artist-essential: calc((100cqw - var(--artist-gutter) - 4 * var(--artist-gap) - 25px) / 4);
+  --artist-circle: calc((100cqw - 2 * var(--artist-gutter) - 7 * var(--artist-gap)) / 8);
+  container: zen-artist / inline-size;
+  position: relative; isolation: isolate; width:100%; min-height:100vh; min-width:0;
+  color: var(--music-heading, #ededed); background:var(--artist-bg); font-family:var(--font-ui);
+  padding-bottom: 90px;
+}
+/* Only the desktop artist sidebar inherits the photo tint. Home remains unchanged. */
+.zen-home-sidebar.zen-artist-sidebar { background-color: color-mix(in srgb, rgb(var(--album-rgb,85,85,85)) 20%, #181b1c) !important; }
+.zen-artist-hero { position:relative; isolation:isolate; display:flex; align-items:flex-end; justify-content:center; width:100%; min-width:0; }
+.zen-artist-hero-profile { min-height:586px; padding:118px var(--artist-gutter) 8px; }
+.zen-artist-hero-visual { min-height:clamp(500px, 85.3dvh, 784px); padding:80px var(--artist-gutter) 8px; }
+.zen-artist-hero-backdrop { position:absolute; z-index:-1; inset:0; overflow:hidden; background:rgb(var(--artist-rgb,85,85,85)); pointer-events:none; }
+.zen-artist-hero-profile .zen-artist-hero-backdrop { bottom:-340px; mask-image:linear-gradient(#000 0%,#000 58%,transparent 100%); }
+.zen-artist-portrait-blur { position:absolute; inset:-12%; width:124%; height:124%; object-fit:cover; filter:blur(100px) saturate(.66) brightness(.72); opacity:.8; }
+.zen-artist-hero-shade { position:absolute; inset:0; background:linear-gradient(180deg,rgba(0,0,0,.04) 0%,rgba(0,0,0,.14) 48%,rgba(0,0,0,.25) 76%,transparent 100%); }
+.zen-artist-hero-visual .zen-artist-hero-backdrop { background:var(--artist-bg); }
+.zen-artist-hero-visual .zen-artist-hero-shade { background:linear-gradient(180deg,rgba(0,0,0,.04) 0%,rgba(0,0,0,.04) 35%,rgba(0,0,0,.28) 58%,color-mix(in srgb,var(--artist-bg) 75%,transparent) 85%,var(--artist-bg) 100%); }
+.zen-artist-landscape,.zen-artist-video,.zen-artist-video-layer,.zen-artist-video-layer video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center; }
+.zen-artist-video { opacity:0; transition:opacity .5s cubic-bezier(.22,1,.36,1); }
+.zen-artist-video.is-ready { opacity:1; }
+.zen-artist-share { position:absolute; z-index:5; top:10px; right:10px; display:flex; align-items:center; gap:0; padding:2px 3px; border:1px solid #ffffff26; border-radius:999px; background:#15181970; backdrop-filter:blur(20px); }
+.zen-artist-share button { width:39px; height:39px; display:grid; place-items:center; color:#fff; border:0; background:transparent; border-radius:50%; cursor:pointer; }
+.zen-artist-share button:hover { background:#ffffff17; }
+.zen-artist-hero-identity { display:flex; flex-direction:column; align-items:center; width:100%; min-width:0; text-align:center; }
+.zen-artist-portrait { display:grid; place-items:center; width:236px; height:236px; overflow:hidden; border-radius:50%; background:#ffffff12; color:#ffffff40; border:1px solid #ffffff16; margin-bottom:70px; flex-shrink:0; }
+.zen-artist-portrait img { display:block; width:100%; height:100%; object-fit:cover; }
+.zen-artist-hero h1 { font-family:var(--font-display); font-size:clamp(36px, 2.70833vw, 52px); line-height:1.12; letter-spacing:-.037em; font-weight:700; margin:0; color:#fff; max-width:100%; overflow-wrap:anywhere; }
+.zen-artist-actions { display:flex; align-items:center; justify-content:center; gap:20px; margin-top:25px; }
+.zen-artist-action { width:46px; height:46px; border-radius:50%; display:grid; place-items:center; color:#fff; background:#ffffff25; border:1px solid #ffffff33; cursor:pointer; transition:background-color .2s,color .2s; }
+.zen-artist-action:hover { background:#ffffff38; }
+.zen-artist-action[aria-pressed=true] { color:#fff; background:#ffffff40; }
+.zen-artist-action.zen-artist-play { width:70px; height:70px; background:#fff; color:var(--artist-bg); border:0; }
+.zen-artist-action.zen-artist-play:hover { background:#e9e9e9; }
+.zen-artist-action:disabled { opacity:.4; cursor:default; }
+.zen-artist-content { position:relative; z-index:1; display:flex; flex-direction:column; gap:var(--artist-section-gap); padding:36px 0 0; min-width:0; }
+.zen-artist-content h2 { margin:0 0 calc(16 * var(--music-unit)); font-family:var(--font-display); color:var(--music-heading, #ededed); font-weight:700; font-size:var(--music-section); line-height:calc(27 * var(--music-unit)); letter-spacing:-.02em; }
+.zen-artist-content h2 button { display:inline-flex; gap:4px; align-items:center; text-align:left; background:none; border:0; padding:0; color:inherit; font:inherit; cursor:pointer; }
+.zen-artist-content h2 button svg { color:#ffffff80; transition:transform .2s; flex-shrink:0; }
+.zen-artist-content h2 button:hover svg { transform:translateX(2px); }
+.zen-artist-content h2 button svg.is-expanded { transform:rotate(90deg); }
+.zen-artist-overview { display:grid; grid-template-columns:minmax(0,1fr); min-width:0; padding:0 var(--artist-gutter); }
+.zen-artist-overview.has-latest { grid-template-columns:minmax(0,1fr) minmax(0,2fr); column-gap:var(--artist-gap); }
+.zen-artist-latest,.zen-artist-top { min-width:0; }
+.zen-artist-latest-body { display:flex; align-items:center; gap:20px; min-width:0; }
+.zen-artist-latest-art { width:min(200px, 42%); aspect-ratio:1; border-radius:var(--music-radius); border:1px solid var(--music-inset, rgba(255,255,255,0.12)); overflow:hidden; background:#ffffff0b; flex-shrink:0; }
+.zen-artist-latest-art img { width:100%; height:100%; object-fit:cover; display:block; }
+.zen-artist-latest-meta { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.zen-artist-date { color:#abb5b9; font-size:14px; line-height:18px; font-weight:400; }
+.zen-artist-latest-title { color:#ededed; font-size:18px; font-weight:500; line-height:25px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+.zen-artist-latest-title:hover { text-decoration:underline; }
+.zen-artist-count { color:#abb5b9; font-size:18px; line-height:22px; }
+.zen-artist-add { display:grid; place-items:center; width:35px; height:35px; border-radius:50%; background:#ffffff1a; color:#fff; border:0; margin-top:10px; cursor:pointer; }
+.zen-artist-add:hover { background:#ffffff30; }
+.zen-artist-songs { display:grid; grid-auto-flow:column; grid-template-rows:repeat(var(--song-rows,3),minmax(0,auto)); grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 var(--artist-gap); margin-top:-12px; }
+.zen-artist-songs.is-short { grid-auto-flow:row; grid-template-rows:none; grid-template-columns:minmax(0,1fr); max-width:calc((100cqw - 2 * var(--artist-gutter) - 2 * var(--artist-gap)) / 3); }
+.zen-artist-song { display:flex; align-items:center; min-width:0; height:var(--music-row); border-bottom:1px solid var(--music-separator, rgba(255,255,255,0.10)); gap:8px; }
+.zen-artist-song:nth-child(3n),.zen-artist-song:last-child { border-bottom-color:transparent; }
+.zen-artist-songs:not(.is-expanded) .zen-artist-song:nth-child(-n+2) { border-bottom-color:var(--music-separator, rgba(255,255,255,0.10)); }
+.zen-artist-song-main { display:flex; align-items:center; gap:calc(20 * var(--music-unit)); min-width:0; flex:1; text-align:left; color:inherit; background:none; padding:0; border:0; cursor:pointer; }
+.zen-artist-song-art { display:block; position:relative; width:var(--music-thumb); height:var(--music-thumb); border-radius:calc(6 * var(--music-unit)); overflow:hidden; flex-shrink:0; border:1px solid var(--music-inset, rgba(255,255,255,0.12)); background:#ffffff0a; }
+.zen-artist-song-art img { width:100%; height:100%; object-fit:cover; }
+.zen-artist-song-overlay { position:absolute; inset:0; display:grid; place-items:center; background:#0007; color:white; opacity:0; transition:opacity .18s; }
+.zen-artist-song-main:hover .zen-artist-song-overlay,.zen-artist-song-main:focus-visible .zen-artist-song-overlay,.zen-artist-song.is-current .zen-artist-song-overlay { opacity:1; }
+.zen-artist-song-meta { display:flex; flex-direction:column; min-width:0; }
+.zen-artist-song-meta span,.zen-artist-song-meta small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block; }
+.zen-artist-song-meta span { font-size:calc(16 * var(--music-unit)); font-weight:500; line-height:calc(21 * var(--music-unit)); letter-spacing:-.012em; color:var(--music-name, #dedede); }
+.zen-artist-song-meta small { font-size:var(--music-copy); font-weight:500; line-height:var(--music-leading); color:var(--music-meta, #a7a7a7); letter-spacing:-.015em; }
+.zen-artist-song.is-current .zen-artist-song-meta span { color:var(--accent-brand,#fa416c); }
+.zen-artist-song-more { display:grid; place-items:center; color:#b4bfc2; width:44px; height:36px; border-radius:8px; background:transparent; border:0; flex-shrink:0; cursor:pointer; }
+.zen-artist-song-more:hover { color:white; background:#ffffff0e; }
+.zen-artist-shelf { min-width:0; width:100%; --artist-cell:var(--artist-card); }
+.zen-artist-shelf-essential { --artist-cell:var(--artist-essential); }
+.zen-artist-shelf-artist { --artist-cell:var(--artist-circle); }
+.zen-artist-shelf h2 { margin-inline:var(--artist-gutter); }
+.zen-artist-shelf-wrap { position:relative; min-width:0; }
+.zen-artist-shelf-scroll { display:flex; align-items:flex-start; gap:var(--artist-gap); padding:0 var(--artist-gutter) 3px; overflow-x:auto; overflow-y:hidden; scroll-padding-inline:var(--artist-gutter); scroll-snap-type:x proximity; overscroll-behavior-x:contain; scrollbar-width:none; }
+.zen-artist-shelf-scroll::-webkit-scrollbar { display:none; }
+.zen-artist-cell { flex:0 0 var(--artist-cell); width:var(--artist-cell); min-width:0; scroll-snap-align:start; }
+.zen-artist-shelf-scroll.is-expanded { flex-wrap:wrap; row-gap:28px; overflow:visible; }
+.zen-artist-cell .zen-home-media { width:100%; }
+.zen-artist-cell .zen-home-card-title { color:var(--music-name, #dedede); font-size:var(--music-copy); line-height:var(--music-leading); font-weight:500; }
+.zen-artist-cell .zen-home-subtitle { color:var(--music-meta, #a7a7a7); }
+.zen-artist-cell .zen-home-subtitle :is(p,a,span,div) { font-weight:400; }
+.zen-artist-shelf-essential .zen-home-subtitle p { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.zen-artist-similar-card { display:flex; flex-direction:column; align-items:center; gap:10px; text-align:center; font-size:15px; line-height:19px; font-weight:500; color:#ededed; }
+.zen-artist-similar-card > span:last-child { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.zen-artist-similar-card:hover > span:last-child { text-decoration:underline; }
+.zen-artist-similar-art { width:100%; aspect-ratio:1; border-radius:50%; display:grid; place-items:center; overflow:hidden; background:#ffffff12; border:1px solid #ffffff22; color:#ffffff22; }
+.zen-artist-similar-art img { width:100%; height:100%; object-fit:cover; }
+.zen-artist-arrow { position:absolute; z-index:15; top:calc(var(--artist-cell)/2); transform:translateY(-50%); display:grid; place-items:center; height:48px; width:36px; color:#fff; border:1px solid #ffffff24; border-radius:18px; background:#202020dc; opacity:0; transition:opacity .2s; cursor:pointer; }
+.zen-artist-arrow.left { left:8px; }.zen-artist-arrow.right { right:8px; }
+.zen-artist-shelf-wrap:hover .zen-artist-arrow,.zen-artist-arrow:focus-visible { opacity:1; }
+.zen-artist :is(button,a):focus-visible { outline:2px solid #fff; outline-offset:3px; }
+@container zen-artist (max-width:1200px) {
+  .zen-artist-shelf { --artist-cell:calc((100cqw - 2 * var(--artist-gutter) - 3 * var(--artist-gap)) / 4.15); }
+  .zen-artist-shelf-essential { --artist-cell:calc((100cqw - 2 * var(--artist-gutter) - 2 * var(--artist-gap)) / 3.15); }
+  .zen-artist-shelf-artist { --artist-cell:calc((100cqw - 2 * var(--artist-gutter) - 5 * var(--artist-gap)) / 6.1); }
+  .zen-artist-overview.has-latest { grid-template-columns:minmax(0,1fr) minmax(0,1.75fr); }
+  .zen-artist-latest-body,.zen-artist-song-main { gap:12px; }
+  .zen-artist-song-more { width:30px; }
+}
+@container zen-artist (max-width:850px) {
+  .zen-artist-overview.has-latest { grid-template-columns:1fr; row-gap:36px; }
+  .zen-artist-songs.is-short { max-width:none; }
+  .zen-artist-latest-art { width:150px; }
+  .zen-artist-shelf { --artist-cell:calc((100cqw - 2 * var(--artist-gutter) - 2 * var(--artist-gap)) / 3.1); }
+  .zen-artist-shelf-essential { --artist-cell:calc((100cqw - 2 * var(--artist-gutter) - var(--artist-gap)) / 2.1); }
+  .zen-artist-shelf-artist { --artist-cell:calc((100cqw - 2 * var(--artist-gutter) - 3 * var(--artist-gap)) / 4.1); }
+  .zen-artist-hero-profile { min-height:510px; padding-top:85px; }
+  .zen-artist-portrait { width:195px; height:195px; margin-bottom:48px; }
+  .zen-artist-hero-visual { min-height:clamp(420px,70dvh,630px); }
+}
+@container zen-artist (max-width:550px) {
+  .zen-artist-content { gap:38px; padding-top:30px; }
+  .zen-artist-content h2 { font-size:21px; line-height:26px; margin-bottom:12px; }
+  .zen-artist-hero-profile { min-height:405px; padding-top:55px; }
+  .zen-artist-hero-visual { min-height:440px; }
+  .zen-artist-portrait { width:172px; height:172px; margin-bottom:32px; }
+  .zen-artist-hero h1 { font-size:34px; }
+  .zen-artist-actions { gap:14px; margin-top:18px; }
+  .zen-artist-action { width:42px; height:42px; }.zen-artist-action.zen-artist-play { width:60px; height:60px; }
+  .zen-artist-songs { display:flex; flex-direction:column; margin-top:-8px; }
+  .zen-artist-song { height:66px; }
+  .zen-artist-song:nth-child(3n):not(:last-child) { border-bottom-color:#ffffff19; }
+  .zen-artist-song-main { gap:12px; }.zen-artist-song-meta small { font-size:14px; }
+  .zen-artist-shelf { --artist-cell:calc((100cqw - 2 * var(--artist-gutter) - var(--artist-gap)) / 2.05); }
+  .zen-artist-shelf-essential { --artist-cell:calc((100cqw - 2 * var(--artist-gutter)) / 1.35); }
+  .zen-artist-shelf-artist { --artist-cell:calc((100cqw - 2 * var(--artist-gutter) - 2 * var(--artist-gap)) / 3.05); }
+  .zen-artist-latest-art { width:128px; }.zen-artist-latest-title { font-size:16px; line-height:21px; }.zen-artist-count { font-size:15px; }
+  .zen-artist-share { top:8px; right:12px; }.zen-artist-share button { width:35px; height:35px; }
+  .zen-artist-arrow { display:none; }
+}
+@media(prefers-reduced-motion:reduce) { .zen-artist *, .zen-artist *::before,.zen-artist *::after { scroll-behavior:auto !important; transition-duration:0ms !important; } }
+
+.zen-artist-cell { position:relative; }
+.zen-artist-cell.has-explicit .zen-home-card-title { padding-right:20px; }
+.zen-artist-explicit { position:absolute; top:calc(var(--artist-cell) + 6px); right:0; width:14px; height:14px; display:grid; place-items:center; border-radius:3px; background:#b8c0c2; color:#171b1c; font-size:10px; font-weight:700; line-height:1; }
+
+/* The photo moves more slowly than the title. Content covers it as the hero leaves. */
+.zen-artist-hero { overflow:clip }
+.zen-artist-hero-profile .zen-artist-hero-backdrop { bottom:0; mask-image:linear-gradient(#000 55%,transparent) }
+.zen-artist-content { background:var(--artist-bg) }
+.zen-artist-action[aria-pressed=true] { color:#ffda30 }
+@media (prefers-reduced-motion:no-preference) {
+  @supports (animation-timeline:view()) {
+    .zen-artist-hero { view-timeline:--artist-exit block }
+    .zen-artist-hero-backdrop {
+      animation:artist-recede linear both;
+      animation-timeline:--artist-exit;
+      animation-range:exit 0% exit 100%;
+    }
+  }
+}
+@keyframes artist-recede {
+  from { transform:translateY(0); opacity:1 }
+  to { transform:translateY(55%); opacity:0 }
+}
+@media(min-width:901px) {
+ .zen-artist-hero-profile { min-height:calc(586 * var(--music-unit)) }
+ .zen-artist-actions { gap:calc(20 * var(--music-unit)); margin-top:calc(25 * var(--music-unit)) }
+ .zen-artist-actions .zen-artist-action { width:calc(45 * var(--music-unit)); height:calc(45 * var(--music-unit)) }
+ .zen-artist-actions .zen-artist-play { width:calc(70 * var(--music-unit)); height:calc(70 * var(--music-unit)) }
+ .zen-artist-content { padding-top:calc(36 * var(--music-unit)) }
+}
+
+@media(min-width:901px) {
+ .zen-artist-actions .zen-artist-action svg { width:calc(23 * var(--music-unit)); height:auto }
+ .zen-artist-actions .zen-artist-play svg { width:calc(43 * var(--music-unit)) }
+ .zen-artist-share button { width:calc(39 * var(--music-unit)); height:calc(39 * var(--music-unit)) }
+ .zen-artist-share svg { width:calc(22 * var(--music-unit)); height:auto }
+}

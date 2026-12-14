@@ -1,5 +1,6 @@
 "use client";
 
+import { likedTrackIdsFor } from "@/lib/likedTrackIds";
 import React from "react";
 import { Play, Pause, ShoppingCart, Plus, Download, Maximize2, User, ArrowRight, Mic, ListPlus, RefreshCw } from "lucide-react";
 import { SwiftUIHeart, SwiftUIEllipsis } from "@/components/ui/SwiftUIIcons";
@@ -87,9 +88,13 @@ interface MediaCardProps {
  className?: string;
  index?: number;
  contextTracks?: Track[];
+ appearance?: "home-artwork" | "home-featured";
+ category?: string;
 }
 
-export const PCMediaCard = React.memo(function PCMediaCard({ track, className, index = 0, contextTracks }: MediaCardProps) {
+export const PCMediaCard = React.memo(function PCMediaCard({ track, className, index = 0, contextTracks, appearance, category }: MediaCardProps) {
+ const homeCard = !!appearance;
+ const featured = appearance === "home-featured";
  const pathname = usePathname();
  const router = useRouter();
  const currentTrack = usePlayerStore(state => state.currentTrack);
@@ -104,7 +109,7 @@ export const PCMediaCard = React.memo(function PCMediaCard({ track, className, i
  const titleTextRef = React.useRef<HTMLSpanElement>(null);
 
  const checkOverflow = React.useCallback(() => {
-   if (titleContainerRef.current && titleTextRef.current) {
+   if (!homeCard && titleContainerRef.current && titleTextRef.current) {
      const containerWidth = titleContainerRef.current.clientWidth;
      const textWidth = titleTextRef.current.scrollWidth;
      const overflow = textWidth > containerWidth;
@@ -115,16 +120,16 @@ export const PCMediaCard = React.memo(function PCMediaCard({ track, className, i
        setScrollDistance(0);
      }
    }
- }, []);
+ }, [homeCard]);
 
  React.useEffect(() => {
    checkOverflow();
-   if (typeof ResizeObserver !== "undefined" && titleContainerRef.current) {
+   if (!homeCard && typeof ResizeObserver !== "undefined" && titleContainerRef.current) {
      const observer = new ResizeObserver(() => checkOverflow());
      observer.observe(titleContainerRef.current);
      return () => observer.disconnect();
    }
- }, [track.title, (track as any).name, checkOverflow]);
+ }, [track.title, (track as any).name, checkOverflow, homeCard]);
 
  const isPlayerMinimized = useUIStore(state => state.isPlayerMinimized);
  const setFullScreenPlayerOpen = useUIStore(state => state.setFullScreenPlayerOpen);
@@ -160,7 +165,7 @@ export const PCMediaCard = React.memo(function PCMediaCard({ track, className, i
  queryFn: async () => {
   const res = await api.get('tracks/liked');
   const arr = Array.isArray(res.data) ? res.data : (res.data?.items || []);
-  return arr.map((t: any) => t.id);
+  return likedTrackIdsFor(arr);
  },
  staleTime: 1000 * 60 * 5,
  enabled: !isLink
@@ -184,7 +189,7 @@ export const PCMediaCard = React.memo(function PCMediaCard({ track, className, i
 
   const toggleLikeMutation = useMutation({
     mutationFn: async () => {
-      await api.post(`tracks/${track.id}/like`, track);
+      await api.post(`tracks/${encodeURIComponent(String(track.id))}/like`, track);
     },
     onMutate: async () => {
       await queryClient.cancelQueries({ queryKey: ['liked-track-ids'] });
@@ -238,11 +243,43 @@ export const PCMediaCard = React.memo(function PCMediaCard({ track, className, i
  return (
  <>
  <div
+ onMouseEnter={() => {
+   if (!track?.id) return;
+   const tid = encodeURIComponent(String(track.id));
+   if (isArtist) {
+     void queryClient.prefetchQuery({
+       queryKey: ["artist", String(track.id)],
+       queryFn: async () => (await api.get(`/artists/${tid}`)).data,
+       staleTime: 2 * 60 * 1000,
+     });
+   } else if (isAlbum) {
+     void queryClient.prefetchQuery({
+       queryKey: ["album", String(track.id)],
+       queryFn: async () => (await api.get(`/albums/${tid}`)).data,
+       staleTime: 5 * 60 * 1000,
+     });
+   } else if (!isPlaylist) {
+     void queryClient.prefetchQuery({
+       queryKey: ["track-detail", String(track.id)],
+       queryFn: async () => (await api.get(`/tracks/${tid}`)).data,
+       staleTime: 3 * 60 * 1000,
+     });
+   }
+ }}
  className={cn(
- "group relative flex flex-col gap-1 p-1 rounded-lg transition-all duration-500 cursor-pointer font-sans",
- !isArtist && "hover:bg-white/[0.03]",
+ "group relative flex flex-col cursor-pointer font-sans",
+ homeCard ? cn("zen-home-media", featured && "zen-home-media-featured", isArtist && "zen-home-media-artist") : "gap-1 p-1 rounded-lg transition-all duration-500",
+ !homeCard && !isArtist && "hover:bg-white/[0.03]",
  className
  )}
+ role={homeCard ? "group" : undefined}
+ tabIndex={homeCard ? 0 : undefined}
+ aria-label={homeCard ? formatDisplayTitle(track.title || (track as any).name) : undefined}
+ onKeyDown={homeCard ? (e) => {
+   if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+     e.preventDefault(); e.currentTarget.click();
+   }
+ } : undefined}
  onClick={(e) => {
  e.stopPropagation();
  if (isLink) {
@@ -263,6 +300,7 @@ export const PCMediaCard = React.memo(function PCMediaCard({ track, className, i
  }
  }}
  >
+ {featured && <div className="zen-home-feature-bleed" aria-hidden="true"><UniversalMediaCover track={track} /></div>}
  {/* PC Artwork Container */}
  <motion.div
   whileTap={{ scale: 0.975 }}
@@ -276,7 +314,8 @@ export const PCMediaCard = React.memo(function PCMediaCard({ track, className, i
   transition={{ duration: 0.2, ease: "easeOut" }}
   className={cn(
   "group/art relative aspect-square w-full overflow-hidden bg-white/[0.06] shadow-[0_2px_10px_rgba(0,0,0,0.35)]",
-  isArtist ? "rounded-full" : "rounded-[8px]"
+  isArtist ? "rounded-full" : "rounded-[var(--music-radius)]",
+  homeCard && "zen-home-artwork"
   )}
   >
  <UniversalMediaCover
@@ -287,7 +326,7 @@ export const PCMediaCard = React.memo(function PCMediaCard({ track, className, i
  {/* Hairline ring so light artwork keeps an edge on dark backgrounds */}
  <div className={cn(
    "pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/10",
-   isArtist ? "rounded-full" : "rounded-[8px]"
+   isArtist ? "rounded-full" : "rounded-[var(--music-radius)]"
  )} />
 
  {/* Bottom Scrim for Controls Visibility */}
@@ -441,20 +480,21 @@ export const PCMediaCard = React.memo(function PCMediaCard({ track, className, i
  </motion.div>
 
  {/* PC Info Section */}
- <div className="flex flex-col min-w-0 flex-1 px-1 gap-1 mt-3">
+ <div className={cn("flex flex-col min-w-0", homeCard ? "zen-home-info" : "flex-1 px-1 gap-1 mt-3")}>
+  {featured && category && <p className="zen-home-category">{category}</p>}
   <h3 
   ref={titleContainerRef}
   onClick={(e) => {
   e.stopPropagation();
   router.push(targetHref);
   }}
-  className={cn("text-[15px] font-normal transition-colors text-white tracking-tight leading-snug hover:text-rose-500 cursor-pointer overflow-hidden whitespace-nowrap block relative w-full", isArtist ? "text-center" : "text-left", isCurrent && "text-rose-500")}
+  className={cn("text-[15px] font-normal transition-colors text-white tracking-tight leading-snug hover:text-rose-500 cursor-pointer overflow-hidden whitespace-nowrap block relative w-full", isArtist ? "text-center" : "text-left", isCurrent && "text-rose-500", homeCard ? "zen-home-card-title" : "music-card-copy")}
   >
   <span
     ref={titleTextRef}
     className={cn(
       "inline-block whitespace-nowrap",
-      isOverflowing && isArtHovered ? "animate-marquee-scroll" : "truncate w-full block"
+      homeCard ? "zen-home-title-text" : isOverflowing && isArtHovered ? "animate-marquee-scroll" : "truncate w-full block"
     )}
     style={{
       transform: isOverflowing && isArtHovered ? undefined : 'none',
@@ -465,7 +505,7 @@ export const PCMediaCard = React.memo(function PCMediaCard({ track, className, i
   </span>
   </h3>
  
- <div className="flex items-center justify-between gap-2 overflow-hidden h-4">
+ <div className={cn("flex items-center justify-between gap-2 overflow-hidden", homeCard ? "zen-home-subtitle" : "music-card-meta")}>
  {isArtist ? (
  <p className="text-[12px] text-brand font-medium truncate group-hover:text-brand/80 tracking-tight transition-colors flex-1 font-sans text-center">
  Artist
@@ -482,6 +522,7 @@ export const PCMediaCard = React.memo(function PCMediaCard({ track, className, i
  <div className="flex-1 min-w-0 overflow-hidden">
    <ArtistLinks
      track={track}
+     showRoles={!homeCard}
      className="text-[12px] font-medium tracking-tight font-sans text-zinc-400 truncate block"
      linkClassName={cn("transition-colors", isCurrent ? "text-zinc-400" : "text-zinc-400 hover:text-white hover:underline")}
    />
@@ -489,7 +530,7 @@ export const PCMediaCard = React.memo(function PCMediaCard({ track, className, i
  )}
 
  {/* Hover Duration in Rose (Hidden for Artists, Playlists, and Albums) */}
- {!isArtist && !isPlaylist && !isAlbum && (
+ {!homeCard && !isArtist && !isPlaylist && !isAlbum && (
  <div className="shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
  <span className="text-[11px] font-bold text-red-500 tabular-nums">
  {(() => {

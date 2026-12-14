@@ -1,5 +1,6 @@
 "use client";
 
+import { getArtistProfileImage } from "@/lib/utils";
 import React, {
   memo,
   useCallback,
@@ -58,7 +59,7 @@ const SOFT = { type: "spring", stiffness: 260, damping: 28 } as const;
 const POP = { type: "spring", stiffness: 520, damping: 22 } as const;
 
 const FONT =
-  '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", var(--font-inter), "Segoe UI", Roboto, system-ui, sans-serif';
+  'var(--font-ui)';
 
 const STEPS = [
   { label: "Languages", icon: Translate, title: "What do you listen to?", sub: "Pick the languages you want to hear first." },
@@ -73,13 +74,11 @@ const COUNTRY_LANG: Record<string, string> = {
   MX: "es", AE: "ar", SA: "ar",
 };
 
-const avatar = (name: string) =>
-  `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=1c1c1e&color=e11d48`;
 const artistKey = (a: { id?: string; name: string }) => (a.id || a.name).toLowerCase();
 const toArtist = (a: any): ArtistItem => ({
   id: a.id || a.name,
   name: a.name,
-  image: a.image || avatar(a.name),
+  image: a.image || "",
   source: a.source || "Artist",
 });
 
@@ -171,7 +170,7 @@ const ArtistBubble = memo(function ArtistBubble({
     >
       <span className="relative block aspect-square w-full">
         <img
-          src={artist.image}
+          src={getArtistProfileImage(artist)}
           alt=""
           width={120}
           height={120}
@@ -181,7 +180,7 @@ const ArtistBubble = memo(function ArtistBubble({
             const img = e.currentTarget;
             if (img.dataset.fallback) return;
             img.dataset.fallback = "1";
-            img.src = avatar(artist.name);
+            img.hidden = true;
           }}
           className="h-full w-full rounded-full bg-white/10 object-cover"
         />
@@ -756,7 +755,7 @@ export default function OnboardingPage() {
                                 className="relative h-11 w-11 shrink-0 touch-manipulation"
                               >
                                 <img
-                                  src={a.image}
+                                  src={getArtistProfileImage(a)}
                                   alt=""
                                   width={44}
                                   height={44}
@@ -765,7 +764,7 @@ export default function OnboardingPage() {
                                     const img = e.currentTarget;
                                     if (img.dataset.fallback) return;
                                     img.dataset.fallback = "1";
-                                    img.src = avatar(a.name);
+                                    img.hidden = true;
                                   }}
                                   className="h-full w-full rounded-full bg-white/10 object-cover"
                                 />

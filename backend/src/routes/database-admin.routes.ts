@@ -474,7 +474,7 @@ export async function databaseAdminRoutes(server: FastifyInstance) {
                     cloudinary: Boolean(config.CLOUDINARY_CLOUD_NAME),
                     redis: Boolean(config.REDIS_URL),
                     brevoEmail: Boolean(config.BREVO_API_KEY),
-                    deepgramTranscription: Boolean(config.DEEPGRAM_API_KEY),
+                    deepgramTranscription: false,
                 },
             });
         } catch (error: any) {

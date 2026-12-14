@@ -1,23 +1,16 @@
-import { useSleepTimerStore } from '@/store/sleepTimerStore';
-import { Moon, Car } from 'lucide-react';
-import { GlobalTooltip } from "@/components/shared/GlobalTooltip";
 "use client";
+
+import { MiniTransport, MiniSpeaker } from "./MiniPlayerIcons";
+import { GlobalTooltip } from "@/components/shared/GlobalTooltip";
+import { TrackActionsDropdown } from "@/components/shared/TrackActionsDropdown";
 
 import { usePlayerStore } from "@/store/player";
 import { useUIStore } from "@/store/ui";
 import {
-  SwiftUIPlay,
-  SwiftUIPause,
-  SwiftUIForward,
-  SwiftUIBackward,
-  SwiftUIQueue,
   SFShuffle,
   SFRepeat,
-  SFHeart,
-  SFLyrics,
   SFFx,
   SFExpand,
-  SFSpeaker,
 } from "@/components/ui/SwiftUIIcons";
 import { cn, cleanTitle, getTrackCover, formatDisplayTitle } from "@/lib/utils";
 import { useEffect, useRef, useState } from "react";
@@ -25,8 +18,6 @@ import { AnimatePresence, motion, MotionConfig, type HTMLMotionProps } from "fra
 import * as Slider from "@radix-ui/react-slider";
 import { audioEngine } from "@/lib/audio-engine";
 import { useRouter } from "next/navigation";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import api from "@/lib/api";
 import { ArtistLinks } from "@/components/shared/ArtistLinks";
 
 /* ------------------------------------------------------------------ */
@@ -38,7 +29,7 @@ const SPRING_BOUNCE = { type: "spring", stiffness: 520, damping: 18, mass: 0.7 }
 // Apple's ease-out curve. Used for CSS transitions, which run off the React render path.
 const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
 const FONT_STACK =
-  '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Inter, system-ui, sans-serif';
+  'var(--font-ui)';
 
 // Song change: details slide out one side and the next song springs in from the other
 const SLIDE_SPRING = { type: "spring", stiffness: 320, damping: 32, mass: 0.8 } as const;
@@ -63,6 +54,7 @@ const formatDuration = (s?: number | null) => {
 function SpringButton({ className, title, ...props }: HTMLMotionProps<"button">) {
   const btn = (
     <motion.button
+      aria-label={title}
       whileTap={{ scale: 0.9 }}
       transition={SPRING}
       className={cn("flex items-center justify-center outline-none cursor-pointer", className)}
@@ -241,7 +233,7 @@ function Seekbar({ onActiveChange }: { onActiveChange: (active: boolean) => void
 
   return (
     <div
-      className="absolute inset-x-0 -bottom-[5px] h-[19px] flex items-center"
+      className="zmini-seekbar"
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       onPointerDown={() => setDrag(true)}
@@ -276,9 +268,9 @@ function Seekbar({ onActiveChange }: { onActiveChange: (active: boolean) => void
         <Slider.Track
           className="relative grow rounded-full overflow-hidden"
           style={{
-            height: active ? 8 : 2,
-            background: active ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.14)",
-            transition: `height 340ms ${EASE}, background-color 260ms ${EASE}`,
+            height: active ? 5 : 1.6,
+            background: active ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.16)",
+            transition: `height 280ms ${EASE}, background-color 220ms ${EASE}`,
           }}
         >
           <Slider.Range
@@ -287,9 +279,41 @@ function Seekbar({ onActiveChange }: { onActiveChange: (active: boolean) => void
             style={{ transition: drag ? "none" : "right 280ms linear" }}
           />
         </Slider.Track>
-        <Slider.Thumb className="hidden pointer-events-none opacity-0" />
+        <Slider.Thumb
+          aria-label="Playback position"
+          className="block h-px w-px opacity-0 pointer-events-none"
+        />
       </Slider.Root>
     </div>
+  );
+}
+
+function MiniLyricsIcon({ size = 22 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M5.5 3.8h13a3.1 3.1 0 0 1 3.1 3.1v8
+        a3.1 3.1 0 0 1-3.1 3.1h-5.8L8 21.4V18H5.5
+        a3.1 3.1 0 0 1-3.1-3.1v-8
+        a3.1 3.1 0 0 1 3.1-3.1Z"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M7.4 8h3.5v3.2c0 2-1.1 3.2-3 3.7
+        l-.6-1.2c1.1-.4 1.5-1 1.5-1.8H7.4V8Z
+        M13.2 8h3.5v3.2c0 2-1.1 3.2-3 3.7
+        l-.6-1.2c1.1-.4 1.5-1 1.5-1.8h-1.4V8Z"
+        fill="currentColor"
+      />
+    </svg>
   );
 }
 
@@ -319,7 +343,16 @@ export function PCPlayerBar() {
   const setIsQueueOpen = useUIStore((s) => s.setIsQueueOpen);
   const isLyricsOpen = useUIStore((s) => s.isLyricsOpen);
   const setIsLyricsOpen = useUIStore((s) => s.setIsLyricsOpen);
-  const queryClient = useQueryClient();
+
+  const transportRef = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const node = transportRef.current;
+    if (!node) return;
+    const observer = new ResizeObserver(() => setCompact(node.clientWidth < 120));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [!!currentTrack]);
 
   const dirRef = useRef(1);
 
@@ -329,7 +362,8 @@ export function PCPlayerBar() {
   // Volume: hover or drag expands a slider pill over the right-hand buttons
   const [isVolHover, setIsVolHover] = useState(false);
   const [isVolDrag, setIsVolDrag] = useState(false);
-  const volExpanded = isVolHover || isVolDrag;
+  const [isVolFocus, setIsVolFocus] = useState(false);
+  const volExpanded = isVolHover || isVolDrag || isVolFocus;
 
   useEffect(() => {
     if (!isVolDrag) return;
@@ -343,52 +377,6 @@ export function PCPlayerBar() {
   }, [isVolDrag]);
 
 
-
-  const { data: likedTrackIds } = useQuery({
-    queryKey: ["liked-track-ids"],
-    queryFn: async () => {
-      const res = await api.get("tracks/liked");
-      const arr = Array.isArray(res.data) ? res.data : res.data?.items || [];
-      return arr.map((t: any) => t.id);
-    },
-    staleTime: 1000 * 60 * 5,
-  });
-  const isCurrentTrackLiked = currentTrack ? likedTrackIds?.includes(currentTrack.id) : false;
-
-  const toggleLikeMutation = useMutation({
-    mutationFn: async () => {
-      if (!currentTrack) return;
-      const res = await api.post(`tracks/${currentTrack.id}/like`, currentTrack);
-      if (res.data?.trackId && res.data.trackId !== currentTrack.id) {
-        usePlayerStore.setState((s) => ({
-          currentTrack: s.currentTrack && s.currentTrack.id === currentTrack.id ? { ...s.currentTrack, id: res.data.trackId } : s.currentTrack,
-        }));
-      }
-      return res.data;
-    },
-    onMutate: async () => {
-      if (!currentTrack) return;
-      await queryClient.cancelQueries({ queryKey: ["liked-track-ids"] });
-      const previousLikedIds = queryClient.getQueryData<string[]>(["liked-track-ids"]);
-      const newLikedIds = previousLikedIds
-        ? previousLikedIds.includes(currentTrack.id)
-          ? previousLikedIds.filter((id) => id !== currentTrack.id)
-          : [...previousLikedIds, currentTrack.id]
-        : [currentTrack.id];
-      queryClient.setQueryData(["liked-track-ids"], newLikedIds);
-      return { previousLikedIds };
-    },
-    onError: (err, newTodo, context) => {
-      if (context?.previousLikedIds) {
-        queryClient.setQueryData(["liked-track-ids"], context.previousLikedIds);
-      }
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["liked-track-ids"] });
-      queryClient.invalidateQueries({ queryKey: ["liked-tracks"] });
-      queryClient.invalidateQueries({ queryKey: ["library-overview"] });
-    },
-  });
 
   const handleHidePlayer = (e: React.MouseEvent) => {
     const target = e.target as HTMLElement;
@@ -420,109 +408,114 @@ export function PCPlayerBar() {
     dirRef.current = 1;
   }, [currentTrack?.id]);
 
-  const inactiveBtn = "text-white/65 hover:text-white transition-colors duration-200";
-  const activeBtn = "text-brand drop-shadow-md";
-  const whiteBtn = "text-white/90 hover:text-white transition-colors duration-200";
-  const plate = (active: boolean) =>
-    cn(
-      "rounded-md transition-[background-color,color] duration-300",
-      active ? "bg-white/[0.16] " + activeBtn : "bg-transparent " + inactiveBtn
-    );
-
   return (
     <MotionConfig reducedMotion="user">
       <AnimatePresence>
         {currentTrack && (
           <motion.div
             key="pc-player-bar"
-            initial={{ opacity: 0, scale: 0.97 }}
+            className="zmini-player"
+            initial={{ opacity: 0, scale: 0.98 }}
             animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.97 }}
-            transition={{ scale: SPRING_SOFT, opacity: { duration: 0.2 } }}
+            exit={{ opacity: 0, scale: 0.98 }}
+            transition={{
+              scale: SPRING_SOFT,
+              opacity: { duration: 0.2 },
+            }}
             onClick={handleHidePlayer}
-            style={{ fontFamily: FONT_STACK, WebkitFontSmoothing: "antialiased" }}
-            className="w-full h-full px-3 sm:px-4 flex items-center justify-between gap-1.5 sm:gap-2.5 relative select-none bg-transparent border-none"
           >
-            {/* 1. Left transport */}
-            <div className="relative flex items-center gap-1 sm:gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+            {/* LEFT — Playback controls */}
+            <div
+              className="zmini-transport" ref={transportRef}
+              onClick={(e) => e.stopPropagation()}
+            >
               <SpringButton
+                title="Shuffle"
+                aria-label="Shuffle"
+                aria-pressed={isShuffled}
                 onClick={toggleShuffle}
-                className={cn("p-1", isShuffled ? activeBtn : inactiveBtn)}
-                title={`Shuffle: ${isShuffled ? "On" : "Off"}`}
+                className={cn(
+                  "zmini-button zmini-secondary",
+                  isShuffled && "zmini-active"
+                )}
               >
-                <SFShuffle size={16} />
-              </SpringButton>
-
-              <SpringButton onClick={handlePrev} className={cn("p-0.5", whiteBtn)} title="Previous">
-                <SwiftUIBackward size={23} fill="currentColor" />
+                <MiniTransport action="shuffle" />
               </SpringButton>
 
               <SpringButton
-                onClick={togglePlay}
-                className="p-0.5 text-white hover:text-white/90"
+                title="Previous"
+                onClick={handlePrev}
+                className="zmini-button"
+              >
+                <MiniTransport action="previous" />
+              </SpringButton>
+
+              <SpringButton
                 title={isPlaying ? "Pause" : "Play"}
+                onClick={togglePlay}
+                className="zmini-button zmini-play"
               >
-                <span className="relative flex h-9 w-9 items-center justify-center">
-                  <AnimatePresence mode="popLayout" initial={false}>
-                    <motion.span
-                      key={isPlaying ? "pause" : "play"}
-                      initial={{ scale: 0.5, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      exit={{ scale: 0.5, opacity: 0 }}
-                      transition={{ ...SPRING, opacity: { duration: 0.14 } }}
-                      className="absolute flex items-center justify-center"
-                    >
-                      {isPlaying ? (
-                        <SwiftUIPause size={34} fill="currentColor" />
-                      ) : (
-                        <SwiftUIPlay size={34} fill="currentColor" className="ml-0.5" />
-                      )}
-                    </motion.span>
-                  </AnimatePresence>
-                </span>
-              </SpringButton>
-
-              <SpringButton onClick={handleNext} className={cn("p-0.5", whiteBtn)} title="Next">
-                <SwiftUIForward size={23} fill="currentColor" />
+                <AnimatePresence
+                  mode="popLayout"
+                  initial={false}
+                >
+                  <motion.span
+                    key={isPlaying ? "pause" : "play"}
+                    className="absolute flex items-center justify-center"
+                    initial={{ scale: 0.82, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    exit={{ scale: 0.82, opacity: 0 }}
+                    transition={SPRING}
+                  >
+                    {isPlaying ? (
+                      <MiniTransport action="pause" />
+                    ) : (
+                      <MiniTransport action="play" />
+                    )}
+                  </motion.span>
+                </AnimatePresence>
               </SpringButton>
 
               <SpringButton
-                onClick={toggleRepeat}
-                className={cn("relative p-1", repeatMode !== "off" ? activeBtn : inactiveBtn)}
-                title={`Repeat: ${repeatMode}`}
+                title="Next"
+                onClick={handleNext}
+                className="zmini-button"
               >
-                <SFRepeat size={16} />
-                <AnimatePresence>
-                  {(repeatMode === "one" || repeatMode === "two") && (
-                    <motion.span
-                      initial={{ scale: 0, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      exit={{ scale: 0, opacity: 0 }}
-                      transition={SPRING_BOUNCE}
-                      className="absolute inset-0 flex items-center justify-center pointer-events-none text-[6px] font-black"
-                    >
-                      {repeatMode === "one" ? "1" : "2"}
-                    </motion.span>
-                  )}
-                </AnimatePresence>
+                <MiniTransport action="next" />
+              </SpringButton>
+
+              <SpringButton
+                title={`Repeat: ${repeatMode}`}
+                onClick={toggleRepeat}
+                className={cn(
+                  "zmini-button zmini-secondary relative",
+                  repeatMode !== "off" && "zmini-active"
+                )}
+              >
+                <MiniTransport action="repeat" />
+
+                {(repeatMode === "one" ||
+                  repeatMode === "two") && (
+                  <span className="zmini-repeat-count">
+                    {repeatMode === "one" ? "1" : "2"}
+                  </span>
+                )}
               </SpringButton>
             </div>
 
-            {/* 2. Middle: track info on top, seekbar anchored at the bottom */}
-            <div className="relative flex-1 min-w-[120px] max-w-[270px] h-[50px] mx-1 sm:mx-2" onClick={(e) => e.stopPropagation()}>
-              {/* Track info: springs out/in on every song change, and dims + blurs behind the seekbar */}
+            {/* CENTRE — Artwork, metadata and seekbar */}
+            <div
+              className="zmini-track" data-scrubbing={scrubActive}
+              onClick={(e) => e.stopPropagation()}
+            >
               <div
-                className="absolute inset-x-0 top-0 h-[37px] min-w-0 overflow-hidden"
-                style={{
-                  opacity: scrubActive ? 0.3 : 1,
-                  filter: scrubActive ? "blur(7px)" : "blur(0px)",
-                  transform: scrubActive ? "scale(0.985) translateZ(0)" : "scale(1) translateZ(0)",
-                  transition: `opacity 340ms ${EASE}, filter 340ms ${EASE}, transform 420ms ${EASE}`,
-                  pointerEvents: scrubActive ? "none" : "auto",
-                  willChange: "opacity, filter, transform",
-                }}
+                className="zmini-info"
               >
-                <AnimatePresence mode="popLayout" initial={false} custom={dirRef.current}>
+                <AnimatePresence
+                  mode="popLayout"
+                  initial={false}
+                  custom={dirRef.current}
+                >
                   <motion.div
                     key={currentTrack.id}
                     custom={dirRef.current}
@@ -530,47 +523,65 @@ export function PCPlayerBar() {
                     initial="enter"
                     animate="center"
                     exit="exit"
-                    transition={{ x: SLIDE_SPRING, scale: SLIDE_SPRING, opacity: { duration: 0.24, ease: [0.32, 0.72, 0, 1] } }}
-                    className="absolute inset-0 flex items-center gap-2 min-w-0"
+                    transition={{
+                      x: SLIDE_SPRING,
+                      scale: SLIDE_SPRING,
+                      opacity: { duration: 0.24 },
+                    }}
+                    className="zmini-track-content"
                   >
                     <motion.button
                       onClick={openFullScreen}
                       whileTap={{ scale: 0.94 }}
                       transition={SPRING}
                       title="Open full screen player"
-                      className="group/art relative h-[37px] w-[37px] shrink-0 rounded-[6px] overflow-hidden bg-zinc-800 shadow-md ring-1 ring-white/10 cursor-pointer outline-none"
+                      className="zmini-artwork group/art"
                     >
                       <img
                         src={getTrackCover(currentTrack)}
-                        alt="Cover"
-                        className="absolute inset-0 h-full w-full object-cover"
+                        alt="Album artwork"
+                        draggable={false}
                       />
-                      <span className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 group-hover/art:opacity-100 transition-opacity duration-200">
-                        <span className="flex text-white">
-                          <SFExpand size={15} />
-                        </span>
+
+                      <span className="zmini-artwork-overlay">
+                        <SFExpand size={19} />
                       </span>
                     </motion.button>
 
-                    <div className="flex flex-col min-w-0 flex-1 justify-center text-left items-start pl-0.5 gap-0">
+                    <div className="zmini-metadata">
                       <Marquee>
                         <span
-                          className="text-[14px] font-semibold text-white leading-[17px] tracking-[-0.01em] hover:underline cursor-pointer"
+                          className="zmini-title"
                           onClick={(e) => {
                             e.stopPropagation();
-                            router.push(`/track/${currentTrack.id}`);
+                            router.push(
+                              `/track/${currentTrack.id}`
+                            );
                           }}
                         >
-                          {formatDisplayTitle(cleanTitle(currentTrack.title))}
+                          {formatDisplayTitle(
+                            cleanTitle(currentTrack.title)
+                          )}
+                          {"explicit" in currentTrack && currentTrack.explicit === true &&
+                            <span className="zmini-explicit" aria-label="Explicit">E</span>}
                         </span>
                       </Marquee>
+
                       <Marquee>
-                        <span className="inline-flex text-[12.5px] font-normal text-white/60 leading-[16px] tracking-[-0.005em]">
+                        <span className="zmini-artist">
                           <ArtistLinks
                             track={currentTrack}
                             maxArtists={8}
-                            linkClassName="hover:underline text-white/60 hover:text-white"
+                            showRoles={false}
+                            linkClassName="hover:underline"
                           />
+
+                          {currentTrack.album?.title && (
+                            <span>
+                              {" — "}
+                              {currentTrack.album.title}
+                            </span>
+                          )}
                         </span>
                       </Marquee>
                     </div>
@@ -578,108 +589,159 @@ export function PCPlayerBar() {
                 </AnimatePresence>
               </div>
 
-              {/* Seekbar: stays in place, only grows thicker */}
+              {/* Apple-style three-dot menu */}
+              <div className="zmini-menu">
+                <TrackActionsDropdown
+                  track={currentTrack}
+                  context="player"
+                  align="start"
+                  side="top"
+                  glass
+                  size={21}
+                  triggerClassName="zmini-button zmini-more"
+                  extraItems={[
+                    {
+                      id: "mini-studio-fx",
+                      label: "Studio FX",
+                      icon: <SFFx size={18} />,
+                      onClick: () =>
+                        setAudioFxOpen(!isAudioFxOpen),
+                    },
+                    ...(compact ? [{
+                      id: "mini-shuffle",
+                      label: isShuffled
+                        ? "Turn Shuffle Off"
+                        : "Turn Shuffle On",
+                      icon: <SFShuffle size={18} />,
+                      onClick: toggleShuffle,
+                    },
+                    {
+                      id: "mini-repeat",
+                      label: `Repeat: ${repeatMode}`,
+                      icon: <SFRepeat size={18} />,
+                      onClick: toggleRepeat,
+                    }] : []),
+                  ]}
+                />
+              </div>
+
               <Seekbar onActiveChange={setScrubActive} />
             </div>
 
-            {/* 3. Right controls */}
-            <div className="relative flex items-center shrink-0 w-[172px] justify-end" onClick={(e) => e.stopPropagation()}>
+            {/* RIGHT — Lyrics, queue and volume */}
+            <div
+              className="zmini-right"
+              onClick={(e) => e.stopPropagation()}
+            >
               <div
-                className="flex items-center"
+                className="zmini-right-actions"
                 style={{
                   opacity: volExpanded ? 0 : 1,
-                  transform: volExpanded ? "scale(0.94) translateZ(0)" : "scale(1) translateZ(0)",
-                  filter: volExpanded ? "blur(5px)" : "blur(0px)",
-                  transition: `opacity 260ms ${EASE}, transform 380ms ${EASE}, filter 300ms ${EASE}`,
-                  pointerEvents: volExpanded ? "none" : "auto",
-                  marginRight: 38,
+                  transform: volExpanded
+                    ? "translateX(-5px) scale(0.95)"
+                    : "translateX(0) scale(1)",
+                  pointerEvents: volExpanded
+                    ? "none"
+                    : "auto",
                 }}
               >
-                <SpringButton
-                  onClick={() => toggleLikeMutation.mutate()}
-                  className={cn("p-[7px]", isCurrentTrackLiked ? "text-brand" : inactiveBtn)}
-                  title={isCurrentTrackLiked ? "Unlike" : "Like"}
-                >
-                  <motion.span
-                    key={String(isCurrentTrackLiked)}
-                    initial={{ scale: isCurrentTrackLiked ? 0.5 : 1 }}
-                    animate={{ scale: 1 }}
-                    transition={{ type: "spring", stiffness: 600, damping: 12 }}
-                    className="flex"
-                  >
-                    <SFHeart size={18} filled={!!isCurrentTrackLiked} />
-                  </motion.span>
-                </SpringButton>
-
-                <SpringButton
-                  id="tour-fx"
-                  onClick={() => setAudioFxOpen(!isAudioFxOpen)}
-                  className={cn("p-[7px]", plate(isAudioFxOpen))}
-                  title="Studio FX"
-                >
-                  <SFFx size={18} />
-                </SpringButton>
-
                 <SpringButton
                   id="tour-lyrics"
                   data-tour="lyrics"
-                  onClick={() => setIsLyricsOpen(!isLyricsOpen)}
-                  className={cn("p-[7px]", plate(isLyricsOpen))}
                   title="Lyrics"
+                  aria-pressed={isLyricsOpen}
+                  onClick={() =>
+                    setIsLyricsOpen(!isLyricsOpen)
+                  }
+                  className={cn(
+                    "zmini-button",
+                    isLyricsOpen && "zmini-selected"
+                  )}
                 >
-                  <SFLyrics size={18} />
+                  <MiniLyricsIcon size={17} />
                 </SpringButton>
 
                 <SpringButton
-                  onClick={() => setIsQueueOpen(!isQueueOpen)}
-                  className={cn("p-[7px]", plate(isQueueOpen))}
-                  title="Queue"
+                  title="Playing Next"
+                  aria-pressed={isQueueOpen}
+                  onClick={() =>
+                    setIsQueueOpen(!isQueueOpen)
+                  }
+                  className={cn(
+                    "zmini-button",
+                    isQueueOpen && "zmini-selected"
+                  )}
                 >
-                  <SwiftUIQueue size={18} stroke="currentColor" />
+                  <MiniTransport action="queue" />
                 </SpringButton>
               </div>
 
-              {/* Volume pill: just the speaker at rest, slides open to the left on hover */}
+              {/* Expandable volume control */}
               <div
-                className="absolute inset-y-0 my-auto right-0 h-[38px] flex items-center justify-end rounded-full overflow-hidden"
-                style={{
-                  width: volExpanded ? 168 : 38,
-                  backgroundColor: volExpanded ? "rgba(22,22,24,0.55)" : "rgba(22,22,24,0)",
-                  transition: `width 400ms ${EASE}, background-color 300ms ${EASE}`,
-                  willChange: "width",
-                }}
+                className={cn(
+                  "zmini-volume",
+                  volExpanded && "zmini-volume-expanded"
+                )}
                 onMouseEnter={() => setIsVolHover(true)}
                 onMouseLeave={() => setIsVolHover(false)}
+                onFocus={() => setIsVolFocus(true)}
+                onBlur={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget)) {
+                    setIsVolFocus(false);
+                  }
+                }}
               >
                 <div
-                  className="flex-1 min-w-0 pl-4 pr-1"
+                  className="zmini-volume-slider"
                   style={{
                     opacity: volExpanded ? 1 : 0,
-                    transition: `opacity ${volExpanded ? 260 : 120}ms ${EASE}`,
-                    pointerEvents: volExpanded ? "auto" : "none",
+                    pointerEvents: volExpanded
+                      ? "auto"
+                      : "none",
+                    visibility: volExpanded
+                      ? "visible"
+                      : "hidden",
                   }}
                 >
                   <Slider.Root
-                    className="slider-root relative flex items-center select-none touch-none w-full h-6 cursor-pointer"
+                    className="relative flex items-center
+                               w-full h-7 touch-none
+                               select-none cursor-pointer"
                     value={[volume * 100]}
                     max={100}
                     step={1}
-                    onValueChange={([val]) => setVolume(val / 100)}
+                    onValueChange={([v]) =>
+                      setVolume(v / 100)
+                    }
                     onPointerDown={() => setIsVolDrag(true)}
                   >
-                    <Slider.Track className="relative grow rounded-full overflow-hidden h-[5px] bg-white/25">
-                      <Slider.Range className="absolute h-full rounded-full bg-white" />
+                    <Slider.Track
+                      className="relative grow h-[4px]
+                                 rounded-full bg-white/25"
+                    >
+                      <Slider.Range
+                        className="absolute h-full
+                                   rounded-full bg-white"
+                      />
                     </Slider.Track>
-                    <Slider.Thumb className="block w-2.5 h-2.5 rounded-full bg-white shadow-md outline-none" />
+
+                    <Slider.Thumb
+                      aria-label="Volume"
+                      className="block w-[11px] h-[11px]
+                                 rounded-full bg-white
+                                 outline-none shadow-md"
+                    />
                   </Slider.Root>
                 </div>
 
                 <SpringButton
-                  onClick={() => setVolume(volume === 0 ? 0.8 : 0)}
-                  className={cn("h-[38px] w-9 shrink-0", inactiveBtn)}
                   title={volume === 0 ? "Unmute" : "Mute"}
+                  onClick={() =>
+                    setVolume(volume === 0 ? 0.8 : 0)
+                  }
+                  className="zmini-button zmini-volume-button"
                 >
-                  <SFSpeaker size={19} level={volume === 0 ? 0 : volume} />
+                  <MiniSpeaker volume={volume} />
                 </SpringButton>
               </div>
             </div>

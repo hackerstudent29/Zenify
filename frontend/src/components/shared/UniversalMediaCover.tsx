@@ -1,8 +1,85 @@
 "use client";
 
-import React from "react";
+import { getArtistProfileImage } from "@/lib/utils";
+import React, { useState, useRef, useEffect } from "react";
 import { Music } from "lucide-react";
 import { cn, getMediaUrl, getTrackCover } from "@/lib/utils";
+
+const APPLE_PLACEHOLDER_COLORS = [
+  "#2a2630",
+  "#242c30",
+  "#2d2825",
+  "#262b27",
+  "#2b252b",
+  "#232732",
+  "#2e2526",
+  "#232a2c",
+];
+
+function getPlaceholderColor(seed: string, palette?: any): string {
+  const palColor = palette?.dominant || palette?.vibrant || palette?.darkVibrant;
+  if (typeof palColor === "string" && /^#[0-9a-f]{3,8}$/i.test(palColor)) {
+    return palColor;
+  }
+  let h = 0;
+  for (let i = 0; i < seed.length; i++) {
+    h = (h * 31 + seed.charCodeAt(i)) | 0;
+  }
+  return APPLE_PLACEHOLDER_COLORS[Math.abs(h) % APPLE_PLACEHOLDER_COLORS.length];
+}
+
+function ColoredImage({
+  src,
+  alt,
+  seed,
+  palette,
+  priority,
+  className,
+}: {
+  src: string;
+  alt: string;
+  seed: string;
+  palette?: any;
+  priority?: boolean;
+  className?: string;
+}) {
+  const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement>(null);
+  const bg = getPlaceholderColor(seed, palette);
+
+  useEffect(() => {
+    if (imgRef.current?.complete && imgRef.current.naturalWidth > 0) {
+      setLoaded(true);
+    } else {
+      setLoaded(false);
+    }
+  }, [src]);
+
+  return (
+    <div className="relative w-full h-full overflow-hidden" style={{ backgroundColor: bg }}>
+      <img
+        ref={imgRef}
+        src={src}
+        alt={alt}
+        loading={priority ? "eager" : "lazy"}
+        decoding="async"
+        fetchPriority={priority ? "high" : "auto"}
+        onLoad={() => setLoaded(true)}
+        onError={(e) => {
+          if (!e.currentTarget.src.endsWith("/logo.png")) {
+            e.currentTarget.src = "/logo.png";
+          }
+          setLoaded(true);
+        }}
+        className={cn(
+          "w-full h-full object-cover transition-opacity duration-300",
+          loaded ? "opacity-100" : "opacity-0",
+          className
+        )}
+      />
+    </div>
+  );
+}
 
 export function UniversalMediaCover({ 
   track, 
@@ -22,6 +99,19 @@ export function UniversalMediaCover({
   }
 
   const mediaTitle = track.title || track.name || "Music Cover";
+
+  if (track.isArtist || track.type === "artist") {
+    return (
+      <ColoredImage
+        src={getArtistProfileImage(track)}
+        alt={mediaTitle}
+        seed={mediaTitle}
+        palette={track.palette}
+        priority={priority}
+        className={className}
+      />
+    );
+  }
 
   if (track.coverUrl && track.coverUrl.startsWith("gradient:")) {
     const gradientName = track.coverUrl.replace("gradient:", "");
@@ -45,18 +135,13 @@ export function UniversalMediaCover({
   if (mediaImage) {
     const isYtImg = typeof mediaImage === 'string' && mediaImage.includes('ytimg.com');
     return (
-      <img 
-        src={getMediaUrl(mediaImage, 'image') || '/logo.png'} 
-        alt={mediaTitle} 
-        loading={priority ? "eager" : "lazy"}
-        decoding="async"
-        fetchPriority={priority ? "high" : "auto"}
-        onError={(e) => {
-          if (!e.currentTarget.src.endsWith('/logo.png')) {
-            e.currentTarget.src = '/logo.png';
-          }
-        }}
-        className={cn("w-full h-full object-cover", isYtImg ? "scale-[1.35]" : "", className)} 
+      <ColoredImage
+        src={getMediaUrl(mediaImage, 'image') || '/logo.png'}
+        alt={mediaTitle}
+        seed={mediaTitle}
+        palette={track.palette}
+        priority={priority}
+        className={cn(isYtImg ? "scale-[1.35]" : "", className)}
       />
     );
   }

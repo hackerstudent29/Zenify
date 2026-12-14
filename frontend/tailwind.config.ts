@@ -31,24 +31,8 @@ const config: Config = {
                 brandSoft: 'rgba(var(--accent-brand-rgb), 0.1)',
                 brandDim: 'rgba(var(--accent-brand-rgb), 0.05)',
             },
-            fontFamily: {
-                // SF Pro Display loaded via CDN in globals.css, falls back to Inter
-                sans: ['"SF Pro Display"', '-apple-system', 'BlinkMacSystemFont', '"Inter"', 'system-ui', 'sans-serif'],
-                // Apple UI Typography stack
-                brand: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"SF Pro Text"', '"SF Pro"', '"Inter"', 'system-ui', 'sans-serif'],
-                // Hi — EXCLUSIVE to the Zenify logo only
-                zenify: ['"Hi"', 'sans-serif'],
-                cormorant: ['"Cormorant Garamond"', '"Georgia"', 'serif'],
-                outfit: ['"Outfit"', 'sans-serif'],
-                elms: ['"Elms Sans"', 'sans-serif'],
-            },
-            fontWeight: {
-                normal: '500',
-                medium: '600',
-                semibold: '700',
-                bold: '800',
-                black: '900',
-            },
+            fontFamily: { sans: ["var(--font-ui)"], brand: ["var(--font-display)"], zenify: ["var(--font-wordmark)"], cormorant: ["var(--font-ui)"], outfit: ["var(--font-ui)"], elms: ["var(--font-ui)"], mono: ["var(--font-ui)"] },
+            fontWeight: { normal: "400", medium: "500", semibold: "600", bold: "700", extrabold: "800", black: "800" },
             borderRadius: {
                 'card': '10px',
                 'player': '14px',

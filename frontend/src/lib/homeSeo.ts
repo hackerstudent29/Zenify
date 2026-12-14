@@ -155,7 +155,7 @@ const webSiteSchema = {
   publisher: { "@id": "https://listenzenify.vercel.app/#organization" },
   potentialAction: {
     "@type": "SearchAction",
-    target: "https://listenzenify.vercel.app/discover?q={search_term_string}",
+    target: "https://listenzenify.vercel.app/search?q={search_term_string}",
     "query-input": "required name=search_term_string",
   },
 };

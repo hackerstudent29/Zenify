@@ -1,3 +1,4 @@
+import { likedTrackIdsFor } from "@/lib/likedTrackIds";
 import { Sparkles } from "lucide-react";
 import { useSleepTimerStore } from '@/store/sleepTimerStore';
 "use client";
@@ -5,7 +6,7 @@ import { useSleepTimerStore } from '@/store/sleepTimerStore';
 /**
  * TrackActionsDropdown — compact Apple Music style menu with in-place drill-down.
  *
- *  • small, compact rows (32px desktop / 44px phone), ~208px wide
+ *  • small, compact rows (32px desktop / 44px phone), ~184px wide
  *  • rows with more options (Go to ▸, Share ▸, Admin ▸) open a sub-menu IN THE SAME
  *    PANEL: the content slides, the panel height springs to fit, a back row returns
  *  • result states on the rows that need them: Plays next · Added to queue · Liked ·
@@ -39,13 +40,12 @@ import {
   Music,
   Mic,
   RefreshCw,
-  ListPlus,
   ListMusic,
   ScrollText,
   Share2,
   Moon,
   Car,
-  SkipForward,
+  Star, Radio, Share,
   Info,
   Play,
   Disc,
@@ -56,15 +56,17 @@ import {
   Link2,
   ShieldCheck,
 } from "lucide-react";
-import { SwiftUIHeart, SwiftUIShuffle, SwiftUIEllipsis } from "@/components/ui/SwiftUIIcons";
+import { SwiftUIShuffle, SwiftUIEllipsis } from "@/components/ui/SwiftUIIcons";
 import { useRouter, usePathname } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
-import { usePlayerStore } from "@/store/player";
+import { usePlayerStore, extractTrackVibeParams } from "@/store/player";
 import { useUIStore } from "@/store/ui";
+import { useCollectionFavourite } from "@/hooks/useCollectionFavourite";
 import { useAuthStore } from "@/store/authStore";
 import { useRefetchAudio } from "@/hooks/useRefetchAudio";
-import { useRefetchLyrics } from "@/hooks/useRefetchLyrics";
+import { useRefetchLyrics, LYRICS_PROVIDERS } from "@/hooks/useRefetchLyrics";
+import { getLyricsProvider } from "@/lib/nativeLyrics";
 import type { AnimatedMenuItem } from "@/components/ui/animated-dropdown";
 import { cn, getArtistTarget, getMediaUrl, getTrackCover } from "@/lib/utils";
 
@@ -73,6 +75,7 @@ import { cn, getArtistTarget, getMediaUrl, getTrackCover } from "@/lib/utils";
    ────────────────────────────────────────────────────────────────────────── */
 
 export type TrackActionsContext =
+  | "player"
   | "track-page"
   | "album"
   | "playlist"
@@ -133,36 +136,21 @@ const SPRING_HEIGHT = { type: "spring", stiffness: 520, damping: 40, mass: 0.7 }
 const SPRING_VIEW = { type: "spring", stiffness: 560, damping: 38, mass: 0.55 } as const;
 const SPRING_ICON = { type: "spring", stiffness: 720, damping: 20, mass: 0.5 } as const;
 const SPRING_SHEET = { type: "spring", stiffness: 380, damping: 38, mass: 0.9 } as const;
-const SPRING_HEART = { type: "spring", stiffness: 520, damping: 13, mass: 0.6 } as const;
 
 const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
 
-/**
- * Lighter glass: low blur + low opacity so the background shows through.
- * clear = even lighter.
- */
-export function glassSurface(clear: boolean = false, sheet = false): React.CSSProperties {
-  const blur = sheet
-    ? "blur(12px) saturate(170%)"
-    : clear
-    ? "blur(5px) saturate(160%)"
-    : "blur(8px) saturate(170%)";
+/** Translucent neutral glass with contrast over bright artwork. */
+export function glassSurface(clear = false, sheet = false): React.CSSProperties {
+  const blur = "blur(22px) saturate(135%)";
   return {
-    backgroundColor: clear
-      ? "rgba(28, 28, 30, 0.32)"
-      : sheet
-      ? "rgba(28, 28, 30, 0.54)"
-      : "rgba(28, 28, 30, 0.44)",
-    backgroundImage:
-      "linear-gradient(180deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0) 55%)",
+    backgroundColor: sheet ? "rgba(36,34,36,.86)" : clear ? "rgba(41,39,41,.76)" : "rgba(39,37,39,.82)",
     backdropFilter: blur,
     WebkitBackdropFilter: blur,
-    border: "1px solid rgba(255,255,255,0.18)",
-    boxShadow:
-      "0 16px 44px rgba(0,0,0,0.4), 0 2px 8px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.12)",
-    textShadow: "0 1px 3px rgba(0,0,0,0.4)",
+    boxShadow: "inset 0 0 0 1px #ffffff32, 0 12px 32px #0004",
+    fontFamily: "var(--font-ui)",
   };
 }
+
 
 function trackMeta(track: any) {
   const title: string = track?.title ?? track?.name ?? "Unknown track";
@@ -311,6 +299,18 @@ interface ViewProps {
   onSelect: (item: MenuItem) => void;
 }
 
+function QueueSymbol({ action }: { action: "playlist" | "next" | "last" }) {
+  return <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <g transform={action === "last" ? "translate(0 20) scale(1 -1)" : undefined}>
+      <path d="M12 3h7M12 7.7h7M1 12.5h18M1 17.2h18"/>
+      {action === "playlist" ? <>
+        <circle cx="5" cy="5.3" r="4" fill="currentColor" stroke="none"/>
+        <path d="M5 3.4v3.8M3.1 5.3h3.8" stroke="#29272a" strokeWidth="1.25"/>
+      </> : <path d="M1.2 8V6q0-1.5 1.6-1.5H9m-3-2.2L9 4.5 6 7"/>}
+    </g>
+  </svg>;
+}
+
 function Row({
   item,
   sheet,
@@ -338,7 +338,7 @@ function Row({
         "disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent",
         sheet
           ? "h-11 rounded-[10px] px-3.5 text-[15px] tracking-[-0.011em]"
-          : "h-8 rounded-[7px] px-2.5 text-[13px] tracking-[-0.006em]",
+          : "h-8 px-2.5 text-[13px] tracking-[-0.012em] text-white/90",
         item.className
       )}
     >
@@ -359,14 +359,14 @@ function Row({
 
       <span
         className={cn(
-          "relative flex shrink-0 items-center gap-1.5 text-white/80",
-          sheet ? "[&_svg]:size-[19px]" : "[&_svg]:size-[15px]",
+          "relative flex shrink-0 items-center gap-1.5 text-white/95",
+          sheet ? "[&_svg]:size-[19px]" : "[&_svg]:size-4",
           "[&_svg]:stroke-[1.8]"
         )}
       >
         {item.hint && <span className="text-[11px] text-white/45">{item.hint}</span>}
-        {hasSub ? (
-          <ChevronRight className="text-white/55" />
+        {hasSub && !item.icon ? (
+          <ChevronRight className="text-white/75" />
         ) : (
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.span
@@ -439,7 +439,7 @@ function ViewStack({
             style={{ maxHeight: maxH }}
             className={cn(
               "no-scrollbar relative overflow-y-auto overscroll-contain",
-              sheet ? "p-2" : "p-1"
+              sheet ? "p-2" : "p-0"
             )}
           >
             {view.onBack && (
@@ -454,19 +454,18 @@ function ViewStack({
                     "relative flex w-full cursor-pointer select-none items-center gap-1.5 text-left font-semibold text-white outline-none transition-colors duration-150 hover:bg-white/[0.12] active:bg-white/[0.20] focus-visible:bg-white/[0.12]",
                     sheet
                       ? "h-11 rounded-[10px] px-2.5 text-[15px]"
-                      : "h-8 rounded-[7px] px-1.5 text-[13px]"
+                      : "h-8 px-1.5 text-[13px]"
                   )}
                 >
                   <ChevronLeft className={sheet ? "size-5" : "size-4"} strokeWidth={2.2} />
                   <span className="truncate">{view.title}</span>
                 </button>
-                <div className="mx-2 my-1 h-px bg-white/[0.14]" />
               </>
             )}
 
             {view.groups.map((group, gi) => (
               <React.Fragment key={gi}>
-                {gi > 0 && <div className="mx-2 my-1 h-px bg-white/[0.14]" />}
+
                 {group.map((item) => (
                   <Row
                     key={item.id}
@@ -517,9 +516,14 @@ function Popover({
     const a = anchorRef.current;
     const w = wrapRef.current;
     if (!a || !w) return;
+    const rect = a.getBoundingClientRect();
+    // Overlap the mini-player trigger while keeping the menu inside the viewport.
+    const anchor = a.closest(".zmini-menu")
+      ? new DOMRect(rect.left + rect.width / 2 - 7, rect.top + rect.height / 2 + 8 + GAP, 0, 0)
+      : rect;
     setPos(
       computePosition(
-        a.getBoundingClientRect(),
+        anchor,
         w.offsetWidth,
         w.offsetHeight,
         side,
@@ -587,7 +591,7 @@ function Popover({
         left: pos?.x ?? 0,
         // opening upward? keep the bottom edge fixed so growing views extend up
         ...(up ? { bottom: pos!.by } : { top: pos?.y ?? 0 }),
-        width: "min(208px, calc(100vw - 16px))",
+        width: "min(184px, calc(100vw - 16px))",
         zIndex: Z,
         visibility: pos ? "visible" : "hidden",
       }}
@@ -602,7 +606,7 @@ function Popover({
         animate="open"
         exit="exit"
         onKeyDown={onKeyDown}
-        className="overflow-hidden rounded-[12px] outline-none"
+        className="zen-action-panel overflow-hidden rounded-[6px] outline-none"
         style={{
           ...glassSurface(clear),
           transformOrigin: pos ? `${pos.originX}px ${up ? "100%" : pos.originY + "px"}` : "top right",
@@ -685,7 +689,7 @@ function Sheet({
         onDragEnd={(_, info) => {
           if (info.offset.y > 100 || info.velocity.y > 650) onClose(false);
         }}
-        className="absolute left-2 right-2 mx-auto flex max-h-[80dvh] max-w-[420px] flex-col overflow-hidden rounded-[20px]"
+        className="absolute left-2 right-2 mx-auto flex max-h-[80dvh] max-w-[420px] flex-col overflow-hidden rounded-[16px] zen-action-panel"
         style={{
           ...glassSurface(clear, true),
           bottom: "calc(env(safe-area-inset-bottom, 0px) + 8px)",
@@ -752,7 +756,6 @@ export function TrackActionsDropdown({
   const [open, setOpen] = useState(false);
   const [isSheet, setIsSheet] = useState(false);
   const [openedByKeyboard, setOpenedByKeyboard] = useState(false);
-  const [likePop, setLikePop] = useState(0);
   const [path, setPath] = useState<string[]>([]);
   const [dir, setDir] = useState<1 | -1>(1);
   const [doneId, setDoneId] = useState<string | null>(null);
@@ -851,27 +854,30 @@ export function TrackActionsDropdown({
 
   const isAdmin = user?.role === "ADMIN" || (user as any)?.role === "admin";
 
-  const isArtist =
+  const explicitSong = context === "track-page" || context === "player" || track?.type === "song" || track?.type === "track";
+  const isArtist = !explicitSong && (
     context === "artist" ||
     track?.type === "artist" ||
     Boolean(track?.isArtist) ||
     Boolean(track?.artistRole) ||
-    (Boolean(track?.bio) && !track?.albumId && !track?.streamUrl);
+    (Boolean(track?.bio) && !track?.albumId && !track?.streamUrl));
 
-  const isAlbum =
+  const isAlbum = !explicitSong && (
     context === "album" ||
     track?.type === "album" ||
     Boolean(track?.isAlbum) ||
     Boolean(track?.albumType) ||
-    (track?.totalTracks !== undefined && !track?.playlistId);
+    (track?.totalTracks !== undefined && !track?.playlistId));
 
-  const isPlaylist =
+  const isPlaylist = !explicitSong && (
     context === "playlist" ||
     track?.type === "playlist" ||
     Boolean(track?.isPlaylist) ||
-    (track?.trackCount !== undefined && !track?.albumType && track?.totalTracks === undefined);
+    (track?.trackCount !== undefined && !track?.albumType && track?.totalTracks === undefined));
 
   const isSong = !isArtist && !isAlbum && !isPlaylist;
+  const collection = useCollectionFavourite(isArtist ? "artists" : "albums",
+    open && (isArtist || isAlbum) ? track?.id || track?.name || track?.title : undefined, track);
 
   /* ── Liked state (songs) ── */
   const { data: likedTrackIds } = useQuery({
@@ -879,45 +885,25 @@ export function TrackActionsDropdown({
     queryFn: async () => {
       const res = await api.get("tracks/liked");
       const arr = Array.isArray(res.data) ? res.data : res.data?.items || [];
-      return arr.map((t: any) => t.id) as string[];
+      return likedTrackIdsFor(arr);
     },
     staleTime: 1000 * 60 * 5,
-    enabled: Boolean(track?.id && isSong),
+    enabled: Boolean(open && user && track?.id && isSong && !hideItems.includes("like")),
   });
 
   const isLiked = track?.id ? likedTrackIds?.includes(track.id) : false;
 
   const toggleLikeMutation = useMutation({
-    mutationFn: () => api.post(`/tracks/${track?.id}/like`, track),
-    onMutate: async () => {
-      if (!track?.id) return;
-      await queryClient.cancelQueries({ queryKey: ["liked-track-ids"] });
-      const prev = queryClient.getQueryData<string[]>(["liked-track-ids"]);
-      const next = prev
-        ? prev.includes(track.id)
-          ? prev.filter((id) => id !== track.id)
-          : [...prev, track.id]
-        : [track.id];
-      queryClient.setQueryData(["liked-track-ids"], next);
-      if (prev?.includes(track.id)) {
-        useUIStore.getState().showToastWithUndo("Removed from Liked Songs", () => {
-          api.post(`/tracks/${track.id}/like`, track).then(() => {
-            queryClient.invalidateQueries({ queryKey: ["liked-track-ids"] });
-            queryClient.invalidateQueries({ queryKey: ["liked-tracks"] });
-          });
-        });
-      } else {
-        showToast("Added to Liked Songs");
-      }
-      return { prev };
+    mutationFn: () => api.post(`/tracks/${encodeURIComponent(String(track?.id))}/like`, track),
+    onSuccess: ({data}) => {
+      if (data.liked) showToast("Added to Favourites");
+      else useUIStore.getState().showToastWithUndo("Removed from Favourites", () => toggleLikeMutation.mutate());
     },
-    onError: (_err, _v, ctx) => {
-      if (ctx?.prev) queryClient.setQueryData(["liked-track-ids"], ctx.prev);
-      showToast("Failed to update liked state", "error");
-    },
+    onError: () => showToast("Failed to update favourite", "error"),
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["liked-track-ids"] });
       queryClient.invalidateQueries({ queryKey: ["liked-tracks"] });
+      queryClient.invalidateQueries({ queryKey: ["search-library"] });
     },
   });
 
@@ -935,7 +921,8 @@ export function TrackActionsDropdown({
 
   const copyLink = async () => {
     try {
-      await navigator.clipboard.writeText(`${window.location.origin}${sharePath}`);
+      await navigator.clipboard.writeText(new URL(sharePath, window.location.origin).href);
+      showToast("Link copied");
     } catch {
       showToast("Failed to copy", "error");
     }
@@ -956,8 +943,7 @@ export function TrackActionsDropdown({
 
   /* ── Item builders ── */
   const hide = new Set(hideItems);
-  const playerState: any = usePlayerStore.getState();
-  const canPlayNext = typeof playerState?.playNext === "function";
+
 
   const clean = (arr: (MenuItem | false | null | undefined)[]) => arr.filter(Boolean) as MenuItem[];
   const sep = (id: string): MenuItem => ({ id, isSeparator: true });
@@ -969,25 +955,14 @@ export function TrackActionsDropdown({
     return { id: "goto", label: "Go to", children: list };
   };
 
-  /** Share ▸  (Copy Link · Share… · extras). With onShare → one direct row. */
-  const shareItem = (extra: MenuItem[] = []): MenuItem | false => {
-    if (hide.has("share")) return false;
-    if (onShare) return { id: "share", icon: <Share2 />, label: "Share", onClick: onShare };
-    return {
-      id: "share",
-      label: "Share",
-      children: clean([
-        {
-          id: "copy-link",
-          icon: <Link2 />,
-          label: "Copy Link",
-          doneLabel: "Link copied",
-          onClick: copyLink,
-        },
-        canNativeShare && { id: "share-native", icon: <Share2 />, label: "Share…", onClick: nativeShare },
-        ...extra,
-      ]),
-    };
+  const shareItems = (): MenuItem[] => {
+    if (hide.has("share") || !shareId) return [];
+    return clean([
+      (onShare || canNativeShare) && {
+        id: "share", icon: <Share />, label: "Share", onClick: onShare || nativeShare,
+      },
+      { id: "copy-link", icon: <Link2 />, label: "Copy Link", onClick: copyLink },
+    ]);
   };
 
   let rawItems: (MenuItem | false | null | undefined)[] = [];
@@ -1006,6 +981,11 @@ export function TrackActionsDropdown({
     };
 
     rawItems = [
+      !hide.has("like") && {
+        id: "like", icon: <Star fill={collection.isLiked ? "currentColor" : "none"} />,
+        label: collection.isLiked ? "Unfavourite" : "Favourite",
+        onClick: () => collection.toggleLike(),
+      },
       !hide.has("play") && {
         id: "play-top",
         icon: <Play />,
@@ -1049,7 +1029,7 @@ export function TrackActionsDropdown({
           onClick: () => router.push(artistTarget),
         },
       ...(extraItems as unknown as MenuItem[]),
-      shareItem(),
+      ...shareItems(),
     ];
   } else if (isAlbum) {
     const albumTitle = track?.title || track?.name || "Album";
@@ -1061,6 +1041,11 @@ export function TrackActionsDropdown({
       track?.tracks?.length ? track : (await api.get(`/albums/${track?.id}`)).data;
 
     rawItems = [
+      !hide.has("like") && {
+        id: "like", icon: <Star fill={collection.isLiked ? "currentColor" : "none"} />,
+        label: collection.isLiked ? "Unfavourite" : "Favourite",
+        onClick: () => collection.toggleLike(),
+      },
       !hide.has("play") && {
         id: "play-album",
         icon: <Play />,
@@ -1090,8 +1075,8 @@ export function TrackActionsDropdown({
       },
       !hide.has("queue") && {
         id: "queue-album",
-        icon: <ListPlus />,
-        label: "Add to Queue",
+        icon: <QueueSymbol action="last" />,
+        label: "Play Last",
         doneLabel: "Added to queue",
         onClick: async () => {
           try {
@@ -1115,7 +1100,7 @@ export function TrackActionsDropdown({
         ])
       ),
       ...(extraItems as unknown as MenuItem[]),
-      shareItem(),
+      ...shareItems(),
     ];
   } else if (isPlaylist) {
     const playlistTitle = track?.name || track?.title || "Playlist";
@@ -1151,8 +1136,8 @@ export function TrackActionsDropdown({
       },
       !hide.has("queue") && {
         id: "queue-playlist",
-        icon: <ListPlus />,
-        label: "Add to Queue",
+        icon: <QueueSymbol action="last" />,
+        label: "Play Last",
         doneLabel: "Added to queue",
         onClick: async () => {
           try {
@@ -1173,7 +1158,7 @@ export function TrackActionsDropdown({
           onClick: () => router.push(`/playlist/${playlistId}`),
         },
       ...(extraItems as unknown as MenuItem[]),
-      shareItem(),
+      ...shareItems(),
     ];
   } else {
     /* Song / track */
@@ -1205,55 +1190,56 @@ export function TrackActionsDropdown({
     };
 
 
+    const credits = [
+      ["Artist", track?.artistName || track?.artist?.name],
+      ["Vocals", track?.singers],
+      ["Music", track?.composers || track?.musicDirector || track?.music],
+      ["Lyrics", track?.lyricists || track?.lyricist],
+      ["Label", track?.label],
+    ].flatMap(([role, value]) => typeof value === "string" && value.trim() ? [{
+      id: "credit-" + role,
+      label: <span title={value}>{role} · {value}</span>,
+      icon: <Link2 />,
+      onClick: async () => {
+        try { await navigator.clipboard.writeText(value); showToast("Credit copied"); }
+        catch { showToast("Could not copy credit", "error"); }
+      },
+    }] : []);
+    const startStation = async () => {
+      try {
+        const { data } = await api.get("/queue/radio", { params: extractTrackVibeParams(track, 25) });
+        const related = (data.tracks || []).filter((t: any) => t?.id && t.id !== track.id);
+        if (!related.length) return showToast("No related songs available", "error");
+        usePlayerStore.getState().setTrack(track, [track, ...related], track.title + " Radio");
+        useUIStore.getState().setPlayerMinimized(false);
+      } catch { showToast("Could not start this station", "error"); }
+    };
     rawItems = [
-      /* play */
-      canPlayNext &&
-        !hide.has("play-next") && {
-          id: "play-next",
-          icon: <SkipForward />,
-          label: "Play Next",
-          doneLabel: "Plays next",
-          onClick: () => (usePlayerStore.getState() as any).playNext(track),
-        },
-      !hide.has("queue") && {
-        id: "queue",
-        icon: <ListPlus />,
-        label: "Add to Queue",
-        doneLabel: "Added to queue",
-        onClick: () => usePlayerStore.getState().addToUserQueue(track),
-      },
-
-      sep("s-play"),
-
-      /* library */
-      context !== "row" && !hide.has("like") && {
-        id: "like",
-        icon: (
-          <motion.span
-            key={likePop}
-            className="flex"
-            initial={likePop > 0 ? { scale: 0.4 } : false}
-            animate={{ scale: 1 }}
-            transition={SPRING_HEART}
-          >
-            <SwiftUIHeart size={15} filled={!!isLiked} className={cn(isLiked ? "text-brand" : "text-white/80")} />
-          </motion.span>
-        ),
-        label: isLiked ? "Liked" : "Like",
-        onClick: () => {
-          setLikePop((n) => n + 1);
-          toggleLikeMutation.mutate();
-        },
-      },
-      !hide.has("add-to-playlist") && {
-        id: "add-to-playlist",
-        icon: <ListMusic />,
-        label: "Add to Playlist",
+      user && !hide.has("add-to-playlist") && {
+        id: "add-to-playlist", icon: <QueueSymbol action="playlist" />, label: "Add to Playlist",
         onClick: () => openAddToPlaylistModal(track),
       },
-
-      sep("s-lib"),
-
+      !hide.has("play-next") && {
+        id: "play-next", icon: <QueueSymbol action="next" />, label: "Play Next", doneLabel: "Plays next",
+        onClick: () => {
+          const player = usePlayerStore.getState();
+          if (player.currentTrack) player.playNextTrack(track);
+          else player.setTrack(track);
+        },
+      },
+      !hide.has("queue") && {
+        id: "queue", icon: <QueueSymbol action="last" />, label: "Play Last", doneLabel: "Added to queue",
+        onClick: () => usePlayerStore.getState().addToUserQueue(track),
+      },
+      user && !hide.has("station") && {
+        id: "station", icon: <Radio />, label: "Create Station", onClick: startStation,
+      },
+      !hide.has("like") && {
+        id: "like", icon: <Star fill={isLiked ? "currentColor" : "none"} />,
+        label: isLiked ? "Unfavourite" : "Favourite",
+        onClick: () => { if (!user) showToast("Sign in to save favourites", "error"); else if (!toggleLikeMutation.isPending) toggleLikeMutation.mutate(); },
+      },
+      credits.length > 0 && { id: "credits", label: "View Credits", icon: <Info />, children: credits },
       /* navigate */
       !hide.has("lyrics") &&
         onLyricsToggle && {
@@ -1286,17 +1272,16 @@ export function TrackActionsDropdown({
               label: "Details",
               onClick: () => router.push(`/track/${track.id}`),
             },
+          !hide.has("refetch-lyrics") && (context === "player" || context === "track-page" || onLyricsToggle) && track?.id && {
+            id:"refetch-lyrics",icon:<FileText/>,label:"Lyrics Source",
+            children:LYRICS_PROVIDERS.map(p=>({id:`lyrics-${p.id}`,label:p.label,icon:getLyricsProvider(track.id)===p.id?<Check/>:<Music/>,onClick:async()=>{await refetchTrackLyrics(track,p.id,showToast);}})),
+          },
         ])
       ),
 
-      ...(extraItems && extraItems.length > 0
-        ? [sep("s-extra"), ...(extraItems as unknown as MenuItem[])]
-        : []),
-
-      sep("s-end"),
-
-      /* share (+ download inside), admin */
-      hide.has("share") ? downloadItem : shareItem([downloadItem].filter(Boolean) as MenuItem[]),
+      ...extraItems,
+      downloadItem,
+      ...shareItems(),
     ];
   }
 

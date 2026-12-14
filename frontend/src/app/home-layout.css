@@ -1,0 +1,303 @@
+/* Apple-reference Home geometry. Scoped: no PlayerShell, lyrics or ArtMesh rules. */
+.zen-home-layout { background: var(--page, #121214); }
+
+.zen-home {
+  --home-unit: 1px;
+  --home-gutter: var(--music-gutter);
+  --home-gap: var(--music-gap);
+  --home-peek: 25px;
+  --home-featured-width: calc((100cqw - var(--home-gutter) - 4 * var(--home-gap) - var(--home-peek)) / 4);
+  --home-artwork-width: calc((100cqw - var(--home-gutter) - 5 * var(--home-gap) - var(--home-peek)) / 5);
+  container-type: inline-size;
+  container-name: zen-home;
+  min-width: 0;
+  min-height: 100vh;
+  padding-top: calc(40 * var(--home-unit));
+  padding-bottom: 100px;
+  background: transparent;
+  color: #ededed;
+  font-family: var(--font-ui);
+}
+.zen-home-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(12 * var(--home-unit, 1px));
+  margin: 0 var(--home-gutter) calc(50 * var(--home-unit, 1px));
+  min-height: calc(50 * var(--home-unit, 1px));
+}
+.zen-home-heading > h2 {
+  font-family: var(--font-display);
+  font-size: var(--music-page);
+  font-weight: 700;
+  line-height: calc(50 * var(--home-unit, 1px));
+  letter-spacing: -.035em;
+  margin: 0;
+}
+.zen-home-tools { min-width: 0; height: calc(45 * var(--home-unit, 1px)); }
+.zen-home-tools > div { padding: 0; gap: calc(12 * var(--home-unit, 1px)); }
+.zen-home-tools > div > div { gap: calc(10 * var(--home-unit, 1px)); }
+.zen-home-shelves { display: flex; flex-direction: column; gap: calc(64 * var(--home-unit, 1px)); min-width: 0; }
+.zen-home-shelf {
+  --cell-width: var(--home-artwork-width, 232px);
+  min-width: 0;
+  width: 100%;
+}
+.zen-home-shelf-featured { --cell-width: var(--home-featured-width, 300px); margin-bottom: calc(6 * var(--home-unit, 1px)); }
+.zen-home-section-heading { margin: 0 var(--home-gutter, calc(24 * var(--home-unit, 1px))) calc(16 * var(--home-unit, 1px)); }
+.zen-home-shelf-featured .zen-home-section-heading { margin-bottom: calc(12 * var(--home-unit, 1px)); }
+.zen-home-section-heading h2 {
+  font-family: var(--font-display);
+  font-size: var(--music-section);
+  font-weight: 700;
+  line-height: calc(27 * var(--home-unit, 1px));
+  letter-spacing: -.02em;
+  color: #ededed;
+  margin: 0;
+}
+.zen-home-section-heading h2 a { display: inline-flex; align-items: center; gap: calc(4 * var(--home-unit, 1px)); max-width: 100%; }
+.zen-home-section-heading h2 svg { opacity: .52; flex-shrink: 0; transition: transform 180ms ease, opacity 180ms ease; }
+.zen-home-section-heading h2 a:hover svg { transform: translateX(2px); opacity: .9; }
+.zen-home-section-heading > p { font-size: calc(14 * var(--home-unit, 1px)); line-height: calc(18 * var(--home-unit, 1px)); color: #a7a7a7; }
+.zen-home-shelf-wrap { position: relative; min-width: 0; }
+.zen-home-scroll {
+  display: flex;
+  align-items: stretch;
+  overflow-x: auto;
+  overflow-y: hidden;
+  gap: var(--home-gap, 20px);
+  margin-left: calc(var(--sb-w, 0px) * -1);
+  margin-right: calc(var(--rp-w, 0px) * -1);
+  padding: 0 calc(var(--rp-w, 0px) + var(--home-gutter, 24px)) 3px calc(var(--sb-w, 0px) + var(--home-gutter, 24px));
+  scroll-padding-inline-start: calc(var(--sb-w, 0px) + var(--home-gutter, 24px));
+  scroll-padding-inline-end: calc(var(--rp-w, 0px) + var(--home-gutter, 24px));
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.zen-home-scroll::-webkit-scrollbar { display: none; }
+.zen-home-cell { flex: 0 0 var(--cell-width); min-width: 0; scroll-snap-align: start; }
+.zen-home-arrow {
+  position: absolute;
+  z-index: 25;
+  top: calc(var(--cell-width) / 2);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 48px;
+  border-radius: 18px;
+  border: 1px solid #ffffff24;
+  background: #262626e8;
+  color: #ededed;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 180ms ease, background 180ms ease;
+}
+.zen-home-arrow-left { left: 8px; }
+.zen-home-arrow-right { right: 8px; }
+.zen-home-shelf-wrap:hover .zen-home-arrow, .zen-home-arrow:focus-visible { opacity: 1; }
+.zen-home-arrow:hover { background: #444; }
+.zen-home-media { width: 100%; min-width: 0; gap: 0; padding: 0; border-radius: var(--music-radius); }
+.zen-home-media:focus-visible, .zen-home-daily:focus-visible { outline: 2px solid #ededed; outline-offset: -2px; }
+.zen-home-media .zen-home-artwork { box-shadow: none; border-radius: var(--music-radius); flex-shrink: 0; }
+.zen-home-media-artist .zen-home-artwork { border-radius: 50%; }
+.zen-home-media .zen-home-artwork > .ring-1 { --tw-ring-color: #ffffff29; }
+.zen-home-info { padding: 0; margin-top: calc(5 * var(--home-unit, 1px)); gap: 0; }
+.zen-home-media .zen-home-card-title {
+  font-family: var(--font-ui);
+  font-size: var(--music-copy);
+  font-weight: 500;
+  line-height: var(--music-leading);
+  letter-spacing: -.015em;
+  color: #ededed;
+  white-space: normal;
+  margin: 0;
+  overflow: hidden;
+}
+.zen-home-media .zen-home-title-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-height: calc(38 * var(--home-unit, 1px));
+}
+.zen-home-subtitle { min-width: 0; height: auto; min-height: calc(19 * var(--home-unit, 1px)); line-height: var(--music-leading); color: #a7a7a7; }
+.zen-home-subtitle :is(p, a, span, div) { font-size: var(--music-copy); font-weight: 500; line-height: var(--music-leading); letter-spacing: -.015em; color: inherit; }
+.zen-home-subtitle a:hover, .zen-home-card-title:hover { text-decoration: underline; }
+.zen-home-media-artist .zen-home-subtitle { justify-content: center; }
+/* Featured: square image flows into a low-cost blurred artwork extension. */
+.zen-home-media-featured, .zen-home-daily {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: calc(12 * var(--home-unit, 1px));
+  color: white;
+  background: #292929;
+}
+.zen-home-media-featured::after, .zen-home-daily::after {
+  position: absolute; inset: 0; content: ""; border: 1px solid #ffffff29; border-radius: inherit; z-index: 4; pointer-events: none;
+}
+.zen-home-feature-bleed { position: absolute; inset: 22% -12% -12%; overflow: hidden; filter: blur(20px) brightness(.58) saturate(1.12); z-index: -1; }
+.zen-home-media-featured .zen-home-artwork { border-radius: 0; background: transparent; }
+.zen-home-media-featured .zen-home-artwork > .ring-1 { display: none; }
+.zen-home-media-featured .zen-home-artwork::after {
+  content: ""; position: absolute; inset: auto 0 0; height: 16%; pointer-events: none;
+  background: linear-gradient(to bottom, transparent, #0005);
+  /* Mask the bottom image, so the blurred extension remains visible. */
+}
+.zen-home-media-featured .zen-home-artwork > img:first-child { mask-image: linear-gradient(#000 87%, transparent 100%); }
+.zen-home-media-featured .zen-home-info {
+  position: absolute; inset: auto 0 0; padding: calc(24 * var(--home-unit, 1px)) calc(20 * var(--home-unit, 1px)) calc(20 * var(--home-unit, 1px));
+  margin: 0; z-index: 2; pointer-events: none;
+  background: linear-gradient(to bottom, transparent, #0005 45%, #0008);
+}
+.zen-home-media-featured .zen-home-info :is(a, h3) { pointer-events: auto; }
+.zen-home-category { font-size: calc(14 * var(--home-unit, 1px)); font-weight: 700; line-height: calc(17 * var(--home-unit, 1px)); letter-spacing: -.015em; margin: 0 0 calc(3 * var(--home-unit, 1px)); color: #fff; }
+.zen-home-media-featured .zen-home-card-title, .zen-home-daily-title { font-size: calc(17 * var(--home-unit, 1px)); font-weight: 700; line-height: calc(20 * var(--home-unit, 1px)); color: #fff; letter-spacing: -.016em; }
+.zen-home-media-featured .zen-home-title-text { max-height: calc(40 * var(--home-unit, 1px)); }
+.zen-home-media-featured .zen-home-subtitle, .zen-home-media-featured .zen-home-subtitle :is(p, a, span, div) { font-size: calc(14 * var(--home-unit, 1px)); line-height: calc(18 * var(--home-unit, 1px)); font-weight: 500; color: #ffffffe0; }
+.zen-home-media-featured .zen-home-subtitle { margin-top: calc(3 * var(--home-unit, 1px)); min-height: calc(18 * var(--home-unit, 1px)); }
+.zen-home-daily { background: linear-gradient(145deg,#ff8059,#ed386f 48%,#9b43ca); }
+.zen-home-daily-art { position: absolute; inset: 0; overflow: hidden; }
+.zen-home-daily-art span { position: absolute; inset: 0; clip-path: polygon(0 0, 100% 50%, 0 100%, 20% 50%); background: #ffb38466; transform-origin: left center; }
+.zen-home-daily-art span:nth-child(2) { transform: scaleX(.76); background: #ffcb7f66; }
+.zen-home-daily-art span:nth-child(3) { transform: scaleX(.5); background: #ffdb9866; }
+.zen-home-daily-art span:nth-child(4) { transform: scaleX(.26); background: #ffdca766; }
+.zen-home-daily-info { position: absolute; inset: auto 0 0; padding: calc(20 * var(--home-unit, 1px)); background: linear-gradient(transparent,#68144c45); }
+.zen-home-daily-info > p:last-child { font-size: calc(14 * var(--home-unit, 1px)); line-height: calc(18 * var(--home-unit, 1px)); font-weight: 500; margin-top: calc(3 * var(--home-unit, 1px)); }
+.zen-home-placeholder > div { width: 100%; aspect-ratio: 1; border-radius: 8px; background: #2b2b2b; }
+.zen-home-placeholder > span { display: block; height: 12px; width: 75%; margin-top: 7px; border-radius: 3px; background: #2b2b2b; }
+.zen-home-placeholder > span:last-child { width: 50%; }
+.zen-home-shelf-featured .zen-home-placeholder > div { aspect-ratio: 3 / 4; border-radius: calc(12 * var(--home-unit, 1px)); }
+.zen-home-shelf-featured .zen-home-placeholder > span { display: none; }
+.zen-home-footer { margin: 72px var(--home-gutter); }
+@media (min-width: 768px) {
+  .zen-home {
+    --home-unit: var(--music-unit);
+    --home-peek: max(8px, calc(100cqw - 1570 * var(--home-unit)));
+    background: #202020;
+    padding-left: clamp(0px, calc(16.9271vw - var(--sb-w, 0px)), 65px);
+  }
+  .zen-home-heading > h2 { color: #ededed; letter-spacing: -.02em; }
+  .zen-home .zen-home-section-heading h2 svg { width: .9em; height: .9em; }
+  .zen-home .zen-home-section-heading h2 a { vertical-align: top; }
+  .zen-home .zen-home-shelves { gap: calc(61 * var(--home-unit)); }
+  .zen-home .zen-home-scroll { padding-bottom: 0; }
+  .zen-home .zen-home-shelf-featured { margin-bottom: calc(5 * var(--home-unit)); }
+  .zen-home .zen-home-shelf-featured .zen-home-cell { position: relative; }
+  .zen-home .zen-home-arrow { top: calc(var(--cell-width) / 2); }
+  .zen-home .zen-home-shelf-featured .zen-home-arrow { top: calc(var(--cell-width) * 2 / 3); }
+  .zen-home .zen-home-media:not(.zen-home-media-featured) .zen-home-card-title { color: #dedede; }
+  .zen-home .zen-home-feature-bleed { inset: 0 -8% -10%; filter: blur(20px) saturate(1.3); }
+  .zen-home .zen-home-media-featured .zen-home-artwork > img:first-child {
+    mask-image: linear-gradient(#000 80%, transparent);
+  }
+  .zen-home .zen-home-media-featured .zen-home-artwork::after { display: none; }
+  .zen-home .zen-home-media-featured .zen-home-info {
+    background: linear-gradient(transparent, #0005 50%, #0006);
+  }
+  /* Daily Flow uses the existing mix destination and descriptive text. */
+  .zen-home .zen-home-daily {
+    background:
+      radial-gradient(ellipse 19% 42% at 74% 55%, #ffda13 12%, #ff8800 52%, transparent 100%),
+      radial-gradient(ellipse 39% 57% at 33% 32%, #ff9300, transparent 94%),
+      linear-gradient(35deg, #ff3800, #eb0000 45%, #bd0015);
+  }
+  .zen-home .zen-home-daily-art { display: none; }
+  .zen-home .zen-home-daily-info {
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    background: linear-gradient(transparent 72%, #7c130039);
+  }
+  .zen-home .zen-home-daily-title {
+    position: absolute;
+    top: 46%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 90%;
+    text-align: center;
+    font: 700 calc(var(--cell-width) * .16)/.98 var(--font-display);
+    letter-spacing: -.04em;
+    text-wrap: balance;
+  }
+  /* Use the real artist portrait and sleeve when both are available. */
+  .zen-home .zen-home-portrait {
+    position: absolute;
+    top: 4%;
+    left: 7%;
+    width: 59%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .zen-home .zen-home-cell:has(.zen-home-portrait) .zen-home-artwork > img:first-child {
+    position: absolute;
+    width: 34%;
+    height: 34%;
+    right: 7%;
+    top: 49%;
+    border-radius: 50%;
+    mask-image: none;
+  }
+  .zen-home .zen-home-cell:has(.zen-home-portrait) .zen-home-feature-bleed {
+    background: linear-gradient(#242b39, #8999bc);
+  }
+  .zen-home .zen-home-cell:has(.zen-home-portrait) .zen-home-feature-bleed img { opacity: .22; }
+  .zen-home .zen-home-cell:has(.zen-home-portrait) .zen-home-artwork { z-index: 1; }
+  .zen-home .zen-home-shelf-featured .zen-home-cell:nth-child(4n) .zen-home-artwork {
+    margin: 5.6% auto 0;
+    width: 88.8%;
+    border-radius: calc(8 * var(--home-unit));
+  }
+  .zen-home .zen-home-shelf-featured .zen-home-cell:nth-child(4n) .zen-home-artwork > img:first-child { mask-image: none; }
+}
+/* Shelf math depends on the actual content width, including when a side panel opens. */
+@container zen-home (max-width: 1200px) {
+  .zen-home-shelf { --cell-width: calc((100cqw - var(--home-gutter) - 4 * var(--home-gap) - var(--home-peek)) / 4); }
+  .zen-home-shelf-featured { --cell-width: calc((100cqw - var(--home-gutter) - 3 * var(--home-gap) - var(--home-peek)) / 3); }
+}
+@container zen-home (max-width: 850px) {
+  .zen-home-shelf { --cell-width: calc((100cqw - var(--home-gutter) - 3 * var(--home-gap) - var(--home-peek)) / 3); }
+  .zen-home-shelf-featured { --cell-width: calc((100cqw - var(--home-gutter) - 2 * var(--home-gap) - var(--home-peek)) / 2); }
+}
+@container zen-home (max-width: 530px) {
+  .zen-home-shelf { --cell-width: calc((100cqw - 2 * var(--home-gutter) - var(--home-gap)) / 2.1); }
+  .zen-home-shelf-featured { --cell-width: calc((100cqw - 2 * var(--home-gutter)) * .82); }
+  .zen-home-tools > div { gap: 6px; }
+  .zen-home-tools > div > div { gap: 6px; }
+}
+@media (max-width: 767px) {
+  .zen-home { --home-gutter: 20px; --home-gap: 14px; padding-top: 18px; padding-bottom: 32px; }
+  .zen-home-heading { margin-bottom: 30px; min-height: 42px; }
+  .zen-home-heading > h2 { font-size: 34px; line-height: 42px; }
+  .zen-home-shelves { gap: 38px; }
+  .zen-home-shelf-featured { margin-bottom: 0; }
+  .zen-home-section-heading { margin-bottom: 12px; }
+  .zen-home-section-heading h2 { font-size: 21px; line-height: 25px; }
+  .zen-home-media .zen-home-card-title, .zen-home-subtitle :is(p,a,span,div) { font-size: 14px; line-height: 18px; }
+  .zen-home-media-featured .zen-home-info, .zen-home-daily-info { padding: 16px; }
+  .zen-home-media-featured .zen-home-card-title, .zen-home-daily-title { font-size: 16px; line-height: 19px; }
+  .zen-home-media-featured .zen-home-subtitle :is(p,a,span,div), .zen-home-category { font-size: 13px; line-height: 17px; }
+  .zen-home-arrow { display: none; }
+}
+@media (hover: none) {
+  .zen-home-media .zen-home-artwork .am-glass-chip { opacity: 1; transform: none; translate: none; scale: 1; }
+  .zen-home-arrow { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zen-home-scroll { scroll-behavior: auto; }
+  .zen-home-arrow, .zen-home-section-heading svg { transition: none; }
+}
+
+.zen-home-media .zen-home-artwork .am-glass-chip:focus-within { opacity: 1; translate: none; scale: 1; }

@@ -34,6 +34,7 @@ export const isPublicRoute = (pathname?: string | null): boolean => {
     current.startsWith("/about") ||
     current.startsWith("/creator") ||
     
+    current === "/new" ||
     current.startsWith("/discover") ||
     current.startsWith("/search") ||
     current.startsWith("/radio") ||

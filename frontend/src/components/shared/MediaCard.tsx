@@ -13,12 +13,14 @@ export interface MediaCardProps {
   className?: string;
   index?: number;
   contextTracks?: Track[] | any[];
+  appearance?: "home-artwork" | "home-featured";
+  category?: string;
 }
 
 export const MediaCard = React.memo(function MediaCard(props: MediaCardProps) {
   const isMobile = useIsMobile();
 
-  if (isMobile) {
+  if (isMobile && !props.appearance) {
     return <MobileMediaCard {...props} />;
   }
 

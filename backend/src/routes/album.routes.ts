@@ -149,27 +149,7 @@ export async function albumRoutes(server: FastifyInstance) {
                         .catch(err => console.warn(`[AudioSync] Failed for track "${track.title}":`, err.message));
                     }
 
-                    // Fetch Lyrics and Detect language
-                    LyricsSyncService.detectSongLanguage(track.title, artistName, track.lyrics || undefined)
-                        .then(async songLang => {
-                            // Update database language
-                            await prisma.track.update({
-                                where: { id: track.id },
-                                data: { language: songLang }
-                            }).catch(console.error);
-
-                            const synced = await LyricsSyncService.getSyncedLyrics(track.title, artistName, track.audioUrl, track.lyrics || undefined, track.duration);
-                            if (synced && synced.syncedTokens && synced.syncedTokens.length > 0) {
-                                await prisma.track.update({
-                                    where: { id: track.id },
-                                    data: {
-                                        synced_lyrics: synced.syncedTokens as any,
-                                        raw_lrc: synced.rawLrc || null,
-                                    }
-                                }).catch(console.error);
-                            }
-                        })
-                        .catch(err => console.warn(`[LyricsSync] Failed for Apple Music track "${track.title}":`, err.message));
+                    // Lyrics are resolved on demand by the native provider service.
                 }
             }).catch(console.error);
 
@@ -251,17 +231,12 @@ export async function albumRoutes(server: FastifyInstance) {
             const existingIndex = currentFavorites.findIndex((f: any) => {
                 if (f.id === albumId) return true;
                 const ft = (f.title || f.name || '').trim().toLowerCase();
-                return targetTitle && ft === targetTitle;
+                return !f.id && targetTitle && ft === targetTitle;
             });
 
             // Find in database if exists
-            const dbAlbum = await prisma.album.findFirst({
-                where: {
-                    OR: [
-                        { id: albumId },
-                        ...(targetTitle ? [{ title: { equals: body.title || body.name, mode: 'insensitive' as const } }] : [])
-                    ]
-                },
+            const dbAlbum = await prisma.album.findUnique({
+                where: { id: albumId },
                 include: { artist: true }
             });
 
@@ -311,9 +286,34 @@ export async function albumRoutes(server: FastifyInstance) {
         }
     });
 
+    const albumResponseCache = new Map<string, { data: any; expires: number }>();
+    const albumResponseInflight = new Map<string, Promise<any>>();
+
     server.get('/:id', async (req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
         const { id } = req.params;
         const decodedId = decodeURIComponent(id).trim();
+        const cacheKey = `${decodedId.toLowerCase()}::${(req.query as any)?.artist || ''}`;
+        const hit = albumResponseCache.get(cacheKey);
+        if (hit && hit.expires > Date.now()) return hit.data;
+        const inflight = albumResponseInflight.get(cacheKey);
+        if (inflight) return inflight;
+
+        const job = resolveAlbumById(req, reply, decodedId).then((res) => {
+            if (res && typeof res === 'object' && !('statusCode' in res && (res as any).statusCode >= 400)) {
+                albumResponseCache.set(cacheKey, { data: res, expires: Date.now() + 5 * 60 * 1000 });
+                if (albumResponseCache.size > 256) albumResponseCache.delete(albumResponseCache.keys().next().value!);
+            }
+            return res;
+        });
+        albumResponseInflight.set(cacheKey, job);
+        try {
+            return await job;
+        } finally {
+            albumResponseInflight.delete(cacheKey);
+        }
+    });
+
+    async function resolveAlbumById(req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply, decodedId: string): Promise<any> {
 
         // 0. Canonical Provider ID Resolution (JioSaavn Album ID e.g. "34735026", "saavn-album-34735026", "saavn-34735026")
         const rawAlbumNumMatch = decodedId.match(/^(?:saavn-album-|saavn-|sp-album-)?(\d{4,})$/);
@@ -324,20 +324,12 @@ export async function albumRoutes(server: FastifyInstance) {
                 const { DataIdentityService } = await import('../services/data-identity.service.js');
                 const album = await jiosaavnCatalog.getAlbum(providerAlbumId);
                 if (album && album.title && album.tracks.length > 0) {
-                    const dbAlbum = await DataIdentityService.syncAlbum(album);
-
-                    // Fetch more albums by this artist for the carousel
-                    let moreAlbums: any[] = [];
-                    if (album.primaryArtist?.id && !album.primaryArtist.id.startsWith('unknown')) {
-                        const artistData = await jiosaavnCatalog.getArtist(album.primaryArtist.id);
-                        if (artistData?.albums) {
-                            moreAlbums = artistData.albums.filter(a => a.id !== providerAlbumId);
-                        }
-                    }
+                    // Sync album & tracks in background so the album page renders immediately
+                    void DataIdentityService.syncAlbum(album).catch(() => {});
 
                     const albRelDate = album.releaseDate || (album.year ? new Date(`${album.year}-01-01`) : null);
                     return {
-                        id: dbAlbum.id,
+                        id: decodedId,
                         providerId: album.id,
                         provider: 'jiosaavn',
                         title: album.title,
@@ -356,7 +348,7 @@ export async function albumRoutes(server: FastifyInstance) {
                             imageUrl: album.primaryArtist.imageUrl || album.coverUrl
                         },
                         tracks: album.tracks,
-                        moreAlbumsByArtist: moreAlbums
+                        moreAlbumsByArtist: []
                     };
                 }
             } catch (err: any) {
@@ -916,7 +908,7 @@ export async function albumRoutes(server: FastifyInstance) {
             ...album,
             tracks: allTracks
         };
-    });
+    }
 
     // List all albums (for library/browse pages) - each release is an independent entity
     server.get('/', async (req: FastifyRequest<{ Querystring: { limit?: string } }>, reply: FastifyReply) => {

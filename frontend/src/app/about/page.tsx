@@ -4,10 +4,6 @@ import { useState } from "react";
 import { motion, AnimatePresence, MotionConfig } from "framer-motion";
 import { SEO } from "@/components/shared/SEO";
 import { PageHeader, Section, Chevron, stagger, rise, spring } from "@/components/shared/PageChrome";
-import "@fontsource/zalando-sans-semiexpanded/latin-400.css";
-import "@fontsource/zalando-sans-semiexpanded/latin-500.css";
-import "@fontsource/zalando-sans-semiexpanded/latin-700.css";
-import "@fontsource/zalando-sans-semiexpanded/latin-900.css";
 
 // Sponsorship and open-source contribution link
 const GITHUB_SPONSOR_URL = "https://github.com/hackerstudent29/Zenify";
@@ -55,7 +51,7 @@ export default function AboutPage() {
     <MotionConfig reducedMotion="user">
       <div
         className="min-h-screen w-full bg-[#0A0A0C] pt-16 sm:pt-20 md:pt-24 pb-40 text-white selection:bg-white/15"
-        style={{ fontFamily: '"Zalando Sans SemiExpanded", sans-serif' }}
+        style={{ fontFamily: 'var(--font-ui)' }}
       >
         <SEO
           title="Ram Prasath (hackerstudent29) – Creator & Producer of Zenify"

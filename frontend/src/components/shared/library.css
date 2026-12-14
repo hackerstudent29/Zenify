@@ -1,0 +1,36 @@
+.lib-songs-wrap {
+  width: 100%;
+  padding: 24px var(--music-gutter, 24px) 96px;
+}
+.lib-playlist-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 28px;
+  margin-bottom: 28px;
+}
+.lib-playlist-art {
+  width: min(240px, 70vw);
+  aspect-ratio: 1;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  flex-shrink: 0;
+}
+.lib-playlist-meta {
+  flex: 1;
+  min-width: 220px;
+}
+.lib-add-songs {
+  margin: 0 var(--music-gutter, 24px);
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lib-add-songs:hover {
+  background: rgba(255, 255, 255, 0.2);
+}

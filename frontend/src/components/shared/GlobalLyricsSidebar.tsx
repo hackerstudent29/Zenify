@@ -4,7 +4,8 @@ import { useUIStore } from "@/store/ui";
 import { usePlayerStore } from "@/store/player";
 import { LyricsView } from "@/components/shared/LyricsView";
 import { X } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, getTrackCover } from "@/lib/utils";
+import { DynamicBackground } from "./DynamicBackground";
 
 /** Same width as the queue and the --rp-w variable set by the layout */
 const SIDEBAR_W = 320;
@@ -25,12 +26,13 @@ export function GlobalLyricsSidebar() {
           exit={{ x: SIDEBAR_W }}
           transition={PANEL_SPRING}
           style={{ width: SIDEBAR_W, backgroundColor: "var(--side)" }}
-          // The glass blurs the cards scrolling underneath: no cover layer needed here.
+          // ArtMesh is gated by the existing Other Panels & Lyrics preference.
           className={cn(
             "fixed top-0 right-0 bottom-0 z-[140] flex flex-col overflow-hidden pointer-events-auto",
             "am-glass am-glass-right shadow-[-20px_0_60px_rgba(0,0,0,0.35)] will-change-transform"
           )}
         >
+          <DynamicBackground surface="other" coverUrl={getTrackCover(currentTrack) === "/logo.png" ? undefined : getTrackCover(currentTrack)} palette={currentTrack.palette} />
           <motion.button
             onClick={() => setIsLyricsOpen(false)}
             whileTap={{ scale: 0.88 }}

@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import { usePlayerStore } from "@/store/player";
 import { audioEngine } from "@/lib/audio-engine";
 import { cn } from "@/lib/utils";
+import { Volume2, VolumeX } from "lucide-react";
 
 function formatTime(s: number) {
   if (!s || isNaN(s)) return "0:00";
@@ -14,7 +15,7 @@ function formatTime(s: number) {
   return `${mins}:${secs}`;
 }
 
-export function MobileScrubber({ isLyricsOpen }: { isLyricsOpen?: boolean }) {
+export function MobileScrubber({ isLyricsOpen, referenceStyle = false, desktopReference = false }: { isLyricsOpen?: boolean; referenceStyle?: boolean; desktopReference?: boolean }) {
   const currentTime = usePlayerStore(s => s.currentTime);
   const duration = usePlayerStore(s => s.duration);
   const setCurrentTime = usePlayerStore(s => s.setCurrentTime);
@@ -50,9 +51,9 @@ export function MobileScrubber({ isLyricsOpen }: { isLyricsOpen?: boolean }) {
   const safeMax = duration && duration > 0 ? duration : 1;
 
   return (
-    <div className={cn("mb-4 w-full mobile-controls-scrubber transition-all duration-500", isLyricsOpen ? "px-0" : "px-0")}>
+    <div className={cn(referenceStyle ? "w-full mobile-controls-scrubber" : "mb-4 w-full mobile-controls-scrubber transition-all duration-500", isLyricsOpen ? "px-0" : "px-0")}>
       <Slider.Root
-        className="relative flex items-center select-none touch-none w-full h-7 cursor-pointer group"
+        className={cn("relative flex items-center select-none touch-none w-full cursor-pointer group", referenceStyle ? "h-[38px]" : "h-7", desktopReference && "zfp-slider-root")}
         value={[Math.min(localTime, safeMax)]}
         max={safeMax}
         onValueChange={(val) => {
@@ -63,7 +64,7 @@ export function MobileScrubber({ isLyricsOpen }: { isLyricsOpen?: boolean }) {
           performSeek(val[0]);
         }}
       >
-        <Slider.Track className="relative grow rounded-full h-2 bg-white/10 backdrop-blur-md border border-white/5 overflow-hidden">
+        <Slider.Track className={cn("relative grow rounded-full h-[5px]",referenceStyle ? "bg-white/30" : "bg-white/35", desktopReference && "zfp-slider-track")}>
           <Slider.Range className="opacity-0" />
           <motion.div 
             className="absolute top-0 left-0 bottom-0 bg-white rounded-full pointer-events-none"
@@ -73,9 +74,9 @@ export function MobileScrubber({ isLyricsOpen }: { isLyricsOpen?: boolean }) {
             transition={isLyricsOpen ? undefined : { type: "tween", duration: 0.15, ease: "easeOut" }}
           />
         </Slider.Track>
-        <Slider.Thumb className="hidden pointer-events-none opacity-0" />
+        <Slider.Thumb aria-label="Playback position" className={cn("block h-[14px] w-[14px] rounded-full bg-white shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-white",desktopReference && "zfp-slider-thumb")} />
       </Slider.Root>
-      <div className="flex justify-between mt-1 tabular-nums text-[13px] font-bold text-white/80 tracking-wider">
+      <div className={cn("flex justify-between mt-0 tabular-nums text-[13px] font-medium",referenceStyle ? "text-white/45" : "text-white/60")}>
         <span>{formatTime(localTime)}</span>
         <span>-{formatTime(remaining > 0 ? remaining : 0)}</span>
       </div>
@@ -228,4 +229,18 @@ export function PCPlayerBarScrubber() {
       <span className="text-[11px] font-medium text-[#a7a7a7] w-10 tabular-nums">{formatTime(duration)}</span>
     </div>
   );
+}
+
+/** Shared real player volume. GlobalAudio applies the store value to the audio engine. */
+export function FullScreenVolume({ desktopReference = false }: { desktopReference?: boolean } = {}) {
+  const volume = usePlayerStore(s => s.volume);
+  const setVolume = usePlayerStore(s => s.setVolume);
+  const previous = React.useRef(volume || 0.8);
+  return <div className="flex w-full items-center gap-2 text-white/75">
+    <button type="button" className="flex h-8 w-5 shrink-0 items-center justify-center" aria-label={volume ? "Mute" : "Unmute"} onClick={()=>{if(volume){previous.current=volume;setVolume(0)}else setVolume(previous.current)}}>{volume ? <Volume2 size={16}/> : <VolumeX size={16}/>}</button>
+    <Slider.Root className="relative flex h-8 w-full touch-none select-none items-center cursor-pointer" min={0} max={100} step={1} value={[Math.round(volume*100)]} onValueChange={([v])=>setVolume(v/100)}>
+      <Slider.Track className={cn("relative h-[5px] grow rounded-full bg-white/35",desktopReference && "zfp-slider-track")}><Slider.Range className="absolute h-full rounded-full bg-white"/></Slider.Track>
+      <Slider.Thumb aria-label="Volume" className={cn("block h-[14px] w-[14px] rounded-full bg-white shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-white",desktopReference && "zfp-slider-thumb")}/>
+    </Slider.Root>
+  </div>;
 }

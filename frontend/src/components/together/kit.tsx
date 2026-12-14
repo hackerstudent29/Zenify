@@ -5,7 +5,7 @@ import { motion } from 'framer-motion';
 
 /* Design tokens: flat, solid, Apple Music dark. No blur, no glow. */
 export const FONT =
-  '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", Inter, system-ui, sans-serif';
+  'var(--font-ui)';
 export const SURFACE = 'bg-[#1c1c1e] rounded-2xl';
 export const FIELD =
   'h-11 w-full rounded-xl bg-[#2c2c2e] px-4 text-[15px] text-white placeholder:text-white/30 outline-none transition focus:ring-2 focus:ring-brand/60';

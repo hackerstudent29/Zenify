@@ -9,7 +9,6 @@ import {
   Settings,
   Info,
   LogOut,
-  HardDrive,
   LogIn,
   FileText,
   Shield,
@@ -21,35 +20,29 @@ import { useAuthStore } from "@/store/authStore";
 import { useUIStore } from "@/store/ui";
 import { useNotificationStore } from "@/store/notificationStore";
 import { AnimatedDropdown } from "@/components/ui/animated-dropdown";
-import { HeaderSearchButton } from "@/components/shared/SpotlightSearch";
 import { useRouter, usePathname } from "next/navigation";
 import { getMediaUrl } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { ZenifyLogo } from "./shared/ZenifyLogo";
-import notify from "@/lib/notify";
+
 
 export function TopBar() {
   const isMobile = useIsMobile();
   const stickyPageTitle = useUIStore((state) => state.stickyPageTitle);
-  const { user, logout } = useAuthStore();
-  const [avatarError, setAvatarError] = useState(false);
+  const user = useAuthStore(state => state.user);
   const router = useRouter();
   const pathname = usePathname();
 
-  const showToast = (msg: string, type: "success" | "error" = "success") => {
-    notify(msg, type);
-  };
-
   const isDockPage =
     pathname === "/" ||
-    pathname === "/discover" ||
+    pathname === "/search" ||
     pathname === "/liked" ||
     pathname === "/library";
 
   return (
     <div className="h-full px-4 md:px-6 flex items-center justify-between gap-6 relative pt-[env(safe-area-inset-top,0px)]">
-      {/* Left side: Navigation / Logo + Universal Back Button + Spotlight Search + Sticky Title */}
+      {/* Left side: Navigation / Logo + Universal Back Button + Sticky Title */}
       <div className="flex items-center gap-2.5 md:gap-3 shrink-0">
         {/* Mobile Logo on Dock Pages */}
         {isMobile && isDockPage && (
@@ -61,7 +54,7 @@ export function TopBar() {
           </div>
         )}
 
-        {/* Universal Back Button beside search (desktop, tablet, mobile) */}
+        {/* Universal Back Button (desktop, tablet, mobile) */}
         {!isDockPage && (
           <button
             type="button"
@@ -73,9 +66,6 @@ export function TopBar() {
             <ChevronLeft size={18} strokeWidth={2.5} className="text-white/80 transition-transform group-hover:-translate-x-0.5" />
           </button>
         )}
-
-        {/* Spotlight Search: desktop/tablet header search; mobile uses the dedicated liquid glass search dock button */}
-        {!isMobile && <HeaderSearchButton />}
 
         {/* Sticky Title swap on scroll */}
         <AnimatePresence mode="wait">
@@ -96,13 +86,66 @@ export function TopBar() {
         </AnimatePresence>
       </div>
 
-      {/* Right side: User Controls with About & Pricing integrated */}
+      {/* Mobile account access and desktop app download */}
       <div className="flex flex-1 justify-end items-center gap-2 md:gap-4 shrink-0">
         {isMobile ? (
+          <AccountMenu />
+        ) : (
+          <>
+            {/* Download Mobile App Quick Button */}
+            <GlobalTooltip content="Download Mobile App (APK)" side="bottom">
+              <button
+                onClick={() => router.push("/download")}
+                className="flex items-center gap-1.5 px-3 h-8 rounded-full border border-white/10 bg-white/5 hover:bg-white/10 text-white active:scale-95 transition-all shadow-sm cursor-pointer"
+              >
+                <Smartphone size={14} className="text-brand" />
+                <span className="hidden xl:inline text-[11px] font-bold uppercase tracking-wider text-zinc-300">Get App</span>
+              </button>
+            </GlobalTooltip>
+
+            {!user && (
+              <button
+                onClick={() => router.push("/login")}
+                className="h-10 px-5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-brand text-[10px] font-bold uppercase tracking-widest transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer shadow-sm"
+              >
+                <LogIn size={13} className="text-brand" />
+                <span>Log In</span>
+              </button>
+            )}
+
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+
+export function AccountMenu({ sidebar = false }: { sidebar?: boolean }) {
+  const { user, logout } = useAuthStore();
+  const [avatarError, setAvatarError] = useState(false);
+  const router = useRouter();
+  const unread = useNotificationStore(state => state.unreadCount);
+  return (
           <AnimatedDropdown
-            align="end"
+            align={sidebar ? "start" : "end"}
+            side={sidebar ? "top" : "bottom"}
             contentClassName="w-56 mt-2 z-[9999] bg-black/40 backdrop-blur-xl border-white/10 shadow-2xl"
-            trigger={
+            trigger={sidebar ? (
+              <button id="tour-profile" data-tour="profile" className="zen-account" aria-label="Account menu">
+                {user?.avatarUrl && !avatarError ? (
+                  <img className="zen-account-avatar object-cover" src={getMediaUrl(user.avatarUrl)} alt="" onError={() => setAvatarError(true)} />
+                ) : (
+                  <svg className="zen-account-avatar" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <circle cx="12" cy="12" r="11" fill="none" stroke="currentColor" strokeWidth="1.7"/>
+                    <circle cx="12" cy="9" r="4"/>
+                    <path d="M3.6 19c1-5.7 15.8-5.7 16.8 0A11 11 0 0 1 3.6 19"/>
+                  </svg>
+                )}
+                <span className="truncate">{user?.name || user?.username || user?.email || "Account"}</span>
+                {unread > 0 && <span className="size-2 bg-brand rounded-full" />}
+              </button>
+            ) :
               <button className="w-10 h-10 rounded-full border border-white/10 bg-white/5 flex items-center justify-center overflow-hidden hover:bg-white/10 active:scale-95 transition-all shadow-xl backdrop-blur-md relative outline-none">
                                   {user?.avatarUrl && !avatarError ? (
                     <img 
@@ -116,7 +159,7 @@ export function TopBar() {
                       {user?.name?.[0] || user?.username?.[0] || user?.email?.[0] || <UserIcon size={16} className="text-zinc-400" />}
                     </span>
                   )}
-                {useNotificationStore.getState().unreadCount > 0 && (
+                {unread > 0 && (
                   <span className="absolute top-0 right-0 w-2.5 h-2.5 bg-brand rounded-full border border-black" />
                 )}
               </button>
@@ -143,7 +186,7 @@ export function TopBar() {
                       icon: (
                         <div className="relative">
                           <Bell size={16} />
-                          {useNotificationStore.getState().unreadCount > 0 && (
+                          {unread > 0 && (
                             <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-brand rounded-full border border-black" />
                           )}
                         </div>
@@ -179,167 +222,5 @@ export function TopBar() {
                   ]
             }
           />
-        ) : (
-          <>
-            {/* Download Mobile App Quick Button */}
-            <GlobalTooltip content="Download Mobile App (APK)" side="bottom">
-              <button
-                onClick={() => router.push("/download")}
-                className="flex items-center gap-1.5 px-3 h-8 rounded-full border border-white/10 bg-white/5 hover:bg-white/10 text-white active:scale-95 transition-all shadow-sm cursor-pointer"
-              >
-                <Smartphone size={14} className="text-brand" />
-                <span className="hidden xl:inline text-[11px] font-bold uppercase tracking-wider text-zinc-300">Get App</span>
-              </button>
-            </GlobalTooltip>
-
-            {!user && (
-              <button
-                onClick={() => router.push("/login")}
-                className="h-10 px-5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-brand text-[10px] font-bold uppercase tracking-widest transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer shadow-sm"
-              >
-                <LogIn size={13} className="text-brand" />
-                <span>Log In</span>
-              </button>
-            )}
-
-            <AnimatedDropdown
-              align="end"
-              glass={true}
-              contentClassName="w-64 mt-2 z-[9999]"
-              trigger={
-                <button
-                  id="tour-profile"
-                  data-tour="profile"
-                  className="w-10 h-10 rounded-full border border-white/10 bg-white/5 flex items-center justify-center overflow-hidden hover:bg-white/10 active:scale-95 transition-all shadow-xl backdrop-blur-md relative outline-none cursor-pointer"
-                >
-                                    {user?.avatarUrl && !avatarError ? (
-                    <img 
-                      src={getMediaUrl(user.avatarUrl)} 
-                      className="w-full h-full object-cover" 
-                      alt=""
-                      onError={() => setAvatarError(true)} 
-                    />
-                  ) : (
-                    <span className="text-xs font-semibold text-zinc-300 uppercase">
-                      {user?.name?.[0] || user?.username?.[0] || user?.email?.[0] || <UserIcon size={16} className="text-zinc-400" />}
-                    </span>
-                  )}
-                  {useNotificationStore.getState().unreadCount > 0 && (
-                    <span className="absolute top-0 right-0 w-2.5 h-2.5 bg-brand rounded-full border border-black" />
-                  )}
-                </button>
-              }
-              header={
-                user && (
-                  <div className="p-1 pointer-events-none select-none">
-                    <div className="flex items-center gap-3 p-2.5 rounded-lg bg-white/5 border border-white/10 pointer-events-none w-full">
-                      <div className="w-9 h-9 rounded-full overflow-hidden border border-white/10 bg-white/5 flex items-center justify-center shrink-0">
-                        {user?.avatarUrl && !avatarError ? (
-                          <img
-                            src={getMediaUrl(user.avatarUrl)}
-                            className="w-full h-full object-cover"
-                            alt=""
-                            width={36}
-                            height={36}
-                            loading="lazy"
-                            decoding="async"
-                            onError={() => setAvatarError(true)}
-                          />
-                        ) : (
-                          <span className="text-xs font-normal text-zinc-300 uppercase">
-                            {user?.name?.[0] || user?.username?.[0] || user?.email?.[0] || "?"}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex flex-col min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-normal text-white truncate max-w-[110px]">
-                            {user?.name || user?.username || "User"}
-                          </span>
-                          {user?.role === "ADMIN" && (
-                            <span className="text-[9px] font-normal bg-red-500/10 text-red-400 border border-red-500/20 px-1.5 py-0.5 rounded-md uppercase tracking-wider">
-                              Admin
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-[10px] text-zinc-400 font-normal truncate max-w-[130px]">
-                          {user?.email}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="h-[1px] bg-white/[0.08] mt-2.5 mx-1" />
-                  </div>
-                )
-              }
-              items={
-                user
-                  ? [
-                      ...(user?.role === "ADMIN"
-                        ? [
-                            {
-                              id: "admin-database",
-                              label: "Database Console",
-                              icon: <Database size={14} className="text-brand" />,
-                              className: "text-brand hover:text-brand font-semibold",
-                              onClick: () => router.push("/admin"),
-                            },
-                            { id: "divider-admin", isSeparator: true },
-                          ]
-                        : []),
-                      { id: "profile", label: "Profile", icon: <UserIcon size={14} />, onClick: () => router.push("/profile") },
-                      {
-                        id: "notifications",
-                        label: "Notifications",
-                        icon: (
-                          <div className="relative font-sans">
-                            <Bell size={14} />
-                            {useNotificationStore.getState().unreadCount > 0 && (
-                              <span className="absolute -top-1 -right-1 w-2 h-2 bg-brand rounded-full border border-black" />
-                            )}
-                          </div>
-                        ),
-                        onClick: () => useUIStore.getState().toggleNotifications(),
-                      },
-                      { id: "settings", label: "Settings", icon: <Settings size={14} />, onClick: () => useUIStore.getState().openSettings() },
-                      { id: "local-device", label: "Local Device Music", icon: <HardDrive size={14} className="text-zinc-400" />, onClick: () => router.push("/local-library") },
-                      { id: "download-app", label: "Download App (APK)", icon: <Smartphone size={14} className="text-brand" />, onClick: () => router.push("/download") },
-                      { id: "about-creator", label: "About Creator", icon: <Info size={14} />, onClick: () => router.push("/about") },
-                      { id: "about-zenify", label: "About Zenify", icon: <Sparkles size={14} className="text-white" />, onClick: () => router.push("/about-zenify") },
-                      { id: "terms", label: "Terms of Service", icon: <FileText size={14} />, onClick: () => router.push("/terms") },
-                      { id: "privacy", label: "Privacy Policy", icon: <Shield size={14} />, onClick: () => router.push("/privacy") },
-                                            { id: "divider-logout", isSeparator: true },
-                      {
-                        id: "logout",
-                        label: "Log Out",
-                        icon: <LogOut size={14} className="text-red-400" />,
-                        className: "text-red-400 hover:text-red-400 hover:bg-red-500/10",
-                        onClick: () => {
-                          logout();
-                          router.push("/login");
-                        },
-                      },
-                    ]
-                  : [
-                      { id: "local-device", label: "Local Device Music", icon: <HardDrive size={14} className="text-zinc-400" />, onClick: () => router.push("/local-library") },
-                      { id: "download-app", label: "Download App (APK)", icon: <Smartphone size={14} className="text-brand" />, onClick: () => router.push("/download") },
-                      { id: "about-creator", label: "About Creator", icon: <Info size={14} />, onClick: () => router.push("/about") },
-                      { id: "about-zenify", label: "About Zenify", icon: <Sparkles size={14} className="text-white" />, onClick: () => router.push("/about-zenify") },
-                      { id: "terms", label: "Terms of Service", icon: <FileText size={14} />, onClick: () => router.push("/terms") },
-                      { id: "privacy", label: "Privacy Policy", icon: <Shield size={14} />, onClick: () => router.push("/privacy") },
-                      { id: "divider-login", isSeparator: true },
-                      {
-                        id: "login",
-                        label: "Log In",
-                        icon: <LogIn size={14} className="text-brand" />,
-                        className: "text-brand hover:text-brand font-bold",
-                        onClick: () => router.push("/login"),
-                      },
-                    ]
-              }
-            />
-          </>
-        )}
-      </div>
-    </div>
   );
 }

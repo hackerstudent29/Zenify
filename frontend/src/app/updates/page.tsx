@@ -27,7 +27,7 @@ import {
   type ScreenshotCategory,
 } from "@/data/androidUpdates";
 
-const D = "[font-family:'Bricolage_Grotesque',sans-serif]";
+const D = "[font-family:var(--font-display)]";
 const CATEGORIES: ScreenshotCategory[] = ["All", "Player & Lyrics", "Video & Landscape", "Sound Atlas & FX", "Room Together"];
 
 /* Story chapters shown in the pinned scrollytelling section */
@@ -342,8 +342,8 @@ export default function AndroidUpdatesPage() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="[font-family:'Figtree',sans-serif] min-h-screen w-full bg-[#060507] text-zinc-100 selection:bg-rose-500/40">
-        <style>{`@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Figtree:wght@400;500;600;700&display=swap');`}</style>
+      <div className="font-sans min-h-screen w-full bg-[#060507] text-zinc-100 selection:bg-rose-500/40">
+
         <SEO
           {...discoveryMetadata["/updates"]}
           keywords={["zenify android app", "zenify updates", `zenify ${latest.version}`, "zenify apk changelog", "zenify screenshots", "ad-free music player android"]}

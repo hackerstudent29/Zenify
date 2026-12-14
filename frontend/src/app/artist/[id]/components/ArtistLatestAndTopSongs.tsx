@@ -34,7 +34,7 @@ export function ArtistLatestAndTopSongs({
   const latestTitle = latestRelease
     ? (formatDisplayTitle(latestRelease.title || latestRelease.name) || latestRelease.title || latestRelease.name || "Latest Release")
     : "";
-  const latestCover = latestRelease ? (getMediaUrl(latestRelease.coverUrl || latestRelease.artwork || artist.imageUrl) || "/logo.png") : "/logo.png";
+  const latestCover = latestRelease ? (getMediaUrl(latestRelease.coverUrl || latestRelease.artwork || "/logo.png") || "/logo.png") : "/logo.png";
   const rawDate = latestRelease?.releaseDate || latestRelease?.createdAt;
   const formattedDate = rawDate
     ? new Date(rawDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
@@ -110,8 +110,7 @@ export function ArtistLatestAndTopSongs({
         <TrackActionsDropdown
           track={track}
           align="end"
-          context="artist"
-          hideItems={["view-details", "refetch-audio", "refetch-lyrics", "sync-lyrics", "download", "share"]}
+          context="row"
           triggerClassName="w-8 h-8 rounded-full flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 transition-colors opacity-100 md:opacity-0 md:group-hover:opacity-100 shrink-0 cursor-pointer"
           trigger={
             <button

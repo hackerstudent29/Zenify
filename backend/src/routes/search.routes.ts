@@ -7,6 +7,7 @@ import { PreferencesService } from '../services/preferences.service';
 import { splitArtistString, isFakeOrNumericArtistName, cleanArtistNames } from '../utils/artist';
 import { extractSequelTag, isCompilationOrPlaylist } from '../services/universal-search.service';
 import { upgradeInnerTubeArtwork } from '../utils/innertube-artwork';
+import { registerWebSearch } from './web-search';
 
 const searchSchema = z.object({
   q: z.string().min(1),
@@ -233,6 +234,7 @@ function scoreItem(
 }
 
 export async function searchRoutes(server: FastifyInstance) {
+  registerWebSearch(server);
   const runYoutubeSearch = async (cleanQ: string) => {
     const { ExternalMetadataService } = await import('../services/external-metadata.service.js');
     const ytRaw = await ExternalMetadataService.searchYoutubeMusic(cleanQ);

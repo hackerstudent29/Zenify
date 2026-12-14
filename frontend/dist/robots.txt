@@ -1,29 +1,119 @@
-# Public pages are open. Exclude account pages, private invitations and media APIs.
+# Zenify Robots & Crawler Policy
+# Public discovery, download, updates, and documentation pages are open.
+# Admin panels, account/private pages, invitations, and media APIs are strictly excluded.
+
 User-agent: *
+Allow: /
+Allow: /download
+Allow: /updates
+Allow: /faq
+Allow: /about
+Allow: /about-zenify
+Allow: /discover
+Allow: /radio
+Allow: /together
+Allow: /local-library
+Allow: /privacy
+Allow: /terms
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /admin
+Disallow: /admin/
+Disallow: /login
+Disallow: /register
+Disallow: /onboarding
+Disallow: /settings
+Disallow: /settings/
+Disallow: /profile
+Disallow: /library
+Disallow: /liked
+Disallow: /following
+Disallow: /history
+Disallow: /notifications
+Disallow: /day-mix
+Disallow: /payment
+Disallow: /payment/
+Disallow: /j/
+Disallow: /blend/
+Disallow: /api/
+Disallow: /stream-youtube
+Disallow: /remote_config.json
+
+# Search Engines (Google, Brave, Bing, DuckDuckGo, Apple, Yandex)
+User-agent: Googlebot
+User-agent: Googlebot-Image
+User-agent: Googlebot-Video
+User-agent: Bingbot
+User-agent: Brave
+User-agent: DuckDuckBot
+User-agent: Applebot
+User-agent: Yandex
+Allow: /
+Disallow: /admin
+Disallow: /admin/
+Disallow: /login
+Disallow: /register
+Disallow: /onboarding
+Disallow: /settings
+Disallow: /settings/
+Disallow: /profile
+Disallow: /library
+Disallow: /liked
+Disallow: /following
+Disallow: /history
+Disallow: /notifications
+Disallow: /day-mix
+Disallow: /payment
+Disallow: /j/
+Disallow: /blend/
+Disallow: /api/
+Disallow: /stream-youtube
+Disallow: /remote_config.json
+
+# AI Search & LLM Assistants (OpenAI, Anthropic, Perplexity, Google, Apple, DuckDuckGo, You, Meta)
 User-agent: OAI-SearchBot
 User-agent: ChatGPT-User
 User-agent: GPTBot
 User-agent: ClaudeBot
 User-agent: Claude-Web
+User-agent: anthropic-ai
 User-agent: PerplexityBot
 User-agent: Perplexity-User
 User-agent: Google-Extended
 User-agent: Applebot-Extended
 User-agent: DuckAssistBot
-Disallow: /api/
-Disallow: /stream-youtube
+User-agent: YouBot
+User-agent: Meta-ExternalAgent
+Allow: /
+Allow: /llms.txt
+Allow: /llms-full.txt
+Allow: /download
+Allow: /updates
+Allow: /faq
+Allow: /about-zenify
+Allow: /about
 Disallow: /admin
+Disallow: /admin/
+Disallow: /login
+Disallow: /register
+Disallow: /onboarding
+Disallow: /settings
+Disallow: /settings/
+Disallow: /profile
 Disallow: /library
 Disallow: /liked
-Disallow: /payment
-Disallow: /onboarding
-Disallow: /profile
-Disallow: /settings
+Disallow: /following
 Disallow: /history
 Disallow: /notifications
+Disallow: /day-mix
+Disallow: /payment
 Disallow: /j/
-Disallow: /blend/join/
+Disallow: /blend/
+Disallow: /api/
+Disallow: /stream-youtube
+Disallow: /remote_config.json
 
+# Block aggressive scrapers and bulk harvesters
 User-agent: Bytespider
 User-agent: CCBot
 User-agent: Amazonbot

@@ -7,6 +7,8 @@ import { ShareSheet } from "@/components/shared/ShareSheet";
 
 import { useReactiveBgStore } from "@/store/reactiveBgStore";
 import { usePathname, useRouter } from "next/navigation";
+import { useLocation, useNavigationType } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { Sidebar } from "@/components/sidebar";
 import { PlayerBar } from "@/components/player-bar";
 import { TopBar } from "@/components/top-bar";
@@ -18,16 +20,16 @@ import { QueuePanel } from "@/components/player/queue-panel";
 import { NotificationsPanel } from "@/components/shared/NotificationsPanel";
 import { cn, getMediaUrl } from "@/lib/utils";
 import { Maximize2, Check, X, AlertCircle } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useTransform } from "framer-motion";
+import { mobileSheetProgress } from "@/components/mobile/NativeMobileGeometry";
 import { usePlayerStore } from "@/store/player";
 import { useUIStore } from "@/store/ui";
 import { useShortcutStore } from "@/store/shortcuts";
 import React, { useEffect, useCallback, useState } from "react";
 import { audioEngine } from "@/lib/audio-engine";
-import { useIsMobile } from "@/hooks/useIsMobile";
+import { usePortraitMobile } from "@/hooks/usePortraitMobile";
 import { useAuthStore } from "@/store/authStore";
 import { GlobalLyricsSidebar } from "@/components/shared/GlobalLyricsSidebar";
-import { Glass } from "@/components/ui/glass";
 
 // Safe lazy-loader that catches chunk loading failures gracefully
 function safeLazy<T extends React.ComponentType<any>>(
@@ -67,7 +69,7 @@ const SPRING_SOFT = { type: "spring", stiffness: 340, damping: 32, mass: 0.85 } 
 // Apple's standard "ease out" curve for CSS transitions (valid Tailwind arbitrary value below)
 const APPLE_EASE = "ease-[cubic-bezier(0.32,0.72,0,1)]";
 const FONT_STACK =
-  '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Inter, system-ui, sans-serif';
+  'var(--font-ui)';
 const SIDEBAR_EXPANDED = 260;
 const SIDEBAR_COLLAPSED = 72;
 
@@ -75,10 +77,34 @@ const SIDEBAR_COLLAPSED = 72;
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
  const pathname = usePathname();
+ const location = useLocation();
+ const navigationType = useNavigationType();
+ const shelfKey = new URLSearchParams(location.search).get("shelf");
+ const isShelfPage = shelfKey !== null || pathname.startsWith("/section/") || pathname.startsWith("/explore/");
+ const scrollRoute = pathname + (shelfKey !== null ? `?shelf=${shelfKey}` : "");
  const router = useRouter();
- const isMobile = useIsMobile();
+ const isMobile = usePortraitMobile();
+ const playerScrim = useTransform(mobileSheetProgress, p => Math.max(0, Math.min(1,p)) * .6);
  const currentTrack = usePlayerStore(state => state.currentTrack);
  const { user, isAuthenticated } = useAuthStore();
+ const queryClient = useQueryClient();
+
+ useEffect(() => {
+   const EPOCH = "2026-12-14-fresh";
+   try {
+     if (localStorage.getItem("zenify_cache_epoch") === EPOCH) return;
+     queryClient.clear();
+     for (const k of Object.keys(localStorage)) {
+       if (/^(zenify_lyrics|zenify_track|zenify_artist|zenify_home|REACT_QUERY|rq_)/i.test(k)) {
+         localStorage.removeItem(k);
+       }
+     }
+     if (typeof caches !== "undefined") {
+       caches.keys().then((names) => names.forEach((n) => caches.delete(n))).catch(() => {});
+     }
+     localStorage.setItem("zenify_cache_epoch", EPOCH);
+   } catch {}
+ }, [queryClient]);
  
  // Use page cover if available, fallback to playing track cover
  const pageCoverUrl = useUIStore(state => state.pageCoverUrl);
@@ -115,6 +141,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
  if (
  target.tagName === 'INPUT' ||
  target.tagName === 'TEXTAREA' ||
+ (e.code !== "Escape" && target.closest('[role="slider"], button')) ||
  target.isContentEditable ||
  target.closest('[data-no-shortcuts]')
  ) {
@@ -221,6 +248,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
  setIsHelpOpen(false);
  } else if (useUIStore.getState().isAudioFxOpen) {
  useUIStore.getState().setAudioFxOpen(false);
+ } else if (useUIStore.getState().isQueueOpen) {
+ useUIStore.getState().setIsQueueOpen(false);
  } else if (useUIStore.getState().isFullScreenPlayerOpen) {
  useUIStore.getState().setFullScreenPlayerOpen(false);
  } else if (!useUIStore.getState().isPlayerMinimized) {
@@ -265,6 +294,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const isInfoPage = pathname?.startsWith("/terms") || pathname?.startsWith("/privacy") || pathname?.startsWith("/about") || pathname?.startsWith("/creator") || pathname?.startsWith("/faq") || pathname?.startsWith("/features");
   const isLyricSyncPage = pathname?.includes("/admin/lyric-sync");
   const hasSidebar = !isMobile && isAuthenticated;
+  const isLibraryView = /^\/(library(?:\/|$)|playlists\/?$|liked\/?$|history\/?$)/.test(pathname);
+  const isDesktopLanding = !isMobile && (pathname === "/" || pathname === "/new" || isLibraryView);
+  const isDesktopDetail = !isMobile && /^\/(artist|album|track|playlist)\//.test(pathname || "");
   const rightPanelOpen = !isMobile && (isLyricsOpen || isQueueOpen || isAudioFxOpen || isNotificationsOpen);
   const layoutVars = {
     "--sb-w": hasSidebar ? `${SIDEBAR_EXPANDED}px` : "0px",
@@ -283,17 +315,28 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
  }
  }, [pathname, isLyricSyncPage]);
 
- const showHeader = !isLyricSyncPage;
+ const showHeader = !isShelfPage && !isLyricSyncPage && !isDesktopLanding && !(isDesktopDetail && hasSidebar) && pathname !== "/search";
   const [isScrolled, setIsScrolled] = useState(false);
 
   const scrollRef = React.useRef<HTMLElement>(null);
-  useEffect(() => {
+  const scrollPositions = React.useRef(new Map<string, number>());
+  React.useLayoutEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    const previous = scrollPositions.current.get(scrollRoute) || 0;
+    const target = navigationType === "POP" ? previous : 0;
+    const remember = () => {
+      const positions = scrollPositions.current;
+      positions.delete(scrollRoute);
+      positions.set(scrollRoute, element.scrollTop);
+      if (positions.size > 64) positions.delete(positions.keys().next().value!);
+    };
     const resetScroll = () => {
       setIsScrolled(false);
       if (scrollRef.current) {
         const originalScrollBehavior = scrollRef.current.style.scrollBehavior;
         scrollRef.current.style.scrollBehavior = 'auto';
-        scrollRef.current.scrollTop = 0;
+        scrollRef.current.scrollTop = target;
         setTimeout(() => {
           if (scrollRef.current) {
             scrollRef.current.style.scrollBehavior = originalScrollBehavior;
@@ -305,8 +348,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
     resetScroll();
     const handle = requestAnimationFrame(resetScroll);
-    return () => cancelAnimationFrame(handle);
-  }, [pathname]);
+    element.addEventListener("scroll", remember, { passive: true });
+    return () => { cancelAnimationFrame(handle); element.removeEventListener("scroll", remember); };
+  }, [scrollRoute, navigationType]);
 
   // Track scroll position to frosted-glass the top bar on desktop when content scrolls under it
   useEffect(() => {
@@ -360,18 +404,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
  return (
  <div
  style={{ fontFamily: FONT_STACK, WebkitFontSmoothing: "antialiased", ...layoutVars }}
- className="flex flex-col w-full text-foreground h-[100dvh] overflow-hidden relative z-0 transition-colors duration-700 ease-out bg-[var(--page,#121214)]"
+ className={cn("flex flex-col w-full text-foreground h-[100dvh] overflow-hidden relative z-0 transition-colors duration-700 ease-out bg-[var(--page,#121214)]", pathname === "/" && "zen-home-layout", isShelfPage && "zen-shelf-shell")}
  >
   
  <FullScreenPlayer />
- {isMobile && (
-   <div 
-     className={cn(
-       "fixed inset-0 bg-black pointer-events-none z-[250] transition-opacity duration-300",
-       isFullScreenPlayerOpen ? "opacity-45" : "opacity-0"
-     )} 
-   />
- )}
+ {isMobile && <motion.div className="fixed inset-0 bg-black pointer-events-none z-[250]" style={{opacity:playerScrim}} />}
  {/* Main Wrapper */}
  <div 
  className={cn(
@@ -381,8 +418,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
  {/* Sidebar (Desktop): static Apple Music style glass column on every page */}
  {hasSidebar && (
  <aside
- style={{ backgroundColor: "var(--side)" }}
- className="hidden md:flex flex-col w-[260px] h-full absolute left-0 top-0 bottom-0 z-[120] pointer-events-auto overflow-hidden am-glass am-glass-left"
+ style={{ backgroundColor: "var(--side)", width: "var(--sb-w)" }}
+ className="hidden md:flex flex-col h-full absolute left-0 top-0 bottom-0 z-[120] pointer-events-auto overflow-hidden am-glass am-glass-left"
  >
  <Sidebar />
  </aside>
@@ -399,7 +436,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       ? "fixed left-0 right-0 top-0 w-full bg-[#121214]/90 backdrop-blur-xl border-b border-white/5" 
       : isScrolled
         ? "bg-[#121214]/85 backdrop-blur-xl border-b border-white/10 shadow-lg"
-        : (pathname?.startsWith("/track/") || pathname?.startsWith("/album/") || pathname?.startsWith("/playlist/") || pathname?.startsWith("/artist/") || pathname === "/liked" || pathname?.startsWith("/liked"))
+        : (pathname?.startsWith("/track/") || pathname?.startsWith("/album/") || pathname?.startsWith("/playlist/") || pathname?.startsWith("/artist/"))
           ? "bg-transparent"
           : "bg-gradient-to-b from-[#121214]/80 to-transparent",
     )}
@@ -420,17 +457,17 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
  <main 
    ref={scrollRef} 
-   className="flex-1 overflow-x-hidden relative overflow-y-auto scroll-smooth w-full h-full" 
-   style={isMobile ? { paddingTop: 'calc(3.5rem + env(safe-area-inset-top, 0px))', WebkitOverflowScrolling: 'touch' } : { overscrollBehaviorY: 'auto' }}
+   className="flex-1 overflow-x-hidden relative overflow-y-auto scroll-smooth w-full h-full zen-scroll-content" 
+   style={isMobile ? { paddingTop: isShelfPage || pathname === "/search" ? 0 : 'calc(3.5rem + env(safe-area-inset-top, 0px))', WebkitOverflowScrolling: 'touch' } : { overscrollBehaviorY: 'auto' }}
  >
  <div 
  className={cn(
  "w-full min-h-full am-layout-transition",
  (currentTrack && !isLyricSyncPage) 
- ? (isMobile ? "pb-32" : (isPlayerMinimized ? "pb-8" : "pb-28")) 
+ ? (isMobile ? "pb-[calc(132px+env(safe-area-inset-bottom,0px))]" : (isPlayerMinimized ? "pb-8" : "pb-28")) 
  : "pb-20 sm:pb-0"
  )}
- style={{ paddingLeft: "var(--sb-w)", paddingRight: "var(--rp-w)" }}
+ style={{ paddingLeft: "var(--sb-w)", paddingRight: "var(--rp-w)", paddingBottom: isMobile ? "calc(132px + env(safe-area-inset-bottom, 0px))" : undefined }}
  >
  {children}
  </div>
@@ -461,36 +498,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
  transition={SPRING}
     id="tour-player"
     data-tour="player"
-    // Pill: sleek compact 660x66, lifted with mb-8
-    className="pointer-events-auto relative mx-auto w-[min(680px,calc(100%-1.5rem))] mb-8 rounded-full h-[66px]"
+    className="zenify-mini-shell pointer-events-auto relative mx-auto"
     >
-      <div 
-        className="absolute inset-0 pointer-events-none rounded-full overflow-hidden backdrop-blur-lg bg-black/10 border border-white/10"
-        style={{
-          boxShadow: "0 12px 28px -10px rgba(0,0,0,0.45)"
-        }}
-      >
-        <div className="absolute -inset-1">
-          <Glass
-            className="w-full h-full"
-            radius={33}
-            blur={12}
-            behind="transparent"
-            optics={{
-              chroma: 0.1,
-              domeDepth: 40,
-              edgeHighlight: 0,
-              glow: 0.12,
-              tint: 0.05,
-              frost: 12
-            }}
-          >
-            {/* Dummy element so the bare wrap glass engine measures height */}
-            <div className="w-full h-[74px]" />
-          </Glass>
-        </div>
-      </div>
-      <div className="relative z-10 w-full h-full flex items-center justify-center pointer-events-auto">
+      <div className="zenify-mini-glass" aria-hidden="true" />
+
+      <div className="relative z-10 w-full h-full">
         <PlayerBar />
       </div>
     </motion.div>
@@ -521,24 +533,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
  )}
 
  {/* Mobile Bottom Bar: uses CSS for visibility to avoid hydration gaps */}
- <motion.div 
- className={cn(
- "fixed bottom-0 left-0 right-0 z-[200] flex flex-col pointer-events-none",
- (!isMobile || isAuthPage) && "hidden"
- )}
- animate={{
- y: (isMobile && isFullScreenPlayerOpen) ? 100 : 0,
- opacity: (isMobile && isFullScreenPlayerOpen) ? 0 : 1,
- scale: (isMobile && isFullScreenPlayerOpen) ? 0.94 : 1,
- }}
- transition={SPRING}
- >
- <div className="pointer-events-auto flex flex-col items-stretch">
- {!isInfoPage && (
+ <div className={cn("fixed bottom-0 left-0 right-0 z-[200] pointer-events-none", (!isMobile || isAuthPage || isInfoPage) && "hidden")}>
  <MobileNav />
- )}
  </div>
- </motion.div>
 
  {/* Mobile Player: also root level for better z-depth */}
  {!isAuthPage && !isInfoPage && isMobile && (

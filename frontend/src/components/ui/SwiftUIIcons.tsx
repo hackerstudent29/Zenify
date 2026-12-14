@@ -19,7 +19,7 @@ export function SwiftUIPlay({ size = 20, className = "", fill = "currentColor", 
       className={className}
       {...props}
     >
-      <path d="M7 4.75v14.5c0 .85.92 1.38 1.66.95l12-7.25c.74-.46.74-1.54 0-1.99l-12-7.25c-.74-.43-1.66.1-1.66.95z" />
+      <path d="M5.4 4.95c0-1.08 1.18-1.74 2.1-1.18l12.2 7.05c.92.53.92 1.83 0 2.36L7.5 20.23c-.92.56-2.1-.1-2.1-1.18V4.95z" />
     </svg>
   );
 }
@@ -38,8 +38,8 @@ export function SwiftUIPause({ size = 20, className = "", fill = "currentColor",
       className={className}
       {...props}
     >
-      <rect x="6" y="4.5" width="3.75" height="15" rx="1.5" />
-      <rect x="14.25" y="4.5" width="3.75" height="15" rx="1.5" />
+      <rect x="5" y="3.8" width="5.2" height="16.4" rx="1.8" />
+      <rect x="13.8" y="3.8" width="5.2" height="16.4" rx="1.8" />
     </svg>
   );
 }
@@ -93,17 +93,25 @@ export function SwiftUIShuffle({ size = 20, className = "", stroke = "currentCol
       height={size}
       viewBox="0 0 24 24"
       fill="none"
-      stroke={stroke}
-      strokeWidth={2.2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
       className={className}
       {...props}
     >
-      <path d="M3 7h2.6c2 0 3.3.9 4.3 2.4l3.2 5.2c1 1.5 2.3 2.4 4.3 2.4H20" />
-      <path d="M3 17h2.6c2 0 3.3-.9 4.3-2.4l3.2-5.2c1-1.5 2.3-2.4 4.3-2.4H20" />
-      <path d="M17.2 4.4L20.2 7l-3 2.6" />
-      <path d="M17.2 14.4L20.2 17l-3 2.6" />
+      <path
+        d="M3 7.2h2.8c1.9 0 3.2.8 4.4 2.4l3.6 4.8c1.2 1.6 2.5 2.4 4.4 2.4H19"
+        stroke={stroke}
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M3 16.8h2.8c1.9 0 3.2-.8 4.4-2.4l3.6-4.8c1.2-1.6 2.5-2.4 4.4-2.4H19"
+        stroke={stroke}
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path d="M17.2 4.3L21.3 7.2l-4.1 2.9V4.3z" fill={stroke} />
+      <path d="M17.2 13.9L21.3 16.8l-4.1 2.9v-5.8z" fill={stroke} />
     </svg>
   );
 }
@@ -193,22 +201,39 @@ export const SFQueue = SwiftUIQueue;
 /**
  * Apple Music Swift UI (SF Symbols) Lyrics: `quote.bubble`
  */
-export function SwiftUILyrics({ size = 20, className = "", stroke = "currentColor", ...props }: IconProps & { stroke?: string }) {
+export function SwiftUILyrics({ size = 20, filled = false, className = "", stroke = "currentColor", ...props }: IconProps & { stroke?: string; filled?: boolean }) {
+  const maskId = React.useId();
+  if (filled) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill={stroke} className={className} {...props}>
+        <defs>
+          <mask id={maskId}>
+            <rect width="24" height="24" fill="white" />
+            <path
+              d="M7.4 8h3.5v3.2c0 2-1.1 3.2-3 3.7l-.6-1.2c1.1-.4 1.5-1 1.5-1.8H7.4V8Zm5.8 0h3.5v3.2c0 2-1.1 3.2-3 3.7l-.6-1.2c1.1-.4 1.5-1 1.5-1.8h-1.4V8Z"
+              fill="black"
+            />
+          </mask>
+        </defs>
+        <path
+          d="M5.5 3.8h13a3.1 3.1 0 0 1 3.1 3.1v8a3.1 3.1 0 0 1-3.1 3.1h-5.8L8 21.4V18H5.5a3.1 3.1 0 0 1-3.1-3.1v-8a3.1 3.1 0 0 1 3.1-3.1Z"
+          mask={`url(#${maskId})`}
+        />
+      </svg>
+    );
+  }
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke={stroke}
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      {...props}
-    >
-      <path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" />
-      <path d="M8 9h8M8 12.5h5" />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} {...props}>
+      <path
+        d="M5.5 3.8h13a3.1 3.1 0 0 1 3.1 3.1v8a3.1 3.1 0 0 1-3.1 3.1h-5.8L8 21.4V18H5.5a3.1 3.1 0 0 1-3.1-3.1v-8a3.1 3.1 0 0 1 3.1-3.1Z"
+        stroke={stroke}
+        strokeWidth={1.9}
+        strokeLinejoin="round"
+      />
+      <path
+        d="M7.4 8h3.5v3.2c0 2-1.1 3.2-3 3.7l-.6-1.2c1.1-.4 1.5-1 1.5-1.8H7.4V8Zm5.8 0h3.5v3.2c0 2-1.1 3.2-3 3.7l-.6-1.2c1.1-.4 1.5-1 1.5-1.8h-1.4V8Z"
+        fill={stroke}
+      />
     </svg>
   );
 }
@@ -734,6 +759,90 @@ export function SFAppleHistory({ size = 24, className = "", ...props }: IconProp
       <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
       <path d="M3 3v5h5" />
       <path d="M12 7v5l3 3" />
+    </svg>
+  );
+}
+
+export function SFStar({ size = 18, filled = false, className = "", ...props }: IconProps & { filled?: boolean }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth={filled ? 0 : 1.9} strokeLinecap="round" strokeLinejoin="round" className={className} {...props}>
+      <path d="M12 2.75l2.74 5.56 6.13.89-4.44 4.32 1.05 6.11L12 16.75l-5.48 2.88 1.05-6.11-4.44-4.32 6.13-.89L12 2.75z" />
+    </svg>
+  );
+}
+
+/* Native Zenify Mobile App Dock Glyphs (exact apple_glass.dart / reference_music_dock.dart geometry) */
+export function MobileHomeIcon({ size = 20, className = "", fill: _f, fillOpacity: _fo, strokeWidth: _sw, ...props }: IconProps & { fillOpacity?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className} {...props}>
+      <path fillRule="evenodd" d="M3.07 12Q3.07 11.73 3.5 11.35L11.45 4.82Q12 4.37 12.55 4.82L20.5 11.35Q20.93 11.73 20.93 12V21.65Q20.93 22.8 19.78 22.8H4.22Q3.07 22.8 3.07 21.65ZM9.33 22.8V16.27Q9.33 15.87 9.73 15.87H14.28Q14.68 15.87 14.68 16.27V22.8Z" />
+    </svg>
+  );
+}
+
+export function MobileNewIcon({ size = 20, className = "", fill: _f, fillOpacity: _fo, strokeWidth: _sw, ...props }: IconProps & { fillOpacity?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className} {...props}>
+      {[3.8, 12.7].flatMap((x) =>
+        [5.15, 14.1].map((y) => (
+          <rect key={`${x}-${y}`} x={x} y={y} width="7.5" height="7.5" rx="1.67" />
+        ))
+      )}
+    </svg>
+  );
+}
+
+export function MobileRadioIcon({ size = 20, className = "", fill: _f, fillOpacity: _fo, strokeWidth: _sw, ...props }: IconProps & { fillOpacity?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className} {...props}>
+      <circle cx="12" cy="13.149" r="1.577" />
+      {[4.204, 7.399, 10.662].flatMap((r) =>
+        [0, Math.PI].map((a) => {
+          const h = (45.7 * Math.PI) / 180;
+          return (
+            <path
+              key={`${r}-${a}`}
+              d={`M${12 + r * Math.cos(a - h)} ${13.149 + r * Math.sin(a - h)} A${r} ${r} 0 0 1 ${12 + r * Math.cos(a + h)} ${13.149 + r * Math.sin(a + h)}`}
+              stroke="currentColor"
+              strokeWidth="1.618"
+              strokeLinecap="round"
+              fill="none"
+            />
+          );
+        })
+      )}
+    </svg>
+  );
+}
+
+export function MobileLibraryIcon({ size = 20, className = "", fill: _f, fillOpacity: _fo, strokeWidth: _sw, ...props }: IconProps & { fillOpacity?: number }) {
+  const maskId = React.useId();
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className} {...props}>
+      <defs>
+        <mask id={maskId}>
+          <rect width="24" height="24" fill="white" />
+          <g fill="black">
+            <path d="M9.87 11.35L14.82 9.85V12.2L14.08 12.46L10.58 13.62Z" />
+            <rect x="9.87" y="11.35" width=".71" height="6.44" />
+            <rect x="14.08" y="10.2" width=".74" height="6.19" />
+            <ellipse cx="9.21" cy="18.05" rx="1.45" ry="1.1" transform="rotate(-30 9.21 18.05)" />
+            <ellipse cx="13.45" cy="16.65" rx="1.45" ry="1.1" transform="rotate(-30 13.45 16.65)" />
+          </g>
+        </mask>
+      </defs>
+      <rect x="8.17" y="2" width="7.64" height="1.08" rx=".8" />
+      <rect x="6.43" y="4.24" width="11.14" height="1.39" rx="1" />
+      <rect x="4.54" y="6.91" width="14.92" height="15.09" rx="2.55" mask={`url(#${maskId})`} />
+    </svg>
+  );
+}
+
+export function MobileSearchIcon({ size = 20, className = "", fill: _f, fillOpacity: _fo, strokeWidth: _sw, ...props }: IconProps & { fillOpacity?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} {...props}>
+      <circle cx="10.454" cy="11.547" r="6.019" stroke="currentColor" strokeWidth="1.555" />
+      <path d="M15.118 16.212L19.242 20.336" stroke="currentColor" strokeWidth="2.319" strokeLinecap="round" />
     </svg>
   );
 }

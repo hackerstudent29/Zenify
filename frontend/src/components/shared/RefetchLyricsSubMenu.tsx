@@ -31,7 +31,7 @@ export function RefetchLyricsSubMenu({
     <DropdownMenuSub>
       <DropdownMenuSubTrigger className={className || "flex cursor-pointer select-none items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium outline-none transition-all hover:bg-white/10 hover:text-white"}>
         <FileText size={14} className="text-brand opacity-70" />
-        <span>Refetch Lyrics</span>
+        <span>Lyrics Source</span>
       </DropdownMenuSubTrigger>
       <DropdownMenuPortal>
         <DropdownMenuSubContent className="min-w-[230px] bg-zinc-900/95 backdrop-blur-2xl border border-white/10 shadow-2xl rounded-2xl p-1.5 z-[9999]">
@@ -67,7 +67,7 @@ export function getRefetchLyricsAnimatedMenuItem(
   return {
     id: "refetch-lyrics",
     icon: <FileText size={14} className="opacity-70 text-brand" />,
-    label: "Refetch Lyrics",
+    label: "Lyrics Source",
     subMenu: LYRICS_PROVIDERS.map((provider) => ({
       id: `lyrics-${provider.id}`,
       icon: <span className="text-xs">{provider.icon}</span>,

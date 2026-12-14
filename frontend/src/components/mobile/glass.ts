@@ -2,24 +2,27 @@ import type { CSSProperties } from "react";
 
 /**
  * Apple "liquid glass" tokens — crystal-clear optical glass with real refractions.
- * High transparency and 14px blur allow underlying artwork and content to vividly shine through.
+ * High transparency and blur allow underlying artwork and content to vividly shine through.
+ * Inspired by Flutter player_shell.dart glass morphism design.
  */
-export const GLASS_BLUR = "blur(14px) saturate(190%)";
+export const GLASS_BLUR = "blur(16px) saturate(200%)";
 
 // Crystal-clear liquid glass tint: ultra-thin top specular sheen over transparent smoky body
+// Enhanced with Flutter-inspired depth and luminosity
 const GLASS_BG =
-  "linear-gradient(180deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.01) 100%), rgba(20,20,24,0.16)";
+  "linear-gradient(180deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.02) 100%), rgba(18,18,20,0.18)";
 
 // Specular rim light: crisp top lit edge, subtle lateral highlights, soft inner ambient glow
+// Flutter-inspired enhanced rim lighting for depth perception
 const GLASS_RIM = [
-  "inset 0 1px 0.5px rgba(255,255,255,0.36)",
-  "inset 0 -0.5px 0 rgba(255,255,255,0.05)",
-  "inset 0.5px 0 0 rgba(255,255,255,0.08)",
-  "inset -0.5px 0 0 rgba(255,255,255,0.08)",
-  "inset 0 0 12px rgba(255,255,255,0.03)",
+  "inset 0 1px 0.5px rgba(255,255,255,0.40)",
+  "inset 0 -0.5px 0 rgba(255,255,255,0.06)",
+  "inset 0.5px 0 0 rgba(255,255,255,0.10)",
+  "inset -0.5px 0 0 rgba(255,255,255,0.10)",
+  "inset 0 0 14px rgba(255,255,255,0.04)",
 ].join(", ");
 
-export const GLASS_DROP = "0 8px 24px rgba(0,0,0,0.30), 0 2px 6px rgba(0,0,0,0.18)";
+export const GLASS_DROP = "0 10px 32px rgba(0,0,0,0.35), 0 3px 8px rgba(0,0,0,0.20)";
 
 /** Glass without the outer shadow (used where the shadow is drawn by a separate layer) */
 export const glassInset: CSSProperties = {

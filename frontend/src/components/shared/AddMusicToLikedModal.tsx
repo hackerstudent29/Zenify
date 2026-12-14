@@ -1,5 +1,6 @@
 "use client";
 
+import { likedTrackIdsFor } from "@/lib/likedTrackIds";
 import React, { useState, useEffect } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Search, Music2, Loader2, X } from "lucide-react";
@@ -38,7 +39,7 @@ export function AddMusicToLikedModal({ open, onOpenChange }: AddMusicToLikedModa
     queryFn: async () => {
       const res = await api.get("tracks/liked");
       const arr = Array.isArray(res.data) ? res.data : res.data?.items || [];
-      return arr.map((t: any) => t.id);
+      return likedTrackIdsFor(arr);
     },
     enabled: open,
   });
@@ -75,7 +76,7 @@ export function AddMusicToLikedModal({ open, onOpenChange }: AddMusicToLikedModa
   const toggleLikeMutation = useMutation({
     mutationFn: async (trackId: string) => {
       setTogglingTrackId(trackId);
-      const res = await api.post(`/tracks/${trackId}/like`);
+      const res = await api.post(`/tracks/${encodeURIComponent(String(trackId))}/like`);
       return res.data;
     },
     onMutate: async (trackId: string) => {

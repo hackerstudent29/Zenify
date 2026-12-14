@@ -1,33 +1,44 @@
-import { SEO } from "@/components/shared/SEO";
 "use client";
 
-import { Construction, ArrowLeft } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { useRouter } from "next/navigation";
+import React from "react";
+import { useQuery } from "@tanstack/react-query";
+import api from "@/lib/api";
+import { SEO } from "@/components/shared/SEO";
+import { LibrarySongs } from "@/components/shared/LibrarySongs";
+import "@/components/shared/library.css";
+import { likedTrackIdsFor } from "@/lib/likedTrackIds";
+import { useAuthStore } from "@/store/authStore";
 
-export default function PlaceholderPage() {
- const router = useRouter();
+export default function HistoryPage() {
+  const { user, isAuthenticated } = useAuthStore();
 
- return (
- <div className="flex flex-col items-center justify-center h-[80vh] gap-6 px-6 text-center">
+  const { data: tracks = [], isLoading } = useQuery({
+    queryKey: ["web-history", user?.id],
+    queryFn: async () => {
+      try {
+        const res = await api.get("/me/history?limit=100");
+        return Array.isArray(res.data) ? res.data : res.data?.items || res.data?.tracks || [];
+      } catch {
+        return [];
+      }
+    },
+    enabled: !!isAuthenticated,
+    staleTime: 60 * 1000,
+  });
+
+  return (
+    <div className="min-h-screen px-4 sm:px-8 md:px-10 pt-8 pb-28 text-white">
       <SEO title="Listening History – Zenify" noindex={true} path="/history" />
- <div className="w-16 h-16 rounded-2xl bg-violet-500/10 border border-violet-500/20 flex items-center justify-center">
- <Construction className="text-violet-500 w-8 h-8" />
- </div>
- <div className="space-y-2">
- <h2 className="text-lg font-bold text-white uppercase tracking-widest">Under Construction</h2>
- <p className="text-xs text-white/40 max-w-xs leading-relaxed uppercase tracking-wider font-bold">
- The Archive is currently expanding. This sector will be online shortly.
- </p>
- </div>
- <Button
- variant="outline"
- onClick={() => router.push('/')}
- className="rounded-full px-8 bg-white/5 border-white/10 hover:bg-white/10 group"
- >
- <ArrowLeft className="w-4 h-4 mr-2 group-hover:-translate-x-1 transition-transform" />
- Return to Command
- </Button>
- </div>
- );
+      <h1 className="music-page-title mb-6 text-[#ededed]">Recently Played</h1>
+      {isLoading ? (
+        <div className="space-y-2">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <div key={i} className="h-14 w-full rounded-lg zen-skeleton" />
+          ))}
+        </div>
+      ) : (
+        <LibrarySongs tracks={tracks} likedIds={likedTrackIdsFor(tracks)} />
+      )}
+    </div>
+  );
 }

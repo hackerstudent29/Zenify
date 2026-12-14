@@ -10,6 +10,7 @@
  *    so they stay smooth even while the main thread is busy (lyrics, queries, re-renders).
  */
 
+import { likedTrackIdsFor } from "@/lib/likedTrackIds";
 import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, type HTMLMotionProps } from "framer-motion";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -29,7 +30,7 @@ export const SPRING_BOUNCE = { type: "spring", stiffness: 520, damping: 18, mass
 export const SHEET_SPRING = { type: "spring", stiffness: 380, damping: 38, mass: 0.85 } as const;
 export const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
 export const FONT_STACK =
-  '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Inter, system-ui, sans-serif';
+  'var(--font-ui)';
 
 /** Drop-in motion props for queue / Studio FX / any floating panel, so they open & close like the player. */
 export const panelMotion = {
@@ -79,11 +80,11 @@ export function PlayerStyles() {
 export type IconProps = { size?: number; className?: string };
 
 export const SFShuffle = ({ size = 16, className }: IconProps) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" className={className}>
-    <path d="M3 7h2.6c2 0 3.3.9 4.3 2.4l3.2 5.2c1 1.5 2.3 2.4 4.3 2.4H20" />
-    <path d="M3 17h2.6c2 0 3.3-.9 4.3-2.4l3.2-5.2c1-1.5 2.3-2.4 4.3-2.4H20" />
-    <path d="M17.2 4.4L20.2 7l-3 2.6" />
-    <path d="M17.2 14.4L20.2 17l-3 2.6" />
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className}>
+    <path d="M3 7.2h2.8c1.9 0 3.2.8 4.4 2.4l3.6 4.8c1.2 1.6 2.5 2.4 4.4 2.4H19" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M3 16.8h2.8c1.9 0 3.2-.8 4.4-2.4l3.6-4.8c1.2-1.6 2.5-2.4 4.4-2.4H19" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M17.2 4.3L21.3 7.2l-4.1 2.9V4.3z" fill="currentColor" />
+    <path d="M17.2 13.9L21.3 16.8l-4.1 2.9v-5.8z" fill="currentColor" />
   </svg>
 );
 
@@ -102,18 +103,35 @@ export const SFHeart = ({ size = 15, filled, className }: IconProps & { filled?:
   </svg>
 );
 
-export const SFLyrics = ({ size = 15, className }: IconProps) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className}>
-    <path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" />
-    <path d="M8 9h8M8 12.5h5" />
-  </svg>
-);
+export const SFLyrics = ({ size = 15, filled = false, className }: IconProps & { filled?: boolean }) => {
+  const maskId = React.useId();
+  if (filled) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className}>
+        <defs>
+          <mask id={maskId}>
+            <rect width="24" height="24" fill="white" />
+            <path d="M7.4 8h3.5v3.2c0 2-1.1 3.2-3 3.7l-.6-1.2c1.1-.4 1.5-1 1.5-1.8H7.4V8Zm5.8 0h3.5v3.2c0 2-1.1 3.2-3 3.7l-.6-1.2c1.1-.4 1.5-1 1.5-1.8h-1.4V8Z" fill="black" />
+          </mask>
+        </defs>
+        <path d="M5.5 3.8h13a3.1 3.1 0 0 1 3.1 3.1v8a3.1 3.1 0 0 1-3.1 3.1h-5.8L8 21.4V18H5.5a3.1 3.1 0 0 1-3.1-3.1v-8a3.1 3.1 0 0 1 3.1-3.1Z" mask={`url(#${maskId})`} />
+      </svg>
+    );
+  }
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className}>
+      <path d="M5.5 3.8h13a3.1 3.1 0 0 1 3.1 3.1v8a3.1 3.1 0 0 1-3.1 3.1h-5.8L8 21.4V18H5.5a3.1 3.1 0 0 1-3.1-3.1v-8a3.1 3.1 0 0 1 3.1-3.1Z" stroke="currentColor" strokeWidth={1.9} strokeLinejoin="round" />
+      <path d="M7.4 8h3.5v3.2c0 2-1.1 3.2-3 3.7l-.6-1.2c1.1-.4 1.5-1 1.5-1.8H7.4V8Zm5.8 0h3.5v3.2c0 2-1.1 3.2-3 3.7l-.6-1.2c1.1-.4 1.5-1 1.5-1.8h-1.4V8Z" fill="currentColor" />
+    </svg>
+  );
+};
 
 export const SFFx = ({ size = 15, className }: IconProps) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className={className}>
-    <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
-    <circle cx="15" cy="7" r="2" />
-    <circle cx="9" cy="17" r="2" />
+    <path d="M3 6h9M16 6h5M3 12h4M11 12h10M3 18h12M19 18h2" />
+    <circle cx="14" cy="6" r="1.9" />
+    <circle cx="9" cy="12" r="1.9" />
+    <circle cx="17" cy="18" r="1.9" />
   </svg>
 );
 
@@ -162,7 +180,7 @@ export const SpringButton = React.forwardRef<HTMLButtonElement, HTMLMotionProps<
 });
 
 const INACTIVE = "text-white/65 hover:text-white";
-const ACTIVE = "text-brand";
+const ACTIVE = "text-white";
 
 /** macOS-style toggle: rounded plate that fills when on, icon pops on change. */
 export function PlateButton({
@@ -176,8 +194,8 @@ export function PlateButton({
     <SpringButton
       style={{ width: size, height: size }}
       className={cn(
-        "rounded-[9px] transition-[background-color,color] duration-300",
-        active ? "bg-white/[0.16] " + ACTIVE : "bg-transparent " + INACTIVE,
+        "rounded-[10px] transition-[background-color,color] duration-300",
+        active ? "bg-white/[0.18] " + ACTIVE : "bg-transparent " + INACTIVE,
         className
       )}
       {...props}
@@ -438,7 +456,7 @@ export function useTrackLike(trackId?: string, trackData?: any) {
       try {
         const res = await api.get("tracks/liked");
         const arr = Array.isArray(res.data) ? res.data : res.data?.items || [];
-        return arr.map((t: any) => t.id) as string[];
+        return likedTrackIdsFor(arr);
       } catch {
         return [] as string[];
       }
@@ -451,7 +469,7 @@ export function useTrackLike(trackId?: string, trackData?: any) {
     mutationFn: async (id: string) => {
       const activeTrack = trackData || usePlayerStore.getState().currentTrack;
       const payload = activeTrack?.id === id ? activeTrack : undefined;
-      const res = await api.post(`tracks/${id}/like`, payload);
+      const res = await api.post(`tracks/${encodeURIComponent(String(id))}/like`, payload);
       if (res.data?.trackId && res.data.trackId !== id) {
         usePlayerStore.setState((s) => ({
           currentTrack: s.currentTrack && s.currentTrack.id === id ? { ...s.currentTrack, id: res.data.trackId } : s.currentTrack,

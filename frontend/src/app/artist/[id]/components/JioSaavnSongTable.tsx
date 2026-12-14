@@ -30,6 +30,7 @@
 
 
 
+import { likedTrackIdsFor } from "@/lib/likedTrackIds";
 import React, { useMemo, useState } from "react";
 
 import Link from "next/link";
@@ -216,7 +217,7 @@ export function JioSaavnSongTable({
 
         const arr = Array.isArray(res.data) ? res.data : res.data?.items || [];
 
-        return arr.map((t: any) => t.id) as string[];
+        return likedTrackIdsFor(arr);
 
       } catch {
 
@@ -272,7 +273,7 @@ export function JioSaavnSongTable({
 
     try {
 
-      await api.post(`tracks/${trackId}/like`, track);
+      await api.post(`tracks/${encodeURIComponent(String(trackId))}/like`, track);
 
       queryClient.invalidateQueries({ queryKey: ["liked-track-ids"] });
 

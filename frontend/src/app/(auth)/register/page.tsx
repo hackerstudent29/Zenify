@@ -19,7 +19,7 @@ export default function RegisterPage() {
       <main
         style={{
           fontFamily:
-            '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Inter, system-ui, sans-serif',
+            'var(--font-ui)',
         }}
         className="flex min-h-screen w-full flex-col items-center justify-center gap-5 bg-black antialiased"
       >

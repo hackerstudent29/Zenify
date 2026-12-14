@@ -13,6 +13,9 @@ export interface LyricsLine {
   words?: LyricsWord[];
   isBackground?: boolean;
   agent?: string;
+  groupId?: string;
+  translation?: string;
+  romanization?: string;
 }
 
 export interface LyricsDoc {
@@ -25,6 +28,7 @@ export interface LyricsDoc {
   providerId: string;
   providerRef?: string;
   lines: LyricsLine[];
+  credits?: string[];
 }
 
 export interface TrackMetadataQuery {

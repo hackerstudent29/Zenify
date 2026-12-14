@@ -19,7 +19,6 @@
     <title>Zenify Android FAQ | Installation, Offline Music and Lyrics</title>
     <meta name="title" content="Zenify Android FAQ | Installation, Offline Music and Lyrics" />
     <meta name="description" content="Find out how to install the Zenify APK, listen offline, use synced lyrics, discover regional charts, and join listening rooms on Android." />
-    <meta name="keywords" content="zenify, listenzenify, free music player, ad-free music streaming, sound atlas, world music map, 177 countries music discovery, synced lyrics 50 languages, 20 dj crossfade styles, 8d spatial audio, studio 3-band equalizer, 4k music video theater, room together live listening, offline music video download, pure oled android music apk, replay listening insights, spotify alternative, local flac mp3 player" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="author" content="Ram Prasath (hackerstudent29)" />
     <meta name="application-name" content="Zenify" />
@@ -50,7 +49,7 @@
     <meta name="google-site-verification" content="google66ee582c33341a73" />
     <meta name="google-site-verification" content="66ee582c33341a73" />
 
-    <!-- Performance preconnects (Fonts are bundled locally via @fontsource) -->
+    <!-- Performance preconnects (Fonts are installed locally) -->
     <link rel="preconnect" href="https://va.vercel-scripts.com" crossorigin />
     <link rel="dns-prefetch" href="https://va.vercel-scripts.com" />
     
@@ -149,19 +148,19 @@
     </script>
     <style>
       :root {
-        --font-inter: 'Inter', system-ui, -apple-system, sans-serif;
-        --font-outfit: 'Outfit', sans-serif;
-        --font-cormorant: 'Cormorant Garamond', serif;
+        --font-inter: var(--font-ui);
+        --font-outfit: var(--font-ui);
+        --font-cormorant: var(--font-ui);
       }
     </style>
-    <script type="module" crossorigin src="/assets/index-lmZ9rb-6.js"></script>
-    <link rel="modulepreload" crossorigin href="/assets/vendor-react-BSJZGD4W.js">
-    <link rel="modulepreload" crossorigin href="/assets/vendor-query-D0_C-AvG.js">
-    <link rel="modulepreload" crossorigin href="/assets/vendor-utils-D2AYE0BC.js">
-    <link rel="modulepreload" crossorigin href="/assets/vendor-motion-BW_l_FOL.js">
-    <link rel="modulepreload" crossorigin href="/assets/vendor-icons-rIqiKC4P.js">
-    <link rel="modulepreload" crossorigin href="/assets/vendor-radix-DwbicRAt.js">
-    <link rel="stylesheet" crossorigin href="/assets/index-DxCqX7zW.css">
+    <script type="module" crossorigin src="/assets/index-Ddbb38_x.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/vendor-react-Dami6Kc9.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-query-BkxCLrKB.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-utils-BsAORXz8.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-motion-Cy5qX5yv.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-icons-D2WgHZX_.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-radix-BSvAa_kj.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-DQLeldS7.css">
   <link rel="manifest" href="/manifest.webmanifest">  <link rel="canonical" href="https://listenzenify.vercel.app/faq" />
   
     <meta property="og:site_name" content="Zenify" />
@@ -186,7 +185,7 @@
     <meta name="twitter:image" content="https://listenzenify.vercel.app/og-image.png" />
   
   </head>
-  <body class="bg-background text-foreground h-screen flex flex-col overflow-hidden font-sans font-semibold antialiased">
+  <body class="bg-background text-foreground h-screen flex flex-col overflow-hidden font-sans font-normal antialiased">
     <div id="root" class="h-full w-full flex flex-col">
       <script type="application/ld+json">
 {
@@ -209,7 +208,7 @@
           "name": "What is Zenify?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Zenify (v1.11.23) is a free, ad-free global music and music video streaming platform built for Web, PWA, and Android. Created by Ram Prasath (hackerstudent29 / Zendrum), it delivers 320kbps full-length audio, sub-second synced lyrics in 50+ languages, an interactive 177-country Sound Atlas, Studio FX DSP, 20 DJ crossfade styles, 16:9 4K Video Theater, and real-time Room Together sessions."
+            "text": "Zenify (v1.11.24) is a free, ad-free global music and music video streaming platform built for Web, PWA, and Android. Created by Ram Prasath (hackerstudent29 / Zendrum), it delivers 320kbps full-length audio, sub-second synced lyrics in 50+ languages, an interactive 177-country Sound Atlas, Studio FX DSP, 20 DJ crossfade styles, 16:9 4K Video Theater, and real-time Room Together sessions."
           }
         },
         {
@@ -217,7 +216,7 @@
           "name": "How can I listen to music on Zenify for free?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Stream full-length 320kbps music directly in any browser at https://listenzenify.vercel.app or install the native Android APK (v1.11.23, Build 2037) with zero ads, zero paywalls, and zero subscription fees."
+            "text": "Stream full-length 320kbps music directly in any browser at https://listenzenify.vercel.app or install the native Android APK (v1.11.24, Build 2038) with zero ads, zero paywalls, and zero subscription fees."
           }
         },
         {
@@ -278,7 +277,7 @@
         },
         {
           "@type": "Question",
-          "name": "Which platforms and devices support Zenify v1.11.23?",
+          "name": "Which platforms and devices support Zenify v1.11.24?",
           "acceptedAnswer": {
             "@type": "Answer",
             "text": "Zenify has a native Android app distributed as ARM64 and Universal APKs. The project also provides a separate web player."
@@ -308,7 +307,7 @@
 </script>
       <main class="px-6 py-16 max-w-4xl mx-auto text-zinc-200">
         <h1 class="text-3xl font-black text-white mb-4">Zenify Features & FAQ</h1>
-        <p class="text-zinc-400 mb-8 leading-relaxed">Everything you need to know about Zenify v1.11.23 global ad-free music and video streaming, Sound Atlas (177 countries), 20 DJ crossfades, Studio FX DSP, synced lyrics in 50+ languages, and private local playback.</p>
+        <p class="text-zinc-400 mb-8 leading-relaxed">Everything you need to know about Zenify v1.11.24 global ad-free music and video streaming, Sound Atlas (177 countries), 20 DJ crossfades, Studio FX DSP, synced lyrics in 50+ languages, and private local playback.</p>
         <div class="space-y-6">
           <article class="border-b border-white/5 pb-5 last:border-b-0">
             <h2 class="text-base font-semibold text-white mb-2">How do I install Zenify on Android?</h2>
@@ -316,11 +315,11 @@
           </article>
           <article class="border-b border-white/5 pb-5 last:border-b-0">
             <h2 class="text-base font-semibold text-white mb-2">What is Zenify?</h2>
-            <p class="text-xs sm:text-sm text-zinc-400 leading-relaxed">Zenify (v1.11.23) is a free, ad-free global music and music video streaming platform built for Web, PWA, and Android. Created by Ram Prasath (hackerstudent29 / Zendrum), it delivers 320kbps full-length audio, sub-second synced lyrics in 50+ languages, an interactive 177-country Sound Atlas, Studio FX DSP, 20 DJ crossfade styles, 16:9 4K Video Theater, and real-time Room Together sessions.</p>
+            <p class="text-xs sm:text-sm text-zinc-400 leading-relaxed">Zenify (v1.11.24) is a free, ad-free global music and music video streaming platform built for Web, PWA, and Android. Created by Ram Prasath (hackerstudent29 / Zendrum), it delivers 320kbps full-length audio, sub-second synced lyrics in 50+ languages, an interactive 177-country Sound Atlas, Studio FX DSP, 20 DJ crossfade styles, 16:9 4K Video Theater, and real-time Room Together sessions.</p>
           </article>
           <article class="border-b border-white/5 pb-5 last:border-b-0">
             <h2 class="text-base font-semibold text-white mb-2">How can I listen to music on Zenify for free?</h2>
-            <p class="text-xs sm:text-sm text-zinc-400 leading-relaxed">Stream full-length 320kbps music directly in any browser at https://listenzenify.vercel.app or install the native Android APK (v1.11.23, Build 2037) with zero ads, zero paywalls, and zero subscription fees.</p>
+            <p class="text-xs sm:text-sm text-zinc-400 leading-relaxed">Stream full-length 320kbps music directly in any browser at https://listenzenify.vercel.app or install the native Android APK (v1.11.24, Build 2038) with zero ads, zero paywalls, and zero subscription fees.</p>
           </article>
           <article class="border-b border-white/5 pb-5 last:border-b-0">
             <h2 class="text-base font-semibold text-white mb-2">How does Zenify's Sound Atlas global music discovery work?</h2>
@@ -351,11 +350,11 @@
             <p class="text-xs sm:text-sm text-zinc-400 leading-relaxed">Yes. Zenify includes an in-browser Local Audio Scanner that parses ID3 tags for MP3, FLAC, WAV, and AAC files completely on your device with 100% privacy and full EQ/8D Studio FX support.</p>
           </article>
           <article class="border-b border-white/5 pb-5 last:border-b-0">
-            <h2 class="text-base font-semibold text-white mb-2">Which platforms and devices support Zenify v1.11.23?</h2>
+            <h2 class="text-base font-semibold text-white mb-2">Which platforms and devices support Zenify v1.11.24?</h2>
             <p class="text-xs sm:text-sm text-zinc-400 leading-relaxed">Zenify has a native Android app distributed as ARM64 and Universal APKs. The project also provides a separate web player.</p>
           </article>
         </div>
       </main>
-    </div>
+    </div>
   </body>
 </html>

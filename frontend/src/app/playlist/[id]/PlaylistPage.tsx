@@ -5,30 +5,19 @@ import { SEO } from "@/components/shared/SEO";
 import React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
-import { Track, usePlayerStore } from "@/store/player";
-import { Play, Trash2, Clock, Music, Plus, Pause, Shuffle, User, Share2, Download, Edit2, ArrowLeft, Check, Mic, RefreshCw, ListPlus } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { usePlayerStore } from "@/store/player";
+import { Play, Trash2, Plus, Share2, Edit2, ListPlus } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
 import { useUIStore } from "@/store/ui";
+import { LibrarySongs } from "@/components/shared/LibrarySongs";
+import { likedTrackIdsFor } from "@/lib/likedTrackIds";
+import "@/components/shared/library.css";
 import { TrackActionsDropdown } from "@/components/shared/TrackActionsDropdown";
-import { SwiftUIEllipsis } from "@/components/ui/SwiftUIIcons";
-import { cn, getMediaUrl, getTrackCover, formatDisplayTitle, formatArtists, getArtistTarget } from "@/lib/utils";
-import { MarqueeText } from "@/components/shared/MarqueeText";
-import { useAlbumColor } from "@/hooks/useAlbumColor";
 import { UniversalMediaCover } from "@/components/shared/UniversalMediaCover";
-import { useRefetchAudio } from "@/hooks/useRefetchAudio";
-import { useRefetchLyrics } from "@/hooks/useRefetchLyrics";
-import { RefetchLyricsSubMenu } from "@/components/shared/RefetchLyricsSubMenu";
 import { EditPlaylistCoverModal } from "@/components/shared/EditPlaylistCoverModal";
 import { AddSongsToPlaylistModal } from "@/components/shared/AddSongsToPlaylistModal";
-import { ArtistLinks } from "@/components/shared/ArtistLinks";
-import { MediaActionButtons } from "@/components/shared/MediaActionButtons";
-import { Equalizer } from "@/components/ui/Equalizer";
 
-import { motion } from "framer-motion";
-import { DynamicBackground } from "@/components/shared/DynamicBackground";
-import { applyArtworkTheme, resetArtworkTheme, extractArtworkAverageColor } from "@/lib/theme";
 
 interface Playlist {
  id: string;
@@ -46,7 +35,6 @@ export default function PlaylistDetailPage() {
  const queryClient = useQueryClient();
  const { setQueue, setTrack, isShuffled, toggleShuffle, currentTrack, isPlaying, togglePlay } = usePlayerStore();
  const { user, isAuthenticated } = useAuthStore();
- const { openDownloadModal, isFullScreenPlayerOpen } = useUIStore();
 
   const [isAddSongsModalOpen, setIsAddSongsModalOpen] = React.useState(false);
   const [toast, setToast] = React.useState<{ msg: string; type: 'success' | 'error' } | null>(null);
@@ -57,9 +45,6 @@ export default function PlaylistDetailPage() {
   };
 
   const playlistId = params?.id ? (Array.isArray(params.id) ? params.id[0] : params.id) : '';
- const openAddToPlaylistModal = useUIStore(s => s.openAddToPlaylistModal);
- const { refetchTrackAudio, isRefetching } = useRefetchAudio();
-  const { refetchTrackLyrics } = useRefetchLyrics();
 
  
 
@@ -75,44 +60,6 @@ export default function PlaylistDetailPage() {
  const isPlaylistActive = playlist?.tracks?.some((t: any) => (t.track || t).id === currentTrack?.id);
   const isPlaylistCurrentlyPlaying = isPlaylistActive && isPlaying;
 
-   const setPageCoverUrl = useUIStore(s => s.setPageCoverUrl);
-  const setPageCovers = useUIStore(s => s.setPageCovers);
-
-  React.useEffect(() => {
-    if (!playlist) return;
-
-    let singleCover: string | null = null;
-    if (playlist.coverUrl && !playlist.coverUrl.startsWith("gradient:")) {
-      singleCover = playlist.coverUrl;
-    } else if (playlist.tracks && Array.isArray(playlist.tracks)) {
-      for (const item of playlist.tracks) {
-        const trackObj = item.track || item;
-        if (trackObj?.coverUrl) {
-          singleCover = trackObj.coverUrl;
-          break;
-        }
-      }
-    }
-
-    if (singleCover) {
-      const resolvedCover = getMediaUrl(singleCover) || singleCover;
-      setPageCoverUrl(resolvedCover);
-    }
-
-    const covers = playlist.tracks?.slice(0, 4).map((item: any) => {
-      const t = item.track || item;
-      return t?.coverUrl ? (getMediaUrl(t.coverUrl) || t.coverUrl) : null;
-    }).filter(Boolean);
-    if (covers && covers.length > 0) {
-      setPageCovers(covers);
-    }
-
-    return () => {
-      setPageCoverUrl(null);
-      setPageCovers(null);
-    };
-  }, [playlist?.coverUrl, playlist?.tracks, setPageCoverUrl, setPageCovers]);
-
  const deletePlaylistMutation = useMutation({
  mutationFn: async () => {
  await api.delete(`/playlists/${playlistId}`);
@@ -120,7 +67,7 @@ export default function PlaylistDetailPage() {
  onSuccess: () => {
  queryClient.invalidateQueries({ queryKey: ['my-playlists'] });
  showToast("Playlist deleted", "success");
- router.push('/library');
+ router.push('/playlists');
  }
  });
 
@@ -149,10 +96,10 @@ export default function PlaylistDetailPage() {
  const handlePlayPlaylist = () => {
  if (!playlist || !playlist.tracks || playlist.tracks.length === 0) return;
  const tracks = (playlist.tracks || []).map((t: any) => t.track || t);
- // Set queue and play first
+ if (isPlaylistActive) { togglePlay(); return; }
  useUIStore.getState().setPlayerMinimized(false);
  setQueue(tracks);
- setTrack(tracks[0]);
+ setTrack(tracks[0], tracks);
  };
 
  const handleShufflePlay = () => {
@@ -192,31 +139,17 @@ export default function PlaylistDetailPage() {
     }
   };
 
- const isOwner = user?.id === playlist?.user?.id;
- const firstTrack = playlist?.tracks?.[0]?.track || playlist?.tracks?.[0];
- const colors = useAlbumColor(playlist?.coverUrl || firstTrack?.coverUrl, firstTrack?.palette);
- const playlistCover = getMediaUrl(playlist?.coverUrl) || getMediaUrl(firstTrack?.coverUrl) || playlist?.tracks?.[0]?.coverUrl;
-
- // Artwork tint — isCancelled guard + separate unmount reset
- React.useEffect(() => {
-   if (!playlistCover) return;
-   let cancelled = false;
-   extractArtworkAverageColor(playlistCover).then((rgb) => {
-     if (!cancelled && rgb) applyArtworkTheme(rgb[0], rgb[1], rgb[2]);
-   });
-   return () => { cancelled = true; };
- }, [playlistCover]);
-
- // Reset only on page unmount, not on every cover change
- React.useEffect(() => {
-   return () => resetArtworkTheme();
- }, []);
+ const isOwner = !!user && user.id === playlist?.user?.id;
+ const {data:likedIds=[]} = useQuery({
+   queryKey:["liked-track-ids"], enabled:!!user,
+   queryFn:async()=>likedTrackIdsFor((await api.get("tracks/liked")).data),
+ });
 
  if (isLoading) return <div className="p-8 text-white">Loading playlist...</div>;
  if (error || !playlist) return <div className="p-8 text-white">Playlist not found</div>;
 
  return (
- <div className="min-h-screen w-full bg-transparent text-white relative">
+ <div className="lib-page relative">
   <SEO
     title={playlist?.name ? `${playlist.name} – Playlist on Zenify` : "Playlist"}
     description={
@@ -240,84 +173,14 @@ export default function PlaylistDetailPage() {
         : null
     }
   />
- <div 
-   className="absolute inset-0 pointer-events-none select-none z-0 overflow-hidden am-layout-transition"
-   style={{
-     marginLeft: "calc(var(--sb-w) * -1)",
-     marginRight: "calc(var(--rp-w) * -1)",
-     width: "calc(100% + var(--sb-w) + var(--rp-w))",
-   }}
- >
-   <DynamicBackground surface="albumPage" coverUrl={playlist?.coverUrl || firstTrack?.coverUrl} />
- </div>
- <div className="w-full relative z-10">
- {/* ── HEADER SECTION ─────────────────────────────────── */}
- <div className="relative px-6 pt-4 pb-8 md:px-10 md:pt-[110px] md:pb-12 text-center md:text-left flex flex-col items-center md:items-end md:flex-row gap-8">
- {/* Cover Art */}
- <motion.div
- initial={{ opacity: 0 }}
- animate={{ opacity: 1 }}
- transition={{ duration: 0.3 }}
- className="shrink-0 w-64 h-64 md:w-80 md:h-80 rounded-lg overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.8)] bg-zinc-900 border border-white/10 relative group"
- >
- <UniversalMediaCover track={playlist} />
- {isOwner && (
- <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center backdrop-blur-[2px]">
- <Button 
- variant="ghost" 
- className="text-white hover:text-white hover:bg-white/10 hover:scale-105 transition-all flex flex-col items-center gap-2 h-auto py-4"
- onClick={() => setIsEditCoverModalOpen(true)}
- >
- <Edit2 size={32} />
- <span className="font-bold tracking-wider uppercase text-xs">Edit Cover</span>
- </Button>
- </div>
- )}
- </motion.div>
-
- {/* Info */}
- <div className="flex flex-col flex-1 min-w-0 overflow-hidden w-full">
- <span className="text-[11px] font-black uppercase tracking-[0.4em] text-brand mb-2">Playlist Collection</span>
- <h1 className="w-full mb-2">
- <MarqueeText className="font-outfit text-lg md:text-2xl lg:text-3xl font-medium text-white tracking-tight leading-normal drop-shadow-md">
- {formatDisplayTitle(playlist.name)}
- </MarqueeText>
- </h1>
-
- <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 text-lg font-bold text-white/50 mb-6">
- <div className="flex items-center">
- {playlist.user?.avatarUrl ? (
- <img src={getMediaUrl(playlist.user.avatarUrl)} alt={playlist.user?.name || "User avatar"} width={20} height={20} loading="lazy" decoding="async" className="h-5 w-5 rounded-full mr-2 object-cover" />
- ) : (
- <div className="h-5 w-5 rounded-full bg-white/10 mr-2 flex-shrink-0" />
- )}
- <span className="font-sans text-sm font-medium text-white/80">{playlist.user?.username || playlist.user?.name || "User"}</span>
- </div>
- <span>•</span>
- <span>{(playlist.tracks || []).length} tracks</span>
- </div>
-
- <div className="flex items-center justify-center sm:justify-start gap-4 flex-wrap">
-          <MediaActionButtons
-            isPlaying={isPlaylistCurrentlyPlaying}
-            onPlay={() => {
-              if (!playlist || !playlist.tracks || playlist.tracks.length === 0) {
-                showToast("This playlist has no tracks yet", "error");
-                return;
-              }
-              handlePlayPlaylist();
-            }}
-            isShuffled={isPlaylistActive && isShuffled}
-            onShuffle={() => {
-              if (!playlist || !playlist.tracks || playlist.tracks.length === 0) {
-                showToast("This playlist has no tracks yet", "error");
-                return;
-              }
-              handleShufflePlay();
-            }}
-            track={playlist}
-            context="playlist"
-            moreItems={[
+ <LibrarySongs title={playlist.name} favourite tracks={(playlist.tracks || []).map((item:any)=>item.track || item)}
+   playlist={{
+     artwork:<div className="lib-playlist-art"><UniversalMediaCover track={playlist}/></div>,
+     subtitle:playlist.description || playlist.user?.name,
+     playing:!!isPlaylistCurrentlyPlaying, play:handlePlayPlaylist, shuffle:handleShufflePlay,
+     playSong:handlePlayTrack, likedIds,
+     remove:isOwner ? id=>removeTrackMutation.mutate(id) : undefined,
+     menu:<TrackActionsDropdown track={playlist} context="playlist" glass items={[
               ...(isOwner
                 ? [
                     {
@@ -337,7 +200,7 @@ export default function PlaylistDetailPage() {
                 : []),
               {
                 id: "queue",
-                label: "Add to Queue",
+                label: "Play Last",
                 icon: <ListPlus size={14} className="text-brand" />,
                 onClick: () => {
                   if (!playlist || !playlist.tracks || playlist.tracks.length === 0) {
@@ -350,7 +213,7 @@ export default function PlaylistDetailPage() {
               },
               {
                 id: "share",
-                label: "Share Playlist Link",
+                label: "Copy Link",
                 icon: <Share2 size={14} />,
                 onClick: () => {
                   if (typeof window !== "undefined") {
@@ -380,106 +243,10 @@ export default function PlaylistDetailPage() {
                   ]
                 : []),
             ]}
-          />
- </div>
- </div>
- </div>
-
- {/* ── TRACK LIST ────────────────────────────────────── */}
- <div className="w-full px-4 md:px-10 mt-6">
- <div className="flex flex-col space-y-0.5">
-  {(playlist.tracks || []).map((item, index) => {
-  const track = item.track || item;
-  const isActive = isTrackMatch(currentTrack, track);
-  const isTrackPlaying = isActive && isPlaying;
-
- return (
- <div
- key={`${track.id}-${index}`}
- onClick={() => handlePlayTrack(track)}
- className="group flex items-center gap-4 px-3 py-3 rounded-lg transition-all cursor-pointer hover:bg-white/[0.02]"
- >
- {/* Index */}
- <div className="w-6 flex items-center justify-center shrink-0">
- {isTrackPlaying ? (
- <Equalizer playing size="xs" />
- ) : (
- <span className="text-sm font-bold text-white opacity-40 group-hover:opacity-70">{index + 1}</span>
- )}
- </div>
-
- {/* Track Cover */}
- <div className="w-10 h-10 rounded-md overflow-hidden shrink-0 bg-zinc-800 relative shadow-md">
- {track.coverUrl || track.album?.coverUrl ? (
- <img src={getMediaUrl(track.coverUrl || track.album?.coverUrl)} className="w-full h-full object-cover" alt={track.title || "Track cover"} width={40} height={40} loading="lazy" decoding="async" />
- ) : (
- <div className="w-full h-full flex items-center justify-center">
- <Music size={16} className="text-zinc-600" />
- </div>
- )}
- </div>
-
- {/* Track Info */}
- <div className="flex-1 min-w-0">
- <div 
- className={cn(
- "text-base font-normal truncate leading-snug cursor-pointer hover:underline transition-colors", 
- isActive ? "text-brand font-bold" : "text-white opacity-90 hover:text-brand"
- )}
- style={isActive ? { color: "var(--accent-brand, #e11d48)" } : {}}
- onClick={(e) => {
- if (window.getSelection()?.toString()) return;
- e.stopPropagation();
- router.push(`/track/${track.id}`);
- }}
- >
- {formatDisplayTitle(track.title)}
- </div>
- <div className="text-xs font-medium text-white/60 truncate" onClick={(e) => e.stopPropagation()}>
- <ArtistLinks track={track} maxArtists={3} linkClassName="text-white/60 hover:text-white hover:underline" />
- </div>
- </div>
-
- {/* Actions */}
- <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-  <TrackActionsDropdown
-    track={track}
-    align="end"
-    context="playlist"
-    extraItems={isOwner ? [
-      {
-        id: "remove-from-playlist",
-        label: "Remove from Playlist",
-        icon: <Trash2 size={14} className="text-red-400" />,
-        className: "text-red-400 focus:text-red-400",
-        onClick: () => removeTrackMutation.mutate(track.id),
-      },
-    ] : []}
-  />
- </div>
- </div>
- );
- })}
- {(!playlist.tracks || playlist.tracks.length === 0) && (
- <div className="flex flex-col items-center justify-center py-20 text-center">
- <Music size={48} className="text-zinc-700 mb-4 opacity-20" />
- <h3 className="text-lg font-bold text-white mb-2">This playlist is empty</h3>
- <p className="text-sm text-zinc-500 max-w-xs mb-8">Go find some songs to add to your collection!</p>
- <button
- onClick={() => setIsAddSongsModalOpen(true)}
- className="flex items-center justify-center gap-2 glass-panel hover:bg-white/[0.08] text-white h-12 px-8 rounded-full font-bold text-[14px] active:scale-95 transition-all border-none shadow-md cursor-pointer"
- >
- <Plus size={16} className="text-brand" strokeWidth={2.5} />
- <span>Add Songs</span>
- </button>
- </div>
- )}
- </div>
- </div>
-
- 
-
- </div>
+ />,
+   }}
+ />
+ {isOwner && <button className="lib-add-songs" onClick={()=>setIsAddSongsModalOpen(true)}>Add Songs</button>}
  {/* Inline Toast Notification */}
  {toast && (
  <div 

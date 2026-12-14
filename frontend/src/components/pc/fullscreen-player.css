@@ -1,0 +1,102 @@
+/* Apple desktop reference: content viewport 1920 × 919 (browser chrome excluded).
+   Scale against the viewport, never the screenshot's browser/device pixels. */
+.zfp {
+  position: fixed; inset: 0; z-index: 850; isolation: isolate; overflow: hidden;
+  background: #000; color: #fff; user-select: none; -webkit-font-smoothing: antialiased;
+  --u: clamp(.62px, .108814dvh, 1.25px);
+  --top: calc(39 * var(--u)); --bottom: calc(13 * var(--u));
+  --meta-gap: calc(22 * var(--u)); --meta-h: calc(52 * var(--u));
+  --seek-gap: calc(18 * var(--u)); --seek-h: calc(47 * var(--u));
+  --transport-gap: calc(3 * var(--u)); --transport-h: calc(60 * var(--u));
+  --volume-gap: calc(15 * var(--u)); --volume-h: calc(36 * var(--u));
+  --controls: calc(var(--meta-gap) + var(--meta-h) + var(--seek-gap) + var(--seek-h) + var(--transport-gap) + var(--transport-h) + var(--volume-gap) + var(--volume-h));
+  --art-limit: max(0px, calc(100dvh - var(--top) - var(--bottom) - var(--controls)));
+  --art: min(32vw, var(--art-limit));
+  --column-y: max(var(--top), calc((100dvh - var(--art) - var(--controls) + var(--top) - var(--bottom)) / 2));
+}
+.zfp-bg {position:absolute;inset:0;z-index:-1;pointer-events:none}
+/* Keep the existing Flutter ArtMesh and its continuous normal/lyrics dimming. */
+.zfp-bg::after {content:"";position:absolute;inset:0;background:#000;opacity:.42;transition:opacity 350ms cubic-bezier(.215,.61,.355,1);pointer-events:none}
+.zfp-lyrics .zfp-bg::after {opacity:0}
+.zfp-close {position:absolute;top:calc(8 * var(--u));left:calc(12 * var(--u));width:48px;height:48px;color:#ffffffa8;z-index:3}
+.zfp-close svg {width:calc(26 * var(--u));height:calc(26 * var(--u))}
+/* Keep the same artwork and controls mounted during the original dock transition. */
+.zfp-left {position:absolute;left:0;top:0;width:var(--art);display:flex;flex-direction:column;gap:0;transform:translate3d(calc((100vw - var(--art))/2),var(--column-y),0);transition:transform 560ms cubic-bezier(.16,1,.30,1);will-change:transform}
+.zfp-lyrics .zfp-left {transform:translate3d(10vw,var(--column-y),0)}
+@supports(transition-timing-function:linear(0,1)) {.zfp-left {transition-timing-function:linear(0.00000, 0.09983, 0.28723, 0.47306, 0.62678, 0.74330, 0.82717, 0.88551, 0.92512, 0.95153, 0.96889, 0.98017, 0.98744, 0.99208, 0.99503, 0.99690, 0.99807, 0.99880, 0.99926, 0.99954, 1.00000)}}
+.zfp-art {position:relative;width:100%;aspect-ratio:1;overflow:hidden;border-radius:calc(12 * var(--u));background:#343434;box-shadow:0 8px 24px #00000016,inset 0 0 0 1px #ffffff20;flex-shrink:0}
+.zfp-art img {width:100%;height:100%;object-fit:cover;display:block}
+.zfp-art-toggle {position:absolute;inset:0;background:transparent;cursor:pointer}
+.zfp-meta {display:flex;align-items:center;gap:calc(20 * var(--u));margin-top:var(--meta-gap);height:var(--meta-h);flex-shrink:0;min-width:0}
+.zfp-info {flex:1;min-width:0}
+.zfp-title,.zfp-artist {display:inline-block;font-family:var(--font-ui);font-size:calc(21 * var(--u));line-height:calc(28 * var(--u));letter-spacing:-.012em;white-space:nowrap}
+.zfp-title {font-weight:700;color:#fffffff0;text-align:left;cursor:pointer}
+.zfp-artist {font-weight:700;color:#ffffffa6}
+.zfp-artist a,.zfp-artist span {color:inherit;font-weight:inherit;opacity:1}
+.zfp-round {width:calc(35 * var(--u));height:calc(35 * var(--u));flex-shrink:0;border-radius:50%;background:#ffffff15;color:#ffffffed}
+.zfp-round svg {width:calc(22 * var(--u));height:calc(22 * var(--u))}
+.zfp-liked {background:#ffffffce;color:#383838}
+/* Radix controls keep their existing audio/seek handlers. Only dimensions change. */
+.zfp-seek {margin-top:var(--seek-gap);height:var(--seek-h);flex-shrink:0}
+.zfp-seek .mobile-controls-scrubber {margin:0!important;transition:none}
+.zfp-seek .zfp-slider-root {height:calc(26 * var(--u))}
+/* Use the actual track element, rather than styling Radix's Range or Thumb. */
+.zfp-seek .zfp-slider-track,.zfp-volume .zfp-slider-track {height:calc(5 * var(--u));background:#ffffff59}
+.zfp-seek .zfp-slider-thumb,.zfp-volume .zfp-slider-thumb {width:calc(15 * var(--u));height:calc(15 * var(--u));box-shadow:none}
+.zfp-seek .mobile-controls-scrubber > div:last-child {font-size:calc(14 * var(--u));font-weight:600;line-height:calc(20 * var(--u));color:#ffffff80}
+.zfp-transport {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;justify-items:center;align-self:center;width:min(100%,calc(400 * var(--u)));margin-top:var(--transport-gap);height:var(--transport-h);flex-shrink:0}
+.zfp-minor,.zfp-skip,.zfp-play {width:100%;height:100%;min-width:0;color:#ffffffb8}
+.zfp-minor {color:#ffffff85}.zfp-minor[aria-pressed=true] {color:#fff}
+.zfp-minor svg {width:calc(22 * var(--u));height:calc(22 * var(--u))}
+.zfp-skip svg {width:calc(48 * var(--u));height:calc(30 * var(--u))}
+.zfp-play {color:#fff}.zfp-play svg {width:calc(58 * var(--u));height:calc(58 * var(--u))}
+.zfp-volume {margin-top:var(--volume-gap);height:var(--volume-h);flex-shrink:0}
+.zfp-volume-with-tools {display:flex;align-items:center;gap:calc(10 * var(--u))}
+.zfp-volume-slider {flex:1;min-width:0;height:100%}
+.zfp-volume-slider > div {height:100%;gap:calc(6 * var(--u))}
+.zfp-volume-slider button {height:100%;width:calc(18 * var(--u));color:#ffffffb8}
+.zfp-volume-slider button svg {width:calc(15 * var(--u));height:calc(15 * var(--u))}
+.zfp-aux-inline {width:calc(32 * var(--u));height:calc(32 * var(--u));border-radius:8px;flex-shrink:0;color:#ffffffa8;transition:background-color .2s ease,color .2s ease}
+.zfp-aux-inline:hover {background:#ffffff20;color:#fff}
+.zfp-aux-inline[aria-pressed=true] {color:#fff;background:#ffffff26}
+.zfp-aux-inline svg {width:calc(19 * var(--u));height:calc(19 * var(--u))}
+.zfp-volume [role=slider] {color:#fff}
+.zfp-volume [data-orientation] {min-width:0}
+/* Lyrics reference starts at exactly half the content width. A 16px gutter
+   protects the existing press feedback, active-line scale and word glow. */
+.zfp-lyric-panel {position:absolute;left:calc(50% - 16 * var(--u));right:8%;top:0;bottom:0;overflow:hidden;contain:layout paint;will-change:opacity,transform}
+.zfp-lyric-panel [data-lyrics-line] {padding:0 calc(8 * var(--u))!important}
+.zfp-lyric-panel [data-lyrics-line]:not(.ly-backing) {font-size:clamp(24px,min(2.5vw,calc(48 * var(--u))),56px)!important}
+.zfp-lyric-panel [data-lyrics-line] .ly-press {padding:calc(5 * var(--u)) calc(8 * var(--u)) calc(47 * var(--u))!important}
+.zfp-lyric-panel [data-lyrics-line].ly-backing .ly-press {padding-block:0 calc(16 * var(--u))!important}
+.zfp-lyric-panel [data-lyrics-line][data-lyrics-interlude=true] .ly-press {padding-block:calc(12 * var(--u))!important}
+.zfp-lyric-panel .ly-in {font-family:var(--font-display)!important;font-weight:700!important;font-variation-settings:normal!important;line-height:1.2!important;letter-spacing:-.012em!important}
+.zfp-lyric-panel .ly-base {color:rgba(255,255,255,.55)}
+.zfp-lyric-panel [data-lyrics-active=true] .ly-base {color:rgba(255,255,255,.28)}
+.zfp-lyric-panel .ly-backing .ly-base {color:rgba(255,255,255,.36)}
+.zfp-lyric-panel [data-lyrics-mask] {mask-image:linear-gradient(to bottom,transparent 5%,#000 19%,#000 42%,rgba(0,0,0,.70) 62%,rgba(0,0,0,.32) 83%,transparent 96%)!important;-webkit-mask-image:linear-gradient(to bottom,transparent 5%,#000 19%,#000 42%,rgba(0,0,0,.70) 62%,rgba(0,0,0,.32) 83%,transparent 96%)!important}
+/* Keep Zenify translation / timing controls, but make them discreet. */
+.zfp-lyric-panel [data-lyrics-toolbar] {right:calc(20 * var(--u));top:calc(15 * var(--u));max-width:calc(100% - 40 * var(--u))}
+.zfp-tools {position:absolute;right:calc(24 * var(--u));bottom:calc(30 * var(--u));display:flex;align-items:center;gap:calc(14 * var(--u));z-index:4}
+.zfp-tools button {width:44px;height:44px;border-radius:8px;color:#ffffffa8}
+.zfp-tools button[aria-pressed=true] {color:#fff}
+.zfp-tools button:hover,.zfp-round:hover {background:#ffffff20}
+.zfp-tools .zfp-lyrics-toggle svg {width:calc(35 * var(--u));height:calc(35 * var(--u))}
+/* The reference shows only the quote button. Extra Zenify tools reveal on
+   hover or keyboard focus; touch and active tools stay visible. */
+@media(hover:hover) and (pointer:fine) {
+  .zfp-lyrics .zfp-aux-tool:not([aria-pressed=true]) {opacity:0;pointer-events:none}
+  .zfp-lyrics .zfp-tools:hover .zfp-aux-tool,.zfp-lyrics .zfp-tools:focus-within .zfp-aux-tool {opacity:1;pointer-events:auto}
+}
+.zfp-tools button {transition:opacity .2s ease,background-color .2s ease,color .2s ease}
+.zfp-idle .zfp-tools,.zfp-idle .zfp-meta,.zfp-idle .zfp-transport,.zfp-idle .zfp-volume,.zfp-idle .zfp-close {opacity:0;pointer-events:none}
+.zfp-idle:has(:focus-visible) .zfp-tools,.zfp-idle:has(:focus-visible) .zfp-meta,.zfp-idle:has(:focus-visible) .zfp-transport,.zfp-idle:has(:focus-visible) .zfp-volume,.zfp-idle:has(:focus-visible) .zfp-close {opacity:1;pointer-events:auto}
+.zfp-meta,.zfp-tools,.zfp-transport,.zfp-volume,.zfp-close {transition:opacity .25s ease}
+.zfp button:focus-visible {outline:2px solid white;outline-offset:3px}
+@media(max-height:650px) {.zfp {--u:clamp(.47px,.108814dvh,.71px)}.zfp-close {width:36px;height:36px}.zfp-tools {gap:4px}.zfp-tools button {width:36px;height:36px}}
+@media(max-width:850px) {.zfp {--art:min(35vw,var(--art-limit))}.zfp-lyrics .zfp-left {transform:translate3d(6vw,var(--column-y),0)}.zfp-lyric-panel {right:4%}.zfp-meta {gap:6px}.zfp-title,.zfp-artist {font-size:clamp(11px,1.7vw,17px)}.zfp-transport {width:100%}.zfp-lyric-panel [data-lyrics-line]:not(.ly-backing) {font-size:clamp(17px,3vw,32px)!important}}
+@media(max-height:380px) {.zfp {--u:.44px;--art:min(28vw, max(72px,var(--art-limit)));overflow-y:auto}.zfp-tools {position:fixed;bottom:4px;right:4px}.zfp-close {top:2px;left:2px}}
+@media(prefers-reduced-motion:reduce) {.zfp-left,.zfp-bg::after,.zfp-tools button {transition:none}.zfp-left {will-change:auto}.zfp-meta,.zfp-tools,.zfp-transport,.zfp-volume,.zfp-close {transition:none}}
+
+.zfp-lyric-panel [data-lyrics-plain] {padding:calc(80 * var(--u)) calc(16 * var(--u));}
+.zfp-lyric-panel [data-lyrics-plain] p {font-family:var(--font-display);font-size:clamp(24px,min(2.5vw,calc(48 * var(--u))),56px);font-weight:700;line-height:1.2;letter-spacing:-.012em;}

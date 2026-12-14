@@ -438,11 +438,13 @@ model History {
   id       String   @id @default(uuid())
   userId   String
   trackId  String
+  platform String   @default("web")
   playedAt DateTime @default(now())
   track    Track    @relation(fields: [trackId], references: [id], onDelete: Cascade)
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([userId, platform, playedAt])
   @@index([trackId])
   @@index([playedAt])
 }
@@ -891,6 +893,7 @@ model ListeningEvent {
   offline         Boolean  @default(false)
   quality         Int      @default(256)
   deviceId        String?  @map("device_id")
+  platform        String   @default("web")
   qualified       Boolean  @default(false)
   isSkip          Boolean  @default(false) @map("is_skip")
   isRepeat        Boolean  @default(false) @map("is_repeat")
@@ -901,6 +904,7 @@ model ListeningEvent {
 
   @@id([userId, eventId])
   @@index([userId, startedAt(sort: Desc)])
+  @@index([userId, platform, startedAt(sort: Desc)])
   @@index([userId, trackId])
   @@map("listening_events")
 }

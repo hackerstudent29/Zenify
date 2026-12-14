@@ -391,46 +391,6 @@ export function SettingsModal({
             </Row>
           </Group>
 
-          <Group
-            header="Dynamic Page Background"
-            footer="When turned ON, Artist, Album, Playlist, and Track pages display vibrant, rich backgrounds extracted dynamically from their artwork. When turned OFF, pages use the default neutral dark (#1c1c1e) background."
-          >
-            <Row
-              label="Artwork Colored Background"
-              icon={Palette}
-              tint={TINT.purple}
-              description="Display vibrant artwork-tinted background on Artist, Album, Playlist & Track pages"
-            >
-              <Toggle
-                label="Artwork Colored Background"
-                checked={coloredBackground}
-                onCheckedChange={(v) => {
-                  setColoredBackground(v);
-                  reapplyArtworkTheme();
-                  showToast(v ? "Artwork colored backgrounds enabled" : "Default neutral dark background enabled");
-                }}
-              />
-            </Row>
-          </Group>
-
-          <Group
-            header="Reactive Canvas Background"
-            footer="Choose which surfaces render the Apple Music style fluid mesh background. Disabling stops canvas and rAF execution completely."
-          >
-            {REACTIVE_SURFACES.map((s) => (
-              <Row key={s.key} label={s.label} icon={s.icon} tint={s.tint} description={s.desc}>
-                <Toggle
-                  label={s.label}
-                  checked={(reactiveBgStore.reactiveBg as any)[s.key]}
-                  onCheckedChange={(v) => {
-                    reactiveBgStore.setSurface(s.key as any, v);
-                    showToast(v ? `${s.name} reactive background enabled` : `${s.name} reactive background disabled`);
-                  }}
-                />
-              </Row>
-            ))}
-          </Group>
-
           <Group>
             <Row label="Less Motion" icon={Shuffle} tint={TINT.teal} description="Reduce moving parts for better performance">
               <Toggle

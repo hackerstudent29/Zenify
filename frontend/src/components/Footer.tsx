@@ -28,7 +28,6 @@ export default function Footer() {
             <ul className="space-y-4 text-xs font-bold text-zinc-500 uppercase tracking-widest">
               <li><Link href="/download" className="hover:text-brand transition-colors text-brand flex items-center gap-1.5"><Smartphone size={13} className="text-brand shrink-0" /> Download App (APK)</Link></li>
               <li><Link href="/updates" className="hover:text-brand transition-colors">Android App Updates</Link></li>
-              <li><Link href="/liked" className="hover:text-brand transition-colors">Liked Songs</Link></li>
               <li><Link href="/search" className="hover:text-brand transition-colors">Search</Link></li>
               <li><Link href="/about-zenify" className="hover:text-brand transition-colors">About Zenify</Link></li>
               <li><Link href="/about" className="hover:text-brand transition-colors">About Creator</Link></li>

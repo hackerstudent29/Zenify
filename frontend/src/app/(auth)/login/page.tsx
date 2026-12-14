@@ -19,7 +19,7 @@ import notify from "@/lib/notify";
 const SPRING: Transition = { type: "spring", stiffness: 380, damping: 30, mass: 0.8 };
 const SOFT_SPRING: Transition = { type: "spring", stiffness: 260, damping: 26, mass: 0.9 };
 const SF_FONT =
-  '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Inter, system-ui, sans-serif';
+  'var(--font-ui)';
 
 const viewVariants = {
   initial: { opacity: 0, y: 6 },
@@ -29,7 +29,7 @@ const viewVariants = {
 
 /* Static helpers kept OUTSIDE the page component so they are never re-created (re-mounted) on each keystroke/tab switch */
 const MemoBackground = memo(function MemoBackground() {
-  return <DynamicBackground surface="other" coverUrl="/logo.png" />;
+  return null;
 });
 
 function InputIcon({ icon: Icon }: { icon: React.ElementType }) {

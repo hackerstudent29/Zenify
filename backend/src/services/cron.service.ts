@@ -29,17 +29,6 @@ export class CronService {
             }
         });
 
-        // Run every 6 hours: Regional Lyrics Transliteration & Deepgram Synchronization Sweep
-        cron.schedule('0 */6 * * *', async () => {
-            console.log('[Cron] Running 6-hour regional lyrics romanization sweep...');
-            try {
-                const { runRomanizationSweep } = await import('../queues/romanization.queue.js');
-                await runRomanizationSweep();
-            } catch (romErr: any) {
-                console.error('[Cron] Romanization sweep error:', romErr.message);
-            }
-        });
-
         // Trigger automated workers on boot (staggered to prevent database I/O spikes)
         setTimeout(() => {
             DeduplicationService.runActiveWatcher().catch((err: any) => {
@@ -57,15 +46,7 @@ export class CronService {
             }
         }, 10000);
 
-        setTimeout(async () => {
-            try {
-                console.log('[Cron] Boot trigger: Running regional lyrics romanization sweep...');
-                const { runRomanizationSweep } = await import('../queues/romanization.queue.js');
-                await runRomanizationSweep();
-            } catch (err: any) {
-                console.warn('[Cron] Boot romanization sweep notice:', err.message);
-            }
-        }, 15000);
+
 
         setTimeout(async () => {
             try {

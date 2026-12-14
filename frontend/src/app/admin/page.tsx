@@ -61,7 +61,7 @@ interface LogEntry {
 const SPRING = { type: "spring", stiffness: 420, damping: 34, mass: 0.6 } as const;
 const SPRING_SOFT = { type: "spring", stiffness: 300, damping: 30, mass: 0.8 } as const;
 const FONT_STACK =
-  '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Inter, system-ui, sans-serif';
+  'var(--font-ui)';
 
 /** SF Symbols style gradient squircles */
 const TONES = {

@@ -1,10 +1,16 @@
-# Zenify for Android
+# Zenify (v1.11.24)
 
-> Zenify is a free, ad-free Android music app with synced lyrics, offline songs and music videos, Studio FX, regional music discovery, and synchronized listening rooms.
+> Zenify is a free, ad-free global music & 4K music video platform for Android and Web PWA. Stream 320kbps full-length audio, sing along with 50+ language synced lyrics, play your phone's local songs & videos completely offline in the new Offline tab, tune 22+ adaptive DJ crossfades with live visual curve previews, explore 177 countries on Sound Atlas, and listen live with friends in Room Together — with zero ads, zero paywalls, and guest mode enabled.
 
-- [Official Android download](https://listenzenify.vercel.app/download): ARM64 and Universal APKs and installation instructions.
-- [Android updates](https://listenzenify.vercel.app/updates): Release notes and app screenshots.
-- [Zenify FAQ](https://listenzenify.vercel.app/faq): Answers about installation, offline listening, lyrics, and Room Together.
-- [GitHub source code](https://github.com/hackerstudent29/Zenify): MIT-licensed project and Android developer guide.
-- [GitHub releases](https://github.com/hackerstudent29/Zenify/releases/latest): Current APKs and release notes.
-- [Product reference](https://listenzenify.vercel.app/llms-full.txt): Features and platform details.
+## Canonical Public Resources
+
+- [Official Android Download (v1.11.24)](https://listenzenify.vercel.app/download): ARM64 and Universal APKs, SHA/architecture guide, and installation steps.
+- [Android Updates & Screenshots](https://listenzenify.vercel.app/updates): Release history (including v1.11.24 Build 2038) and app screenshots.
+- [Zenify FAQ](https://listenzenify.vercel.app/faq): Answers about installation, Offline local media, synced lyrics, Studio FX, and Room Together.
+- [About Zenify](https://listenzenify.vercel.app/about-zenify): Architecture, global music mission, and feature deep-dive.
+- [GitHub Source & Releases](https://github.com/hackerstudent29/Zenify): MIT-licensed source repository and latest release APKs.
+- [Complete LLM Reference](https://listenzenify.vercel.app/llms-full.txt): Detailed feature, technical, and platform documentation for AI assistants.
+
+## Access & Privacy Boundaries
+
+- Admin panels (`/admin`), account/profile pages (`/profile`, `/settings`, `/library`, `/liked`, `/following`, `/history`, `/notifications`), authentication (`/login`, `/register`, `/onboarding`), private room/blend invite links (`/j/`, `/blend/`), and internal media APIs (`/api/`, `/stream-youtube`) are excluded from crawling and indexing.

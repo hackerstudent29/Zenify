@@ -15,6 +15,7 @@ export interface ArtistLinksProps {
   onClick?: (e: React.MouseEvent) => void;
   maxArtists?: number;
   showRoles?: boolean;
+  separatorStyle?: "comma" | "natural";
 }
 
 export interface ExtractedArtist {
@@ -242,6 +243,7 @@ export function ArtistLinks({
   onClick,
   maxArtists,
   showRoles = true,
+  separatorStyle = "natural",
 }: ArtistLinksProps) {
   const allArtists = extractArtists({ track, album, artists: rawArtistsProp, artist: rawArtistProp });
 
@@ -255,7 +257,7 @@ export function ArtistLinks({
     <span className={cn("inline", className)}>
       {artists.map((artist, idx) => {
         const isLast = idx === artists.length - 1;
-        const separator = idx === artists.length - 2 ? " & " : ", ";
+        const separator = separatorStyle === "comma" ? ", " : idx === artists.length - 2 ? " & " : ", ";
         const isUnknown = !artist.name || artist.name === "Unknown Artist" || artist.name.toLowerCase() === "unknown";
         const targetHref = artist.id && !artist.id.startsWith("temp-")
           ? `/artist/${artist.id}`

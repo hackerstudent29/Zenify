@@ -14,7 +14,7 @@ export function ArtistSpotlight({ artist, onPlay }: ArtistSpotlightProps) {
   if (!artist?.topTracks || artist.topTracks.length === 0) return null;
 
   const spotlightTrack = artist.topTracks[0];
-  const cover = spotlightTrack.coverUrl || spotlightTrack.album?.coverUrl || artist.imageUrl;
+  const cover = spotlightTrack.coverUrl || spotlightTrack.album?.coverUrl || "/logo.png";
 
   return (
     <section className="mb-16">

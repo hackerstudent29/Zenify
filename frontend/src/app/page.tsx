@@ -4,10 +4,14 @@ import { useHomepageData } from "@/hooks/useHomepageData";
 import { useAuthStore } from "@/store/authStore";
 import { usePlayerStore } from "@/store/player";
 import { Button } from "@/components/ui/button";
-import { motion, MotionConfig, type Variants } from "framer-motion";
+import { motion, MotionConfig } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { ContentRow } from "@/components/shared/ContentRow";
-import { MobileHomePage } from "@/components/mobile/MobileHomePage";
+import { TopBar } from "@/components/top-bar";
+import { buildHomePicks, orderHomeShelves } from "@/lib/homeLayout";
+import "./home-layout.css";
+import { ShelfPage } from "@/components/shared/ShelfPage";
+import { useShelfNavigation, homeShelfKey } from "@/lib/shelfNavigation";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import discoveryMetadata from "@/lib/discoveryMetadata.json";
 import { SEO } from "@/components/shared/SEO";
@@ -15,11 +19,6 @@ import { homeJsonLd } from "@/lib/homeSeo";
 
 // Kept so existing imports of HOMEPAGE_FAQS from this file don't break.
 export { HOMEPAGE_FAQS } from "@/lib/homeSeo";
-
-const reveal: Variants = {
-  hidden: { opacity: 0, y: 20 },
-  show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 260, damping: 28 } },
-};
 
 const FOOTER_LINKS = [
   { label: "Features and FAQ", href: "/faq" },
@@ -29,11 +28,14 @@ const FOOTER_LINKS = [
 
 export default function Home() {
   const isMobile = useIsMobile();
+  const shelf = useShelfNavigation();
   const router = useRouter();
   const { user } = useAuthStore();
   const currentTrack = usePlayerStore((state) => state.currentTrack);
-  const { sections, isLoading: isAllLoading, isError: fetchError } = useHomepageData();
+  const { sections, isLoading: isAllLoading, isError: fetchError, refetchAll } = useHomepageData();
 
+  const picks = buildHomePicks(sections || [], 7, !isMobile);
+  const shelves = orderHomeShelves(sections || [], !isMobile);
   const hasAnyItems = sections?.some((s: any) => s.items && s.items.length > 0);
   const isError = !isAllLoading && !hasAnyItems && !currentTrack && fetchError;
   const isAdmin = user?.role === "ADMIN";
@@ -43,6 +45,10 @@ export default function Home() {
     router.push(href);
   };
 
+  if (shelf.selected !== null) {
+    const selected = shelves.find(section => homeShelfKey(section) === shelf.selected);
+    return <ShelfPage title={selected?.title || "Collection"} items={selected?.items || []} kind={selected?.type} loading={isAllLoading} error={fetchError || (!isAllLoading && !selected)} parentHref={shelf.parentHref} retry={refetchAll}/>;
+  }
   return (
     <MotionConfig reducedMotion="user">
       <SEO
@@ -64,6 +70,7 @@ export default function Home() {
           transition={{ type: "spring", stiffness: 300, damping: 28 }}
           className="flex h-[80vh] flex-col items-center justify-center gap-5 px-6 text-center"
         >
+          {!isMobile && <div className="absolute top-4 right-6 zen-home-tools"><TopBar /></div>}
           <div className="space-y-2">
             <h2 className="text-xl font-semibold tracking-tight text-white">Can’t reach the server</h2>
             <p className="mx-auto max-w-xs text-sm leading-relaxed text-white/50">
@@ -85,13 +92,13 @@ export default function Home() {
             </Button>
           </motion.div>
         </motion.div>
-      ) : isMobile ? (
-        <MobileHomePage />
       ) : (
-        <div className="relative min-h-screen pb-24 pt-[88px] md:pt-[104px]">
-          <div className="pointer-events-none fixed inset-0 z-0 bg-[radial-gradient(ellipse_80%_60%_at_50%_-10%,rgba(140,130,220,0.07),transparent)]" />
-
-          <div className="relative z-10 space-y-10 md:space-y-12">
+        <div className="zen-home">
+          <div className="zen-home-heading">
+            <h2>Home</h2>
+            {!isMobile && <div className="zen-home-tools"><TopBar /></div>}
+          </div>
+          <div className="zen-home-shelves">
             {!hasAnyItems && !isAllLoading ? (
               <motion.div
                 initial={{ opacity: 0, y: 12 }}
@@ -120,66 +127,31 @@ export default function Home() {
               </motion.div>
             ) : (
               <>
-                <motion.div
-                  variants={reveal}
-                  initial="hidden"
-                  whileInView="show"
-                  viewport={{ once: true }}
-                  className="px-4 sm:px-6 md:px-8"
-                >
-                  <div
-                    onClick={() => router.push('/day-mix')}
-                    className="group relative cursor-pointer overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-r from-amber-500/15 via-rose-500/15 to-purple-500/15 p-6 backdrop-blur-xl transition-all duration-300 hover:border-white/20 active:scale-[0.99]"
-                  >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                      <div className="space-y-1">
-                        <span className="text-[10px] font-bold tracking-widest text-brand uppercase">
-                          MADE FOR YOU • FRESH DAILY
-                        </span>
-                        <h3 className="text-xl sm:text-2xl font-black text-white tracking-tight flex items-center gap-2">
-                          Your Daily Flow
-                          <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-white/10 border border-white/10 text-white/80">
-                            Day Mix
-                          </span>
-                        </h3>
-                        <p className="text-xs sm:text-sm text-white/60">
-                          Personalized soundtrack adapting to your morning, afternoon, evening, and late night cadence.
-                        </p>
-                      </div>
-                      <Button
-                        className="h-10 px-5 rounded-xl bg-zinc-900 group-hover:bg-zinc-800 border border-white/10 text-brand text-[10px] font-bold uppercase tracking-widest transition-all shrink-0 cursor-pointer"
-                      >
-                        Listen Now
-                      </Button>
-                    </div>
-                  </div>
-                </motion.div>
-                {sections?.map(
-                (section: any, idx: number) =>
-                  (section.isLoading || (section.items && section.items.length > 0)) && (
-                    <motion.div
-                      key={section.id || `${section.type}-${section.title || idx}`}
-                      variants={reveal}
-                      initial="hidden"
-                      whileInView="show"
-                      viewport={{ once: true, margin: "0px 0px -80px 0px" }}
-                    >
-                      <ContentRow
-                        title={section.title}
-                        subtitle={section.subtitle}
-                        items={section.items}
-                        isLoading={section.isLoading}
-                        seeAllHref={`/section/${section.type}`}
-                      />
-                    </motion.div>
-                  )
-                )}
+                <ContentRow
+                  key={isMobile ? "mobile-picks" : "desktop-picks"}
+                  title="Top Picks for You"
+                  items={picks.map(pick => pick.item)}
+                  categories={picks.map(pick => pick.category)}
+                  variant="featured"
+                  isLoading={isAllLoading && !picks.length}
+                />
+                {shelves.map((section, idx) => (
+                  <ContentRow
+                    key={section.id || `${section.type}-${section.title || idx}`}
+                    title={section.title}
+                    items={section.items || []}
+                    isLoading={section.isLoading}
+                    seeAllHref={section.isLoading ? undefined :
+                      user && (section.id === "jump-back-in" || section.type === "recently_played") ?
+                        "/history" : shelf.href(homeShelfKey(section))}
+                  />
+                ))}
               </>
             )}
           </div>
 
           {/* Real links to the indexable pages. Quiet, but visible and crawlable. */}
-          <nav aria-label="More about Zenify" className="relative z-10 mx-auto mt-20 max-w-6xl px-6 sm:px-10">
+          <nav aria-label="More about Zenify" className="zen-home-footer">
             <ul className="flex flex-wrap gap-x-6 gap-y-2 border-t border-white/[0.08] pt-6 text-[13px] text-white/40">
               {FOOTER_LINKS.map((l) => (
                 <li key={l.href}>

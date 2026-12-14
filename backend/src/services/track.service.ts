@@ -180,7 +180,32 @@ export class TrackService {
         };
     }
 
+    private static trackCache = new Map<string, { data: any; expires: number }>();
+    private static trackInflight = new Map<string, Promise<any>>();
+
     async findOne(id: string, isAdmin = false) {
+        const cacheKey = `${id}::${isAdmin ? '1' : '0'}`;
+        const hit = TrackService.trackCache.get(cacheKey);
+        if (hit && hit.expires > Date.now()) return hit.data;
+        const inflight = TrackService.trackInflight.get(cacheKey);
+        if (inflight) return inflight;
+
+        const job = this.findOneUncached(id, isAdmin).then((res) => {
+            if (res) {
+                TrackService.trackCache.set(cacheKey, { data: res, expires: Date.now() + 3 * 60 * 1000 });
+                if (TrackService.trackCache.size > 512) TrackService.trackCache.delete(TrackService.trackCache.keys().next().value!);
+            }
+            return res;
+        });
+        TrackService.trackInflight.set(cacheKey, job);
+        try {
+            return await job;
+        } finally {
+            TrackService.trackInflight.delete(cacheKey);
+        }
+    }
+
+    private async findOneUncached(id: string, isAdmin = false) {
         // 1. Intercept Virtual YouTube IDs and JIT resolve/import into PostgreSQL
         if (id.startsWith('yt-') || id.startsWith('yt:')) {
             const videoId = id.replace(/^yt[:-]/, '');
@@ -939,7 +964,7 @@ export class TrackService {
             },
             include: {
                 track: {
-                    select: TRACK_LIST_SELECT
+                    select: { ...TRACK_LIST_SELECT, providerId: true, youtubeId: true, provider: true }
                 }
             },
             orderBy: { createdAt: 'desc' }
@@ -956,10 +981,12 @@ export class TrackService {
         if (track) return track;
 
         // 2. Check by virtual ID, youtubeId, or audioUrl
-        const saavnCleanId = trackId.replace(/^(jiosaavn-)?saavn-/, '');
+        const saavnCleanId = trackId.replace(/^(?:jiosaavn-|saavn-)+/, '');
         track = await prisma.track.findFirst({
             where: {
                 OR: [
+                    { providerId: trackId },
+                    ...(saavnCleanId !== trackId ? [{ providerId: saavnCleanId, provider: "jiosaavn" }] : []),
                     { youtubeId: trackId },
                     { youtubeId: saavnCleanId },
                     { audioUrl: { contains: trackId } },
@@ -982,7 +1009,7 @@ export class TrackService {
         ) {
             try {
                 const resolved = await this.findOne(trackId);
-                if (resolved && (resolved as any).id) {
+                if (resolved && (resolved as any).id && await prisma.track.findUnique({ where: { id: resolved.id }, select: { id: true } })) {
                     return resolved;
                 }
             } catch (err: any) {

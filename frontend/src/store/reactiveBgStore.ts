@@ -28,10 +28,10 @@ export interface ReactiveBgState {
 
 const DEFAULT_SETTINGS: ReactiveBgSettings = {
   fullPlayer: true,
-  trackPage: true,
-  albumPage: true,
-  artistPage: false,
-  other: true,
+  trackPage: false,
+  albumPage: false,
+  artistPage: true,
+  other: false,
 };
 
 export const useReactiveBgStore = create<ReactiveBgState>()(
@@ -40,9 +40,9 @@ export const useReactiveBgStore = create<ReactiveBgState>()(
       reactiveBg: DEFAULT_SETTINGS,
 
       // Synced legacy flags
-      track: true,
-      album: true,
-      playlist: true,
+      track: false,
+      album: false,
+      playlist: false,
       player: true,
       lyrics: true,
 

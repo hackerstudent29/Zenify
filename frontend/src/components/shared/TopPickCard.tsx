@@ -1,5 +1,6 @@
 "use client";
 
+import { likedTrackIdsFor } from "@/lib/likedTrackIds";
 import React from "react";
 import { motion } from "framer-motion";
 import { Play, Pause, Download, Plus } from "lucide-react";
@@ -37,7 +38,7 @@ export const TopPickCard = React.memo(function TopPickCard({ track, index, allTr
  queryFn: async () => {
  const res = await api.get('/tracks/liked');
  const arr = Array.isArray(res.data) ? res.data : (res.data?.items || []);
- return arr.map((t: any) => t.id);
+ return likedTrackIdsFor(arr);
  },
  staleTime: 1000 * 60 * 5,
  enabled: isAuthenticated,
@@ -46,7 +47,7 @@ export const TopPickCard = React.memo(function TopPickCard({ track, index, allTr
  const isLiked = likedTrackIds?.includes(track.id);
 
  const toggleLikeMutation = useMutation({
- mutationFn: async () => { await api.post(`/tracks/${track.id}/like`); },
+ mutationFn: async () => { await api.post(`/tracks/${encodeURIComponent(String(track.id))}/like`, track); },
  onMutate: async () => {
  await queryClient.cancelQueries({ queryKey: ['liked-track-ids'] });
  const previousLikedIds = queryClient.getQueryData<string[]>(['liked-track-ids']);

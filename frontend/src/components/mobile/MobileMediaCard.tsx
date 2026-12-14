@@ -1,5 +1,6 @@
 "use client";
 
+import { likedTrackIdsFor } from "@/lib/likedTrackIds";
 import React from "react";
 import { Play, Pause, ShoppingCart, Plus, Download } from "lucide-react";
 import { Equalizer } from "@/components/ui/Equalizer";
@@ -105,7 +106,7 @@ export function MobileMediaCard({ track, className, index = 0, contextTracks }: 
  queryFn: async () => {
   const res = await api.get('/tracks/liked');
   const arr = Array.isArray(res.data) ? res.data : (res.data?.items || []);
-  return arr.map((t: any) => t.id);
+  return likedTrackIdsFor(arr);
  },
  staleTime: 1000 * 60 * 5,
  enabled: !isLink
@@ -129,7 +130,7 @@ export function MobileMediaCard({ track, className, index = 0, contextTracks }: 
 
   const toggleLikeMutation = useMutation({
     mutationFn: async () => {
-      await api.post(`tracks/${track.id}/like`, track);
+      await api.post(`tracks/${encodeURIComponent(String(track.id))}/like`, track);
     },
     onMutate: async () => {
       await queryClient.cancelQueries({ queryKey: ['liked-track-ids'] });

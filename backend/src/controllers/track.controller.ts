@@ -188,7 +188,8 @@ export class TrackController {
             const detectedLangObj = await AILyricsService.detectSongLanguageDetails({
                 title: data.title,
                 artist: data.artistName,
-                album: data.albumTitle
+                album: data.albumTitle,
+                skipLLM:true
             }).catch(() => null);
             const targetLang = (detectedLangObj?.language || data.language || 'english').toLowerCase();
 

@@ -100,6 +100,7 @@ export function LyricsToolbar(p: LyricsToolbarProps) {
 
   return (
     <div
+      data-lyrics-toolbar="true"
       className={cn(
         "pointer-events-none absolute z-30 flex",
         p.placement === "bottom"

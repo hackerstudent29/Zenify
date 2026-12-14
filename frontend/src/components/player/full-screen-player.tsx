@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { useIsMobile } from "@/hooks/useIsMobile";
+import { usePortraitMobile } from "@/hooks/usePortraitMobile";
 import { usePlayerStore } from "@/store/player";
 import { useUIStore } from "@/store/ui";
 import { AnimatePresence } from "framer-motion";
@@ -11,7 +11,7 @@ const PCFullScreenPlayer = React.lazy(() =>
 );
 
 export function FullScreenPlayer() {
- const isMobile = useIsMobile(768);
+ const isMobile = usePortraitMobile(768);
  const { isFullScreenPlayerOpen } = useUIStore();
  const currentTrack = usePlayerStore(state => state.currentTrack);
 

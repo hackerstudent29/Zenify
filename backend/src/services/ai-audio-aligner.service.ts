@@ -34,65 +34,7 @@ export class AIAudioAlignerService {
         artist?: string;
         duration?: number;
     }): Promise<AlignmentResult> {
-        const { trackId, audioUrl, plainLyrics, duration } = params;
-
-        if (!plainLyrics || !plainLyrics.trim()) {
-            throw new Error('Plain lyrics text is required for alignment.');
-        }
-
-        let targetAudioUrl = audioUrl;
-        let trackDuration = duration || 180;
-
-        if (trackId && (!targetAudioUrl || !duration)) {
-            const track = await prisma.track.findUnique({
-                where: { id: trackId },
-                select: { audioUrl: true, duration: true, title: true }
-            });
-            if (track) {
-                if (!targetAudioUrl) targetAudioUrl = track.audioUrl || undefined;
-                if (!duration && track.duration) trackDuration = track.duration;
-            }
-        }
-
-        // Parse plain lyrics into stanzas / sections while detecting Instrumental / Solo tags
-        const stanzas = this.parseLyricsIntoStanzas(plainLyrics);
-        const totalCleanLines = stanzas.reduce((acc, s) => acc + s.lines.length, 0);
-
-        if (totalCleanLines === 0 && stanzas.length === 0) {
-            throw new Error('No valid lyrics lines or instrumental sections found.');
-        }
-
-        console.log(`[InstrumentalProtectedAligner] Aligning ${totalCleanLines} lines across ${stanzas.length} stanzas (Track Duration: ${trackDuration}s)`);
-
-        // Compute high-precision acoustic timestamp alignment with instrumental gap protection
-        const alignedTokens = this.computeInstrumentalProtectedAlignment(stanzas, trackDuration);
-        const rawLrc = this.formatLRC(alignedTokens);
-
-        // If trackId was provided, update database
-        if (trackId) {
-            try {
-                const plainLyricsText = alignedTokens.map(t => t.text).join('\n');
-                await prisma.track.update({
-                    where: { id: trackId },
-                    data: {
-                        lyrics: plainLyricsText,
-                        synced_lyrics: alignedTokens as any,
-                        raw_lrc: rawLrc,
-                        sync_source: 'INSTRUMENTAL_PROTECTED_AI_ALIGNER'
-                    }
-                });
-            } catch (dbErr: any) {
-                console.warn(`[InstrumentalProtectedAligner] DB update notice: ${dbErr.message}`);
-            }
-        }
-
-        return {
-            success: true,
-            syncedTokens: alignedTokens,
-            rawLrc,
-            engine: 'HIGH_PRECISION_ACOUSTIC_ALIGNER',
-            linesCount: alignedTokens.length
-        };
+        throw new Error('AI lyrics alignment has been retired. Use native lyrics providers.');
     }
 
     /**

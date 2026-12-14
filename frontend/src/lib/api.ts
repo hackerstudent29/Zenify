@@ -15,6 +15,7 @@ const api = axios.create({
 
 // Debug Logger (Dev only)
 api.interceptors.request.use((config) => {
+  config.headers['x-zenify-platform'] = 'web';
   if (config.baseURL?.endsWith('/') && config.url?.startsWith('/')) {
     config.url = config.url.substring(1);
   }
@@ -106,7 +107,7 @@ api.interceptors.response.use(
               useAuthStore.getState().logout();
 
               // Do not force-redirect to /login if user is on a public page
-              const publicPaths = ['/login', '/register', '/terms', '/privacy', '/download', '/updates', '/android', '/download-app', '/app', '/faq', '/features', '/about', '/about-zenify', '/creator', '/local-library', '/discover', '/search', '/radio', '/track', '/artist', '/album', '/playlist', '/explore', '/section', '/videos'];
+              const publicPaths = ['/login', '/register', '/terms', '/privacy', '/download', '/updates', '/android', '/download-app', '/app', '/faq', '/features', '/about', '/about-zenify', '/creator', '/local-library', '/new', '/discover', '/search', '/radio', '/track', '/artist', '/album', '/playlist', '/explore', '/section', '/videos'];
               const currentPath = window.location.pathname;
               const isCurrentlyPublic = currentPath === '/' || publicPaths.some(p => currentPath.startsWith(p));
               if (!isCurrentlyPublic) {

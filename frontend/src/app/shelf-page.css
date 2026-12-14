@@ -1,0 +1,55 @@
+/* Expanded shelf reference: 1920x919 device px, 1536x735 CSS px at 125%. */
+.zen-shelf-page {
+  --home-unit: var(--music-unit);
+  min-height: 100vh; min-width: 0; box-sizing: border-box;
+  background: var(--music-bg, #202020); color: var(--music-name, #dedede);
+  padding: calc(40 * var(--music-unit)) var(--music-gutter) calc(125 * var(--music-unit));
+  font-family: var(--font-ui); container-type: inline-size; container-name: zen-shelf;
+}
+.zen-shelf-heading { position: relative; display:flex; align-items:center; gap:8px; margin: 0 0 calc(16 * var(--music-unit)); }
+.zen-shelf-heading h1.music-section-title { margin:0; font:700 var(--music-section)/calc(27 * var(--music-unit)) var(--font-display); color:var(--music-heading); letter-spacing:-.02em; }
+.zen-shelf-back { display:grid; place-items:center; color:var(--music-meta); width:24px; height:28px; flex:none; }
+@media(min-width:768px) { .zen-shelf-back { position:absolute; right:100%; margin-right:6px; } }
+.zen-shelf-back:hover,.zen-shelf-back:focus-visible { color:white; }
+.zen-shelf-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); column-gap:var(--music-gap); row-gap:calc(43 * var(--music-unit)); align-items:start; }
+.zen-shelf-grid.zen-shelf-artists { grid-template-columns:repeat(8,minmax(0,1fr)); }
+.zen-shelf-cell { min-width:0; }
+.zen-shelf-cell .zen-home-media { width:100%; padding:0; gap:0; }
+.zen-shelf-cell .zen-home-artwork { box-shadow:none; border-radius:var(--music-radius); }
+.zen-shelf-cell .zen-home-media-artist .zen-home-artwork { border-radius:50%; }
+.zen-shelf-cell .zen-home-info { margin-top:calc(5 * var(--music-unit)); }
+.zen-shelf-cell .zen-home-card-title { color:var(--music-name); }
+.zen-shelf-cell .zen-home-subtitle { max-height:calc(38 * var(--music-unit)); }
+.zen-shelf-cell .zen-home-subtitle :is(p,div,span) { white-space:normal; }
+.zen-shelf-cell .zen-home-subtitle > :is(p,div) { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.zen-shelf-cell .zen-home-media-artist .zen-home-subtitle { display:none; }
+.zen-shelf-custom { display:block; width:100%; text-align:left; min-width:0; }
+.zen-shelf-custom img,.zen-shelf-custom-art { display:block; width:100%; aspect-ratio:1; object-fit:cover; border-radius:var(--music-radius); box-shadow:inset 0 0 0 1px var(--music-inset); background:#303030; overflow:hidden; }
+.zen-shelf-custom-art { display:grid; place-items:center; }
+.zen-shelf-custom-art img { width:100%; height:100%; }
+.zen-shelf-custom-art.is-round { border-radius:50%; }
+.zen-shelf-custom-title,.zen-shelf-custom-meta { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; font:500 var(--music-copy)/var(--music-leading) var(--font-ui); }
+.zen-shelf-custom-title { margin-top:calc(5 * var(--music-unit)); color:var(--music-name); }
+.zen-shelf-custom-meta { color:var(--music-meta); }
+.zen-shelf-custom:hover .zen-shelf-custom-title { text-decoration:underline; }
+.zen-shelf-skeleton { aspect-ratio:1; border-radius:var(--music-radius); background:#ffffff0b; }
+.zen-shelf-status { color:var(--music-meta); padding:20px 0; }
+.zen-shelf-status button { text-decoration:underline; color:var(--music-heading); }
+@container zen-shelf (max-width: 1000px) { .zen-shelf-grid { grid-template-columns:repeat(4,minmax(0,1fr)); } .zen-shelf-grid.zen-shelf-artists { grid-template-columns:repeat(6,minmax(0,1fr)); } }
+@container zen-shelf (max-width: 720px) { .zen-shelf-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } .zen-shelf-grid.zen-shelf-artists { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+@container zen-shelf (max-width: 480px) { .zen-shelf-grid { grid-template-columns:repeat(2,minmax(0,1fr)); row-gap:28px; } .zen-shelf-grid.zen-shelf-artists { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media(max-width:767px) { .zen-shelf-page { padding-top:24px; } .zen-shelf-heading h1.music-section-title { line-height:1.25; } }
+.zen-shelf-heading-link { display:inline-flex; align-items:center; gap:4px; max-width:100%; }
+.zen-shelf-heading-link svg { flex:none; opacity:.55; transition:transform 180ms ease, opacity 180ms ease; }
+.zen-shelf-heading-link:hover svg { opacity:1; transform:translateX(2px); }
+.zen-shelf-shell { background:var(--music-bg,#202020); }
+.zen-shelf-shell > div > aside { background-color:#232324 !important; }
+.zen-shelf-custom-art .zs-art { display:grid; place-items:center; width:100%; height:100%; border-radius:inherit; overflow:hidden; }
+.zen-shelf-custom-art .zs-art svg { width:32%; height:32%; opacity:.45; }
+/* Reference expanded screen uses #1f1f1f; shelves elsewhere use the shared canvas token. */
+.zen-shelf-page { background:#1f1f1f; }
+.zen-shelf-cell { position:relative; }
+.zen-shelf-cell { container-type:inline-size; }
+.zen-shelf-explicit { position:absolute; right:0; top:calc(100cqw + 6 * var(--music-unit)); font:700 calc(11 * var(--music-unit))/1 var(--font-ui); background:#a7a7a7; color:#202020; padding:1px 2px; border-radius:2px; pointer-events:none; }
+.zen-shelf-cell:has(.zen-shelf-explicit) .zen-home-card-title,.zen-shelf-cell:has(.zen-shelf-explicit) .zen-shelf-custom-title { padding-right:14px; }
+.zen-shelf-artists .zen-shelf-custom { text-align:center; }

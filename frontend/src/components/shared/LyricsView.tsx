@@ -1,16 +1,18 @@
 "use client";
 
 import React from "react";
-import { animate, motionValue, useMotionValue, motion } from "framer-motion";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMotionValue, motion } from "framer-motion";
+import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { ScrollText, Music2 } from "lucide-react";
-import { LiquidLyricsLine, LyricsStyles } from "./LiquidLyricsLine";
+import { LiquidLyricsLine, LyricsStyles, lyricRuns } from "./LiquidLyricsLine";
+import { clamp, travel, criticalSpring, easeInOut, prepareTimeline, drift, lineEnd, INTERLUDE_MIN } from "./nativeLyricsMotion";
 import { LyricsToolbar, LyricsSyncPill } from "./LyricsToolbar";
 import { transliterateLineRuleBased, transliterateTextRuleBased } from "@/lib/indic-transliterator";
 import { audioEngine } from "@/lib/audio-engine";
 import { usePlayerStore } from "@/store/player";
+import { fetchNativeLyrics, getLyricsProvider, lyricsKey, type LyricsProvider, type NativeLyricsData } from "@/lib/nativeLyrics";
 
 interface LyricsViewProps {
   trackId: string;
@@ -52,29 +54,17 @@ export function cleanLyricText(text: string): string {
     .trim();
 }
 
-/** how many lines around the active one get a real staggered spring (the rest jump silently off-screen) */
 const WINDOW = 9;
-/** start moving this many seconds early so the spring settles right when the next line begins */
-const LEAD = 0.12;
-/** spring for the line-follow motion */
-const FOLLOW = { type: "spring" as const, stiffness: 165, damping: 23, mass: 1, restDelta: 0.15 };
-
-/* ── Sidebar-only tuning (compact column: fewer lines on screen, softer & a touch bouncier follow) ── */
 const WINDOW_SB = 7;
-const LEAD_SB = 0.14;
-const FOLLOW_SB = { type: "spring" as const, stiffness: 150, damping: 20.5, mass: 0.95, restDelta: 0.15 };
-/** seconds of extra delay per line below the active one (the "waterfall") */
-const STAGGER = 0.04;
-const STAGGER_SB = 0.034;
-const STAGGER_MAX = 5;
-const STAGGER_MAX_SB = 6;
 
 export function LyricsView({
   trackId, title, artist, isLyricsOpen, rawLyrics, isMobile, isSidebar, isIdle, duration,
   isFullscreen, transparent, onUserScrollChange, onClose,
 }: LyricsViewProps) {
-  const queryClient = useQueryClient();
-  const [refetchInterval, setRefetchInterval] = React.useState<number | false>(false);
+
+  const [selected, setSelected] = React.useState<{id:string;provider:LyricsProvider}>(()=>({id:trackId,provider:getLyricsProvider(trackId)}));
+  const provider=selected.id===trackId?selected.provider:getLyricsProvider(trackId);
+  React.useEffect(()=>{const listen=(e:Event)=>{const d=(e as CustomEvent).detail;if(d?.id===trackId)setSelected({id:trackId,provider:d.provider});};window.addEventListener("zenify:lyrics-provider",listen);return()=>window.removeEventListener("zenify:lyrics-provider",listen);},[trackId]);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
 
   const albumName = (typeof currentTrack?.album === 'string' ? currentTrack?.album : currentTrack?.album?.title) || (currentTrack as any)?.albumTitle;
@@ -82,7 +72,7 @@ export function LyricsView({
   const titleLower = (currentTrack?.title || title || '').toLowerCase();
   const albumLower = (typeof currentTrack?.album === 'string' ? currentTrack?.album : currentTrack?.album?.title || albumName || '').toLowerCase();
 
-  const detectedTitleLang = 
+  const detectedTitleLang =
     titleLower.includes('tamil') || albumLower.includes('tamil') ? 'tamil' :
     titleLower.includes('telugu') || albumLower.includes('telugu') ? 'telugu' :
     titleLower.includes('hindi') || albumLower.includes('hindi') ? 'hindi' :
@@ -92,177 +82,17 @@ export function LyricsView({
 
   const trackLang = (rawLang && rawLang !== 'english' && rawLang !== 'other') ? rawLang : detectedTitleLang;
 
-  const isLanguageMismatched = (tokens: any[], targetLang?: string): boolean => {
-    if (!targetLang || !Array.isArray(tokens) || tokens.length === 0) return false;
-    const sampleText = tokens.map((t: any) => t.text || '').join(' ');
-    const teluguChars = (sampleText.match(/[\u0c00-\u0c7f]/g) || []).length;
-    const tamilChars = (sampleText.match(/[\u0b80-\u0bff]/g) || []).length;
-    const hindiChars = (sampleText.match(/[\u0900-\u097f]/g) || []).length;
-    const malayalamChars = (sampleText.match(/[\u0d00-\u0d7f]/g) || []).length;
-    const kannadaChars = (sampleText.match(/[\u0c80-\u0cff]/g) || []).length;
+  const rawArtist = artist || currentTrack?.artist?.name || (currentTrack as any)?.primaryArtists || '';
+  const effectiveArtist = /^(unknown(\s+artist)?|various(\s+artists)?|zenify(\s+music)?|n\/a|none)$/i.test(rawArtist.trim()) ? '' : rawArtist.trim();
 
-    if (targetLang === 'tamil') {
-      return (teluguChars >= 3 && teluguChars > tamilChars) || (hindiChars >= 5 && hindiChars > tamilChars) || (malayalamChars >= 5 && malayalamChars > tamilChars) || (kannadaChars >= 5 && kannadaChars > tamilChars);
-    } else if (targetLang === 'telugu') {
-      return (tamilChars >= 3 && tamilChars > teluguChars) || (hindiChars >= 5 && hindiChars > teluguChars) || (malayalamChars >= 5 && malayalamChars > teluguChars) || (kannadaChars >= 5 && kannadaChars > teluguChars);
-    } else if (targetLang === 'hindi') {
-      return (tamilChars >= 3 || teluguChars >= 3 || malayalamChars >= 3 || kannadaChars >= 3);
-    } else if (targetLang === 'malayalam') {
-      return (tamilChars >= 5 && tamilChars > malayalamChars) || teluguChars >= 3;
-    } else if (targetLang === 'kannada') {
-      return (tamilChars >= 3 || teluguChars >= 5 || hindiChars >= 5);
-    }
-    return false;
-  };
-
-  /* ───────────────────────── data ───────────────────────── */
-  const { data, isLoading } = useQuery({
-    queryKey: ["lyrics", trackId, title, artist, trackLang, albumName],
-    initialData: () => {
-      const current = usePlayerStore.getState().currentTrack;
-      const memTokens = current?.synced_lyrics || current?.syncedLyrics;
-      if (Array.isArray(memTokens) && memTokens.length > 0 && (!trackId || current?.id === trackId)) {
-        if (isLanguageMismatched(memTokens, trackLang)) {
-          return undefined; // Language conflict: do not render mismatched cached lyrics
-        }
-        const hasWords = memTokens.some((t: any) => Array.isArray(t.words) && t.words.length > 0);
-        return {
-          status: "available" as const,
-          syncedTokens: memTokens,
-          qualityBadge: (hasWords ? "Word by word" : "Synced") as "Word by word" | "Synced" | "Unsynced" | "AI-generated",
-          isAiGenerated: current?.sync_source === "DEEPGRAM_AI",
-          source: current?.sync_source || "DATABASE_CACHE",
-          romanizedLyrics: current?.romanizedLyrics,
-          romanizedSyncedLyrics: current?.romanizedSyncedLyrics,
-          romanizedLang: current?.romanizedLang,
-        };
-      }
-      return undefined;
-    },
-    queryFn: async ({ signal }) => {
-      if (!title) return { syncedTokens: [], source: undefined as string | undefined, status: "not_found" as const };
-
-      // 0. Instant Cache Check: If currentTrack already has synced lyrics in state, verify language before returning
-      const current = usePlayerStore.getState().currentTrack;
-      const inMemoryTokens = current?.synced_lyrics || current?.syncedLyrics;
-      if (Array.isArray(inMemoryTokens) && inMemoryTokens.length > 0 && (!trackId || current?.id === trackId)) {
-        if (!isLanguageMismatched(inMemoryTokens, trackLang)) {
-          const hasWords = inMemoryTokens.some((t: any) => Array.isArray(t.words) && t.words.length > 0);
-          return {
-            status: "available" as const,
-            syncedTokens: inMemoryTokens,
-            qualityBadge: (hasWords ? "Word by word" : "Synced") as "Word by word" | "Synced" | "Unsynced" | "AI-generated",
-            isAiGenerated: current?.sync_source === "DEEPGRAM_AI",
-            source: current?.sync_source || "DATABASE_CACHE",
-            romanizedLyrics: current?.romanizedLyrics,
-            romanizedSyncedLyrics: current?.romanizedSyncedLyrics,
-            romanizedLang: current?.romanizedLang,
-          };
-        }
-      }
-
-      try {
-        // 1. Try canonical multi-provider pipeline endpoint with target language
-        if (trackId) {
-          try {
-            const langParam = trackLang ? `?language=${encodeURIComponent(trackLang)}` : '';
-            const pipeRes = await api.get(`lyrics/${encodeURIComponent(trackId)}${langParam}`, { signal });
-            if (pipeRes?.data) {
-              const { status, doc } = pipeRes.data;
-              if (status === "pending") {
-                return {
-                  status: "processing" as const,
-                  syncedTokens: [],
-                  qualityBadge: "AI-generated" as const,
-                  isAiGenerated: true,
-                  syncLevel: "ai-word" as const
-                };
-              }
-              if (status === "ready" && doc) {
-                const lines = (doc.lines || []).map((l: any) => ({
-                  time: (l.startMs || 0) / 1000,
-                  endTime: (l.endMs || (l.startMs + 3000)) / 1000,
-                  text: l.text,
-                  words: l.words?.map((w: any) => ({
-                    word: w.text,
-                    time: (w.startMs || 0) / 1000,
-                    endTime: (w.endMs || (w.startMs + 300)) / 1000
-                  })),
-                  isBackground: l.isBackground,
-                  agent: l.agent
-                }));
-
-                let qualityBadge: "Word by word" | "Synced" | "Unsynced" | "AI-generated" = "Synced";
-                if (doc.aiGenerated) qualityBadge = "AI-generated";
-                else if (doc.syncLevel === "word" || doc.syncLevel === "ai-word") qualityBadge = "Word by word";
-                else if (doc.syncLevel === "plain") qualityBadge = "Unsynced";
-
-                return {
-                  status: "available" as const,
-                  syncedTokens: lines,
-                  syncLevel: doc.syncLevel,
-                  qualityBadge,
-                  isAiGenerated: Boolean(doc.aiGenerated),
-                  isAiSynced: Boolean(doc.aiSynced),
-                  isInstrumental: Boolean(doc.instrumental),
-                  source: doc.instrumental ? "INSTRUMENTAL" : doc.providerId
-                };
-              }
-            }
-          } catch (e: any) {
-            if (signal?.aborted) throw e;
-          }
-        }
-
-        // 2. Resilient fallback to legacy metadata sync-lyrics
-        const res = await api.post(`metadata/sync-lyrics`, { 
-          trackId, 
-          title, 
-          artist, 
-          rawLyrics, 
-          duration,
-          language: trackLang,
-          album: albumName
-        }, { signal });
-
-        if (signal?.aborted) {
-          return { syncedTokens: [], source: undefined, status: "cancelled" as const };
-        }
-
-        const tokens = res.data?.syncedTokens || [];
-        const hasWords = tokens.some((t: any) => Array.isArray(t.words) && t.words.length > 0);
-        const isAi = res.data?.source === "DEEPGRAM" || res.data?.source === "DEEPGRAM_STT" || res.data?.source === "DEEPGRAM_AI";
-        let badge: "Word by word" | "Synced" | "Unsynced" | "AI-generated" = "Synced";
-        if (isAi) badge = "AI-generated";
-        else if (hasWords) badge = "Word by word";
-        else if (tokens.length === 0) badge = "Unsynced";
-
-        return {
-          status: (res.data?.status || "available") as string,
-          message: res.data?.message as string | undefined,
-          syncedTokens: tokens,
-          qualityBadge: badge,
-          isAiGenerated: isAi,
-          source: res.data?.source as string | undefined,
-          romanizedLyrics: res.data?.romanizedLyrics as string | undefined,
-          romanizedSyncedLyrics: res.data?.romanizedSyncedLyrics as any[] | undefined,
-          romanizedLang: res.data?.romanizedLang as string | undefined,
-          romanizationStatus: res.data?.romanizationStatus as string | undefined,
-        };
-      } catch (err: any) {
-        if (signal?.aborted || err?.name === 'CanceledError' || err?.name === 'AbortError') {
-          return { syncedTokens: [], source: undefined, status: "cancelled" as const };
-        }
-        if (err.response?.status === 404) return { syncedTokens: [], source: undefined, status: "not_found" as const };
-        return { syncedTokens: [], source: undefined, status: "failed" as const };
-      }
-    },
-    enabled: isLyricsOpen && !!title,
-    staleTime: Infinity,
-    gcTime: 1000 * 60 * 60 * 24, // 24 hours
-    refetchOnWindowFocus: false,
-    refetchOnMount: false,
-    refetchInterval,
+  /* Provider data only: do not hydrate from old track-level AI/legacy lyrics. */
+  const {data,isLoading}=useQuery<NativeLyricsData>({
+    queryKey:lyricsKey(trackId,provider),
+    queryFn:({signal})=>fetchNativeLyrics({id:trackId,title,artist:effectiveArtist,album:albumName,duration:duration||currentTrack?.duration,language:trackLang,youtubeId:currentTrack?.id===trackId?currentTrack.youtubeId:undefined},provider,{signal,progress:true}),
+    enabled:isLyricsOpen&&!!trackId&&!!title,
+    staleTime:30*60_000,gcTime:24*60*60_000,
+    refetchOnWindowFocus:false,retry:1,
+    refetchInterval:(query)=>query.state.data?.status==='processing'&&query.state.status!=='error'?750:false,
   });
 
   const [isRomanized, setIsRomanized] = React.useState<boolean>(() => {
@@ -270,9 +100,9 @@ export function LyricsView({
     try { return localStorage.getItem("zenify_lyrics_lang_mode") === "romanized"; } catch { return false; }
   });
 
-  const romanizedSynced = data?.romanizedSyncedLyrics || currentTrack?.romanizedSyncedLyrics;
-  const romanizedPlain = data?.romanizedLyrics || currentTrack?.romanizedLyrics;
-  const romanizedLang = data?.romanizedLang || currentTrack?.romanizedLang;
+  const romanizedSynced = data?.romanizedSyncedLyrics;
+  const romanizedPlain = data?.romanizedLyrics;
+  const romanizedLang = data?.romanizedLang;
 
   const hasRomanized = Boolean(
     (Array.isArray(romanizedSynced) && romanizedSynced.length > 0) ||
@@ -281,24 +111,20 @@ export function LyricsView({
 
   const hasRegionalScript = React.useMemo(() => {
     const sample = [
-      rawLyrics || "",
+      data?.plainLyrics || "",
       ...(data?.syncedTokens?.map((t: any) => t.text) || []),
-      ...(currentTrack?.synced_lyrics?.map((t: any) => t.text) || []),
+
       title || "",
     ].join(" ");
     return /[\u0900-\u0D7F]/.test(sample);
-  }, [rawLyrics, data?.syncedTokens, currentTrack?.synced_lyrics, title]);
+  }, [data?.plainLyrics, data?.syncedTokens, title]);
 
   const canTranslate = hasRomanized || hasRegionalScript;
 
   const handleModeChange = (romanized: boolean) => {
     setIsRomanized(romanized);
     try { localStorage.setItem("zenify_lyrics_lang_mode", romanized ? "romanized" : "original"); } catch {}
-    if (romanized && trackId && !hasRomanized) {
-      api.post("metadata/romanize-track", { trackId })
-        .then((res) => { if (res.data?.success) queryClient.invalidateQueries({ queryKey: ["lyrics", trackId, title, artist] }); })
-        .catch((err) => console.warn("[LyricsView] Background romanization notice:", err.message));
-    }
+
   };
 
   const romanizedLabel = React.useMemo(() => {
@@ -311,7 +137,7 @@ export function LyricsView({
     if (lang.includes("bn") || lang.includes("bengali")) return "Benglish";
     if (lang.includes("pa") || lang.includes("punjabi")) return "Punjabi";
     if (lang.includes("gu") || lang.includes("gujarati")) return "Gujlish";
-    const sample = [rawLyrics || "", ...(data?.syncedTokens?.map((t: any) => t.text) || []), title || ""].join(" ");
+    const sample = [data?.plainLyrics || "", ...(data?.syncedTokens?.map((t: any) => t.text) || []), title || ""].join(" ");
     for (const ch of sample) {
       const code = ch.charCodeAt(0);
       if (code >= 0x0B80 && code <= 0x0BFF) return "Tanglish";
@@ -324,54 +150,17 @@ export function LyricsView({
       if (code >= 0x0A80 && code <= 0x0AFF) return "Gujlish";
     }
     return "Tanglish";
-  }, [romanizedLang, rawLyrics, data?.syncedTokens, title]);
+  }, [romanizedLang, data?.plainLyrics, data?.syncedTokens, title]);
 
-  React.useEffect(() => {
-    const hasSync = Boolean(data?.syncedTokens && data.syncedTokens.length > 0);
-    const hasRom = Boolean(data?.romanizedLyrics || (data?.romanizedSyncedLyrics && data.romanizedSyncedLyrics.length > 0));
-    if (data?.status === "processing") {
-      setRefetchInterval(2500);
-    } else if (hasSync) {
-      if (hasRom || data?.status === "available" || data?.romanizationStatus === "done" || data?.romanizationStatus === "failed") {
-        setRefetchInterval(false);
-      } else {
-        setRefetchInterval(false);
-      }
-    } else if (data?.status === "not_found" || data?.status === "failed") {
-      setRefetchInterval(false);
-    } else {
-      setRefetchInterval(false);
+  React.useEffect(()=>{
+    if(data?.status==='available'&&usePlayerStore.getState().currentTrack?.id===trackId){
+      usePlayerStore.getState().updateCurrentTrackData({id:trackId,synced_lyrics:data.syncedTokens,lyrics:data.plainLyrics,sync_source:data.source,romanizedLyrics:data.romanizedLyrics,romanizedSyncedLyrics:data.romanizedSyncedLyrics,romanizedLang:data.romanizedLang});
     }
-  }, [data]);
-
-  React.useEffect(() => {
-    if (data?.syncedTokens?.length || data?.romanizedSyncedLyrics?.length || data?.romanizedLyrics) {
-      const store = usePlayerStore.getState() as any;
-      if (store.updateCurrentTrackData && store.currentTrack?.id === trackId) {
-        store.updateCurrentTrackData({
-          id: trackId,
-          synced_lyrics: data.syncedTokens,
-          romanizedLyrics: data.romanizedLyrics,
-          romanizedSyncedLyrics: data.romanizedSyncedLyrics,
-          romanizedLang: data.romanizedLang,
-        });
-      }
-    }
-  }, [data, trackId]);
-
-  React.useEffect(() => {
-    const handler = (e: any) => {
-      if (e.detail && e.detail.id === trackId) queryClient.invalidateQueries({ queryKey: ["lyrics-sync", trackId] });
-    };
-    window.addEventListener("zenify:track-updated", handler);
-    return () => window.removeEventListener("zenify:track-updated", handler);
-  }, [trackId, queryClient]);
+  },[data,trackId]);
 
   // Romanized text is always anchored to the original timestamps so both languages stay in sync
   const activeData = React.useMemo(() => {
-    const baseSynced = data?.syncedTokens && data.syncedTokens.length > 0
-      ? data.syncedTokens
-      : Array.isArray(currentTrack?.synced_lyrics) ? currentTrack.synced_lyrics : [];
+    const baseSynced = data?.syncedTokens || [];
     if (!isRomanized) return baseSynced;
 
     if (baseSynced.length > 0) {
@@ -391,7 +180,7 @@ export function LyricsView({
     }
     if (Array.isArray(romanizedSynced) && romanizedSynced.length > 0) return romanizedSynced;
     return [];
-  }, [isRomanized, romanizedSynced, romanizedPlain, data?.syncedTokens, currentTrack?.synced_lyrics]);
+  }, [isRomanized, romanizedSynced, romanizedPlain, data?.syncedTokens]);
 
   const [isPlainMode, setIsPlainMode] = React.useState<boolean>(() => {
     if (typeof window === "undefined") return false;
@@ -407,15 +196,15 @@ export function LyricsView({
   };
 
   const activePlainLyrics = React.useMemo(() => {
-    if (!isRomanized) return rawLyrics;
+    if (!isRomanized) return data?.plainLyrics;
     if (typeof romanizedPlain === "string" && romanizedPlain.trim().length > 0) return romanizedPlain;
-    if (rawLyrics && rawLyrics.trim().length > 0) return transliterateTextRuleBased(rawLyrics);
-    return rawLyrics;
-  }, [isRomanized, romanizedPlain, rawLyrics]);
+    if (data?.plainLyrics) return transliterateTextRuleBased(data.plainLyrics);
+    return data?.plainLyrics;
+  }, [isRomanized, romanizedPlain, data?.plainLyrics]);
 
   const processedLines = React.useMemo(() => {
     if (data?.source === "INSTRUMENTAL" || activePlainLyrics?.trim().toLowerCase() === "instrumental") {
-      return [{ time: 0, text: "• • •", isInstrumental: true }] as any[];
+      return [{ time: 0, endTime: duration || usePlayerStore.getState().duration || 4, text: "• • •", isInstrumental: true, isInterlude: true }] as any[];
     }
 
     if (isPlainMode && activeData && activeData.length > 0) {
@@ -450,35 +239,22 @@ export function LyricsView({
 
     const result: any[] = [];
     const trackDur = duration || usePlayerStore.getState().duration || 0;
-
-    if (base.length > 0 && base[0]?.time !== undefined && base[0].time > 3.2 && base[0].text !== "• • •") {
-      result.push({ time: 0, endTime: Math.max(0.5, (base[0].time || 0) - 0.3), text: "• • •", isInterlude: true });
-    }
+    let occupiedUntil = 0;
     for (let i = 0; i < base.length; i++) {
       const cur = base[i];
-      if (!cur) continue;
-      if (cur.text === "• • •") cur.isInterlude = true;
-      result.push(cur);
-      const next = base[i + 1];
-      if (next && next.time !== undefined && cur.time !== undefined) {
-        const wc = cur.text ? cur.text.trim().split(/\s+/).length : 0;
-        const est = Math.min(Math.max(2.0, wc * 0.55), Math.max(0.5, next.time - cur.time));
-        const end = cur.endTime ? cur.endTime : cur.time + est;
-        if (next.time - end >= 3.2 && next.text !== "• • •") {
-          result.push({ time: end + 0.3, endTime: Math.max(end + 0.8, next.time - 0.2), text: "• • •", isInterlude: true });
-        }
+      const isInterlude = cur.text === "• • •";
+      if (!isInterlude && cur.time - occupiedUntil >= INTERLUDE_MIN) {
+        result.push({time: occupiedUntil, endTime: cur.time, text: "• • •", isInterlude: true});
       }
+      const endTime = isInterlude && !cur.endTime && base[i+1] ? base[i+1].time : lineEnd(cur, base[i+1]);
+      result.push({...cur, endTime, isInterlude, isBackground: !isInterlude && (!!cur.isBackground || /^\s*[(\[].*[)\]]\s*$/.test(cur.text))});
+      occupiedUntil = Math.max(occupiedUntil, endTime);
     }
-    if (result.length > 0 && trackDur > 0) {
-      const lastL = result[result.length - 1];
-      const wc = lastL?.text ? lastL.text.trim().split(/\s+/).length : 0;
-      const lastEnd = lastL?.endTime || (lastL?.time !== undefined ? lastL.time + Math.max(2.5, wc * 0.6) : 0);
-      if (trackDur - lastEnd >= 4.5 && lastL?.text !== "• • •") {
-        result.push({ time: lastEnd + 0.5, endTime: trackDur - 0.5, text: "• • •", isInterlude: true });
-      }
+    if (result.length && trackDur - occupiedUntil >= INTERLUDE_MIN) {
+      result.push({time: occupiedUntil, endTime: trackDur, text: "• • •", isInterlude: true});
     }
     return result;
-  }, [activeData, activePlainLyrics, duration, data?.source]);
+  }, [activeData, activePlainLyrics, duration, data?.source, isPlainMode]);
 
   const isUnsyncedSet = !!processedLines[0]?.isUnsynced;
 
@@ -508,263 +284,149 @@ export function LyricsView({
     }, 500);
   }, [trackId, lyricsOffsetMs, setLyricsOffsetStore]);
 
-  /* ───────────────────────── scroll engine ─────────────────────────
-   * Auto mode: native scrollTop stays 0; every line has its own spring-driven translateY,
-   * with a small delay that grows with distance below the active line → Apple's waterfall.
-   * Manual mode (user wheel/touch): transforms are folded into the real scrollTop so nothing jumps.
-   * Only transforms move during playback — no layout, no scrollTop writes.
-   * ─────────────────────────────────────────────────────────── */
+  /* One native scroll position, just like Flutter. No per-line competing springs. */
   const containerRef = React.useRef<HTMLDivElement>(null);
   const rowEls = React.useRef<(HTMLDivElement | null)[]>([]);
-  const geo = React.useRef({ tops: [] as number[], hs: [] as number[], clientH: 360 });
-  const ys = React.useMemo(() => processedLines.map(() => motionValue(0)), [processedLines]);
-  const ysRef = React.useRef(ys);
-  ysRef.current = ys;
-
+  const stationary = useMotionValue(0);
   const linesRef = React.useRef<any[]>(processedLines);
   linesRef.current = processedLines;
-
-  // sidebar flag lives in a ref so the (stable) goTo / RAF callbacks always see the latest value
-  const sidebarRef = React.useRef(!!isSidebar);
-  sidebarRef.current = !!isSidebar;
   const windowSize = isSidebar ? WINDOW_SB : WINDOW;
-
-  const [activeIndex, setActiveIndex] = React.useState(() => {
-    const audio = audioEngine.getActiveAudioElement();
-    const t = audio && Number.isFinite(audio.currentTime) ? audio.currentTime : usePlayerStore.getState().currentTime;
-    const tt = Math.max(0, t + (currentTrack?.lyricsOffset || 0) / 1000);
-    let idx = -1;
-    for (let i = 0; i < processedLines.length; i++) {
-      if (processedLines[i]?.time !== undefined && tt >= processedLines[i].time) idx = i;
-      else break;
-    }
-    return idx;
-  });
-  const activeRef = React.useRef(activeIndex);
-
-  React.useEffect(() => {
-    const audio = audioEngine.getActiveAudioElement();
-    const currentTime = audio && Number.isFinite(audio.currentTime)
-      ? audio.currentTime
-      : usePlayerStore.getState().currentTime;
-    const offset = (currentTrack?.lyricsOffset || 0) / 1000;
-    const nextIndex = processedLines.reduce((index, line, i) => {
-      return line.time !== undefined && currentTime + offset >= line.time ? i : index;
-    }, -1);
-
-    activeRef.current = Math.max(0, nextIndex);
-    setActiveIndex(activeRef.current);
-    smoothTimeValue.set(Math.max(0, currentTime + offset));
-  }, [trackId, processedLines, currentTrack?.lyricsOffset, smoothTimeValue]);
-
+  const [activeIndex, setActiveIndex] = React.useState(-1);
+  const [activeSet, setActiveSet] = React.useState<number[]>([]);
+  const schedule=React.useMemo(()=>prepareTimeline(processedLines),[processedLines]);
+  const [shown,setShown]=React.useState<number[]>([]);
+  const lastCue=React.useRef<ReturnType<typeof schedule.at>|null>(null);
+  const rowRefs=React.useMemo(()=>processedLines.map((_,i)=>(el:HTMLDivElement|null)=>{rowEls.current[i]=el}),[processedLines]);
+  const onTap=React.useRef<(i:number)=>void>(()=>{});
+  const taps=React.useMemo(()=>processedLines.map((_,i)=>()=>onTap.current(i)),[processedLines]);
+  const drifting=React.useRef<HTMLDivElement[]>([]);
+  const activeRef = React.useRef(-1);
+  const [reduced, setReduced] = React.useState(() =>
+    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
   const [containerHeight, setContainerHeight] = React.useState(360);
-  // sidebar: active line sits slightly above center (0.38) with headroom for previous lines
-  const ratio = isFullscreen ? 0.38 : isSidebar ? 0.38 : isMobile ? (isIdle ? 0.42 : 0.3) : 0.36;
-  const ratioRef = React.useRef(ratio);
-  ratioRef.current = ratio;
-
   const [isUserScrolling, setIsUserScrolling] = React.useState(false);
   const manualRef = React.useRef(false);
-  const progRef = React.useRef(false);
   const userScrolledRef = React.useRef(false);
-  const idleTimer = React.useRef<any>(null);
+  const idleTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const touchTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const guardUntil = React.useRef(0);
-  const intentUntil = React.useRef(0); // only wheel / touch can start manual mode
-
-  const markProg = () => {
-    progRef.current = true;
-    requestAnimationFrame(() => requestAnimationFrame(() => { progRef.current = false; }));
-  };
-
-  const measure = React.useCallback(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const g = geo.current;
-    g.clientH = el.clientHeight || 360;
-    g.tops = rowEls.current.map((r) => (r ? r.offsetTop : 0));
-    g.hs = rowEls.current.map((r) => (r ? r.offsetHeight : 0));
+  const scrollFrame = React.useRef(0);
+  const stopGlide = React.useCallback(() => { cancelAnimationFrame(scrollFrame.current); scrollFrame.current = 0;
+    for(const row of drifting.current)row.style.transform="";
+    drifting.current=[];
   }, []);
-
-  const targetFor = (i: number) => {
-    const g = geo.current;
-    return (g.tops[i] ?? 0) + (g.hs[i] ?? 0) / 2 - g.clientH * ratioRef.current;
-  };
-
-  const goTo = React.useCallback((i: number, instant = false) => {
+  React.useEffect(() => {
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const change = () => setReduced(query.matches);
+    query.addEventListener("change", change);
+    return () => query.removeEventListener("change", change);
+  }, []);
+  const goTo = React.useCallback((i: number, instant = false, tapped = false) => {
     if (manualRef.current) return;
-    const arr = ysRef.current;
-    if (!arr.length) return;
-    const idx = Math.max(0, Math.min(arr.length - 1, i));
-    const S = targetFor(idx);
-    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const sb = sidebarRef.current;
-    const win = sb ? WINDOW_SB : WINDOW;
-    const spring = sb ? FOLLOW_SB : FOLLOW;
-    const stagger = sb ? STAGGER_SB : STAGGER;
-    const staggerMax = sb ? STAGGER_MAX_SB : STAGGER_MAX;
-    for (let k = 0; k < arr.length; k++) {
-      const d = k - idx;
-      const y = arr[k];
-      if (instant || reduce || Math.abs(d) > win) { y.stop(); y.set(-S); continue; }
-      animate(y, -S, { ...spring, delay: d > 0 ? Math.min(d, staggerMax) * stagger : 0 });
+    const el=containerRef.current, row=rowEls.current[Math.max(0,i)];
+    if (!el || !row || linesRef.current[0]?.isUnsynced) return;
+    // Reserve space for the website toolbar above the native focus position.
+    let top=row.offsetTop-56-(i>0?44:4);
+    for(let k=0;k<i;k++){
+      const prev=rowEls.current[k];
+      if(prev?.dataset.closed==="true")top-=Math.max(0,prev.offsetHeight-schedule.rows[k].reserve);
     }
-  }, []);
-
-  const enterManual = React.useCallback((silent: boolean) => {
-    const el = containerRef.current;
-    if (!el || manualRef.current) return;
-    const arr = ysRef.current;
-    const act = Math.max(0, activeRef.current);
-    const yAct = arr[act]?.get() ?? 0;
-    markProg();
-    el.scrollTop = Math.max(0, el.scrollTop - yAct);
-    arr.forEach((y) => { y.stop(); y.set(0); });
-    manualRef.current = true;
-    if (!silent) setIsUserScrolling(true);
-  }, []);
-
-  const exitManual = React.useCallback(() => {
-    const el = containerRef.current;
-    if (!el || !manualRef.current) return;
-    if (idleTimer.current) clearTimeout(idleTimer.current);
-    const c = el.scrollTop;
-    markProg();
-    el.scrollTop = 0;
-    ysRef.current.forEach((y) => { y.stop(); y.set(-c); });
-    manualRef.current = false;
-    userScrolledRef.current = false;
-    intentUntil.current = 0;
-    setIsUserScrolling(false);
-    goTo(activeRef.current);
-  }, [goTo]);
-
-  const restartIdle = React.useCallback(() => {
-    if (idleTimer.current) clearTimeout(idleTimer.current);
-    idleTimer.current = setTimeout(() => exitManual(), 4000);
-  }, [exitManual]);
-
-  React.useEffect(() => { onUserScrollChange?.(isUserScrolling); }, [isUserScrolling, onUserScrollChange]);
-
-  // geometry
+    const target=clamp(top,0,Math.max(0,el.scrollHeight-el.clientHeight));
+    stopGlide(); const from=el.scrollTop, delta=target-from;
+    if (instant || Math.abs(delta)<.75 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { el.scrollTop=target; return; }
+    const line=linesRef.current[Math.max(0,i)];
+    const forward=delta>0&&!tapped&&!line?.isInterlude;
+    const base=clamp(580+Math.abs(delta)*.72,580,920);
+    const until=(line?.time??0)-smoothTimeValue.get();
+    const ms=forward?(until>0?Math.min(base,clamp((until-.08)*1000,480,base)):base):tapped?clamp(560+Math.abs(delta)*.35,560,960):clamp(630+Math.abs(delta)*.52,650,1050);
+    const curve=forward?travel:tapped?easeInOut:criticalSpring;
+    const followers:{node:HTMLDivElement;distance:number}[]=[];
+    if(forward && i>=0){
+      for(let k=i+1;k<schedule.rows.length;k++){
+        const distance=schedule.distance(k,i);
+        if(distance>6)break;
+        const node=rowEls.current[k];
+        if(node && distance>0 && node.dataset.closed!=="true" && !linesRef.current[k].isInterlude)
+          followers.push({node,distance});
+      }
+    }
+    drifting.current=followers.map(f=>f.node);
+    const start=performance.now();
+    const step=(now:number)=>{
+      const q=clamp((now-start)/ms);
+      el.scrollTop=from+delta*curve(q);
+      for(const {node,distance} of followers){
+        const dy=drift(q,distance,delta,ms);
+        node.style.transform=dy ? `translate3d(0,${dy}px,0)` : "";
+      }
+      if(q<1&&!manualRef.current)scrollFrame.current=requestAnimationFrame(step);
+      else stopGlide();
+    };
+    scrollFrame.current=requestAnimationFrame(step);
+  }, [stopGlide,smoothTimeValue,schedule]);
   React.useLayoutEffect(() => {
-    measure();
-    goTo(activeRef.current, true);
-  }, [processedLines, isFullscreen, isMobile, isSidebar, containerHeight, measure, goTo]);
+    if (reduced && isLyricsOpen) goTo(activeRef.current, true);
+  }, [reduced, isLyricsOpen, goTo]);
+  const exitManual=React.useCallback(()=>{if(idleTimer.current)clearTimeout(idleTimer.current);manualRef.current=false;userScrolledRef.current=false;setIsUserScrolling(false);goTo(activeRef.current,false,true);},[goTo]);
+  const restartIdle=React.useCallback(()=>{if(idleTimer.current)clearTimeout(idleTimer.current);idleTimer.current=setTimeout(exitManual,5000);},[exitManual]);
+  const enterManual=React.useCallback((silent:boolean)=>{stopGlide();manualRef.current=true;if(!silent)setIsUserScrolling(true);},[stopGlide]);
+  React.useEffect(()=>{onUserScrollChange?.(isUserScrolling)},[isUserScrolling,onUserScrollChange]);
+  const publish=React.useCallback((t:number,playing:boolean,instant=false)=>{
+    const lines=linesRef.current;if(!lines.length||lines[0]?.isUnsynced)return;
+    const state=schedule.at(t,playing);
+    if(!instant && state===lastCue.current)return;
+    lastCue.current=state;
+    setActiveSet(state.active);
+    setShown(state.shown);
+    activeRef.current=state.focus;
+    setActiveIndex(state.focus);
+    if(instant)goTo(state.focus,true);
+  },[goTo,schedule]);
+  React.useLayoutEffect(()=>{if(isLyricsOpen&&!isSeekingRef.current)goTo(activeIndex);},[activeIndex,goTo,isLyricsOpen]);
+  React.useLayoutEffect(()=>{
+    if(!isLyricsOpen)return;
+    manualRef.current=false;setIsUserScrolling(false);lastCue.current=null;setActiveSet([]);activeRef.current=-1;
+    const audio=audioEngine.getActiveAudioElement();const t=Math.max(0,(audio&&Number.isFinite(audio.currentTime)?audio.currentTime:usePlayerStore.getState().currentTime)+offsetRef.current);
+    smoothTimeValue.set(t);publish(t,false,true);
+    return stopGlide;
+  },[trackId,processedLines,isLyricsOpen,publish,stopGlide,smoothTimeValue]);
+  React.useLayoutEffect(()=>{goTo(activeRef.current,true);},[containerHeight,goTo]);
 
-  React.useEffect(() => { goTo(activeRef.current); }, [ratio, goTo]);
-
-  React.useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const sync = () => setContainerHeight(el.clientHeight);
-    sync();
-    const ro = new ResizeObserver(sync);
-    ro.observe(el);
-    document.fonts?.ready?.then(() => { measure(); goTo(activeRef.current, true); });
-    return () => ro.disconnect();
-  }, [isLoading, processedLines.length, measure, goTo]);
-
-  // reset on track / mode change
-  React.useEffect(() => {
-    manualRef.current = false;
-    userScrolledRef.current = false;
-    setIsUserScrolling(false);
-    if (containerRef.current) { markProg(); containerRef.current.scrollTop = 0; }
-    goTo(activeRef.current, true);
-  }, [trackId, isLyricsOpen, isFullscreen, goTo]);
-
-  // wheel (non-passive so the first notch can hand over from transforms to real scroll)
-  React.useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      e.stopPropagation();
-      if (Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
-      intentUntil.current = performance.now() + 1500;
-      if (!manualRef.current) {
-        e.preventDefault();
-        enterManual(false);
-        el.scrollTop += e.deltaY;
-      }
-      userScrolledRef.current = true;
-      setIsUserScrolling(true);
-      restartIdle();
+  React.useEffect(()=>{
+    const el=containerRef.current;if(!el||!isLyricsOpen)return;
+    let alive=true;const sync=()=>{if(!alive)return;setContainerHeight(el.clientHeight||360);};sync();
+    const ro=new ResizeObserver(sync);ro.observe(el);document.fonts?.ready.then(()=>{if(alive)goTo(activeRef.current,true)});
+    return()=>{alive=false;ro.disconnect();};
+  },[isLoading,processedLines.length,isLyricsOpen,goTo]);
+  React.useEffect(()=>{const el=containerRef.current;if(!el)return;const wheel=()=>{enterManual(false);userScrolledRef.current=true;restartIdle();};el.addEventListener('wheel',wheel,{passive:true});return()=>el.removeEventListener('wheel',wheel);},[enterManual,restartIdle,isLoading,processedLines.length,isLyricsOpen]);
+  const onScroll=()=>{if(manualRef.current){userScrolledRef.current=true;setIsUserScrolling(true);restartIdle();}};
+  const onTouchStart=()=>{if(touchTimer.current)clearTimeout(touchTimer.current);if(idleTimer.current)clearTimeout(idleTimer.current);userScrolledRef.current=false;enterManual(true);};
+  const onTouchEnd=()=>{if(!userScrolledRef.current)touchTimer.current=setTimeout(()=>{if(!userScrolledRef.current)exitManual();},160);else restartIdle();};
+  React.useEffect(()=>()=>{stopGlide();if(idleTimer.current)clearTimeout(idleTimer.current);if(touchTimer.current)clearTimeout(touchTimer.current);if(offsetDebounce.current)clearTimeout(offsetDebounce.current);},[stopGlide]);
+  /* Media time is the source of truth. Only visible active words subscribe to frames. */
+  React.useEffect(()=>{
+    if(!isLyricsOpen||!processedLines.length||isUnsyncedSet)return;
+    let raf=0,last=NaN,lastPlaying=false;
+    const wake=()=>{if(!raf&&!document.hidden)raf=requestAnimationFrame(tick);};
+    const tick=()=>{
+      raf=0;
+      if(document.hidden)return;
+      if(usePlayerStore.getState().isPlaying||isSeekingRef.current)wake();
+      if(isSeekingRef.current)return;
+      const store=usePlayerStore.getState(),audio=audioEngine.getActiveAudioElement();
+      const real=audio&&!audio.paused&&Number.isFinite(audio.currentTime)?audio.currentTime:store.currentTime;
+      const t=Math.max(0,real+offsetRef.current);if(!Number.isFinite(t))return;
+      const jump=Number.isFinite(last)&&Math.abs(t-last)>.8;
+      if(t!==last||store.isPlaying!==lastPlaying){smoothTimeValue.set(t);publish(t,store.isPlaying&&!jump,jump);last=t;lastPlaying=store.isPlaying;}
     };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, [enterManual, restartIdle, isLoading, processedLines.length]);
-
-  const onScroll = () => {
-    if (progRef.current) return;
-    if (!manualRef.current) {
-      // not caused by the user (scroll anchoring, resize…) → quietly put it back
-      if (performance.now() > intentUntil.current) {
-        const el = containerRef.current;
-        if (el && el.scrollTop !== 0) { markProg(); el.scrollTop = 0; }
-        return;
-      }
-      enterManual(false);
-    }
-    userScrolledRef.current = true;
-    setIsUserScrolling(true);
-    restartIdle();
-  };
-  const onTouchStart = () => {
-    intentUntil.current = performance.now() + 60_000;
-    userScrolledRef.current = false;
-    if (!manualRef.current) enterManual(true);
-    if (idleTimer.current) clearTimeout(idleTimer.current);
-  };
-  const onTouchEnd = () => {
-    if (!userScrolledRef.current) setTimeout(() => { if (!userScrolledRef.current) exitManual(); }, 160);
-    else restartIdle();
-  };
-
-  React.useEffect(() => () => {
-    if (idleTimer.current) clearTimeout(idleTimer.current);
-    if (offsetDebounce.current) clearTimeout(offsetDebounce.current);
-  }, []);
-
-  /* RAF: clock smoothing + active-line tracking */
-  React.useEffect(() => {
-    let raf = 0;
-    let lastReal = performance.now();
-    const tick = () => {
-      raf = requestAnimationFrame(tick);
-      if (document.hidden) { lastReal = performance.now(); return; }
-      if (isSeekingRef.current) { lastReal = performance.now(); return; }
-      const now = performance.now();
-      const dt = (now - lastReal) / 1000;
-      lastReal = now;
-
-      const audio = audioEngine.getActiveAudioElement();
-      const playing = usePlayerStore.getState().isPlaying;
-      const cur = smoothTimeValue.get();
-      let t: number;
-      if ((audio && !audio.paused) || playing) {
-        const real = Math.max(0, ((audio && !audio.paused) ? audio.currentTime : usePlayerStore.getState().currentTime) + offsetRef.current);
-        t = Math.abs(cur - real) > 0.5 ? real : cur + (real - cur) * Math.min(1, dt * 10);
-      } else {
-        t = Math.max(0, usePlayerStore.getState().currentTime + offsetRef.current);
-      }
-      smoothTimeValue.set(t);
-
-      const lines = linesRef.current;
-      if (!lines.length || lines[0]?.isUnsynced) return;
-      const tt = t + (sidebarRef.current ? LEAD_SB : LEAD);
-      let n = activeRef.current;
-      if (n >= lines.length) n = lines.length - 1;
-      while (n + 1 < lines.length && lines[n + 1]?.time !== undefined && tt >= lines[n + 1].time) n++;
-      while (n >= 0 && (lines[n]?.time === undefined || tt < lines[n].time)) n--;
-      if (n !== activeRef.current) {
-        activeRef.current = n;
-        setActiveIndex(n);
-        goTo(n);
-      }
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [smoothTimeValue, trackId, goTo]);
+    const unsubscribe=usePlayerStore.subscribe((s,prev)=>{
+      if(s.isPlaying!==prev.isPlaying||(!s.isPlaying&&s.currentTime!==prev.currentTime))wake();
+    });
+    document.addEventListener("visibilitychange",wake);
+    wake();
+    return()=>{unsubscribe();cancelAnimationFrame(raf);document.removeEventListener("visibilitychange",wake);};
+  },[isLyricsOpen,trackId,smoothTimeValue,publish,processedLines,isUnsyncedSet,lyricsOffsetMs]);
 
   /* tap a line → seek */
   const handleLineClick = (idx: number, line: any) => {
@@ -784,11 +446,14 @@ export function LyricsView({
         if (end > 1) maxSeek = Math.min(maxSeek, end - 0.5);
       }
     } catch {}
-    const target = Math.max(0, Math.min(line.time - offsetRef.current - 0.15, maxSeek));
+    const target = Math.max(0, Math.min(line.time - offsetRef.current, maxSeek));
 
-    activeRef.current = idx;
-    setActiveIndex(idx);
+    const focus=schedule.rows[idx].anchor;
+    activeRef.current = focus;
+    setActiveIndex(focus);
     smoothTimeValue.set(line.time);
+    const tapped=schedule.at(line.time,false);
+    lastCue.current=tapped;setShown(tapped.shown);setActiveSet(tapped.active);
     try { audio.currentTime = target; } catch (err) { console.warn("[LyricsView] Seek error:", err); }
 
     const { setCurrentTime, setIsPlaying } = usePlayerStore.getState();
@@ -803,13 +468,14 @@ export function LyricsView({
     }
     audioEngine.setVolume(usePlayerStore.getState().volume ?? 1);
 
-    if (manualRef.current) exitManual(); else goTo(idx);
+    if (manualRef.current) exitManual(); else goTo(focus,false,true);
 
     const done = () => { isSeekingRef.current = false; };
     audio.addEventListener("seeked", done, { once: true });
     setTimeout(done, 600);
   };
 
+  onTap.current=(i)=>handleLineClick(i,processedLines[i]);
   const handleSync = () => {
     guardUntil.current = performance.now() + 700;
     exitManual();
@@ -820,8 +486,7 @@ export function LyricsView({
   React.useEffect(() => {
     const has = Boolean(
       (data?.syncedTokens && data.syncedTokens.length > 0) ||
-      (currentTrack?.synced_lyrics && currentTrack.synced_lyrics.length > 0) ||
-      (data as any)?.plainLyrics || rawLyrics || processedLines.length > 0
+      data?.plainLyrics || processedLines.length > 0
     );
     if (isLoading && !has) {
       setShowLoading(true);
@@ -902,6 +567,7 @@ export function LyricsView({
       <div className={shell}>
         <LyricsStyles />
         <div
+          data-lyrics-plain="true"
           className={cn(
             "relative z-10 h-full min-h-0 w-full select-text overflow-y-auto scrollbar-none",
             isSidebar ? "px-4 pb-4 pt-20" : isMobile ? "p-4" : "p-6"
@@ -913,12 +579,12 @@ export function LyricsView({
               <p
                 key={`${trackId}-u-${i}`}
                 className={cn(
-                  "text-left font-semibold text-white/85",
+                  "text-left font-semibold text-white/85 [font-family:var(--font-display)]",
                   isSidebar ? "text-[17px] leading-[1.4] tracking-[-0.01em]" : "leading-[1.6]",
                   !isSidebar && (isMobile ? "text-[20px]" : isFullscreen ? "text-[28px]" : "text-[22px]")
                 )}
               >
-                {line.text}
+                {lyricRuns(String(line.text ?? ""))}
               </p>
             ))}
           </div>
@@ -928,18 +594,19 @@ export function LyricsView({
     );
   }
 
-  const topSpacer = Math.round(containerHeight * ratio);
+  const topSpacer = 60;
 
   // sidebar: softer, longer fade at the top (under the compact toolbar) and bottom (above the player)
   const maskGradient = isSidebar
-    ? "linear-gradient(to bottom, transparent 0, #000 12%, #000 80%, transparent 100%)"
-    : "linear-gradient(to bottom, transparent 0, #000 9%, #000 84%, transparent 100%)";
+    ? "linear-gradient(to bottom, transparent 0, #000 12%, #000 76%, transparent 100%)"
+    : "linear-gradient(to bottom, transparent 0, #000 9%, #000 78%, transparent 100%)";
 
   return (
     <div className={shell}>
       <LyricsStyles />
       <div
         className="relative h-full min-h-0 w-full flex-1 overflow-hidden"
+        data-lyrics-mask="true"
         style={{
           WebkitMaskImage: maskGradient,
           maskImage: maskGradient,
@@ -948,38 +615,38 @@ export function LyricsView({
         <div
           ref={containerRef}
           className="relative z-10 h-full w-full select-none overflow-y-auto scrollbar-none"
-          style={{ msOverflowStyle: "none", scrollbarWidth: "none", overscrollBehavior: "contain", overflowAnchor: "none", WebkitOverflowScrolling: "touch" }}
+          style={{ msOverflowStyle: "none", scrollbarWidth: "none", overscrollBehavior: "contain", overflowAnchor: "none", scrollBehavior: "auto", WebkitOverflowScrolling: "touch" }}
           onScroll={onScroll}
           onTouchStart={onTouchStart}
           onTouchEnd={onTouchEnd}
           onTouchCancel={onTouchEnd}
         >
           <style dangerouslySetInnerHTML={{ __html: ".scrollbar-none::-webkit-scrollbar{display:none!important}" }} />
-          <div className={cn("relative flex w-full flex-col items-start text-left", isFullscreen ? "w-full max-w-3xl px-4 lg:px-6" : isSidebar ? "px-5" : isMobile ? "px-4" : "px-6")}>
+          <div className={cn("relative flex w-full flex-col items-start text-left", isFullscreen ? (isMobile ? "w-full px-4" : "w-full max-w-none") : isSidebar ? "px-5" : isMobile ? "px-4" : "px-6")}>
             <div className="w-full shrink-0" style={{ height: topSpacer }} />
-
-            {/* AI notice */}
-            {data?.isAiGenerated && (
-              <div className="mx-auto mb-6 flex items-center gap-1.5 rounded-full border border-amber-500/20 bg-amber-500/10 px-3 py-1 text-[11px] font-medium text-amber-300">
-                <span>AI-generated, may contain errors</span>
-              </div>
-            )}
 
             {processedLines.map((line: any, idx: number) => {
               const dist = idx - activeIndex;
-              const next = processedLines[idx + 1]?.time;
-              const rawEnd = line.endTime && line.endTime > line.time ? line.endTime : next && next > line.time ? next : line.time + 3.5;
-              const end = Math.max(line.time + 0.8, rawEnd);
+              const {end,collapsible,reserve}=schedule.rows[idx];
+              const following=schedule.rows[idx+1];
+              const singing = activeSet.includes(idx);
               return (
                 <LiquidLyricsLine
                   key={`${trackId}-${idx}`}
-                  rowRef={(el) => { rowEls.current[idx] = el; }}
-                  y={ys[idx]}
+                  reduced={reduced}
+                  rowRef={rowRefs[idx]}
+                  closed={collapsible&&!shown.includes(idx)&&!singing}
+                  reserve={reserve}
+                  followedByBacking={!!processedLines[idx+1]?.isBackground && following?.anchor===schedule.rows[idx].anchor}
                   smoothTimeValue={smoothTimeValue}
                   text={line.text}
-                  isCurrent={idx === activeIndex}
-                  isPast={idx < activeIndex}
-                  dist={Math.max(-4, Math.min(5, dist))}
+                  isCurrent={singing}
+                  isWarm={!singing && idx === activeIndex && !line.isInterlude && smoothTimeValue.get() < line.time}
+                  isBacking={line.isBackground}
+                  alignment={line.alignment}
+                  translation={line.translation}
+                  isPast={!singing && (idx < activeIndex || smoothTimeValue.get() >= end)}
+                  dist={Math.max(-4, Math.min(6, dist))}
                   lineStartTime={line.time}
                   lineEndTime={end}
                   words={line.words}
@@ -989,15 +656,15 @@ export function LyricsView({
                   lineIndex={idx}
                   isInterlude={line.isInterlude || line.text === "• • •" || line.isInstrumental}
                   isUserScrolling={isUserScrolling}
-                  inWindow={Math.abs(dist) <= windowSize}
-                  onClick={() => handleLineClick(idx, line)}
+                  inWindow={singing || Math.abs(dist) <= windowSize}
+                  onClick={taps[idx]}
                 />
               );
             })}
 
             {/* credits */}
             <motion.div
-              style={{ y: ys[ys.length - 1] }}
+              style={{ y: stationary }}
               className={cn(
                 "flex w-full flex-col items-center opacity-40",
                 isSidebar ? "mt-10 gap-2 pb-4" : "mt-16 gap-3 pb-6"
@@ -1020,7 +687,7 @@ export function LyricsView({
               </div>
             </motion.div>
 
-            <div className="w-full shrink-0" style={{ height: Math.round(containerHeight * 0.62) }} />
+            <div className="w-full shrink-0" style={{ height: containerHeight }} />
           </div>
         </div>
       </div>

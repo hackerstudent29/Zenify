@@ -5,7 +5,7 @@ import { useAuthStore } from "@/store/authStore";
 
 const GUEST_LANG_KEY = "zenify_guest_languages";
 
-function getClientLanguages(userLanguages?: string[]): string[] {
+export function getClientLanguages(userLanguages?: string[]): string[] {
   if (userLanguages && userLanguages.length > 0) {
     return userLanguages;
   }

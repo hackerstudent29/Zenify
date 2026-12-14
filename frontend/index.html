@@ -58,7 +58,7 @@
           "inLanguage": "en",
           "potentialAction": {
             "@type": "SearchAction",
-            "target": "https://listenzenify.vercel.app/discover?q={search_term_string}",
+            "target": "https://listenzenify.vercel.app/search?q={search_term_string}",
             "query-input": "required name=search_term_string"
           }
         },
@@ -92,7 +92,7 @@
     <meta name="google-site-verification" content="google66ee582c33341a73" />
     <meta name="google-site-verification" content="66ee582c33341a73" />
 
-    <!-- Performance preconnects (Fonts are bundled locally via @fontsource) -->
+    <!-- Performance preconnects (Fonts are installed locally) -->
     <link rel="preconnect" href="https://va.vercel-scripts.com" crossorigin />
     <link rel="dns-prefetch" href="https://va.vercel-scripts.com" />
     
@@ -191,13 +191,13 @@
     </script>
     <style>
       :root {
-        --font-inter: 'Inter', system-ui, -apple-system, sans-serif;
-        --font-outfit: 'Outfit', sans-serif;
-        --font-cormorant: 'Cormorant Garamond', serif;
+        --font-inter: var(--font-ui);
+        --font-outfit: var(--font-ui);
+        --font-cormorant: var(--font-ui);
       }
     </style>
   </head>
-  <body class="bg-background text-foreground h-screen flex flex-col overflow-hidden font-sans font-semibold antialiased">
+  <body class="bg-background text-foreground h-screen flex flex-col overflow-hidden font-sans font-normal antialiased">
     <div id="root" class="h-full w-full flex flex-col"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

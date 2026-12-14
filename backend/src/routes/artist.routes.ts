@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { prisma } from '../utils/prisma';
 import { ArtistController } from '../controllers/artist.controller';
+import { resolveArtistMotionHero, resolveArtistAppleProfile } from '../services/artist-motion-hero.service';
 import { cleanArtistNames, isFakeOrNumericArtistName, CANONICAL_ARTISTS, getCanonicalArtist } from '../utils/artist.js';
 import { CleanCdnAudioService } from '../services/clean-cdn-audio.service.js';
 import { upgradeInnerTubeArtwork, isDistributorOrLabel, extractArtistsFromVideoTitle } from '../utils/innertube-artwork';
@@ -31,6 +32,30 @@ export async function artistRoutes(server: FastifyInstance) {
     }, artistController.getAll);
 
     // ── PUBLIC ROUTES ────────────────────────────────────────────────
+
+    server.get('/portrait', async (request, reply) => {
+        const { name } = request.query as { name?: unknown };
+        if (typeof name !== 'string' || !name.trim() || name.length > 160) {
+            return reply.code(400).send({ error: 'A valid artist name is required' });
+        }
+        const { imageUrl } = await resolveArtistAppleProfile(name);
+        if (imageUrl) {
+            return reply.header('Cache-Control', 'public, max-age=3600').redirect(imageUrl);
+        }
+        return reply.header('Cache-Control', 'public, max-age=60').type('image/svg+xml')
+            .send('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#343437"/><g fill="#99999e"><circle cx="50" cy="36" r="17"/><path d="M16 94a34 34 0 0 1 68 0Z"/></g></svg>');
+    });
+
+    // Artist editorial motion: isolated from the core artist catalogue response.
+    server.get('/motion-hero', async (request, reply) => {
+        const value = (request.query as { name?: unknown })?.name;
+        if (typeof value !== 'string' || !value.trim() || value.length > 160) {
+            return reply.code(400).send({ error: 'A valid artist name is required' });
+        }
+        const url = await resolveArtistMotionHero(value.trim());
+        reply.header('Cache-Control', `public, max-age=${url ? 3600 : 300}`);
+        return { url };
+    });
 
     async function enrichArtistMetadata(payload: any, artistName: string): Promise<any> {
         if (!payload) return payload;
@@ -131,10 +156,49 @@ export async function artistRoutes(server: FastifyInstance) {
             payload.fan_count = Math.floor(payload.follower_count * 0.45);
         }
 
+        try {
+            const appleProfile = await resolveArtistAppleProfile(name).catch(() => null);
+            if (appleProfile) {
+                if (appleProfile.imageUrl) payload.imageUrl = appleProfile.imageUrl;
+                if (appleProfile.bannerUrl) {
+                    payload.appleBannerUrl = appleProfile.bannerUrl;
+                    payload.bannerUrl = appleProfile.bannerUrl;
+                    payload.coverUrl = appleProfile.bannerUrl;
+                }
+                if (appleProfile.url) payload.motionVideoUrl = appleProfile.url;
+                if (appleProfile.bio) payload.bio = appleProfile.bio;
+            }
+        } catch {}
+
         return payload;
     }
 
+    const artistCatalogCache = new Map<string, { data: any; expires: number }>();
+    const artistCatalogInflight = new Map<string, Promise<any>>();
+
     async function resolveArtistWithFullCatalog(idOrName: string) {
+        const cacheKey = decodeURIComponent(idOrName).trim().toLowerCase();
+        const hit = artistCatalogCache.get(cacheKey);
+        if (hit && hit.expires > Date.now()) return hit.data;
+        const inflight = artistCatalogInflight.get(cacheKey);
+        if (inflight) return inflight;
+
+        const job = resolveArtistWithFullCatalogUncached(idOrName).then((data) => {
+            if (data) {
+                artistCatalogCache.set(cacheKey, { data, expires: Date.now() + 5 * 60 * 1000 });
+                if (artistCatalogCache.size > 128) artistCatalogCache.delete(artistCatalogCache.keys().next().value!);
+            }
+            return data;
+        });
+        artistCatalogInflight.set(cacheKey, job);
+        try {
+            return await job;
+        } finally {
+            artistCatalogInflight.delete(cacheKey);
+        }
+    }
+
+    async function resolveArtistWithFullCatalogUncached(idOrName: string) {
         const decoded = decodeURIComponent(idOrName).trim();
 
         // 0. Canonical Provider ID Resolution (JioSaavn Artist ID, e.g. "455663" or "saavn-artist-455663")
@@ -639,16 +703,13 @@ export async function artistRoutes(server: FastifyInstance) {
             }
         }
 
-        // Helper to detect circular mask or cropped image URLs
+        // Helper to detect circular mask URLs (only actual cw.* crops, not cc.jpg/bb.jpg assets)
         const isCircular = (url?: string | null): boolean => {
             if (!url) return false;
             return (
                 url.includes('cw.png') ||
                 url.includes('cw.jpg') ||
                 url.includes('cw.webp') ||
-                url.includes('_cropped.png') ||
-                url.includes('_cropped.jpg') ||
-                url.includes('AMCArtistImages') ||
                 url.includes('1920x1080cw') ||
                 url.includes('1200x630cw')
             );
@@ -1398,9 +1459,12 @@ export async function artistRoutes(server: FastifyInstance) {
             })
         ]);
 
-                const canon = getCanonicalArtist(artist.name);
+        const [appleProfile] = await Promise.all([
+            resolveArtistAppleProfile(artist.name).catch(() => null),
+        ]);
+        const canon = getCanonicalArtist(artist.name);
 
-        let finalImageUrl = canon?.imageUrl || (!isPlaceholderArt(artist.imageUrl) ? artist.imageUrl : null) || saavnPic || deezerPic || genuineTopArt || '';
+        let finalImageUrl = appleProfile?.imageUrl || canon?.imageUrl || (!isPlaceholderArt(artist.imageUrl) ? artist.imageUrl : null) || saavnPic || deezerPic || genuineTopArt || '';
 
         if (canon?.imageUrl && artist.imageUrl !== canon.imageUrl) {
             finalImageUrl = canon.imageUrl;
@@ -1520,7 +1584,8 @@ export async function artistRoutes(server: FastifyInstance) {
             };
         }).filter((sg: any) => sg.title && sg.coverUrl);
 
-        const candidateBanner = (!isCircular(widescreenBanner) ? widescreenBanner : null)
+        const candidateBanner = appleProfile?.bannerUrl
+            || (!isCircular(widescreenBanner) ? widescreenBanner : null)
             || (!isCircular(canon?.coverUrl) ? canon?.coverUrl : null)
             || (!isCircular(artist.coverUrl) ? artist.coverUrl : null)
             || saavnPic
@@ -1586,7 +1651,8 @@ export async function artistRoutes(server: FastifyInstance) {
             imageUrl: finalImageUrl,
             coverUrl: heroBanner,
             bannerUrl: heroBanner,
-            bio: artist.bio || saavnBio || wikiBio,
+            motionVideoUrl: appleProfile?.url || (artist as any).motionVideoUrl || null,
+            bio: appleProfile?.bio || artist.bio || saavnBio || wikiBio,
             latestRelease,
             latestReleases: latestReleases.length > 0 ? latestReleases : (latestRelease ? [latestRelease] : []),
             essentialAlbums,

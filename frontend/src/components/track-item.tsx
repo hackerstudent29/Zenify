@@ -1,5 +1,6 @@
 "use client";
 
+import { likedTrackIdsFor } from "@/lib/likedTrackIds";
 import { Track, usePlayerStore } from "@/store/player";
 import { Play, Plus, Pause, Download, Check, X, User, Music, Mic, RefreshCw, ListPlus } from "lucide-react";
 import { SwiftUIHeart, SwiftUIEllipsis } from "@/components/ui/SwiftUIIcons";
@@ -56,7 +57,7 @@ export function TrackItem({ track, index, contextTracks, hideThumbOnMobile, ...p
  queryFn: async () => {
   const res = await api.get('tracks/liked');
   const arr = Array.isArray(res.data) ? res.data : (res.data?.items || []);
-  return arr.map((t: any) => t.id);
+  return likedTrackIdsFor(arr);
  },
  staleTime: 1000 * 60 * 5,
  });
@@ -65,7 +66,7 @@ export function TrackItem({ track, index, contextTracks, hideThumbOnMobile, ...p
 
  const toggleLikeMutation = useMutation({
  mutationFn: async () => {
- await api.post(`tracks/${track.id}/like`);
+ await api.post(`tracks/${encodeURIComponent(String(track.id))}/like`, track);
  },
  onMutate: async () => {
  await queryClient.cancelQueries({ queryKey: ['liked-track-ids'] });
