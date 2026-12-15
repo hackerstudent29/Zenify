@@ -12,7 +12,7 @@ import { useRouter } from "next/navigation";
 import { usePlayerStore } from "@/store/player";
 import { useUIStore } from "@/store/ui";
 import { SwiftUIForward, SwiftUIBackward, SwiftUIQueue, SFStar } from "@/components/ui/SwiftUIIcons";
-import { ArtistLinks } from "@/components/shared/ArtistLinks";
+import { ArtistLinks, extractArtists } from "@/components/shared/ArtistLinks";
 import { TrackActionsDropdown } from "@/components/shared/TrackActionsDropdown";
 import { cn, getTrackCover } from "@/lib/utils";
 import "../pc/fullscreen-player.css";
@@ -22,7 +22,7 @@ import "./native-mobile-player.css";
 import { MobileScrubber } from "./../player/PlayerProgress";
 import { DynamicBackground } from "../shared/DynamicBackground";
 import { LyricsView } from "../shared/LyricsView";
-import { glassSurface } from "@/components/mobile/glass";
+import { mobileChromeSurface } from "@/components/mobile/glass";
 import {
   FONT_STACK, SPRING_SOFT,
   GlassButton, Marquee, PlateButton, PlayPauseButton, PlayerStyles, SpringButton,
@@ -370,6 +370,7 @@ export function PremiumMobilePlayer({ hidePlayer = false }: { hidePlayer?: boole
   const hideScrubber = isLyricsOpen && idle;
   const hideTransport = idle || (isLyricsOpen && isUserScrollingLyrics);
 
+  const miniArtists = useMemo(() => currentTrack ? extractArtists({track: currentTrack}).slice(0, 3).map(a => a.name).join(", ") : "", [currentTrack]);
   if (!currentTrack) return null;
 
   const art = (
@@ -390,7 +391,6 @@ export function PremiumMobilePlayer({ hidePlayer = false }: { hidePlayer?: boole
     </AnimatePresence>
   );
 
-  const artistGrey = "text-white/55 hover:text-white/55";
 
   return (
     <MotionConfig reducedMotion="user">
@@ -415,7 +415,7 @@ export function PremiumMobilePlayer({ hidePlayer = false }: { hidePlayer?: boole
             fontFamily: FONT_STACK,
           }}
         >
-          <div className="absolute inset-0 rounded-full" style={glassSurface} />
+          <div className="absolute inset-0 rounded-full" style={mobileChromeSurface} />
           
 
           <div className="relative flex h-full items-center gap-2 pl-[14px] pr-[18px]">
@@ -438,7 +438,7 @@ export function PremiumMobilePlayer({ hidePlayer = false }: { hidePlayer?: boole
               >
               </div>
 
-              <div className="relative h-full min-w-0 flex-1 overflow-hidden" style={{ marginLeft: 22 }}>
+              <div className="relative h-full min-w-0 flex-1 overflow-hidden" style={{ marginLeft: 12 }}>
                 <AnimatePresence mode="popLayout" initial={false} custom={dirRef.current}>
                   <motion.div
                     key={currentTrack.id}
@@ -458,9 +458,8 @@ export function PremiumMobilePlayer({ hidePlayer = false }: { hidePlayer?: boole
                     <Marquee align="left">
                       <span
                         className="pl-px text-[12px] leading-[14.4px] text-white/65"
-                        onClick={(e) => e.stopPropagation()}
                       >
-                        <ArtistLinks track={currentTrack} maxArtists={3} showRoles={false} linkClassName={artistGrey} />
+                        {miniArtists}
                       </span>
                     </Marquee>
                   </motion.div>

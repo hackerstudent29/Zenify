@@ -24,7 +24,7 @@ export function CookieConsentBanner() {
   if (!show) return null;
 
   return (
-    <div className="fixed bottom-24 sm:bottom-28 right-4 sm:right-6 z-50 max-w-sm p-4 rounded-2xl bg-zinc-950/90 backdrop-blur-xl border border-white/10 shadow-2xl text-left animate-in fade-in slide-in-from-bottom-5 duration-300">
+    <div className="fixed bottom-[calc(144px+env(safe-area-inset-bottom,0px))] md:bottom-28 right-4 sm:right-6 z-50 max-w-sm p-4 rounded-2xl bg-zinc-950/90 backdrop-blur-xl border border-white/10 shadow-2xl text-left animate-in fade-in slide-in-from-bottom-5 duration-300">
       <div className="flex items-start gap-3">
         <div className="p-2 rounded-xl bg-brand/10 border border-brand/20 text-brand shrink-0 mt-0.5">
           <Cookie className="w-4 h-4" />

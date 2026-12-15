@@ -18,8 +18,18 @@ export function AppMigrationNotice({
   variant = "floating",
   className,
 }: AppMigrationNoticeProps) {
-  // Ephemeral in-memory dismissal: shows again whenever user navigates back or refreshes
-  const [dismissed, setDismissed] = useState(false);
+  // Keep a dismissed advisory off the mobile controls across page refreshes.
+  const sessionKey = "zenify:mobile-migration-dismissed";
+  const [dismissed, setDismissed] = useState(() => {
+    if (variant !== "floating" || typeof window === "undefined" || window.innerWidth >= 768) return false;
+    try { return sessionStorage.getItem(sessionKey) === "1"; } catch { return false; }
+  });
+  const dismissFloating = () => {
+    setDismissed(true);
+    if (window.innerWidth < 768) {
+      try { sessionStorage.setItem(sessionKey, "1"); } catch { /* Storage may be disabled. */ }
+    }
+  };
 
   const directApkUrl =
     "https://github.com/hackerstudent29/Zenify/releases/download/v1.11.25/zenify-v1.11.25.apk";
@@ -135,7 +145,7 @@ export function AppMigrationNotice({
         transition={{ type: "spring", stiffness: 350, damping: 28 }}
         aria-label="Zenify Web Service Migration Advisory"
         className={cn(
-          "fixed bottom-24 sm:bottom-28 left-4 sm:left-6 z-50 w-[calc(100vw-2rem)] max-w-[400px] rounded-2xl border border-white/15 bg-zinc-950/95 p-4 sm:p-5 shadow-[0_24px_70px_rgba(0,0,0,0.9),0_0_0_1px_rgba(255,255,255,0.08)] backdrop-blur-2xl text-left select-none",
+          "fixed bottom-[calc(144px+env(safe-area-inset-bottom,0px))] md:bottom-28 left-4 sm:left-6 z-50 w-[calc(100vw-2rem)] max-w-[400px] rounded-2xl border border-white/15 bg-zinc-950/95 p-4 sm:p-5 shadow-[0_24px_70px_rgba(0,0,0,0.9),0_0_0_1px_rgba(255,255,255,0.08)] backdrop-blur-2xl text-left select-none",
           className
         )}
       >
@@ -152,7 +162,7 @@ export function AppMigrationNotice({
 
           <button
             type="button"
-            onClick={() => setDismissed(true)}
+            onClick={dismissFloating}
             aria-label="Dismiss migration notice"
             className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-zinc-400 transition-colors hover:bg-white/15 hover:text-white"
           >

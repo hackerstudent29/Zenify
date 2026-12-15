@@ -46,7 +46,7 @@ export function PCFullScreenPlayer() {
   const idle = false;
   const close = useCallback(() => { setFx(false); setQueue(false); setOpen(false); }, [setFx, setQueue, setOpen]);
   useEffect(() => {
-    if (!track || (track as any).palette) return;
+    if (!track || (track as any).palette || track.audioUrl?.includes("saavncdn.com")) return;
     let alive = true, attempts = 0;
     const timer = setInterval(async () => {
       if (++attempts >= 3) clearInterval(timer);

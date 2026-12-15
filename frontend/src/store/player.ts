@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { shallow } from "zustand/shallow";
+import { persist, createJSONStorage, type PersistStorage } from "zustand/middleware";
 import { audioEngine, DEFAULT_AUDIO_FX, type AudioFxSettings } from "@/lib/audio-engine";
 import { useAuthStore } from "@/store/authStore";
 
@@ -222,6 +223,26 @@ export function extractTrackVibeParams(track: Track, limit = 25) {
     mood: trackMood,
     aura_vibe: trackMood,
     limit
+  };
+}
+
+// Progress changes several times per second. Serialize only when a persisted field changes.
+function playerStorage(): PersistStorage<Partial<PlayerState>> | undefined {
+  const storage = createJSONStorage<Partial<PlayerState>>(() => localStorage);
+  if (!storage) return;
+  let last: Partial<PlayerState> | undefined;
+  return {
+    getItem: storage.getItem,
+    removeItem(name) {
+      last = undefined;
+      return storage.removeItem(name);
+    },
+    setItem(name, value) {
+      if (last && shallow(last, value.state)) return;
+      const result = storage.setItem(name, value);
+      last = value.state;
+      return result;
+    },
   };
 }
 
@@ -898,6 +919,7 @@ export const usePlayerStore = create<PlayerState>()(
     }),
     {
       name: "player-storage",
+      storage: playerStorage(),
       version: 7,
       merge: (persisted, current) => {
         const p = (persisted as Partial<PlayerState>) || {};

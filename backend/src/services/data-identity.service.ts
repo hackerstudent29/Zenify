@@ -78,6 +78,9 @@ export class DataIdentityService {
     if (!dbAlbum) {
       dbAlbum = await prisma.album.findFirst({
         where: {
+          // Different releases can share both title and artist. Never reassign a known catalog ID.
+          provider: 'jiosaavn',
+          providerId: null,
           title: { equals: album.title, mode: 'insensitive' },
           artistId: dbPrimaryArtist.id
         }
@@ -150,6 +153,9 @@ export class DataIdentityService {
     if (!dbTrack) {
       dbTrack = await prisma.track.findFirst({
         where: {
+          // Different releases can share both title and artist. Never reassign a known catalog ID.
+          provider: 'jiosaavn',
+          providerId: null,
           title: { equals: track.title, mode: 'insensitive' },
           artistId: dbPrimaryArtist.id
         }

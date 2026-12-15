@@ -1,13 +1,13 @@
 /* Mobile AppTypography port; script-restricted faces precede Latin. */
-@font-face { font-family: "Zenify SF Text"; src: url("/fonts/SF-Pro-Text-Regular.otf") format("opentype"); font-style: normal; font-weight: 400; font-display: swap; }
-@font-face { font-family: "Zenify SF Display"; src: url("/fonts/SF-Pro-Text-Regular.otf") format("opentype"); font-style: normal; font-weight: 400; font-display: swap; }
-@font-face { font-family: "Zenify SF Text"; src: url("/fonts/SF-Pro-Text-Medium.otf") format("opentype"); font-style: normal; font-weight: 500; font-display: swap; }
-@font-face { font-family: "Zenify SF Display"; src: url("/fonts/SF-Pro-Text-Medium.otf") format("opentype"); font-style: normal; font-weight: 500; font-display: swap; }
-@font-face { font-family: "Zenify SF Text"; src: url("/fonts/SF-Pro-Text-Semibold.otf") format("opentype"); font-style: normal; font-weight: 600; font-display: swap; }
-@font-face { font-family: "Zenify SF Display"; src: url("/fonts/SF-Pro-Text-Semibold.otf") format("opentype"); font-style: normal; font-weight: 600; font-display: swap; }
-@font-face { font-family: "Zenify SF Text"; src: url("/fonts/SF-Pro-Text-Bold.otf") format("opentype"); font-style: normal; font-weight: 700; font-display: swap; }
-@font-face { font-family: "Zenify SF Text"; src: url("/fonts/SF-Pro-Display-Bold.otf") format("opentype"); font-style: normal; font-weight: 800 900; font-display: swap; }
-@font-face { font-family: "Zenify SF Display"; src: url("/fonts/SF-Pro-Display-Bold.otf") format("opentype"); font-style: normal; font-weight: 700 900; font-display: swap; }
+@font-face { font-family: "Zenify SF Text"; src: url("/fonts/SF-Pro-Text-Regular.woff2") format("woff2"), url("/fonts/SF-Pro-Text-Regular.otf") format("opentype"); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Zenify SF Display"; src: url("/fonts/SF-Pro-Text-Regular.woff2") format("woff2"), url("/fonts/SF-Pro-Text-Regular.otf") format("opentype"); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Zenify SF Text"; src: url("/fonts/SF-Pro-Text-Medium.woff2") format("woff2"), url("/fonts/SF-Pro-Text-Medium.otf") format("opentype"); font-style: normal; font-weight: 500; font-display: swap; }
+@font-face { font-family: "Zenify SF Display"; src: url("/fonts/SF-Pro-Text-Medium.woff2") format("woff2"), url("/fonts/SF-Pro-Text-Medium.otf") format("opentype"); font-style: normal; font-weight: 500; font-display: swap; }
+@font-face { font-family: "Zenify SF Text"; src: url("/fonts/SF-Pro-Text-Semibold.woff2") format("woff2"), url("/fonts/SF-Pro-Text-Semibold.otf") format("opentype"); font-style: normal; font-weight: 600; font-display: swap; }
+@font-face { font-family: "Zenify SF Display"; src: url("/fonts/SF-Pro-Text-Semibold.woff2") format("woff2"), url("/fonts/SF-Pro-Text-Semibold.otf") format("opentype"); font-style: normal; font-weight: 600; font-display: swap; }
+@font-face { font-family: "Zenify SF Text"; src: url("/fonts/SF-Pro-Text-Bold.woff2") format("woff2"), url("/fonts/SF-Pro-Text-Bold.otf") format("opentype"); font-style: normal; font-weight: 700; font-display: swap; }
+@font-face { font-family: "Zenify SF Text"; src: url("/fonts/SF-Pro-Display-Bold.woff2") format("woff2"), url("/fonts/SF-Pro-Display-Bold.otf") format("opentype"); font-style: normal; font-weight: 800 900; font-display: swap; }
+@font-face { font-family: "Zenify SF Display"; src: url("/fonts/SF-Pro-Display-Bold.woff2") format("woff2"), url("/fonts/SF-Pro-Display-Bold.otf") format("opentype"); font-style: normal; font-weight: 700 900; font-display: swap; }
 @font-face { font-family: "Zenify Tamil"; src: url("/fonts/TamilSangamMN.ttf") format("truetype"); font-style: normal; font-weight: 400 600; font-display: swap; unicode-range: U+0B80-0BFF, U+11FC0-11FFF; }
 @font-face { font-family: "Zenify Tamil"; src: url("/fonts/TamilSangamMN-Bold.ttf") format("truetype"); font-style: normal; font-weight: 700 900; font-display: swap; unicode-range: U+0B80-0BFF, U+11FC0-11FFF; }
 @font-face { font-family: "Zenify Arabic"; src: url("/fonts/SF-Arabic.ttf") format("truetype"); font-style: normal; font-weight: 100 900; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+0870-089F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+1EE00-1EEFF; }

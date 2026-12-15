@@ -27,7 +27,7 @@ export function ReleaseDetail(p: Props) {
   return <div className="release-detail">
     <div className="release-options">
       <button aria-label="Share" onClick={share}><Share/></button>
-      <TrackActionsDropdown glass context={p.single ? "track-page" : "album"} track={p.item} onShare={share} {...lyrics}/>
+      <TrackActionsDropdown glass triggerClassName="border-0 bg-transparent shadow-none" context={p.single ? "track-page" : "album"} track={p.item} onShare={share} {...lyrics}/>
     </div>
     <header className="release-hero">
       <img src={p.cover} alt="" onError={e=>{if (!e.currentTarget.src.endsWith("/logo.png")) e.currentTarget.src="/logo.png";}}/>

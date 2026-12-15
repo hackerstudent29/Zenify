@@ -31,7 +31,10 @@ export function LibrarySongs({
   likedIds?: string[];
   playlist?: PlaylistMeta;
 }) {
-  const { currentTrack, isPlaying, setTrack, togglePlay } = usePlayerStore();
+  const currentTrack = usePlayerStore(s => s.currentTrack);
+  const isPlaying = usePlayerStore(s => s.isPlaying);
+  const setTrack = usePlayerStore(s => s.setTrack);
+  const togglePlay = usePlayerStore(s => s.togglePlay);
   const effectiveLiked = playlist?.likedIds || likedIds;
 
   const isMatch = (a: any, b: any) => !!(a?.id && b?.id && String(a.id) === String(b.id));

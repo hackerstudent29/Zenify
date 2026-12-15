@@ -174,8 +174,8 @@ class ZenAudioEngine {
   private audioB: HTMLAudioElement | null = null;
   private activeElement: "A" | "B" = "A";
   private initialized = false;
-  private keepAliveOsc: OscillatorNode | null = null;
-  private keepAliveGain: GainNode | null = null;
+  private listeners?: AbortController;
+  private idleTimer?: number;
 
   private fx: AudioFxSettings = { ...DEFAULT_AUDIO_FX, eq: [0, 0, 0], chain: [...DEFAULT_CHAIN] };
 
@@ -248,24 +248,36 @@ class ZenAudioEngine {
     this.setupGraph();
 
     if (typeof window !== "undefined") {
-      const unlockAudio = () => {
-        this.resume();
-        try {
-          this.onUserGestureCallback?.();
-        } catch {}
+      const controller = this.listeners = new AbortController();
+      const options = { passive: true, signal: controller.signal };
+      const resumePlaying = () => {
+        if (this.audioA?.paused === false || this.audioB?.paused === false) void this.resume();
       };
-      window.addEventListener("pointerdown", unlockAudio, { passive: true });
-      window.addEventListener("touchstart", unlockAudio, { passive: true });
-      window.addEventListener("keydown", unlockAudio, { passive: true });
-      window.addEventListener("click", unlockAudio, { passive: true });
-
+      const suspendIdle = () => {
+        window.clearTimeout(this.idleTimer);
+        this.idleTimer = window.setTimeout(() => {
+          if (this.audioA?.paused && this.audioB?.paused && this.context?.state === "running") {
+            this.context.suspend().catch(() => {});
+          }
+        }, 500);
+      };
+      for (const audio of [this.audioA, this.audioB]) {
+        audio.addEventListener("play", resumePlaying, options);
+        audio.addEventListener("pause", suspendIdle, options);
+        audio.addEventListener("ended", suspendIdle, options);
+      }
+      const unlockAudio = () => {
+        resumePlaying();
+        this.onUserGestureCallback?.();
+      };
+      for (const event of ["pointerdown", "keydown", "click"]) {
+        window.addEventListener(event, unlockAudio, options);
+      }
       document.addEventListener("visibilitychange", () => {
         this.ensureDomAttachment();
-        if (this.context && this.context.state === "suspended") this.context.resume().catch(() => {});
-      });
-      window.addEventListener("focus", () => {
-        if (this.context && this.context.state === "suspended") this.context.resume().catch(() => {});
-      });
+        resumePlaying();
+      }, options);
+      suspendIdle();
     }
   }
 
@@ -565,24 +577,12 @@ class ZenAudioEngine {
     }
     const ctx = this.context!;
 
+    // Let the audio thread sleep while idle. Recover only during active playback.
     ctx.onstatechange = () => {
-      if (ctx.state === "suspended" && this.initialized) ctx.resume().catch(() => {});
-    };
-
-    // Sub-audible keep-alive: stops Chromium from suspending the audio thread in background tabs
-    if (!this.keepAliveOsc) {
-      try {
-        this.keepAliveOsc = ctx.createOscillator();
-        this.keepAliveGain = ctx.createGain();
-        this.keepAliveOsc.frequency.value = 1;
-        this.keepAliveGain.gain.value = 0.00001;
-        this.keepAliveOsc.connect(this.keepAliveGain);
-        this.keepAliveGain.connect(ctx.destination);
-        this.keepAliveOsc.start();
-      } catch (e) {
-        console.warn("⚠️ ZenAudioEngine: Keep-alive oscillator warning:", e);
+      if (ctx.state === "suspended" && this.getActiveAudioElement()?.paused === false) {
+        void this.resume();
       }
-    }
+    };
 
     if (!this.inputMixer) this.buildNodes(ctx);
 
@@ -686,7 +686,6 @@ class ZenAudioEngine {
       eq: next.eq ? [next.eq[0] ?? 0, next.eq[1] ?? 0, next.eq[2] ?? 0] : this.fx.eq,
       chain: sanitizeChain(next.chain ?? this.fx.chain),
     };
-    this.resume();
     this.render();
   }
 
@@ -996,7 +995,6 @@ class ZenAudioEngine {
   setVolume(val: number) {
     const ctx = this.context;
     if (!ctx || !this.masterGain) return;
-    this.resume();
     const now = ctx.currentTime;
     const safeVal = Math.max(0, Math.min(val, 1));
     try {
@@ -1010,7 +1008,6 @@ class ZenAudioEngine {
   fadeVolume(targetVal: number, durationSec: number = 2) {
     const ctx = this.context;
     if (!ctx || !this.masterGain) return;
-    this.resume();
     const now = ctx.currentTime;
     const safeVal = Math.max(0, Math.min(targetVal, 1));
     this.masterGain.gain.cancelScheduledValues(now);
@@ -1021,7 +1018,6 @@ class ZenAudioEngine {
   fadeIn(targetVol: number, durationSec: number = 1.5) {
     const ctx = this.context;
     if (!ctx || !this.masterGain) return;
-    this.resume();
     const now = ctx.currentTime;
     const safeTarget = Math.max(0.01, Math.min(targetVol, 1));
     this.masterGain.gain.cancelScheduledValues(now);
@@ -1091,16 +1087,17 @@ class ZenAudioEngine {
       this.featureWorker.terminate();
       this.featureWorker = null;
     }
-    [this.keepAliveOsc, this.chorusLfoA, this.chorusLfoB].forEach((o) => {
+    this.listeners?.abort();
+    window.clearTimeout(this.idleTimer);
+    [this.chorusLfoA, this.chorusLfoB].forEach((o) => {
       try { o?.stop(); o?.disconnect(); } catch {}
     });
-    try { this.keepAliveGain?.disconnect(); } catch {}
+
 
     if (this.context && this.context.state !== "closed") this.context.close();
     this.context = null;
 
     // Every node belongs to the closed context – drop them all
-    this.keepAliveOsc = this.keepAliveGain = null;
     this.sourceA = this.sourceB = null;
     this.inputMixer = this.gainA = this.gainB = null;
     this.vocalDry = this.vocalWet = this.vocalSum = null;

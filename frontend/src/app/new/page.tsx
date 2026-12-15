@@ -1,3 +1,4 @@
+import { getTrackCover } from "@/lib/utils";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Ellipsis } from "lucide-react";
@@ -65,7 +66,7 @@ function Covers({ title, items, albums = false }: { title: string; items: Card[]
   return <Rail title={title}>{items.map(item =>
     <Link className="zen-home-cell zn-card" key={item.id}
       to={albums ? "/album/" + item.id : "/new?playlist=" + item.id + "&title=" + encodeURIComponent(item.title)}>
-      <div className="zn-art"><Art src={item.image} /></div>
+      <div className="zn-art"><Art src={albums ? getTrackCover(item,"album") : item.image} /></div>
       <div className="zn-title">{item.title}</div>
       <div className="zn-muted">{item.by}</div>
     </Link>
@@ -77,7 +78,7 @@ function Songs({ tracks, title, full = false }: { tracks: Song[]; title: string;
   const items = tracks.map(track =>
     <div key={track.id} className="zn-song">
       <button className="zn-play" onClick={() => play(track, tracks, title)}>
-        <span className="zn-art"><Art src={track.coverUrl || ""} /></span>
+        <span className="zn-art"><Art src={getTrackCover(track)} /></span>
         <span className="min-w-0"><span className="truncate block">{track.title}{track.explicit && <small>E</small>}</span>
           <span className="zn-muted truncate block">{track.artistName || track.artist?.name}</span></span>
       </button>
@@ -100,8 +101,8 @@ function Releases({ data }: { data: Feed }) {
           <div className="truncate">{track.title}</div>
           <div className="truncate zn-muted">{track.artistName || track.artist?.name}</div>
           <div className="zn-art">
-            <Art src={track.coverUrl || ""} eager={index < 2} />
-            <div className="zn-caption"><span>Play now</span><Art src={track.coverUrl || ""} eager={index < 2} /></div>
+            <Art src={getTrackCover(track)} eager={index < 2} />
+            <div className="zn-caption"><span>Play now</span><Art src={getTrackCover(track)} eager={index < 2} /></div>
           </div>
         </button>)}
     </Rail>}
@@ -144,7 +145,7 @@ export default function NewPage() {
     const groups = [{title:"Top Charts",items:data?.charts || [],kind:"playlist"},{title:"Featured Playlists",items:data?.playlists || [],kind:"playlist"},{title:"Best New Songs",items:data?.tracks || [],kind:"track"},{title:"Latest Albums",items:data?.albums || [],kind:"album"}];
     const selected = groups.find(group => group.title === shelf.selected);
     return <ShelfPage title={selected?.title || "Collection"} items={selected?.items || []} kind={selected?.kind} loading={feed.isPending} error={feed.isError || !selected} retry={feed.refetch} parentHref={shelf.parentHref}
-      renderItem={selected?.kind === "playlist" || selected?.kind === "album" ? item => <Link className="zen-shelf-custom" to={selected.kind === "album" ? "/album/" + encodeURIComponent(item.id) : "/new?playlist=" + encodeURIComponent(item.id) + "&title=" + encodeURIComponent(item.title)}><span className="zen-shelf-custom-art"><Art src={item.image}/></span><span className="zen-shelf-custom-title">{item.title}</span><span className="zen-shelf-custom-meta">{item.by}</span></Link> : undefined}/>;
+      renderItem={selected?.kind === "playlist" || selected?.kind === "album" ? item => <Link className="zen-shelf-custom" to={selected.kind === "album" ? "/album/" + encodeURIComponent(item.id) : "/new?playlist=" + encodeURIComponent(item.id) + "&title=" + encodeURIComponent(item.title)}><span className="zen-shelf-custom-art"><Art src={selected.kind === "album" ? getTrackCover(item,"album") : item.image}/></span><span className="zen-shelf-custom-title">{item.title}</span><span className="zen-shelf-custom-meta">{item.by}</span></Link> : undefined}/>;
   }
   return <div className="zen-home zn-new">
     <SEO title={title} />

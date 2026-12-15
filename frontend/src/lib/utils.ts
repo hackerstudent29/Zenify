@@ -121,7 +121,7 @@ export function getMediaUrl(
     return '/logo.png';
   }
 
-  if (trimmedPath.startsWith(portraitEndpoint())) return trimmedPath;
+  if (trimmedPath.startsWith(artworkEndpoint()) || trimmedPath.startsWith(portraitEndpoint())) return trimmedPath;
 
   // Already-proxied or API backend URLs — ensure correct BASE_ORIGIN and return directly
   if (trimmedPath.includes('/proxy-audio') || trimmedPath.includes('/stream-youtube') || trimmedPath.includes('/proxy-image') || trimmedPath.includes('/tracks/stream')) {
@@ -257,26 +257,47 @@ export function getMediaUrl(
   return encodeURI(`${BASE_ORIGIN}${normalizedPath}`);
 }
 
-/**
- * Universal helper to get the best possible cover image for a track.
- * Priority: 
- * 1. track.coverUrl
- * 2. track.album.coverUrl
- * 3. track.artist.imageUrl
- * 4. Default Logo
- */
-export function getTrackCover(track: any): string {
+function artworkEndpoint() {
+  return getApiBaseUrl().replace(/\/+$/, "").replace(/\/api$/, "") + "/api/albums/artwork?";
+}
+
+// Resolve only the image. No provider IDs, audio URLs or queue items are rewritten.
+export function getTrackCover(track: any, kind?: "album" | "song"): string {
   if (!track) return "/logo.png";
-  
-  // Priority: track.coverUrl -> track.imageUrl -> album.coverUrl -> Default Logo
-  // STRICT ARCHITECTURAL RULE: NEVER fall back to track.artist?.imageUrl or artist?.coverUrl
-  // because that replaces song/album artwork with artist facial headshots.
-  const cover = (track.coverUrl && track.coverUrl.trim().length > 0 && !track.coverUrl.includes("/logo.png")) ? track.coverUrl :
-    (track.imageUrl && track.imageUrl.trim().length > 0 && !track.imageUrl.includes("/logo.png")) ? track.imageUrl :
-    (track.album?.coverUrl && track.album.coverUrl.trim().length > 0 && !track.album.coverUrl.includes("/logo.png")) ? track.album.coverUrl :
-    null;
-  
-  return getMediaUrl(cover, 'image') || "/logo.png";
+  if (track.isArtist || track.type === "artist") return getArtistProfileImage(track);
+  if (track.isPlaylist || track.type === "playlist" || track.isMood || (track.user && !kind && !track.isAlbum && !track.audioUrl && !track.artist)) {
+    return getMediaUrl(track.coverUrl || track.image || track.imageUrl, "image") || "/logo.png";
+  }
+  const album = kind ? kind === "album" : track.isAlbum || track.type === "album" || (track.type === "single" && Array.isArray(track.tracks));
+  // Prefer a matching Apple cover already in the catalogue over a new lookup.
+  for (const src of [track.coverUrl, track.artwork, track.imageUrl, track.image, track.album?.coverUrl]) {
+    if (typeof src !== "string") continue;
+    if (src.startsWith(artworkEndpoint())) return src;
+    if (/^https:\/\/is\d+-ssl\.mzstatic\.com\/image\/thumb\/Music\d*\/.+\/\d+x\d+[^/]+$/i.test(src))
+      return src.replace(/\/\d+x\d+[^/]+$/, "/800x800bb.jpg");
+  }
+  const title = String(track.title || track.name || track.song || "").trim().slice(0,240);
+  if (!title) return "/logo.png";
+  const credit = track.artist?.name || (typeof track.artist === "string" && track.artist) ||
+    track.artistName || track.artist_name || track.artists?.[0]?.name || track.album?.artist?.name || track.by ||
+    (album && track.tracks?.[0]?.artist?.name) || "";
+  const params = new URLSearchParams({kind:album ? "album" : "song", title});
+  const artist = String(credit).trim();
+  if (artist && !/^(unknown( artist)?|various artists|artist)$/i.test(artist)) params.set("artist",artist.slice(0,240));
+  const release = track.album?.title || track.albumTitle || (typeof track.album === "string" && track.album);
+  if (!album && release && !/^(single|unknown album)$/i.test(release)) params.set("album",String(release).slice(0,240));
+  const id = String(track.id || "").match(album ? /^itunes-album-(\d+)$/ : /^itunes-(?:track-)?(\d+)$/);
+  if (id) params.set("id",id[1]);
+  return artworkEndpoint() + params;
+}
+
+// Let lazy images use their measured layout width and the device pixel ratio.
+// Keep direct CDN URLs and user-provided artwork untouched.
+export function coverCandidates(src: string) {
+  if (!src.startsWith(artworkEndpoint()) || /[?&]size=/.test(src)) return undefined;
+  return [128, 320, 512, 800].map(size =>
+    (size === 800 ? src : src + "&size=" + size) + " " + size + "w"
+  ).join(", ");
 }
 
 function portraitEndpoint() {

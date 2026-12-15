@@ -1,3 +1,4 @@
+import { registerArtwork } from "../services/apple-artwork.service";
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { prisma } from '../utils/prisma';
 import { uploadUrlToCloudinary, deleteFromCloudinary } from '../utils/cloudinary';
@@ -20,6 +21,7 @@ async function clearAlbumCaches() {
 
 
 export async function albumRoutes(server: FastifyInstance) {
+    registerArtwork(server);
     // ────────────── APPLE MUSIC ALBUM IMPORT ──────────────
     server.post('/import', { preHandler: [server.authenticate, server.authorize(['ADMIN'])] }, async (req: FastifyRequest<{ Body: { appleMusicUrl: string } }>, reply: FastifyReply) => {
         try {

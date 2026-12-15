@@ -161,23 +161,7 @@ function trackMeta(track: any) {
     track?.artistName ??
     track?.artists?.[0]?.name ??
     "";
-  const rawCover =
-    track?.cover_url ??
-    track?.coverUrl ??
-    track?.cover ??
-    track?.image ??
-    track?.thumbnail ??
-    track?.album?.cover_url ??
-    track?.album?.cover ??
-    null;
-  let cover: string | null = null;
-  if (rawCover) {
-    try {
-      cover = getMediaUrl(rawCover) || rawCover;
-    } catch {
-      cover = rawCover;
-    }
-  }
+  const cover = track ? getTrackCover(track) : null;
   return { title, artist, cover };
 }
 
@@ -1381,7 +1365,7 @@ export function TrackActionsDropdown({
                 onContextMenu={(e) => e.stopPropagation()}
               >
                 {isSheet ? (
-                  <Sheet view={view} track={track} clear={glass} onClose={close} />
+                  <Sheet view={view} track={track && {...track,isArtist,isAlbum,isPlaylist}} clear={glass} onClose={close} />
                 ) : (
                   <Popover
                     view={view}

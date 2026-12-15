@@ -1,0 +1,85 @@
+.zen-mobile-shell { --mobile-top: calc(62px + env(safe-area-inset-top, 0px)); }
+.zen-mobile-top {
+  position: fixed;
+  inset: env(safe-area-inset-top, 0px) 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  z-index: 100;
+  pointer-events: none;
+  background: transparent;
+}
+.zen-mobile-top > *, .zen-drawer-close {
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  height: 44px;
+  min-width: 44px;
+  color: white;
+  border-radius: 999px;
+}
+.zen-mobile-top a { margin-left: auto; padding: 0 13px; }
+.zen-mobile-drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  margin: 0;
+  width: min(84vw, 330px);
+  height: 100dvh;
+  max-height: none;
+  padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+  background: rgba(24,24,28,.78);
+  color: white;
+  border: 0;
+  border-right: 1px solid #ffffff20;
+  border-radius: 0 26px 26px 0;
+  box-shadow: 8px 0 42px #0005;
+  -webkit-backdrop-filter: blur(24px) saturate(145%);
+  backdrop-filter: blur(24px) saturate(145%);
+}
+.zen-mobile-drawer::backdrop { background: #0006; }
+.zen-drawer-close { position: absolute; right: 14px; top: calc(14px + env(safe-area-inset-top, 0px)); }
+.zen-mobile-drawer .zen-nav { background: transparent; font-size: 16px; }
+.zen-mobile-drawer .zen-nav nav { overscroll-behavior: contain; }
+.zen-mobile-drawer .zen-nav-row { min-height: 44px; }
+@media (prefers-reduced-motion: no-preference) {
+  .zen-mobile-drawer[open] { animation: zen-drawer-enter .23s cubic-bezier(.2,.8,.2,1); }
+}
+@keyframes zen-drawer-enter { from { transform: translateX(-100%); } }
+
+.zen-mobile-shell .zs[data-mobile="true"] .zs-head {
+  position: relative;
+  top: auto;
+  padding-top: 8px;
+  background: transparent;
+  backdrop-filter: none;
+}
+.zen-mobile-shell .zen-updates-header { position: relative; top: auto; }
+.zen-mobile-shell .zen-updates-progress { display: none; }
+.zen-mobile-shell .zen-updates-header > div > a:first-child { display: none; }
+.zen-mobile-shell .zen-updates-header + section { padding-top: 32px; }
+.zen-mobile-shell :is(.release-options,.zen-artist-share) button {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.zen-mobile-shell .lib-playlist-hero { flex-direction: column; gap: 16px; text-align: center; }
+.zen-mobile-shell .lib-playlist-meta { min-width: 0; max-width: 100%; }
+.zen-mobile-shell .lib-playlist-meta > div { justify-content: center; }
+
+.zen-mobile-shell .release-detail { padding-top: 62px; }
+.zen-mobile-shell .zen-updates-header > div {
+  background: transparent;
+  border: none;
+  backdrop-filter: none;
+  gap: 12px;
+  justify-content: center;
+}
+
+/* Keep consent accessible before showing the advisory in the same space. */
+@media (max-width: 767px) {
+  .zen-floating-notices > div + aside { display: none; }
+}

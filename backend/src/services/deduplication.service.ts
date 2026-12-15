@@ -526,6 +526,8 @@ export class DeduplicationService {
                 select: {
                     id: true,
                     title: true,
+                    provider: true,
+                    providerId: true,
                     createdAt: true,
                     artist: {
                         select: {
@@ -540,7 +542,14 @@ export class DeduplicationService {
             const duplicateBuckets = new Map<string, typeof trackSummaries>();
 
             for (const track of trackSummaries) {
-                const fp = generateTrackFingerprint(track.title, track.artist?.name || 'Unknown');
+                // A song can appear on multiple releases. Merging different catalog
+                // IDs moves favourites and playlist entries to the wrong release.
+                const fingerprint = generateTrackFingerprint(track.title, track.artist?.name || 'Unknown');
+                const saavnId = track.provider === 'jiosaavn' || track.provider === 'saavn'
+                    ? (track.providerId || (/^(?:jiosaavn|saavn)-/.test(track.id) ? track.id : ''))
+                        .replace(/^(?:jiosaavn-|saavn-)+/, '')
+                    : '';
+                const fp = saavnId ? JSON.stringify([fingerprint, saavnId]) : fingerprint;
                 const bucket = duplicateBuckets.get(fp) || [];
                 bucket.push(track);
                 duplicateBuckets.set(fp, bucket);

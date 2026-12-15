@@ -44,12 +44,24 @@ export default defineConfig({
         ]
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,ico,png,svg,woff,woff2,otf,ttf}'],
+        // Install only the small shell. Cache hashed chunks and fonts when visited.
+        globPatterns: ['assets/index-*.js', 'assets/index-*.css', 'favicon.ico'],
+        globIgnores: ['**/node_modules/**/*', '**/sw.js', '**/workbox-*.js'],
         navigateFallback: null,
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,
         runtimeCaching: [
+          {
+            urlPattern: ({sameOrigin, url}) => sameOrigin && /^\/assets\/.+-[\w-]{8,}\.(js|css)$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: { cacheName: 'zenify-chunks', expiration: { maxEntries: 100, maxAgeSeconds: 30 * 86400 } }
+          },
+          {
+            urlPattern: ({sameOrigin, request}) => sameOrigin && request.destination === 'font',
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'zenify-fonts', expiration: { maxEntries: 15 } }
+          },
           {
             urlPattern: /^https:\/\/res\.cloudinary\.com\/.*/i,
             handler: 'CacheFirst',
@@ -88,9 +100,6 @@ export default defineConfig({
     },
   },
   envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
-  define: {
-    'process.env': 'import.meta.env',
-  },
   esbuild: {
     drop: process.env.NODE_ENV === 'production' ? ['console', 'debugger'] : [],
   },

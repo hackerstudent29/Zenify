@@ -22,7 +22,7 @@ function Row({ label, to }: { label: keyof typeof icons; to: string }) {
   </NavLink>;
 }
 
-export function Sidebar() {
+export function Sidebar({mobile=false}: {mobile?:boolean}) {
   return <div id="tour-sidebar" data-tour="sidebar" className="zen-nav">
     <Link className="zen-nav-brand" to="/" aria-label="Zenify Home"><ZenifyLogo size={40} /></Link>
     <nav aria-label="Music" id="tour-sidebar-nav" data-tour="sidebar-nav">
@@ -40,6 +40,6 @@ export function Sidebar() {
         <Row label="Favourite Songs" to="/liked" />
       </div>
     </nav>
-    <footer><AccountMenu sidebar /></footer>
+    <footer>{mobile ? <Link className="zen-nav-row" to="/profile">Profile &amp; Settings</Link> : <AccountMenu sidebar />}</footer>
   </div>;
 }

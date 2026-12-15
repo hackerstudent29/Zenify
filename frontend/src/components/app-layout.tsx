@@ -1,5 +1,6 @@
 "use client";
 
+import { getTrackCover } from "@/lib/utils";
 import { SleepTimerSheet } from "@/components/player/SleepTimerSheet";
 import { CarModeView } from "@/components/player/CarModeView";
 import { ToastCapsule } from "@/components/ui/ToastCapsule";
@@ -13,6 +14,7 @@ import { Sidebar } from "@/components/sidebar";
 import { Glass } from "@/components/ui/glass";
 import { PlayerBar } from "@/components/player-bar";
 import { TopBar } from "@/components/top-bar";
+import { MobileHeader } from "./MobileHeader";
 import { MobileNav } from "@/components/mobile-nav";
 import { PremiumMobilePlayer } from "@/components/mobile/PremiumMobilePlayer";
 import { FullScreenPlayer } from "@/components/player/full-screen-player";
@@ -28,7 +30,7 @@ import { useUIStore } from "@/store/ui";
 import { useShortcutStore } from "@/store/shortcuts";
 import React, { useEffect, useCallback, useState } from "react";
 import { audioEngine } from "@/lib/audio-engine";
-import { usePortraitMobile } from "@/hooks/usePortraitMobile";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { useAuthStore } from "@/store/authStore";
 import { GlobalLyricsSidebar } from "@/components/shared/GlobalLyricsSidebar";
 
@@ -84,7 +86,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
  const isShelfPage = shelfKey !== null || pathname.startsWith("/section/") || pathname.startsWith("/explore/");
  const scrollRoute = pathname + (shelfKey !== null ? `?shelf=${shelfKey}` : "");
  const router = useRouter();
- const isMobile = usePortraitMobile();
+ const isMobile = useIsMobile();
  const playerScrim = useTransform(mobileSheetProgress, p => Math.max(0, Math.min(1,p)) * .6);
  const currentTrack = usePlayerStore(state => state.currentTrack);
  const { user, isAuthenticated } = useAuthStore();
@@ -111,7 +113,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
  const pageCoverUrl = useUIStore(state => state.pageCoverUrl);
  const isMusicContentPage = pathname?.startsWith("/track/") || pathname?.startsWith("/album/") || pathname?.startsWith("/playlist/");
  const isPlaylistPage = pathname?.startsWith("/playlist/");
- const activeCoverUrl = isMusicContentPage ? (pageCoverUrl || currentTrack?.coverUrl) : (currentTrack?.coverUrl || pageCoverUrl);
+ const playingCover = currentTrack ? getTrackCover(currentTrack) : null;
+ const activeCoverUrl = isMusicContentPage ? (pageCoverUrl || playingCover) : (playingCover || pageCoverUrl);
 
  // removed unused subscription (isPlaying): it re-rendered the whole layout on every change
  // removed unused subscription (togglePlay): it re-rendered the whole layout on every change
@@ -316,7 +319,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
  }
  }, [pathname, isLyricSyncPage]);
 
- const showHeader = !isShelfPage && !isLyricSyncPage && !isDesktopLanding && !(isDesktopDetail && hasSidebar) && pathname !== "/search";
+ const showHeader = !isMobile && !isShelfPage && !isLyricSyncPage && !isDesktopLanding && !(isDesktopDetail && hasSidebar) && pathname !== "/search";
   const [isScrolled, setIsScrolled] = useState(false);
 
   const scrollRef = React.useRef<HTMLElement>(null);
@@ -394,7 +397,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     };
   }, [isMobile]);
 
-   if (isStandaloneLanding) {
+   if (isStandaloneLanding && !isMobile) {
     return <div className="min-h-screen w-full overflow-y-auto bg-[#030303]">{children}</div>;
   }
 
@@ -405,10 +408,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
  return (
  <div
  style={{ fontFamily: FONT_STACK, WebkitFontSmoothing: "antialiased", ...layoutVars }}
- className={cn("flex flex-col w-full text-foreground h-[100dvh] overflow-hidden relative z-0 transition-colors duration-700 ease-out bg-[var(--page,#121214)]", pathname === "/" && "zen-home-layout", isShelfPage && "zen-shelf-shell")}
+ className={cn("flex flex-col w-full text-foreground h-[100dvh] overflow-hidden relative z-0 transition-colors duration-700 ease-out bg-[var(--page,#121214)]", isMobile && !isInfoPage && !isLyricSyncPage && "zen-mobile-shell", pathname === "/" && "zen-home-layout", isShelfPage && "zen-shelf-shell")}
  >
   
  <FullScreenPlayer />
+ {isMobile && !isInfoPage && !isLyricSyncPage && <MobileHeader />}
  {isMobile && <motion.div className="fixed inset-0 bg-black pointer-events-none z-[250]" style={{opacity:playerScrim}} />}
  {/* Main Wrapper */}
  <div 
@@ -433,9 +437,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <header 
     className={cn(
     "z-[100] pointer-events-none am-layout-transition absolute top-0 safe-area-top transition-colors duration-300 ease-out",
-    isMobile 
-      ? "fixed left-0 right-0 top-0 w-full bg-[#121214]/90 backdrop-blur-xl border-b border-white/5" 
-      : isScrolled
+    isScrolled
         ? "bg-[#121214]/85 backdrop-blur-xl border-b border-white/10 shadow-lg"
         : (pathname?.startsWith("/track/") || pathname?.startsWith("/album/") || pathname?.startsWith("/playlist/") || pathname?.startsWith("/artist/"))
           ? "bg-transparent"
@@ -445,11 +447,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     left: "var(--sb-w)",
     right: "var(--rp-w)",
     width: "auto",
-    height: isMobile ? "calc(3.5rem + env(safe-area-inset-top, 0px))" : "auto",
+    height: "auto",
     paddingLeft: 0,
   }}
  >
- <div className={cn("w-full pointer-events-auto", isMobile ? "h-full" : "h-[var(--header-height)]")}>
+ <div className="w-full pointer-events-auto h-[var(--header-height)]">
  <TopBar />
  </div>
  </header>
@@ -459,7 +461,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
  <main 
    ref={scrollRef} 
    className="flex-1 overflow-x-hidden relative overflow-y-auto scroll-smooth w-full h-full zen-scroll-content" 
-   style={isMobile ? { paddingTop: isShelfPage || pathname === "/search" ? 0 : 'calc(3.5rem + env(safe-area-inset-top, 0px))', WebkitOverflowScrolling: 'touch' } : { overscrollBehaviorY: 'auto' }}
+   style={isMobile ? { paddingTop: "var(--mobile-top,0px)", WebkitOverflowScrolling: 'touch' } : { overscrollBehaviorY: 'auto' }}
  >
  <div 
  className={cn(
@@ -468,7 +470,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
  ? (isMobile ? "pb-[calc(132px+env(safe-area-inset-bottom,0px))]" : (isPlayerMinimized ? "pb-8" : "pb-28")) 
  : "pb-20 sm:pb-0"
  )}
- style={{ paddingLeft: "var(--sb-w)", paddingRight: "var(--rp-w)", paddingBottom: isMobile ? "calc(132px + env(safe-area-inset-bottom, 0px))" : undefined }}
+ style={{ paddingLeft: "var(--sb-w)", paddingRight: "var(--rp-w)", paddingBottom: isMobile ? "calc(144px + env(safe-area-inset-bottom, 0px))" : undefined }}
  >
  {children}
  </div>

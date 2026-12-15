@@ -16,7 +16,7 @@ function Latest({item,artist}:{item:any;artist:any}){
   const href=releaseHref(item);const count=Number(item.trackCount ?? item.songCount ?? (item.isSingle?1:0));
   const {isLiked,toggleLike,isLoading}=useAlbumLike(href.startsWith("/album/")?String(item.id):undefined,{...item,artistName:artist.name});
   return <section className="zen-artist-latest"><h2>Latest Release</h2><div className="zen-artist-latest-body">
-    <Link href={href} className="zen-artist-latest-art"><img src={coverOf(item)} alt={nameOf(item)} loading="lazy"/></Link>
+    <Link href={href} className="zen-artist-latest-art"><img src={getTrackCover({...item,artist:item.artist || artist},href.startsWith("/album/")?"album":"song")} alt={nameOf(item)} loading="lazy"/></Link>
     <div className="zen-artist-latest-meta">{releaseDate(item)&&<span className="zen-artist-date">{releaseDate(item)}</span>}
       <Link className="zen-artist-latest-title" href={href}>{nameOf(item)}</Link>
       {count>0&&<span className="zen-artist-count">{count} {count===1?"song":"songs"}</span>}

@@ -1,5 +1,6 @@
 "use client";
 
+import { getTrackCover } from "@/lib/utils";
 import { likedTrackIdsFor } from "@/lib/likedTrackIds";
 import React, { useState, useEffect } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -160,7 +161,7 @@ export function AddMusicToLikedModal({ open, onOpenChange }: AddMusicToLikedModa
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     <img
-                      src={getMediaUrl(track.coverUrl || track.album?.coverUrl) || "/logo.png"}
+                      src={getTrackCover(track) || "/logo.png"}
                       alt=""
                       className="w-11 h-11 rounded-xl object-cover bg-zinc-900 border border-white/5 shrink-0"
                     />

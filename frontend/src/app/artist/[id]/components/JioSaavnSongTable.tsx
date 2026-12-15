@@ -30,6 +30,7 @@
 
 
 
+import { getTrackCover } from "@/lib/utils";
 import { likedTrackIdsFor } from "@/lib/likedTrackIds";
 import React, { useMemo, useState } from "react";
 
@@ -421,7 +422,7 @@ export function JioSaavnSongTable({
 
           const cover =
 
-            getMediaUrl(track?.coverUrl || track?.artwork || track?.image || track?.album?.coverUrl) ||
+            getTrackCover(track) ||
 
             "/logo.png";
 

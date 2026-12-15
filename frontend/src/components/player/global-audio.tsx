@@ -2,11 +2,11 @@ import { useSleepTimerStore } from "@/store/sleepTimerStore";
 "use client";
 
 import { useEffect, useRef } from "react";
-import { usePlayerStore, extractTrackVibeParams } from "@/store/player";
+import { usePlayerStore } from "@/store/player";
 import { useAuthStore } from "@/store/authStore";
 import { audioEngine } from "@/lib/audio-engine";
 import { getMediaUrl, getTrackCover, getApiBaseUrl, formatArtists } from "@/lib/utils";
-import { getCachedTrackBlobUrl, getSyncCachedTrackBlobUrl, cacheTrackAudioInBackground } from "@/lib/audio-cache";
+import { getSyncCachedTrackBlobUrl } from "@/lib/audio-cache";
 import { useQueryClient } from "@tanstack/react-query";
 import { useUIStore } from "@/store/ui";
 import api from "@/lib/api";
@@ -23,7 +23,7 @@ export function GlobalAudio() {
   const setIsPlaying = usePlayerStore(state => state.setIsPlaying);
   const playNext = usePlayerStore(state => state.playNext);
   const playPrev = usePlayerStore(state => state.playPrev);
-  const queue = usePlayerStore(state => state.queue);
+  const sleepEnd = useSleepTimerStore(state => state.endTimestamp);
 
   const playbackSessionIdRef = useRef(0);
   const isSwitchingTrackRef = useRef(false);
@@ -36,7 +36,6 @@ export function GlobalAudio() {
   const lastUpdateTime = useRef(0);
   const accumulatedSecondsRef = useRef(0);
   const isCrossfadingRef = useRef(false);
-  const isPrefetchingRadioRef = useRef(false);
   const queryClient = useQueryClient();
 
   const audioFxRef = useRef(audioFx);
@@ -70,6 +69,7 @@ export function GlobalAudio() {
     audioEngine.setVolume(volumeRef.current);
 
     const handleVisibilitySync = () => {
+      if (!usePlayerStore.getState().isPlaying) return;
       audioEngine.resume();
       const audio = audioEngine.getActiveAudioElement();
       if (audio && usePlayerStore.getState().isPlaying && audio.paused) {
@@ -105,6 +105,12 @@ export function GlobalAudio() {
     audioEngine.registerUserGestureHook(handleGestureSync);
 
     return () => {
+      const preload = preloadAudioRef.current;
+      if (preload) {
+        preload.removeAttribute("src");
+        preload.load();
+        preloadAudioRef.current = null;
+      }
       audioEngine.registerUserGestureHook(() => {});
       document.removeEventListener('visibilitychange', handleVisibilitySync);
       window.removeEventListener('focus', handleVisibilitySync);
@@ -178,8 +184,10 @@ export function GlobalAudio() {
       if (audio.duration && Number.isFinite(audio.duration)) {
         const isPreview = audio.src && (audio.src.includes('apple.com') || audio.src.includes('itunes'));
         if (!isPreview) {
-          setDuration(audio.duration);
-          syncTrackDuration(audio.duration);
+          if (usePlayerStore.getState().duration !== audio.duration) {
+            setDuration(audio.duration);
+            syncTrackDuration(audio.duration);
+          }
         }
 
         // Automatic end-of-track fallback: If audio finished or stopped at the duration boundary
@@ -208,7 +216,8 @@ export function GlobalAudio() {
         }
 
         // Intelligent Next-Track Prefetching (~15s before track end / around 2:50 on a 3-minute song)
-        if (audio.duration >= 20) {
+        const connection = (navigator as Navigator & {connection?: {saveData?: boolean; effectiveType?: string}}).connection;
+        if (audio.duration >= 20 && !audio.paused && !connection?.saveData && !connection?.effectiveType?.includes("2g")) {
           const timeLeft = audio.duration - audio.currentTime;
           if (timeLeft <= 15 && timeLeft > 0.5) {
             const state = usePlayerStore.getState();
@@ -226,7 +235,8 @@ export function GlobalAudio() {
                     if (!preloadAudioRef.current) {
                       preloadAudioRef.current = new Audio();
                     }
-                    preloadAudioRef.current.preload = "auto";
+                    preloadAudioRef.current.preload = "metadata";
+                    preloadAudioRef.current.crossOrigin = "anonymous";
                     preloadAudioRef.current.src = getMediaUrl(nextTrack.audioUrl, 'audio', {
                       id: nextTrack.id,
                       title: nextTrack.title,
@@ -255,46 +265,7 @@ export function GlobalAudio() {
           }
         }
 
-        // Proactive Radio Queue Refill: when queue is down to its last songs or empty
-        if (audio.duration >= 10 && audio.currentTime >= 4) {
-          const state = usePlayerStore.getState();
-          const curr = state.currentTrack;
-          const isQueueLow = state.contextQueue.length <= 2 && (state.userQueue || []).length === 0;
-          if (isQueueLow && curr && !isPrefetchingRadioRef.current) {
-              let isAutoplay = true;
-              try {
-                const localPref = localStorage.getItem("zenify_autoplay");
-                if (localPref !== null) isAutoplay = localPref === "true";
-              } catch {}
-              if (isAutoplay) {
-                isPrefetchingRadioRef.current = true;
-                import("@/lib/api").then(({ default: api }) => {
-                  const vibeParams = extractTrackVibeParams(curr, 25);
-                  api.get('/queue/radio', { params: vibeParams }).then((res: any) => {
-                    const fresh = (res.data?.tracks || []).filter((t: any) => t.id !== curr.id);
-                    if (fresh.length > 0) {
-                      const langTitle = vibeParams.language ? (vibeParams.language.charAt(0).toUpperCase() + vibeParams.language.slice(1)) : 'Recommended';
-                      usePlayerStore.setState(s => ({
-                        contextQueue: fresh,
-                        contextOriginalQueue: fresh,
-                        contextName: `${langTitle} Radio`,
-                        queue: [
-                          s.currentTrack,
-                          ...(s.userQueue ? s.userQueue.map(u => u.track) : []),
-                          ...fresh
-                        ].filter(Boolean) as any
-                      }));
-                    }
-                  }).catch((err) => {
-                    console.warn("[GlobalAudio/Radio] Prefetch radio queue notice:", err);
-                  }).finally(() => {
-                    setTimeout(() => { isPrefetchingRadioRef.current = false; }, 10000);
-                  });
-                });
-              }
-            }
-          }
-        }
+      } // Queue refill belongs to setTrack/playNext so late responses cannot replace an album.
     };
 
     const applyFx = () => {
@@ -334,13 +305,14 @@ export function GlobalAudio() {
       playNext(false);
     };
     const handleLoadedMetadata = () => {
-      audioEngine.resume(); 
       applyFx();
       if (audio.duration && Number.isFinite(audio.duration)) {
         const isPreview = audio.src && (audio.src.includes('apple.com') || audio.src.includes('itunes'));
         if (!isPreview) {
-          setDuration(audio.duration);
-          syncTrackDuration(audio.duration);
+          if (usePlayerStore.getState().duration !== audio.duration) {
+            setDuration(audio.duration);
+            syncTrackDuration(audio.duration);
+          }
         }
       }
       if (usePlayerStore.getState().isPlaying && audio.paused && !isSourceChanging.current) {
@@ -498,19 +470,6 @@ export function GlobalAudio() {
           })
           .catch(() => {
             console.warn("[GlobalAudio] Probe failed (network or opaque error). Attempting fallback recovery...");
-            const directPreview = (usePlayerStore.getState().currentTrack as any)?.previewUrl || (usePlayerStore.getState().currentTrack as any)?.preview_url;
-            if (directPreview && audio.src !== directPreview) {
-              console.log("[GlobalAudio] Probe error, immediately falling back to preview stream:", directPreview);
-              audio.src = directPreview;
-              audio.load();
-              if (isPlaying) {
-                audio.play().catch(playErr => {
-                  if (playErr?.name === 'AbortError' || playErr?.message?.includes('interrupted')) return;
-                  triggerRecovery();
-                });
-              }
-              return;
-            }
             triggerRecovery();
           });
         return;
@@ -591,6 +550,7 @@ export function GlobalAudio() {
 
   // Sleep Timer Watcher
   useEffect(() => {
+    if (!sleepEnd) return;
     const timerInterval = setInterval(() => {
       useSleepTimerStore.getState().tick();
       const { endTimestamp, remainingSeconds, warnedOneMinute, setWarned } = useSleepTimerStore.getState();
@@ -626,7 +586,7 @@ export function GlobalAudio() {
     }, 1000);
 
     return () => clearInterval(timerInterval);
-  }, [setIsPlaying]);
+  }, [setIsPlaying, sleepEnd]);
 
   // Media Session Implementation (Notification UI)
   useEffect(() => {
@@ -634,21 +594,12 @@ export function GlobalAudio() {
 
     const setMediaSessionMetadata = async (track: any) => {
       const artworkUrl = getTrackCover(track);
-      const img = new Image();
-      img.src = artworkUrl;
       
       navigator.mediaSession.metadata = new MediaMetadata({
         title: track.title,
         artist: formatArtists(track),
         album: track.album?.title || 'Zenify Single',
-        artwork: [
-          { src: artworkUrl, sizes: '96x96', type: 'image/png' },
-          { src: artworkUrl, sizes: '128x128', type: 'image/png' },
-          { src: artworkUrl, sizes: '192x192', type: 'image/png' },
-          { src: artworkUrl, sizes: '256x256', type: 'image/png' },
-          { src: artworkUrl, sizes: '384x384', type: 'image/png' },
-          { src: artworkUrl, sizes: '512x512', type: 'image/png' }
-        ]
+        artwork: [{ src: artworkUrl }]
       });
     };
 
@@ -701,7 +652,7 @@ export function GlobalAudio() {
       navigator.mediaSession.setActionHandler('nexttrack', null);
       navigator.mediaSession.setActionHandler('seekto', null);
     };
-  }, [currentTrack, setIsPlaying, playPrev, playNext, setCurrentTime]);
+  }, [currentTrack?.id, currentTrack?.coverUrl, currentTrack?.title, currentTrack?.artist?.name, currentTrack?.album?.title, setIsPlaying, playPrev, playNext, setCurrentTime]);
 
   // Source & Playback Sync
   useEffect(() => {
@@ -710,7 +661,10 @@ export function GlobalAudio() {
     
     if (!currentTrack) {
       if (!audio.paused) audio.pause();
-      audio.src = '';
+      if (audio.hasAttribute('src')) {
+        audio.removeAttribute('src');
+        audio.load();
+      }
       currentPlayingTrackIdRef.current = null;
       if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'none';
       return;
@@ -722,6 +676,7 @@ export function GlobalAudio() {
     }
     const sessionId = ++playbackSessionIdRef.current;
 
+    const sourceEvents = new AbortController();
     const loadAudio = () => {
       if (playbackSessionIdRef.current !== sessionId) return;
 
@@ -825,7 +780,6 @@ export function GlobalAudio() {
         isSourceChanging.current = true;
         isCrossfadingRef.current = false;
         prefetchedTrackIds.current.clear();
-        isPrefetchingRadioRef.current = false;
 
         audio.currentTime = 0;
         usePlayerStore.setState({ currentTime: 0, duration: currentTrack.duration || 0 });
@@ -835,6 +789,7 @@ export function GlobalAudio() {
         } else {
           audio.crossOrigin = 'anonymous';
         }
+        audio.preload = isPlaying ? "auto" : "none";
         audio.src = targetSrc;
 
         // Ensure playback guarantees when media is ready to play
@@ -847,16 +802,7 @@ export function GlobalAudio() {
             });
           }
         };
-        audio.addEventListener('canplay', handleCanPlay, { once: true });
-
-        // If playing from a remote network stream, cache it locally in the background for instant future replays
-        if (currentTrack.id && targetSrc && !targetSrc.startsWith('blob:') && !targetSrc.startsWith('data:')) {
-          const streamToCache = targetSrc;
-          const trackIdToCache = currentTrack.id;
-          setTimeout(() => {
-            cacheTrackAudioInBackground(trackIdToCache, streamToCache);
-          }, 1500);
-        }
+        audio.addEventListener('canplay', handleCanPlay, { once: true, signal: sourceEvents.signal });
 
         // 4. Begin playback of the newly clicked or next track immediately (synchronously in user gesture tick)
         const shouldPlay = isPlaying || usePlayerStore.getState().isPlaying;
@@ -889,7 +835,7 @@ export function GlobalAudio() {
         currentTrackArtistRef.current = currentArtist;
 
         // If source is still loading or track is switching, do not disrupt with pause/play
-        if (isSourceChanging.current || isSwitchingTrackRef.current) {
+        if (isPlaying && (isSourceChanging.current || isSwitchingTrackRef.current)) {
           return;
         }
 
@@ -921,27 +867,8 @@ export function GlobalAudio() {
     };
 
     loadAudio();
+    return () => sourceEvents.abort();
   }, [currentTrack?.id, currentTrack?.audioUrl, isPlaying, setIsPlaying, playNext]);
-
-  // Pre-fetch Next Track in Queue for Instant Switch
-  useEffect(() => {
-    if (!currentTrack || queue.length <= 1) return;
-    const currentIndex = queue.findIndex(t => t.id === currentTrack.id);
-    if (currentIndex === -1 || currentIndex >= queue.length - 1) return;
-    const nextTrack = queue[currentIndex + 1];
-    if (!nextTrack || !nextTrack.audioUrl) return;
-
-    const timer = setTimeout(() => {
-      const targetSrc = getMediaUrl(nextTrack.audioUrl, 'audio');
-      if (targetSrc && targetSrc.startsWith('http')) {
-        const audioPreload = new Audio();
-        audioPreload.preload = 'auto';
-        audioPreload.src = targetSrc;
-      }
-    }, 1500);
-
-    return () => clearTimeout(timer);
-  }, [currentTrack?.id, queue]);
 
   // Analytics Reporting: Only report play event if audio is verified actively playing (>2s)
   useEffect(() => {
@@ -1055,7 +982,9 @@ export function GlobalAudio() {
   // Poll Background Import Swap
   useEffect(() => {
     if (!currentTrack || !currentTrack.id) return;
+    if (currentTrack.audioUrl?.includes("saavncdn.com")) return;
     if (polledTrackIds.current.has(currentTrack.id)) return;
+    if (polledTrackIds.current.size >= 100) polledTrackIds.current.clear();
     polledTrackIds.current.add(currentTrack.id);
 
     const isLocalTrack = (currentTrack as any).isLocal || 
@@ -1089,6 +1018,7 @@ export function GlobalAudio() {
     const needsUpdate = !isR2OrCloudinary || !currentTrack.synced_lyrics;
     if (!needsUpdate) return;
 
+    const poll = new AbortController();
     let pollAttempts = 0;
     const MAX_POLL_ATTEMPTS = 3;
 
@@ -1099,7 +1029,7 @@ export function GlobalAudio() {
       }
       try {
         const api = (await import("@/lib/api")).default;
-        const res = await api.get(`/tracks/${currentTrack.id}`);
+        const res = await api.get(`/tracks/${currentTrack.id}`, {signal: poll.signal});
         if (res.data) {
           const updated = res.data;
           
@@ -1167,9 +1097,8 @@ export function GlobalAudio() {
                         console.warn("[GlobalAudio] Background audio swap play failed:", playErr);
                       });
                     }
-                    audio.removeEventListener('loadedmetadata', onMetadata);
                   };
-                  audio.addEventListener('loadedmetadata', onMetadata);
+                  audio.addEventListener('loadedmetadata', onMetadata, { once: true, signal: poll.signal });
                   
                   setTimeout(() => { isSourceChanging.current = false; }, 800);
                 }
@@ -1187,21 +1116,17 @@ export function GlobalAudio() {
           }
         }
       } catch (err: any) {
+        if (poll.signal.aborted) return;
         if (err?.response?.status === 404) {
           clearInterval(interval);
-          usePlayerStore.setState(state => {
-            if (state.currentTrack?.id === currentTrack.id) {
-              return { currentTrack: null, isPlaying: false };
-            }
-            return {};
-          });
+          // Missing enrichment metadata must not stop a working stream.
           return;
         }
         console.warn("[GlobalAudio] Failed to poll track background update:", err);
       }
     }, 5000);
 
-    return () => clearInterval(interval);
+    return () => { poll.abort(); clearInterval(interval); };
   }, [currentTrack?.id, queryClient]);
 
   // Proactive Track Metadata Enrichment (Album, Artist, Cover)
@@ -1211,7 +1136,7 @@ export function GlobalAudio() {
     const hasGenericArtist = !currentArtist || currentArtist === 'Various Artist' || currentArtist === 'Various Artists' || currentArtist === 'Unknown Artist';
     const hasMissingAlbum = !currentTrack.album || !currentTrack.album.title || currentTrack.album.title === 'Single';
 
-    if (hasGenericArtist || hasMissingAlbum) {
+    if (hasGenericArtist || (hasMissingAlbum && !currentTrack.audioUrl)) {
       import('@/lib/api').then(({ default: api }) => {
         api.post(`/tracks/${currentTrack.id}/refetch-audio`, {
           title: currentTrack.title,

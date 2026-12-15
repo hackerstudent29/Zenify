@@ -27,7 +27,10 @@ export default function ArtistPage() {
   const params = useParams();
   const shelf = useShelfNavigation();
   const id = params?.id as string;
-  const { setTrack, currentTrack, isPlaying, togglePlay } = usePlayerStore();
+  const setTrack = usePlayerStore(s => s.setTrack);
+  const currentTrack = usePlayerStore(s => s.currentTrack);
+  const isPlaying = usePlayerStore(s => s.isPlaying);
+  const togglePlay = usePlayerStore(s => s.togglePlay);
   const { setPlayerMinimized } = useUIStore();
   const [isBioOpen, setIsBioOpen] = useState(false);
   const [tint, setTint] = useState<[number, number, number] | null>(null);

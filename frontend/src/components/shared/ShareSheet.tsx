@@ -26,7 +26,7 @@ export function ShareSheet() {
 
   const title = track?.title || album?.name || album?.title || artist?.name || 'Zenify';
   const subtitle = track ? formatArtists(track.artists || track.artist) : (album?.artist?.name || 'Music');
-  const coverUrl = track ? getTrackCover(track) : (album?.coverUrl || (artist && getArtistProfileImage(artist)) || '/images/placeholder.png');
+  const coverUrl = track ? getTrackCover(track) : album ? getTrackCover(album,"album") : artist ? getArtistProfileImage(artist) : "/logo.png";
 
   // Server share URL
   const entityType = sharePayload.type === 'lyrics' ? 'track' : sharePayload.type;
@@ -71,14 +71,13 @@ export function ShareSheet() {
     ctx.fillRect(0, 0, width, height);
 
     // 3. Load cover art via CORS proxy
-    const proxyUrl = artist && !track && !album ? coverUrl : `${getApiBaseUrl()}/utils/proxy-image?url=${encodeURIComponent(coverUrl)}`;
     const img = new Image();
     img.crossOrigin = 'anonymous';
 
     await new Promise<void>((resolve) => {
       img.onload = () => resolve();
       img.onerror = () => resolve(); // fallback gracefully
-      img.src = proxyUrl;
+      img.src = coverUrl;
     });
 
     if (isLyricCard) {

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   motion,
@@ -8,7 +8,6 @@ import {
   MotionConfig,
   useScroll,
   useSpring,
-  useTransform,
   useMotionValue,
   useMotionTemplate,
   useMotionValueEvent,
@@ -295,16 +294,12 @@ export default function AndroidUpdatesPage() {
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const latest = APP_UPDATE_POSTS[0];
 
-  const heroRef = useRef<HTMLElement>(null);
   const mx = useMotionValue(50);
   const my = useMotionValue(40);
   const spot = useMotionTemplate`radial-gradient(500px circle at ${mx}% ${my}%, rgba(244,63,94,0.22), transparent 65%)`;
 
   const { scrollYProgress: page } = useScroll();
   const bar = useSpring(page, { stiffness: 140, damping: 28 });
-  const { scrollYProgress: heroP } = useScroll({ target: heroRef, offset: ["start start", "end start"] });
-  const heroY = useTransform(heroP, [0, 1], [0, 160]);
-  const heroFade = useTransform(heroP, [0, 0.8], [1, 0]);
 
   const cols = useMemo(() => {
     const c: AppScreenshot[][] = [[], [], []];
@@ -358,9 +353,9 @@ export default function AndroidUpdatesPage() {
           }}
         />
 
-        <motion.div style={{ scaleX: bar }} className="fixed top-0 inset-x-0 z-[60] h-[3px] origin-left bg-rose-500" />
+        <motion.div style={{ scaleX: bar }} className="zen-updates-progress fixed top-0 inset-x-0 z-[60] h-[3px] origin-left bg-rose-500" />
 
-        <header className="fixed top-3 inset-x-0 z-50 px-3">
+        <header className="zen-updates-header fixed top-3 inset-x-0 z-50 px-3">
           <div className="mx-auto max-w-4xl h-14 rounded-full border border-white/10 bg-black/50 backdrop-blur-xl px-4 flex items-center justify-between">
             <Link href="/updates" className="flex items-center gap-2.5">
               <ZenifyLogo size={26} />

@@ -1,5 +1,6 @@
 "use client";
 
+import { getTrackCover } from "@/lib/utils";
 import React, { useState, useEffect } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Search, Plus, Check, Music2, Loader2, X } from "lucide-react";
@@ -169,7 +170,7 @@ export function AddSongsToPlaylistModal({
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     <img
-                      src={getMediaUrl(track.coverUrl || track.album?.coverUrl)}
+                      src={getTrackCover(track)}
                       alt=""
                       className="w-11 h-11 rounded-xl object-cover bg-zinc-900 border border-white/5 shrink-0"
                     />

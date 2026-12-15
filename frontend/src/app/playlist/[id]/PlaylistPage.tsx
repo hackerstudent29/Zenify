@@ -33,7 +33,13 @@ export default function PlaylistDetailPage() {
  const params = useParams();
  const router = useRouter();
  const queryClient = useQueryClient();
- const { setQueue, setTrack, isShuffled, toggleShuffle, currentTrack, isPlaying, togglePlay } = usePlayerStore();
+ const setQueue = usePlayerStore(s => s.setQueue);
+ const setTrack = usePlayerStore(s => s.setTrack);
+ const isShuffled = usePlayerStore(s => s.isShuffled);
+ const toggleShuffle = usePlayerStore(s => s.toggleShuffle);
+ const currentTrack = usePlayerStore(s => s.currentTrack);
+ const isPlaying = usePlayerStore(s => s.isPlaying);
+ const togglePlay = usePlayerStore(s => s.togglePlay);
  const { user, isAuthenticated } = useAuthStore();
 
   const [isAddSongsModalOpen, setIsAddSongsModalOpen] = React.useState(false);
@@ -180,7 +186,7 @@ export default function PlaylistDetailPage() {
      playing:!!isPlaylistCurrentlyPlaying, play:handlePlayPlaylist, shuffle:handleShufflePlay,
      playSong:handlePlayTrack, likedIds,
      remove:isOwner ? id=>removeTrackMutation.mutate(id) : undefined,
-     menu:<TrackActionsDropdown track={playlist} context="playlist" glass items={[
+     menu:<TrackActionsDropdown track={playlist} context="playlist" triggerClassName="border-0 bg-transparent shadow-none h-10 w-10" glass items={[
               ...(isOwner
                 ? [
                     {

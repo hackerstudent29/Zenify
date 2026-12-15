@@ -9,7 +9,7 @@ import { EXTENT, OVERSCAN, SIGMA, PAD, FRAME_MS, TEXTURE_FADE_MS, PALETTE_FADE_M
  */
 export type ArtworkMeshBackgroundProps = {
   coverUrl?: string | null; covers?: string[]; palette?: unknown; className?: string;
-  /** True stops flow, not the cover transition. Playback pause does NOT set this. */
+  /** True stops flow, not the cover transition. Playback surfaces pause when audio stops. */
   paused?: boolean;
 };
 type Texture = {kind:'art';tile:HTMLCanvasElement; matrixTile?:HTMLCanvasElement} | {kind:'palette';colors:string[]};
@@ -96,7 +96,7 @@ export const ArtworkMeshBackground=React.memo(function ArtworkMeshBackground({co
     const filter=hasFilter(ctx)&&hasFilter(lc);
     const sc=context(scene,!filter);if(!sc)return;
     let from:Weighted<Texture>[]=[],target:Texture=cache.get(src)||fallback,progress=1,fadeMs=TEXTURE_FADE_MS,elapsed=0;
-    let w=8,h=8,raf=0,lastMotion=0,lastFade=0,visible=true,disposed=false,overscanned=false;
+    let w=8,h=8,raf=0,timer=0,lastMotion=0,lastFade=0,visible=true,disposed=false,overscanned=false;
     const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
     const shown=()=>blend(from,target,ease(progress));
     function draw(){
@@ -117,17 +117,21 @@ export const ArtworkMeshBackground=React.memo(function ArtworkMeshBackground({co
       ctx!.filter=`blur(${SIGMA}px)`;ctx!.drawImage(padded,-PAD,-PAD);ctx!.filter='none';
     }
     function size(){const d=dimensions(wrap!.clientWidth,wrap!.clientHeight);w=d.w;h=d.h;for(const c of [out!,scene,layer])resize(c,w,h);resize(padded,w+2*PAD,h+2*PAD);draw();}
-    function stop(){if(raf)cancelAnimationFrame(raf);raf=0;lastMotion=0;lastFade=0;}
+    function stop(){window.clearTimeout(timer);if(raf)cancelAnimationFrame(raf);raf=0;lastMotion=0;lastFade=0;}
     const canRun=()=>!disposed&&!document.hidden&&visible&&!reduced.matches&&(progress<1||(!pausedRef.current&&target.kind==='art'));
     function tick(now:number){
       raf=0;if(!canRun()){lastMotion=lastFade=0;return;}
       if(!lastMotion)lastMotion=now;if(!lastFade)lastFade=now;
       let repaint=false;
       const dt=now-lastMotion;
-      // Native Ticker samples flow at 20fps; its AnimationController repaints fades at vsync.
+      // Keep cover transitions fluid, then sleep between slow background updates.
       if(dt>=FRAME_MS){lastMotion=now;if(!pausedRef.current){elapsed+=Math.min(dt,100)/1000;repaint=true;}}
       if(progress<1){progress=Math.min(1,progress+(now-lastFade)/fadeMs);if(progress===1)from=[];repaint=true;}
-      lastFade=now;if(repaint)draw();if(canRun())raf=requestAnimationFrame(tick);
+      lastFade=now;
+      if(repaint)draw();
+      if(!canRun())return;
+      if(progress<1)raf=requestAnimationFrame(tick);
+      else timer=window.setTimeout(()=>{if(canRun())raf=requestAnimationFrame(tick);},FRAME_MS);
     }
     function sync(){stop();if(reduced.matches||document.hidden||!visible){if(progress<1){progress=1;from=[];draw();}return;}if(canRun())raf=requestAnimationFrame(tick);}
     apply.current=t=>{if(target===t)return;from=retainLayers(shown(),target);target=t;progress=reduced.matches?1:0;fadeMs=t.kind==='art'?TEXTURE_FADE_MS:PALETTE_FADE_MS;if(progress===1)from=[];draw();sync();};syncRef.current=sync;

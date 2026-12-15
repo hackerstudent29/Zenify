@@ -1,4 +1,5 @@
 "use client";
+import { getTrackCover } from "@/lib/utils";
 import { likedTrackIdsFor } from "@/lib/likedTrackIds";
 import { ShelfPage } from "@/components/shared/ShelfPage";
 import { useShelfNavigation } from "@/lib/shelfNavigation";
@@ -464,35 +465,7 @@ export default function TrackPage() {
 
 
 
-  // Stabilise the cover URL so the artwork tint effect only re-fires when the
-
-  // URL genuinely changes (prevents a double-flash when currentOrQueueTrack and
-
-  // dbTrack deliver the same URL at different times).
-
-  const rawCoverUrl = track ? getMediaUrl(track.coverUrl) || "/logo.png" : null;
-
-  const [trackCoverUrl, setTrackCoverUrl] = useState<string | null>(rawCoverUrl);
-
-  useEffect(() => {
-
-    if (rawCoverUrl && rawCoverUrl !== "/logo.png" && rawCoverUrl !== trackCoverUrl) {
-
-      setTrackCoverUrl(rawCoverUrl);
-
-    } else if (rawCoverUrl && trackCoverUrl === null) {
-
-      setTrackCoverUrl(rawCoverUrl);
-
-    }
-
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-
-  }, [rawCoverUrl]);
-
-
-
-  /* ─── Artist ID for related queries ─── */
+  const trackCoverUrl = track ? getTrackCover(track) : null;
 
   const artistId = dbTrack?.artist?.id || dbTrack?.artistId;
 
@@ -716,9 +689,9 @@ export default function TrackPage() {
 
   useEffect(() => {
 
-    if (track?.coverUrl) setPageCoverUrl(track.coverUrl);
+    setPageCoverUrl(trackCoverUrl);
 
-  }, [track?.coverUrl, setPageCoverUrl]);
+  }, [trackCoverUrl, setPageCoverUrl]);
 
   useEffect(() => () => setPageCoverUrl(null), [setPageCoverUrl]);
 
@@ -943,7 +916,7 @@ export default function TrackPage() {
 
   /* ─── Derived display data ─── */
 
-  const coverUrl = trackCoverUrl || getMediaUrl(track.coverUrl) || "/logo.png";
+  const coverUrl = trackCoverUrl || "/logo.png";
 
   const durationSec = Math.max(0, Math.floor(Number(track.duration) || 0));
 

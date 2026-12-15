@@ -1,4 +1,5 @@
 "use client";
+import { getTrackCover } from "@/lib/utils";
 import { likedTrackIdsFor } from "@/lib/likedTrackIds";
 import { ShelfPage } from "@/components/shared/ShelfPage";
 import { useShelfNavigation } from "@/lib/shelfNavigation";
@@ -25,7 +26,13 @@ export default function AlbumPage() {
   const shelf = useShelfNavigation();
 
   const id = Array.isArray(params?.id) ? params.id[0] : (params?.id as string);
-  const { setTrack, setQueue, currentTrack, isPlaying, togglePlay, isShuffled, toggleShuffle } = usePlayerStore();
+  const setTrack = usePlayerStore(s => s.setTrack);
+  const setQueue = usePlayerStore(s => s.setQueue);
+  const currentTrack = usePlayerStore(s => s.currentTrack);
+  const isPlaying = usePlayerStore(s => s.isPlaying);
+  const togglePlay = usePlayerStore(s => s.togglePlay);
+  const isShuffled = usePlayerStore(s => s.isShuffled);
+  const toggleShuffle = usePlayerStore(s => s.toggleShuffle);
   const { setPlayerMinimized } = useUIStore();
   const { data: album, isLoading, refetch } = useQuery({
     queryKey: ["album", id],
@@ -84,10 +91,7 @@ export default function AlbumPage() {
     enabled: !!artistId,
   });
 
-  const coverUrl =
-    getMediaUrl(album?.coverUrl) ||
-    album?.tracks?.[0]?.coverUrl ||
-    "/logo.png";
+  const coverUrl = getTrackCover(album, "album");
 
   // Artwork tint — isCancelled guard + separate unmount reset
   useEffect(() => {

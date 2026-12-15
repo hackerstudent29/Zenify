@@ -11,7 +11,6 @@ import { HelmetProvider } from 'react-helmet-async';
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).then((reg) => {
-      reg.update().catch(() => {});
       reg.onupdatefound = () => {
         const installingWorker = reg.installing;
         if (installingWorker) {

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import * as Slider from "@radix-ui/react-slider";
-import { motion } from "framer-motion";
+
 import { usePlayerStore } from "@/store/player";
 import { audioEngine } from "@/lib/audio-engine";
 import { cn } from "@/lib/utils";
@@ -65,13 +65,9 @@ export function MobileScrubber({ isLyricsOpen, referenceStyle = false, desktopRe
         }}
       >
         <Slider.Track className={cn("relative grow rounded-full overflow-hidden h-[5px] group-hover:h-[7px] group-active:h-[7px] transition-[height,background-color] duration-200", referenceStyle ? "bg-white/25 group-hover:bg-white/35" : "bg-white/25 group-hover:bg-white/35", desktopReference && "zfp-slider-track")}>
-          <Slider.Range className="opacity-0" />
-          <motion.div 
-            className="absolute top-0 left-0 bottom-0 bg-white rounded-full pointer-events-none"
-            initial={false}
-            animate={isLyricsOpen ? undefined : { width: `${(duration ? (localTime / duration) * 100 : 0)}%` }}
-            style={isLyricsOpen ? { width: `${(duration ? (localTime / duration) * 100 : 0)}%` } : undefined}
-            transition={isLyricsOpen ? undefined : { type: "tween", duration: 0.15, ease: "easeOut" }}
+          <div
+            className="absolute inset-0 origin-left bg-white pointer-events-none rounded-full motion-safe:transition-transform duration-150 ease-linear"
+            style={{ transform: "scaleX(" + Math.min(1, Math.max(0, localTime / safeMax)) + ")" }}
           />
         </Slider.Track>
         <Slider.Thumb aria-label="Playback position" className="block h-px w-px opacity-0 pointer-events-none" />
@@ -90,10 +86,9 @@ export function MiniPlayerProgress() {
 
   return (
     <div className="absolute bottom-0 left-5 right-5 h-[2px] overflow-hidden z-[11] rounded-full bg-white/20 backdrop-blur-sm border-none">
-      <motion.div
-        className="h-full bg-white rounded-full"
-        animate={{ width: `${(currentTime / (duration || 1)) * 100}%` }}
-        transition={{ duration: 1, ease: "linear" }}
+      <div
+        className="h-full origin-left bg-white rounded-full motion-safe:transition-transform duration-200 ease-linear"
+        style={{ transform: "scaleX(" + Math.min(1, Math.max(0, currentTime / (duration || 1))) + ")" }}
       />
     </div>
   );
@@ -150,13 +145,9 @@ export function PCFullScreenScrubber({ isLyricsOpen }: { isLyricsOpen?: boolean 
         }}
       >
         <Slider.Track className="relative grow rounded-full h-2 bg-white/10 backdrop-blur-sm border border-white/5 overflow-hidden">
-          <Slider.Range className="opacity-0" />
-          <motion.div 
-            className="absolute top-0 left-0 bottom-0 bg-white rounded-full pointer-events-none"
-            initial={false}
-            animate={isLyricsOpen ? undefined : { width: `${(duration ? (localTime / duration) * 100 : 0)}%` }}
-            style={isLyricsOpen ? { width: `${(duration ? (localTime / duration) * 100 : 0)}%` } : undefined}
-            transition={isLyricsOpen ? undefined : { type: "tween", duration: 0.15, ease: "easeOut" }}
+          <div
+            className="absolute inset-0 origin-left bg-white pointer-events-none rounded-full motion-safe:transition-transform duration-150 ease-linear"
+            style={{ transform: "scaleX(" + Math.min(1, Math.max(0, localTime / safeMax)) + ")" }}
           />
         </Slider.Track>
         <Slider.Thumb className="hidden pointer-events-none opacity-0" />
@@ -216,12 +207,9 @@ export function PCPlayerBarScrubber() {
         }}
       >
         <Slider.Track className="relative grow rounded-full h-2 bg-white/10 backdrop-blur-sm border border-white/5 overflow-hidden">
-          <Slider.Range className="opacity-0" />
-          <motion.div 
-            className="absolute top-0 left-0 bottom-0 bg-white pointer-events-none rounded-full"
-            initial={false}
-            animate={{ width: `${(duration ? (localTime / duration) * 100 : 0)}%` }}
-            transition={{ type: "tween", duration: 0.15, ease: "easeOut" }}
+          <div
+            className="absolute inset-0 origin-left bg-white pointer-events-none rounded-full motion-safe:transition-transform duration-150 ease-linear"
+            style={{ transform: "scaleX(" + Math.min(1, Math.max(0, localTime / safeMax)) + ")" }}
           />
         </Slider.Track>
         <Slider.Thumb className="hidden pointer-events-none opacity-0" />

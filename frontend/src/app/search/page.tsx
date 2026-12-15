@@ -1,5 +1,6 @@
 "use client";
 
+import { getTrackCover } from "@/lib/utils";
 import { likedTrackIdsFor } from "@/lib/likedTrackIds";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
@@ -40,8 +41,8 @@ const SPRING = { type: "spring", stiffness: 520, damping: 32, mass: 0.7 } as con
 const SPRING_SOFT = { type: "spring", stiffness: 340, damping: 34, mass: 0.9 } as const;
 const SF_FONT = 'var(--font-ui)';
 
-const FALLBACK_TRACK = "https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?w=160";
-const FALLBACK_ALBUM = "https://images.unsplash.com/photo-1514525253361-bee8718a74a2?w=300";
+const FALLBACK_TRACK = "/logo.png";
+const FALLBACK_ALBUM = "/logo.png";
 
 // Browse categories (tiles)
 const DISCOVER_GENRES = [
@@ -190,7 +191,7 @@ function SongRow({
 
       <div className="relative w-11 h-11 rounded-md overflow-hidden bg-zinc-800 shrink-0 shadow-md ring-1 ring-white/10">
         <img
-          src={getMediaUrl(track.coverUrl) || FALLBACK_TRACK}
+          src={getTrackCover(track) || FALLBACK_TRACK}
           alt={track.title || "Track artwork"}
           width={44}
           height={44}
@@ -435,7 +436,9 @@ export default function SearchPage() {
   const [showOtherVersions, setShowOtherVersions] = useState(false);
 
   const { isAuthenticated } = useAuthStore();
-  const { currentTrack, setTrack, isPlaying } = usePlayerStore();
+  const currentTrack = usePlayerStore(s => s.currentTrack);
+  const setTrack = usePlayerStore(s => s.setTrack);
+  const isPlaying = usePlayerStore(s => s.isPlaying);
   const { setPlayerMinimized } = useUIStore();
 
   // Dynamic typing animation placeholder
@@ -957,7 +960,7 @@ export default function SearchPage() {
                               >
                                 <div className="relative w-9 h-9 shrink-0 rounded-lg overflow-hidden border border-white/10">
                                   <img
-                                    src={getMediaUrl(track.coverUrl || track.artwork || track.image)}
+                                    src={getTrackCover(track)}
                                     alt={track.title}
                                     className="w-full h-full object-cover"
                                     onError={(e) => {
@@ -1033,7 +1036,7 @@ export default function SearchPage() {
                                 )}
                               >
                                 <img
-                                  src={getMediaUrl(album.coverUrl || album.artwork || album.image)}
+                                  src={getTrackCover(album,"album")}
                                   alt={album.title || album.name}
                                   className="w-9 h-9 rounded-md object-cover border border-white/10 shrink-0"
                                   onError={(e) => {
@@ -1182,7 +1185,7 @@ export default function SearchPage() {
                           {ytTrendingData.slice(0, 12).map((track: any) => (
                             <ArtCard
                               key={track.id}
-                              cover={getMediaUrl(track.coverUrl) || "/logo.png"}
+                              cover={getTrackCover(track) || "/logo.png"}
                               alt={track.title || "YouTube Music track"}
                               title={formatDisplayTitle(track.title)}
                               subtitle={formatArtists(track) || "YouTube Artist"}
@@ -1231,7 +1234,7 @@ export default function SearchPage() {
                         {regionalData.items.slice(0, 12).map((track: any) => (
                           <ArtCard
                             key={track.id}
-                            cover={getMediaUrl(track.coverUrl) || "/logo.png"}
+                            cover={getTrackCover(track) || "/logo.png"}
                             alt={track.title || "Track artwork"}
                             title={formatDisplayTitle(track.title)}
                             subtitle={formatArtists(track) || "Unknown Artist"}
@@ -1367,7 +1370,7 @@ export default function SearchPage() {
                         {homeData.trendingAlbums.slice(0, 6).map((album: any) => (
                           <ArtCard
                             key={album.id}
-                            cover={getMediaUrl(album.coverUrl) || FALLBACK_ALBUM}
+                            cover={getTrackCover(album,"album") || FALLBACK_ALBUM}
                             alt={album.title || "Album artwork"}
                             title={album.title}
                             subtitle={album.artist?.name || "Album"}
@@ -1429,7 +1432,7 @@ export default function SearchPage() {
                                 )}
                               >
                                 <img
-                                  src={getMediaUrl(topResult.item.coverUrl || topResult.item.imageUrl) || FALLBACK_TRACK}
+                                  src={topResult.type === "artist" ? getArtistProfileImage(topResult.item) : getTrackCover(topResult.item, topResult.type === "album" ? "album" : "song")}
                                   alt={topResult.item.title || topResult.item.name || "Top search result"}
                                   width={104}
                                   height={104}
@@ -1583,7 +1586,7 @@ export default function SearchPage() {
                             {results.albums.slice(0, showMoreAlbums ? 12 : 6).map((album: any) => (
                               <ArtCard
                                 key={album.id}
-                                cover={getMediaUrl(album.coverUrl) || FALLBACK_ALBUM}
+                                cover={getTrackCover(album,"album") || FALLBACK_ALBUM}
                                 alt={album.title || "Album artwork"}
                                 title={album.title}
                                 subtitle={`${album.artist?.name || "Album"}${album.year ? ` • ${album.year}` : ""}`}

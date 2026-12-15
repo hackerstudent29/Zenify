@@ -34,7 +34,7 @@ export function ArtistLatestAndTopSongs({
   const latestTitle = latestRelease
     ? (formatDisplayTitle(latestRelease.title || latestRelease.name) || latestRelease.title || latestRelease.name || "Latest Release")
     : "";
-  const latestCover = latestRelease ? (getMediaUrl(latestRelease.coverUrl || latestRelease.artwork || "/logo.png") || "/logo.png") : "/logo.png";
+  const latestCover = latestRelease ? getTrackCover(latestRelease,"album") : "/logo.png";
   const rawDate = latestRelease?.releaseDate || latestRelease?.createdAt;
   const formattedDate = rawDate
     ? new Date(rawDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })

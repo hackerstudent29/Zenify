@@ -133,6 +133,11 @@ if (typeof window !== "undefined") {
 /* ─── Color cache ─── */
 const dominantColorCache = new Map<string, [number, number, number]>();
 
+function rememberColor(src: string, color: [number, number, number]) {
+  dominantColorCache.set(src, color);
+  if (dominantColorCache.size > 256) dominantColorCache.delete(dominantColorCache.keys().next().value!);
+}
+
 function getCachedDominantColor(src: string): [number, number, number] | null {
   if (dominantColorCache.has(src)) return dominantColorCache.get(src)!;
   if (typeof window !== "undefined") {
@@ -141,7 +146,7 @@ function getCachedDominantColor(src: string): [number, number, number] | null {
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed) && parsed.length === 3) {
-          dominantColorCache.set(src, parsed as [number, number, number]);
+          rememberColor(src, parsed as [number, number, number]);
           return parsed as [number, number, number];
         }
       }
@@ -151,7 +156,7 @@ function getCachedDominantColor(src: string): [number, number, number] | null {
 }
 
 function setCachedDominantColor(src: string, color: [number, number, number]) {
-  dominantColorCache.set(src, color);
+  rememberColor(src, color);
   if (typeof window !== "undefined") {
     try {
       sessionStorage.setItem(`zenify_dom_${src}`, JSON.stringify(color));

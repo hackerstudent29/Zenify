@@ -1,5 +1,6 @@
 "use client";
 
+import { getTrackCover } from "@/lib/utils";
 import { Play, Sparkles } from "lucide-react";
 import { cn, getMediaUrl, formatDisplayTitle } from "@/lib/utils";
 import { motion } from "framer-motion";
@@ -14,7 +15,7 @@ export function ArtistSpotlight({ artist, onPlay }: ArtistSpotlightProps) {
   if (!artist?.topTracks || artist.topTracks.length === 0) return null;
 
   const spotlightTrack = artist.topTracks[0];
-  const cover = spotlightTrack.coverUrl || spotlightTrack.album?.coverUrl || "/logo.png";
+  const cover = getTrackCover(spotlightTrack);
 
   return (
     <section className="mb-16">

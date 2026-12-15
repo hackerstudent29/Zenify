@@ -65,7 +65,11 @@ function encodeWAV(buf: AudioBuffer): Blob {
 
 export function DownloadModal() {
  const { isDownloadModalOpen, downloadTrack, closeDownloadModal } = useUIStore();
- const { currentTrack, isPlaying, setTrack, togglePlay, setFx } = usePlayerStore();
+ const currentTrack = usePlayerStore(s => s.currentTrack);
+ const isPlaying = usePlayerStore(s => s.isPlaying);
+ const setTrack = usePlayerStore(s => s.setTrack);
+ const togglePlay = usePlayerStore(s => s.togglePlay);
+ const setFx = usePlayerStore(s => s.setFx);
  
  const [selectedFormat, setSelectedFormat] = useState('mp3');
  const [activeFx, setActiveFx] = useState<string[]>([]);

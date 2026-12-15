@@ -470,11 +470,7 @@ export function useTrackLike(trackId?: string, trackData?: any) {
       const activeTrack = trackData || usePlayerStore.getState().currentTrack;
       const payload = activeTrack?.id === id ? activeTrack : undefined;
       const res = await api.post(`tracks/${encodeURIComponent(String(id))}/like`, payload);
-      if (res.data?.trackId && res.data.trackId !== id) {
-        usePlayerStore.setState((s) => ({
-          currentTrack: s.currentTrack && s.currentTrack.id === id ? { ...s.currentTrack, id: res.data.trackId } : s.currentTrack,
-        }));
-      }
+      // Keep the playback ID stable. likedTrackIdsFor maps saved IDs to provider IDs.
       return res.data;
     },
     onMutate: async (id: string) => {
@@ -493,11 +489,12 @@ export function useTrackLike(trackId?: string, trackData?: any) {
       queryClient.invalidateQueries({ queryKey: ["liked-track-ids"] });
       queryClient.invalidateQueries({ queryKey: ["liked-tracks"] });
       queryClient.invalidateQueries({ queryKey: ["library-overview"] });
+      queryClient.invalidateQueries({ queryKey: ["search-library"] });
     },
   });
 
   const liked = !!trackId && !!likedTrackIds?.includes(trackId);
-  return { liked, toggle: () => trackId && mutation.mutate(trackId) };
+  return { liked, toggle: () => trackId && !mutation.isPending && mutation.mutate(trackId) };
 }
 
 /** Idle detector that respects Settings → "Hide details when idle". */

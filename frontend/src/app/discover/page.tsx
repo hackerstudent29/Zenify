@@ -1,3 +1,4 @@
+import { getTrackCover } from "@/lib/utils";
 import { getArtistProfileImage } from "@/lib/utils";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
@@ -8,6 +9,7 @@ import { useAuthStore } from "@/store/authStore";
 import { usePlayerStore } from "@/store/player";
 import { useUIStore } from "@/store/ui";
 import { TrackActionsDropdown } from "@/components/shared/TrackActionsDropdown";
+import { coverCandidates } from "@/lib/utils";
 import { SEO } from "@/components/shared/SEO";
 import api from "@/lib/api";
 import { categories } from "./categories";
@@ -28,11 +30,13 @@ const mobileQuery = "(max-width: 767px)";
 
 function Cover({ item }: { item: Hit }) {
   const [broken, setBroken] = useState("");
-  const image = item.kind === "Artists" ? getArtistProfileImage(item.title) : item.image;
+  const image = item.kind === "Artists" ? getArtistProfileImage(item.title)
+    : item.kind === "Albums" ? getTrackCover(item, "album")
+    : item.kind === "Songs" ? getTrackCover(item.track || item, "song") : item.image;
   return (
     <span className="zs-art" data-round={item.kind === "Artists"}>
       {image && broken !== image ? (
-        <img loading="lazy" src={image} alt="" onError={() => setBroken(image)} />
+        <img loading="lazy" decoding="async" sizes="auto, (max-width: 767px) 64px, 220px" srcSet={coverCandidates(image)} src={image} alt="" onError={() => setBroken(image)} />
       ) : item.kind === "Search" ? (
         <Search />
       ) : (

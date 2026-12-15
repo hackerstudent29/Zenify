@@ -46,6 +46,7 @@ const NewPage = lazyWithRetry(() => import('./app/new/page'));
 const SearchPage = lazyWithRetry(() => import('./app/discover/page'));
 
 const RadioPage = lazyWithRetry(() => import('./app/radio/page'));
+const LibraryPage = lazyWithRetry(() => import('./app/library/page'));
 const HistoryPage = lazyWithRetry(() => import('./app/history/page'));
 const ProfilePage = lazyWithRetry(() => import('./app/profile/page'));
 const NotificationsPage = lazyWithRetry(() => import('./app/notifications/page'));
@@ -100,6 +101,9 @@ export default function AppRouter() {
           <Route path="/discover" element={<DiscoverRedirect />} />
           <Route path="/search" element={<SearchPage />} />
           <Route path="/radio" element={<RadioPage />} />
+          {["/library", "/library/artists", "/library/albums", "/library/songs", "/playlists", "/liked"].map(path =>
+            <Route key={path} path={path} element={<LibraryPage />} />
+          )}
           <Route path="/history" element={<HistoryPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/notifications" element={<NotificationsPage />} />

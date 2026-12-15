@@ -104,7 +104,7 @@ export async function warmupAudioCache(): Promise<void> {
   } catch {}
 }
 
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && !navigator.onLine) {
   setTimeout(() => { warmupAudioCache().catch(() => {}); }, 2000);
 }
 

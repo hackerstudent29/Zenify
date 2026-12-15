@@ -1,5 +1,6 @@
 "use client";
 
+import { getTrackCover } from "@/lib/utils";
 import { usePlayerStore, Track } from "@/store/player";
 import { useUIStore } from "@/store/ui";
 import { motion, AnimatePresence } from "framer-motion";
@@ -39,32 +40,30 @@ const formatTime = (duration?: number | null) => {
 export function QueuePanel() {
   const router = useRouter();
   const { isQueueOpen, setIsQueueOpen, showToastWithUndo } = useUIStore();
-  const {
-    currentTrack,
-    userQueue,
-    contextQueue,
-    contextName,
-    isShuffled,
-    repeatMode,
-    toggleShuffle,
-    toggleRepeat,
-    addToUserQueue,
-    insertIntoUserQueue,
-    removeFromUserQueue,
-    playUserQueueItem,
-    reorderUserQueue,
-    reorderContextQueue,
-    moveUserQueueItem,
-    moveContextQueueItem,
-    moveUserQueueToTop,
-    moveUserQueueToBottom,
-    moveContextQueueToTop,
-    moveContextQueueToBottom,
-    promoteContextTrackToNext,
-    clearUserQueue,
-    removeFromContextQueue,
-    setTrack
-  } = usePlayerStore();
+  const currentTrack = usePlayerStore(s => s.currentTrack);
+  const userQueue = usePlayerStore(s => s.userQueue);
+  const contextQueue = usePlayerStore(s => s.contextQueue);
+  const contextName = usePlayerStore(s => s.contextName);
+  const isShuffled = usePlayerStore(s => s.isShuffled);
+  const repeatMode = usePlayerStore(s => s.repeatMode);
+  const toggleShuffle = usePlayerStore(s => s.toggleShuffle);
+  const toggleRepeat = usePlayerStore(s => s.toggleRepeat);
+  const addToUserQueue = usePlayerStore(s => s.addToUserQueue);
+  const insertIntoUserQueue = usePlayerStore(s => s.insertIntoUserQueue);
+  const removeFromUserQueue = usePlayerStore(s => s.removeFromUserQueue);
+  const playUserQueueItem = usePlayerStore(s => s.playUserQueueItem);
+  const reorderUserQueue = usePlayerStore(s => s.reorderUserQueue);
+  const reorderContextQueue = usePlayerStore(s => s.reorderContextQueue);
+  const moveUserQueueItem = usePlayerStore(s => s.moveUserQueueItem);
+  const moveContextQueueItem = usePlayerStore(s => s.moveContextQueueItem);
+  const moveUserQueueToTop = usePlayerStore(s => s.moveUserQueueToTop);
+  const moveUserQueueToBottom = usePlayerStore(s => s.moveUserQueueToBottom);
+  const moveContextQueueToTop = usePlayerStore(s => s.moveContextQueueToTop);
+  const moveContextQueueToBottom = usePlayerStore(s => s.moveContextQueueToBottom);
+  const promoteContextTrackToNext = usePlayerStore(s => s.promoteContextTrackToNext);
+  const clearUserQueue = usePlayerStore(s => s.clearUserQueue);
+  const removeFromContextQueue = usePlayerStore(s => s.removeFromContextQueue);
+  const setTrack = usePlayerStore(s => s.setTrack);
 
   const isMobile = useIsMobile();
   const [showSearch, setShowSearch] = useState(false);
@@ -296,7 +295,7 @@ export function QueuePanel() {
                       <div className="flex items-center gap-3 min-w-0 pr-2">
                         <div className="relative w-11 h-11 rounded-lg overflow-hidden shrink-0 shadow-md border border-white/5">
                           <img
-                            src={getMediaUrl(track.coverUrl) || "/logo.png"}
+                            src={getTrackCover(track) || "/logo.png"}
                             className="w-full h-full object-cover"
                             alt={track.title || "Track artwork"}
                             width={44}

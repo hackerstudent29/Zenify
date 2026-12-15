@@ -3,7 +3,7 @@
 import { getArtistProfileImage } from "@/lib/utils";
 import React, { useState, useRef, useEffect } from "react";
 import { Music } from "lucide-react";
-import { cn, getMediaUrl, getTrackCover } from "@/lib/utils";
+import { cn, getMediaUrl, getTrackCover, coverCandidates } from "@/lib/utils";
 
 const APPLE_PLACEHOLDER_COLORS = [
   "#2a2630",
@@ -59,6 +59,8 @@ function ColoredImage({
     <div className="relative w-full h-full overflow-hidden" style={{ backgroundColor: bg }}>
       <img
         ref={imgRef}
+        sizes={priority ? undefined : "auto, (max-width: 767px) 45vw, 280px"}
+        srcSet={priority ? undefined : coverCandidates(src)}
         src={src}
         alt={alt}
         loading={priority ? "eager" : "lazy"}
@@ -67,6 +69,7 @@ function ColoredImage({
         onLoad={() => setLoaded(true)}
         onError={(e) => {
           if (!e.currentTarget.src.endsWith("/logo.png")) {
+            e.currentTarget.removeAttribute("srcset");
             e.currentTarget.src = "/logo.png";
           }
           setLoaded(true);
@@ -131,6 +134,11 @@ export function UniversalMediaCover({
     );
   }
 
+  const isPlaylist = track.isPlaylist || track.type === "playlist" || (!!track.user && !track.isAlbum && !track.audioUrl && !track.artist);
+  if (!isPlaylist && !track.isMood && track.type !== "category") {
+    return <ColoredImage src={getTrackCover(track)} alt={mediaTitle} seed={mediaTitle}
+      palette={track.palette} priority={priority} className={className} />;
+  }
   const mediaImage = track.coverUrl || track.imageUrl;
   if (mediaImage) {
     const isYtImg = typeof mediaImage === 'string' && mediaImage.includes('ytimg.com');
@@ -146,7 +154,6 @@ export function UniversalMediaCover({
     );
   }
 
-  const isPlaylist = track.isPlaylist || !!(track as any).user; // Playlists have users, tracks/albums usually have artists
 
   if (isPlaylist) {
     const uniqueCovers: string[] = [];
@@ -165,7 +172,7 @@ export function UniversalMediaCover({
     if (track.tracks && Array.isArray(track.tracks) && uniqueCovers.length < 4) {
       for (let i = track.tracks.length - 1; i >= 0; i--) {
         const item = track.tracks[i];
-        const cover = item.track?.coverUrl;
+        const cover = getTrackCover(item.track || item);
         if (cover && !uniqueCovers.includes(cover)) {
           uniqueCovers.push(cover);
           if (uniqueCovers.length === 4) break;

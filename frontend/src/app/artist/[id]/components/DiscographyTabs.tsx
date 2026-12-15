@@ -1,5 +1,6 @@
 "use client";
 
+import { getTrackCover } from "@/lib/utils";
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
@@ -69,9 +70,9 @@ export function DiscographyTabs({ albums }: DiscographyTabsProps) {
                   "group relative flex flex-col gap-1 p-1 rounded-lg transition-all duration-500 hover:bg-white/[0.03]"
                 )}>
                   <div className="relative aspect-square w-full overflow-hidden bg-zinc-900 shadow-xl transition-all duration-500 rounded-lg">
-                    {album.coverUrl ? (
+                    {album.title || album.name ? (
                       <img
-                        src={getMediaUrl(album.coverUrl)}
+                        src={getTrackCover(album,"album")}
                         className="w-full h-full object-cover"
                         alt={album.title || "Album cover"}
                         width={200}

@@ -7,7 +7,8 @@ import { getMediaUrl } from '@/lib/utils';
 export function useRefetchAudio() {
   const [isRefetching, setIsRefetching] = useState<string | null>(null);
   const queryClient = useQueryClient();
-  const { currentTrack, setTrack } = usePlayerStore();
+  const currentTrack = usePlayerStore(s => s.currentTrack);
+  const setTrack = usePlayerStore(s => s.setTrack);
 
   const refetchTrackAudio = async (track: any, showToast?: (msg: string, type: 'success' | 'error') => void) => {
     if (!track?.id) return;

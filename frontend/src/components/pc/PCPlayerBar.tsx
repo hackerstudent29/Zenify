@@ -273,10 +273,12 @@ function Seekbar({ onActiveChange }: { onActiveChange: (active: boolean) => void
             transition: `height 280ms ${EASE}, background-color 220ms ${EASE}`,
           }}
         >
-          <Slider.Range
-            className="absolute h-full rounded-full bg-white"
-            // Smooths the stepped timeupdate ticks into a continuous glide (off while dragging)
-            style={{ transition: drag ? "none" : "right 280ms linear" }}
+          <div
+            className="absolute inset-0 origin-left rounded-full bg-white pointer-events-none"
+            style={{
+              transform: "scaleX(" + Math.min(1, Math.max(0, localTime / safeMax)) + ")",
+              transition: drag ? "none" : "transform 260ms linear",
+            }}
           />
         </Slider.Track>
         <Slider.Thumb

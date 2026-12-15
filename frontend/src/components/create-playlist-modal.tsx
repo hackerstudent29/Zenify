@@ -1,5 +1,6 @@
 "use client";
 
+import { getTrackCover } from "@/lib/utils";
 import { useState, useEffect } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -283,7 +284,7 @@ export function CreatePlaylistModal({ isOpen, onClose }: CreatePlaylistModalProp
                             )}
                           >
                             <div className="flex items-center gap-3 overflow-hidden">
-                              <img src={getMediaUrl(track.coverUrl)} className="w-10 h-10 rounded-lg object-cover bg-zinc-900" alt="" />
+                              <img src={getTrackCover(track)} className="w-10 h-10 rounded-lg object-cover bg-zinc-900" alt="" />
                               <div className="min-w-0">
                                 <p className="text-sm font-bold text-white truncate">{track.title}</p>
                                 <p className="text-xs text-zinc-500 truncate">{track.artist?.name || 'Unknown'}</p>

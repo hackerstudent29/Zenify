@@ -7,6 +7,7 @@ import { NotificationListener } from "@/components/shared/NotificationListener";
 import { GlobalLoginSplash } from "@/components/auth/GlobalLoginSplash";
 import { CookieConsentBanner } from "@/components/shared/CookieConsentBanner";
 import { AppMigrationNotice } from "@/components/shared/AppMigrationNotice";
+import { useUIStore } from "@/store/ui";
 import { usePathname } from "next/navigation";
 
 function GlobalMigrationBanner() {
@@ -18,6 +19,14 @@ function GlobalMigrationBanner() {
     pathname?.startsWith("/android");
   if (isHidden) return null;
   return <AppMigrationNotice variant="floating" />;
+}
+
+function FloatingNotices() {
+  const playerOpen = useUIStore(s => s.isFullScreenPlayerOpen);
+  return <div hidden={playerOpen} className="zen-floating-notices">
+    <CookieConsentBanner />
+    <GlobalMigrationBanner />
+  </div>;
 }
 
 export default function RootLayout({
@@ -35,8 +44,7 @@ export default function RootLayout({
           </AppLayout>
           <GlobalLoginSplash />
           <NotificationListener />
-          <CookieConsentBanner />
-          <GlobalMigrationBanner />
+          <FloatingNotices />
         </AuthGuard>
       </Providers>
     </>

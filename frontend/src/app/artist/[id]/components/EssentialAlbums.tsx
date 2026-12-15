@@ -1,5 +1,6 @@
 "use client";
 
+import { getTrackCover } from "@/lib/utils";
 import React from "react";
 import Link from "next/link";
 import { Disc3 } from "lucide-react";
@@ -27,7 +28,7 @@ export function EssentialAlbums({ albums, artistName }: EssentialAlbumsProps) {
 
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 gap-4 md:gap-6">
         {displayAlbums.map((album, idx) => {
-          const cover = getMediaUrl(album.coverUrl);
+          const cover = getTrackCover(album,"album");
           const rawYear = album.releaseDate || album.createdAt;
           const year = rawYear ? new Date(rawYear).getFullYear() : "";
 
