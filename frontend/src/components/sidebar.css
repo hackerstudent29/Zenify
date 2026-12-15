@@ -7,7 +7,7 @@
   color: #eeeef0;
   font: 400 14.4px/20px var(--font-ui);
   letter-spacing: -.01em;
-  background: rgba(54,52,58,.4);
+  background: transparent;
   user-select: none;
 }
 .zen-nav-brand { display: flex; align-items: center; height: 72px; padding-left: 18px; flex: none; }

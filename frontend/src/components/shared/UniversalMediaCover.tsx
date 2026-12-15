@@ -139,7 +139,8 @@ export function UniversalMediaCover({
     return <ColoredImage src={getTrackCover(track)} alt={mediaTitle} seed={mediaTitle}
       palette={track.palette} priority={priority} className={className} />;
   }
-  const mediaImage = track.coverUrl || track.imageUrl;
+  const mediaImage = [track.coverUrl, track.imageUrl, track.image, track.artwork, track.cover]
+    .find(src => typeof src === "string" && src && !/logo\.png|\/albums\/artwork\?/i.test(src));
   if (mediaImage) {
     const isYtImg = typeof mediaImage === 'string' && mediaImage.includes('ytimg.com');
     return (
@@ -173,7 +174,7 @@ export function UniversalMediaCover({
       for (let i = track.tracks.length - 1; i >= 0; i--) {
         const item = track.tracks[i];
         const cover = getTrackCover(item.track || item);
-        if (cover && !uniqueCovers.includes(cover)) {
+        if (cover && cover !== '/logo.png' && !uniqueCovers.includes(cover)) {
           uniqueCovers.push(cover);
           if (uniqueCovers.length === 4) break;
         }

@@ -265,16 +265,22 @@ function artworkEndpoint() {
 export function getTrackCover(track: any, kind?: "album" | "song"): string {
   if (!track) return "/logo.png";
   if (track.isArtist || track.type === "artist") return getArtistProfileImage(track);
-  if (track.isPlaylist || track.type === "playlist" || track.isMood || (track.user && !kind && !track.isAlbum && !track.audioUrl && !track.artist)) {
-    return getMediaUrl(track.coverUrl || track.image || track.imageUrl, "image") || "/logo.png";
-  }
+  const playlist = track.isPlaylist || track.type === "playlist" || track.isMood ||
+    (track.user && !kind && !track.isAlbum && !track.audioUrl && !track.artist);
   const album = kind ? kind === "album" : track.isAlbum || track.type === "album" || (track.type === "single" && Array.isArray(track.tracks));
-  // Prefer a matching Apple cover already in the catalogue over a new lookup.
-  for (const src of [track.coverUrl, track.artwork, track.imageUrl, track.image, track.album?.coverUrl]) {
-    if (typeof src !== "string") continue;
-    if (src.startsWith(artworkEndpoint())) return src;
-    if (/^https:\/\/is\d+-ssl\.mzstatic\.com\/image\/thumb\/Music\d*\/.+\/\d+x\d+[^/]+$/i.test(src))
-      return src.replace(/\/\d+x\d+[^/]+$/, "/800x800bb.jpg");
+  // Older API builds treat /albums/artwork as an album ID and respond with JSON.
+  // Never replace a real catalogue image with a speculative lookup.
+  const images = [track.coverUrl, track.artwork, track.imageUrl, track.image, track.cover,
+    track.artworkUrl100, track.album?.coverUrl, track.album?.imageUrl, track.album?.image];
+  const sources = images.map(value => Array.isArray(value) ? value.at(-1) : value)
+    .map(value => typeof value === "string" ? value.trim() : value?.url || value?.link)
+    .filter((src): src is string => typeof src === "string" && !!src && !/logo\.png|^gradient:|\/albums\/artwork\?/i.test(src));
+  const apple = sources.find(src => /^https:\/\/is\d+-ssl\.mzstatic\.com\/image\/thumb\//i.test(src));
+  if (apple && !playlist) return apple.replace(/\/100x100bb\.jpg$/, "/800x800bb.jpg");
+  if (sources.length) return getMediaUrl(sources[0], "image") || "/logo.png";
+  if (playlist) {
+    const first = track.tracks?.[0];
+    return first ? getTrackCover(first.track || first, "song") : "/logo.png";
   }
   const title = String(track.title || track.name || track.song || "").trim().slice(0,240);
   if (!title) return "/logo.png";

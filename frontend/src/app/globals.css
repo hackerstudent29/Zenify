@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./typography.css";
 @import "./music-design.css";
+@source "../components/mobile";
 
 /* ==========================================================================
    ZENIFY · GLOBAL STYLES · Apple Music / macOS typography system

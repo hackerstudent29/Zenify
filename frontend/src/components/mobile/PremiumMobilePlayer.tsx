@@ -418,7 +418,7 @@ export function PremiumMobilePlayer({ hidePlayer = false }: { hidePlayer?: boole
           <div className="absolute inset-0 rounded-full" style={mobileChromeSurface} />
           
 
-          <div className="relative flex h-full items-center gap-2 pl-[14px] pr-[18px]">
+          <div className="relative flex h-full items-center gap-2" style={{ paddingLeft: MINI_PAD, paddingRight: 26 }}>
             <motion.div
               style={{ x: miniX }}
               className="flex h-full min-w-0 flex-1 cursor-pointer items-center overflow-hidden"
@@ -438,7 +438,7 @@ export function PremiumMobilePlayer({ hidePlayer = false }: { hidePlayer?: boole
               >
               </div>
 
-              <div className="relative h-full min-w-0 flex-1 overflow-hidden" style={{ marginLeft: 12 }}>
+              <div className="relative h-full min-w-0 flex-1 overflow-hidden" style={{ marginLeft: 22 }}>
                 <AnimatePresence mode="popLayout" initial={false} custom={dirRef.current}>
                   <motion.div
                     key={currentTrack.id}
@@ -468,7 +468,7 @@ export function PremiumMobilePlayer({ hidePlayer = false }: { hidePlayer?: boole
             </motion.div>
 
             <div
-              className="relative z-10 flex shrink-0 items-center"
+              className="relative z-10 flex shrink-0 items-center gap-1"
               onClick={(e) => e.stopPropagation()}
               onPointerDown={(e) => e.stopPropagation()}
             >

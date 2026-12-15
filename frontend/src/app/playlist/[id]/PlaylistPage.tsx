@@ -181,7 +181,7 @@ export default function PlaylistDetailPage() {
   />
  <LibrarySongs title={playlist.name} favourite tracks={(playlist.tracks || []).map((item:any)=>item.track || item)}
    playlist={{
-     artwork:<div className="lib-playlist-art"><UniversalMediaCover track={playlist}/></div>,
+     artwork:<div className="lib-playlist-art"><UniversalMediaCover track={{ ...playlist, isPlaylist: true }}/></div>,
      subtitle:playlist.description || playlist.user?.name,
      playing:!!isPlaylistCurrentlyPlaying, play:handlePlayPlaylist, shuffle:handleShufflePlay,
      playSong:handlePlayTrack, likedIds,
