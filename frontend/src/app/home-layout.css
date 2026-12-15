@@ -301,3 +301,37 @@
 }
 
 .zen-home-media .zen-home-artwork .am-glass-chip:focus-within { opacity: 1; translate: none; scale: 1; }
+
+.zen-home-moods {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: var(--home-gap);
+  padding-inline: var(--home-gutter);
+}
+.zen-home-moods a {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  aspect-ratio: 16/9;
+  padding: 6%;
+  border-radius: var(--music-radius);
+  color: white;
+  font-size: clamp(17px, 2cqw, 30px);
+  font-weight: 700;
+  letter-spacing: -.035em;
+}
+.zen-home-moods a::before {
+  content: "";
+  position: absolute;
+  inset: -60% -24% 8% 35%;
+  z-index: -1;
+  background: repeating-radial-gradient(circle, transparent 0 9%, #ffffff24 10% 13%);
+  transform: rotate(-30deg) scaleY(.68);
+}
+.zen-home-moods a:nth-child(even)::before { transform: rotate(35deg) scaleX(.6); }
+.zen-home-moods a:hover { filter: brightness(1.12); }
+@media (max-width: 767px) {
+  .zen-home-moods { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}

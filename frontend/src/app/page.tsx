@@ -1,14 +1,13 @@
 "use client";
 
-import { useHomepageData } from "@/hooks/useHomepageData";
-import { useAuthStore } from "@/store/authStore";
-import { usePlayerStore } from "@/store/player";
+import { usePersonalHome } from "@/hooks/usePersonalHome";
 import { Button } from "@/components/ui/button";
 import { motion, MotionConfig } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { ContentRow } from "@/components/shared/ContentRow";
 import { TopBar } from "@/components/top-bar";
-import { buildHomePicks, orderHomeShelves } from "@/lib/homeLayout";
+import { Link } from "react-router-dom";
+import { moods } from "@/lib/homeLayout";
 import "./home-layout.css";
 import { ShelfPage } from "@/components/shared/ShelfPage";
 import { useShelfNavigation, homeShelfKey } from "@/lib/shelfNavigation";
@@ -30,15 +29,8 @@ export default function Home() {
   const isMobile = useIsMobile();
   const shelf = useShelfNavigation();
   const router = useRouter();
-  const { user } = useAuthStore();
-  const currentTrack = usePlayerStore((state) => state.currentTrack);
-  const { sections, isLoading: isAllLoading, isError: fetchError, refetchAll } = useHomepageData();
-
-  const picks = buildHomePicks(sections || [], 7, !isMobile);
-  const shelves = orderHomeShelves(sections || [], !isMobile);
-  const hasAnyItems = sections?.some((s: any) => s.items && s.items.length > 0);
-  const isError = !isAllLoading && !hasAnyItems && !currentTrack && fetchError;
-  const isAdmin = user?.role === "ADMIN";
+  const { shelves, picks, seed, mood, moodTracks, isLoading: isAllLoading, isError, retry } = usePersonalHome(shelf.selected);
+  const hasAnyItems = picks.length > 0;
 
   const go = (href: string) => (e: React.MouseEvent) => {
     e.preventDefault();
@@ -47,7 +39,7 @@ export default function Home() {
 
   if (shelf.selected !== null) {
     const selected = shelves.find(section => homeShelfKey(section) === shelf.selected);
-    return <ShelfPage title={selected?.title || "Collection"} items={selected?.items || []} kind={selected?.type} loading={isAllLoading} error={fetchError || (!isAllLoading && !selected)} parentHref={shelf.parentHref} retry={refetchAll}/>;
+    return <ShelfPage title={mood?.title || selected?.title || "Collection"} items={mood ? moodTracks : selected?.items || []} kind={selected?.type} loading={isAllLoading} error={isError || (!isAllLoading && !selected && !mood)} parentHref={shelf.parentHref} retry={retry}/>;
   }
   return (
     <MotionConfig reducedMotion="user">
@@ -107,23 +99,10 @@ export default function Home() {
                 className="mx-auto flex max-w-sm flex-col items-center px-6 py-32 text-center"
               >
                 <h2 className="text-2xl font-semibold tracking-tight text-white">
-                  {isAdmin ? "No music yet" : "Coming soon"}
+                  Find your first favourite
                 </h2>
-                <p className="mt-2 text-sm leading-relaxed text-white/50">
-                  {isAdmin
-                    ? "Upload the first track from the admin console and it will show up here."
-                    : "We’re adding new music right now. Check back shortly."}
-                </p>
-                {isAdmin && (
-                  <motion.div className="mt-6" whileTap={{ scale: 0.95 }} whileHover={{ scale: 1.03 }} transition={{ type: "spring", stiffness: 420, damping: 24 }}>
-                    <Button
-                      onClick={() => router.push("/admin")}
-                      className="rounded-full border border-white/10 bg-white/10 px-7 text-sm font-medium text-white hover:bg-white/15"
-                    >
-                      Open admin console
-                    </Button>
-                  </motion.div>
-                )}
+                <p className="mt-2 text-sm text-white/60">Play a song to start building your Home recommendations.</p>
+                <Button onClick={() => router.push("/search")} className="mt-5 rounded-full">Search music</Button>
               </motion.div>
             ) : (
               <>
@@ -140,12 +119,16 @@ export default function Home() {
                     key={section.id || `${section.type}-${section.title || idx}`}
                     title={section.title}
                     items={section.items || []}
-                    isLoading={section.isLoading}
-                    seeAllHref={section.isLoading ? undefined :
-                      user && (section.id === "jump-back-in" || section.type === "recently_played") ?
-                        "/history" : shelf.href(homeShelfKey(section))}
+                    seeAllHref={shelf.href(homeShelfKey(section))}
                   />
                 ))}
+                {seed && <section className="zen-home-shelf" aria-label="Music for Your Mood">
+                  <div className="zen-home-section-heading"><h2>Music for Your Mood</h2></div>
+                  <div className="zen-home-moods">
+                    {moods.map(m => <Link key={m.id} to={shelf.href("mood-" + m.id)} state={{ shelfFrom: true }}
+                      style={{backgroundImage: "linear-gradient(125deg, " + m.colors + ")"}}>{m.title}</Link>)}
+                  </div>
+                </section>}
               </>
             )}
           </div>

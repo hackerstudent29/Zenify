@@ -22,7 +22,6 @@ import "./native-mobile-player.css";
 import { MobileScrubber } from "./../player/PlayerProgress";
 import { DynamicBackground } from "../shared/DynamicBackground";
 import { LyricsView } from "../shared/LyricsView";
-import { mobileChromeSurface } from "@/components/mobile/glass";
 import {
   FONT_STACK, SPRING_SOFT,
   GlassButton, Marquee, PlateButton, PlayPauseButton, PlayerStyles, SpringButton,
@@ -415,7 +414,7 @@ export function PremiumMobilePlayer({ hidePlayer = false }: { hidePlayer?: boole
             fontFamily: FONT_STACK,
           }}
         >
-          <div className="absolute inset-0 rounded-full" style={mobileChromeSurface} />
+          <div className="absolute inset-0 rounded-full zen-mobile-glass" />
           
 
           <div className="relative flex h-full items-center gap-2" style={{ paddingLeft: MINI_PAD, paddingRight: 26 }}>

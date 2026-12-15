@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ChevronLeft, Menu, X } from "lucide-react";
 import { Sidebar } from "./sidebar";
 import { ZenifyLogo } from "./shared/ZenifyLogo";
-import { mobileChromeSurface } from "./mobile/glass";
 import "./mobile-shell.css";
 
 export function MobileHeader() {
@@ -16,13 +15,13 @@ export function MobileHeader() {
 
   return <>
     <header className="zen-mobile-top">
-      <button style={mobileChromeSurface} aria-label="Open sidebar" aria-haspopup="dialog"
+      <button className="zen-mobile-glass" aria-label="Open sidebar" aria-haspopup="dialog"
         onClick={() => drawer.current?.showModal()}><Menu size={22}/></button>
-      {showBack && <button style={mobileChromeSurface} aria-label="Go back"
+      {showBack && <button className="zen-mobile-glass" aria-label="Go back"
         onClick={() => window.history.state?.idx ? navigate(-1) : navigate("/")}>
         <ChevronLeft size={23}/>
       </button>}
-      <Link to="/" style={mobileChromeSurface} aria-label="Zenify Home"><ZenifyLogo size={29}/></Link>
+      <Link to="/" className="zen-mobile-glass" aria-label="Zenify Home"><ZenifyLogo size={29}/></Link>
     </header>
     <dialog ref={drawer} className="zen-mobile-drawer" aria-label="Zenify navigation"
       onClick={e => { if (e.target === e.currentTarget) drawer.current?.close(); }}
