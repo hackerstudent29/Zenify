@@ -1,3 +1,4 @@
+import { primaryCredit, realCredit } from "./mediaIdentity";
 import * as React from "react"
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
@@ -537,7 +538,7 @@ export function formatArtists(track: any, fallback: string = "Unknown Artist"): 
     const split = splitArtistNames(name);
     for (const item of split) {
       const clean = item.replace(/^[\s,;&/|•·\-–—]+|[\s,;&/|•·\-–—]+$/g, '').trim();
-      if (!clean || clean.length < 2 || /^\d+$/.test(clean) || /^itunes\s*artist/i.test(clean)) continue;
+      if (!realCredit(clean) || /^itunes\s*artist/i.test(clean)) continue;
       const lower = clean.toLowerCase();
       if (!seen.has(lower)) {
         seen.add(lower);
@@ -567,33 +568,7 @@ export function formatArtists(track: any, fallback: string = "Unknown Artist"): 
   }
 
   // 2. Primary artist from all metadata shapes
-  let rawPrimary = "";
-  if (Array.isArray(track.artists) && track.artists.length > 0) {
-    const first = track.artists[0];
-    rawPrimary = typeof first === 'string' ? first : (first?.name || first?.profile?.name || "");
-  }
-  if (!rawPrimary && Array.isArray(track.artists?.items) && track.artists.items.length > 0) {
-    const first = track.artists.items[0];
-    rawPrimary = first?.profile?.name || first?.name || "";
-  }
-  if (!rawPrimary && track.artist) {
-    rawPrimary = typeof track.artist === 'string' ? track.artist : (track.artist.name || "");
-  }
-  if (!rawPrimary && track.artistName) {
-    rawPrimary = track.artistName;
-  }
-  if (!rawPrimary && track.primaryArtists) {
-    rawPrimary = track.primaryArtists;
-  }
-  if (!rawPrimary && track.more_info?.primary_artists) {
-    rawPrimary = track.more_info.primary_artists;
-  }
-  if (!rawPrimary && track.album?.artist?.name) {
-    rawPrimary = track.album.artist.name;
-  }
-  if (!rawPrimary && typeof track.album?.artist === 'string') {
-    rawPrimary = track.album.artist;
-  }
+  let rawPrimary = primaryCredit(track)?.name || "";
   if (!rawPrimary && track.subtitle && typeof track.subtitle === 'string') {
     if (!/^\d{4}\b/i.test(track.subtitle) && !/\bsong\b/i.test(track.subtitle)) {
       rawPrimary = track.subtitle;

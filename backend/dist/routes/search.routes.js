@@ -42,6 +42,7 @@ const catalog_provider_service_1 = require("../services/catalog-provider.service
 const artist_1 = require("../utils/artist");
 const universal_search_service_1 = require("../services/universal-search.service");
 const innertube_artwork_1 = require("../utils/innertube-artwork");
+const web_search_1 = require("./web-search");
 const searchSchema = zod_1.z.object({
     q: zod_1.z.string().min(1),
     limit: zod_1.z.coerce.number().default(16),
@@ -273,6 +274,7 @@ function scoreItem(targetName, query, type, popularity = 0, isLocal = false, alb
     return Math.max(0, score);
 }
 async function searchRoutes(server) {
+    (0, web_search_1.registerWebSearch)(server);
     const runYoutubeSearch = async (cleanQ) => {
         const { ExternalMetadataService } = await Promise.resolve().then(() => __importStar(require('../services/external-metadata.service.js')));
         const ytRaw = await ExternalMetadataService.searchYoutubeMusic(cleanQ);

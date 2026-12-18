@@ -412,7 +412,7 @@ async function databaseAdminRoutes(server) {
                     cloudinary: Boolean(env_1.config.CLOUDINARY_CLOUD_NAME),
                     redis: Boolean(env_1.config.REDIS_URL),
                     brevoEmail: Boolean(env_1.config.BREVO_API_KEY),
-                    deepgramTranscription: Boolean(env_1.config.DEEPGRAM_API_KEY),
+                    deepgramTranscription: false,
                 },
             });
         }

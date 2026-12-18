@@ -23,7 +23,7 @@ export class DataIdentityService {
         return prisma.artist.update({
           where: { id: existingByProvider.id },
           data: {
-            name: existingByProvider.name || name,
+            name: /^unknown( artist)?$/i.test(existingByProvider.name) ? name : existingByProvider.name || name,
             imageUrl: artistRef.imageUrl || existingByProvider.imageUrl,
             bio: bio || existingByProvider.bio
           }
@@ -157,6 +157,7 @@ export class DataIdentityService {
           provider: 'jiosaavn',
           providerId: null,
           title: { equals: track.title, mode: 'insensitive' },
+          albumId: albumDbId || null,
           artistId: dbPrimaryArtist.id
         }
       });
@@ -168,6 +169,7 @@ export class DataIdentityService {
         data: {
           providerId: providerId && !providerId.startsWith('unknown') ? providerId : dbTrack.providerId,
           albumId: albumDbId || dbTrack.albumId,
+          ...(!/^unknown( artist)?$/i.test(dbPrimaryArtist.name) ? { artistId: dbPrimaryArtist.id } : {}),
           coverUrl: track.coverUrl || dbTrack.coverUrl,
           audioUrl: track.audioUrl || dbTrack.audioUrl,
           duration: track.duration || dbTrack.duration,

@@ -197,7 +197,8 @@ class TrackController {
             const detectedLangObj = await AILyricsService.detectSongLanguageDetails({
                 title: data.title,
                 artist: data.artistName,
-                album: data.albumTitle
+                album: data.albumTitle,
+                skipLLM: true
             }).catch(() => null);
             const targetLang = (detectedLangObj?.language || data.language || 'english').toLowerCase();
             // Step 2: Resolve canonical audio source using AudioResolverService (exact videoId if available, otherwise 10 scored candidates)

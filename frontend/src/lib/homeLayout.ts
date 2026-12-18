@@ -50,16 +50,17 @@ export function composeHome(feed: HomeShelf[], history: Song[], radio: Song[], l
     if (key) affinity.set(key, (affinity.get(key) || 0) + 1 + 1 / (1 + i));
   });
   const score = (t: Song) => affinity.get(clean(artistName(t))) || 0;
+  const credited = (t: Song) => !!artistName(t) && !/^(unknown( artist)?|artist)$/i.test(artistName(t).trim());
   const from = (...ids: string[]) => feed.filter(s => ids.includes(s.id)).flatMap(s => s.items || []);
-  const releases = eligible(from("new-releases"));
-  const catalogue = eligible([...releases, ...from("trending-now")]);
+  const releases = eligible(from("new-releases")).filter(credited);
+  const catalogue = eligible([...releases, ...from("trending-now")]).filter(credited);
   const played = new Set(recent.flatMap(t => [t.id, signature(t)]));
   const fresh = (t: Song) => !played.has(t.id) && !played.has(signature(t));
   const personal = recent.length > 0 || catalogue.some(t => score(t) > 0);
   const candidates = eligible([
     ...radio, ...from("because-you-listened"),
     ...[...from("recommended-for-you"), ...catalogue].filter(t => score(t) > 0)
-  ]).filter(fresh).sort((a,b) => score(b) - score(a));
+  ]).filter(credited).filter(fresh).sort((a,b) => score(b) - score(a));
   const suggestions = personal ? candidates : catalogue;
   const matchingReleases = releases.filter(t => fresh(t) && (!personal || score(t) > 0));
   const newIds = new Set(matchingReleases.flatMap(t => [t.id, signature(t)]));

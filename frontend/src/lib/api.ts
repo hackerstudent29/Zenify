@@ -1,3 +1,4 @@
+import { matchesRelease, normalizeMedia } from "./mediaIdentity";
 import axios from 'axios';
 import { useAuthStore } from '@/store/authStore';
 import { getApiBaseUrl } from '@/lib/utils';
@@ -27,6 +28,14 @@ api.interceptors.request.use((config) => {
 
 api.interceptors.response.use(
   (response) => {
+    if (response.config.method === "get" && /^\/?(?:homepage|search|queue|playlists|tracks|albums|artists)(?:\/|\?|$)/.test(response.config.url || "")) {
+      const albumPath = response.config.url?.match(/^\/?albums\/([^/?]+)$/);
+      if (albumPath && albumPath[1] !== "liked" && Array.isArray(response.data?.tracks) &&
+          !matchesRelease(decodeURIComponent(albumPath[1]), response.data)) {
+        throw new Error("The requested release is unavailable");
+      }
+      normalizeMedia(response.data);
+    }
     if (import.meta.env.DEV) {
       console.log(`✅ API Response: ${response.status} from ${response.config.url}`);
     }

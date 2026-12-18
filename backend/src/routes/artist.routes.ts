@@ -1552,7 +1552,7 @@ export async function artistRoutes(server: FastifyInstance) {
         const latestReleases = (saavnArtistData?.latest_release || []).map((lr: any, rIdx: number) => {
             const title = (lr.title || lr.name || '').replace(/&quot;/g, '"').replace(/&#039;/g, "'").replace(/&amp;/g, '&');
             const image = (lr.image || '').replace('150x150', '500x500').replace('50x50', '500x500');
-            const targetId = `saavn-album-${lr.albumid || lr.id || rIdx}`;
+            const targetId = `saavn-album-${lr.more_info?.album_id || lr.albumid || lr.album_id || lr.id}`;
             return {
                 id: targetId,
                 title,
@@ -1564,13 +1564,13 @@ export async function artistRoutes(server: FastifyInstance) {
                 type: 'album',
                 isVirtual: true
             };
-        }).filter((lr: any) => lr.title && lr.coverUrl);
+        }).filter((lr: any) => lr.title && lr.coverUrl && /^saavn-album-\d+$/.test(lr.id));
 
         // 4. "Singles"
         const saavnSingles = (saavnArtistData?.singles || []).map((sg: any, sIdx: number) => {
             const title = (sg.title || sg.name || '').replace(/&quot;/g, '"').replace(/&#039;/g, "'").replace(/&amp;/g, '&');
             const image = (sg.image || '').replace('150x150', '500x500').replace('50x50', '500x500');
-            const targetId = `saavn-album-${sg.albumid || sg.id || sIdx}`;
+            const targetId = `saavn-album-${sg.more_info?.album_id || sg.albumid || sg.album_id || sg.id}`;
             return {
                 id: targetId,
                 title,
@@ -1582,7 +1582,7 @@ export async function artistRoutes(server: FastifyInstance) {
                 type: 'album',
                 isVirtual: true
             };
-        }).filter((sg: any) => sg.title && sg.coverUrl);
+        }).filter((sg: any) => sg.title && sg.coverUrl && /^saavn-album-\d+$/.test(sg.id));
 
         const candidateBanner = appleProfile?.bannerUrl
             || (!isCircular(widescreenBanner) ? widescreenBanner : null)

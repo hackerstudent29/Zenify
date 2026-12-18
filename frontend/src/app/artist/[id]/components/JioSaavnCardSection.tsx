@@ -64,7 +64,8 @@ export function JioSaavnCardSection({
     if (item.type === "album" || item.id?.startsWith("saavn-album-") || item.id?.startsWith("itunes-album-")) {
       return `/album/${item.id}`;
     }
-    return `/album/${item.id || item.albumId || "single"}`;
+    const albumId = item.album?.id || item.albumId;
+    return albumId ? "/album/" + encodeURIComponent(albumId) : "/track/" + encodeURIComponent(item.id);
   };
 
   const arrowBase =

@@ -36,6 +36,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.artistRoutes = artistRoutes;
 const prisma_1 = require("../utils/prisma");
 const artist_controller_1 = require("../controllers/artist.controller");
+const artist_motion_hero_service_1 = require("../services/artist-motion-hero.service");
 const artist_js_1 = require("../utils/artist.js");
 const clean_cdn_audio_service_js_1 = require("../services/clean-cdn-audio.service.js");
 const innertube_artwork_1 = require("../utils/innertube-artwork");
@@ -59,6 +60,28 @@ async function artistRoutes(server) {
         preHandler: [server.authenticate, server.authorize(['ADMIN'])]
     }, artistController.getAll);
     // ── PUBLIC ROUTES ────────────────────────────────────────────────
+    server.get('/portrait', async (request, reply) => {
+        const { name } = request.query;
+        if (typeof name !== 'string' || !name.trim() || name.length > 160) {
+            return reply.code(400).send({ error: 'A valid artist name is required' });
+        }
+        const { imageUrl } = await (0, artist_motion_hero_service_1.resolveArtistAppleProfile)(name);
+        if (imageUrl) {
+            return reply.header('Cache-Control', 'public, max-age=3600').redirect(imageUrl);
+        }
+        return reply.header('Cache-Control', 'public, max-age=60').type('image/svg+xml')
+            .send('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#343437"/><g fill="#99999e"><circle cx="50" cy="36" r="17"/><path d="M16 94a34 34 0 0 1 68 0Z"/></g></svg>');
+    });
+    // Artist editorial motion: isolated from the core artist catalogue response.
+    server.get('/motion-hero', async (request, reply) => {
+        const value = request.query?.name;
+        if (typeof value !== 'string' || !value.trim() || value.length > 160) {
+            return reply.code(400).send({ error: 'A valid artist name is required' });
+        }
+        const url = await (0, artist_motion_hero_service_1.resolveArtistMotionHero)(value.trim());
+        reply.header('Cache-Control', `public, max-age=${url ? 3600 : 300}`);
+        return { url };
+    });
     async function enrichArtistMetadata(payload, artistName) {
         if (!payload)
             return payload;
@@ -156,9 +179,52 @@ async function artistRoutes(server) {
         if (!payload.fan_count || payload.fan_count < 1000) {
             payload.fan_count = Math.floor(payload.follower_count * 0.45);
         }
+        try {
+            const appleProfile = await (0, artist_motion_hero_service_1.resolveArtistAppleProfile)(name).catch(() => null);
+            if (appleProfile) {
+                if (appleProfile.imageUrl)
+                    payload.imageUrl = appleProfile.imageUrl;
+                if (appleProfile.bannerUrl) {
+                    payload.appleBannerUrl = appleProfile.bannerUrl;
+                    payload.bannerUrl = appleProfile.bannerUrl;
+                    payload.coverUrl = appleProfile.bannerUrl;
+                }
+                if (appleProfile.url)
+                    payload.motionVideoUrl = appleProfile.url;
+                if (appleProfile.bio)
+                    payload.bio = appleProfile.bio;
+            }
+        }
+        catch { }
         return payload;
     }
+    const artistCatalogCache = new Map();
+    const artistCatalogInflight = new Map();
     async function resolveArtistWithFullCatalog(idOrName) {
+        const cacheKey = decodeURIComponent(idOrName).trim().toLowerCase();
+        const hit = artistCatalogCache.get(cacheKey);
+        if (hit && hit.expires > Date.now())
+            return hit.data;
+        const inflight = artistCatalogInflight.get(cacheKey);
+        if (inflight)
+            return inflight;
+        const job = resolveArtistWithFullCatalogUncached(idOrName).then((data) => {
+            if (data) {
+                artistCatalogCache.set(cacheKey, { data, expires: Date.now() + 5 * 60 * 1000 });
+                if (artistCatalogCache.size > 128)
+                    artistCatalogCache.delete(artistCatalogCache.keys().next().value);
+            }
+            return data;
+        });
+        artistCatalogInflight.set(cacheKey, job);
+        try {
+            return await job;
+        }
+        finally {
+            artistCatalogInflight.delete(cacheKey);
+        }
+    }
+    async function resolveArtistWithFullCatalogUncached(idOrName) {
         const decoded = decodeURIComponent(idOrName).trim();
         // 0. Canonical Provider ID Resolution (JioSaavn Artist ID, e.g. "455663" or "saavn-artist-455663")
         const rawNumMatch = decoded.match(/^(?:saavn-artist-|artist-)?(\d{3,})$/);
@@ -640,16 +706,13 @@ async function artistRoutes(server) {
                 return null;
             }
         }
-        // Helper to detect circular mask or cropped image URLs
+        // Helper to detect circular mask URLs (only actual cw.* crops, not cc.jpg/bb.jpg assets)
         const isCircular = (url) => {
             if (!url)
                 return false;
             return (url.includes('cw.png') ||
                 url.includes('cw.jpg') ||
                 url.includes('cw.webp') ||
-                url.includes('_cropped.png') ||
-                url.includes('_cropped.jpg') ||
-                url.includes('AMCArtistImages') ||
                 url.includes('1920x1080cw') ||
                 url.includes('1200x630cw'));
         };
@@ -1353,8 +1416,11 @@ async function artistRoutes(server) {
                 _sum: { streams: true }
             })
         ]);
+        const [appleProfile] = await Promise.all([
+            (0, artist_motion_hero_service_1.resolveArtistAppleProfile)(artist.name).catch(() => null),
+        ]);
         const canon = (0, artist_js_1.getCanonicalArtist)(artist.name);
-        let finalImageUrl = canon?.imageUrl || (!isPlaceholderArt(artist.imageUrl) ? artist.imageUrl : null) || saavnPic || deezerPic || genuineTopArt || '';
+        let finalImageUrl = appleProfile?.imageUrl || canon?.imageUrl || (!isPlaceholderArt(artist.imageUrl) ? artist.imageUrl : null) || saavnPic || deezerPic || genuineTopArt || '';
         if (canon?.imageUrl && artist.imageUrl !== canon.imageUrl) {
             finalImageUrl = canon.imageUrl;
             artist.imageUrl = canon.imageUrl;
@@ -1465,7 +1531,8 @@ async function artistRoutes(server) {
                 isVirtual: true
             };
         }).filter((sg) => sg.title && sg.coverUrl);
-        const candidateBanner = (!isCircular(widescreenBanner) ? widescreenBanner : null)
+        const candidateBanner = appleProfile?.bannerUrl
+            || (!isCircular(widescreenBanner) ? widescreenBanner : null)
             || (!isCircular(canon?.coverUrl) ? canon?.coverUrl : null)
             || (!isCircular(artist.coverUrl) ? artist.coverUrl : null)
             || saavnPic
@@ -1525,7 +1592,8 @@ async function artistRoutes(server) {
             imageUrl: finalImageUrl,
             coverUrl: heroBanner,
             bannerUrl: heroBanner,
-            bio: artist.bio || saavnBio || wikiBio,
+            motionVideoUrl: appleProfile?.url || artist.motionVideoUrl || null,
+            bio: appleProfile?.bio || artist.bio || saavnBio || wikiBio,
             latestRelease,
             latestReleases: latestReleases.length > 0 ? latestReleases : (latestRelease ? [latestRelease] : []),
             essentialAlbums,

@@ -28,7 +28,7 @@ class RoomPhase2Service {
         if (!title) {
             throw new room_types_1.RoomHttpError(400, 'INVALID_QUERY', 'Song title is required.');
         }
-        const cacheKey = `room_lyrics:${title.toLowerCase()}::${artist.toLowerCase()}`;
+        const cacheKey = `room_lyrics:native-v1:${JSON.stringify([query.trackId, title.toLowerCase(), artist.toLowerCase(), query.album, query.durationSec])}`;
         const cached = await room_store_1.roomStore.getJson(cacheKey);
         if (cached)
             return cached;
@@ -58,8 +58,8 @@ class RoomPhase2Service {
                     startMs: Math.max(0, Math.round(l.startMs || 0)),
                     endMs: Math.max(0, Math.round(l.endMs || (l.startMs || 0) + 4000)),
                     text: l.text,
-                    translation: null,
-                    romanization: null,
+                    translation: l.translation || null,
+                    romanization: l.romanization || null,
                     words: Array.isArray(l.words)
                         ? l.words.map((w) => ({
                             startMs: Math.max(0, Math.round(w.startMs || 0)),

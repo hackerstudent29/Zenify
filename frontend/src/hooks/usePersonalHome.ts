@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/authStore";
 import type { Track } from "@/store/player";
 import api from "@/lib/api";
+import { primaryCredit, normalizeMedia } from "@/lib/mediaIdentity";
 import { composeHome, language, moods, songLanguage, songsInLanguages, type HomeShelf } from "@/lib/homeLayout";
 import { getClientLanguages } from "./useHomepageData";
 
@@ -68,9 +69,17 @@ export function usePersonalHome(selected: string | null) {
     },
     staleTime: 180000, retry: 1, refetchOnWindowFocus: false,
   });
-  const recent = useMemo(() => personalize ? songsInLanguages([
-    ...local, ...(history.data || []), ...(feed.data?.find(s => s.id === "jump-back-in")?.items || [])
-  ], languages) : [], [local, history.data, feed.data, languages, personalize]);
+  const recent = useMemo(() => {
+    if (!personalize) return [];
+    const remote = [...(history.data || []), ...(feed.data?.find(s => s.id === "jump-back-in")?.items || [])];
+    const byId = new Map(remote.filter(primaryCredit).map(t => [t.id, t]));
+    const restored = local.map(t => {
+      const item = { ...t };
+      normalizeMedia(item);
+      return primaryCredit(item) ? item : byId.get(t.id) || item;
+    });
+    return songsInLanguages([...restored, ...remote], languages);
+  }, [local, history.data, feed.data, languages, personalize]);
   const favorites = useMemo(() => personalize ? (prefs.data?.favoriteArtists || user?.preferences?.favoriteArtists || [])
     .map((artist: {name: string} | string) => typeof artist === "string" ? artist : artist.name) : [], [personalize, prefs.data, user]);
   const base = useMemo(() => composeHome(feed.data || [], recent, [], languages, favorites),

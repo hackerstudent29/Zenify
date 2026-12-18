@@ -111,7 +111,7 @@ class HomepageService {
             const fetchLimit = Math.max(limit * 3, 30);
             const [historyEntries, userStats] = await Promise.all([
                 prisma_1.prisma.history.findMany({
-                    where: { userId, track: { deletedAt: null } },
+                    where: { userId, platform: 'web', track: { deletedAt: null } },
                     orderBy: { playedAt: 'desc' },
                     take: fetchLimit,
                     include: { track: { select: SLIM_SELECT } }
@@ -203,7 +203,7 @@ class HomepageService {
     async getHomepage(userId, currentTrackId) {
         const sections = [];
         // Run queries in parallel
-        const [recentlyPlayed, newReleases, personalized, trending, mostPlayed, topPlaylists, moods, topArtists, topAlbums, featured] = await Promise.all([
+        const [recentlyPlayed, newReleases, personalized, trending, mostPlayed, topPlaylists, moods, topArtists, topAlbums, featured, heavyRotation, becauseYouListened,] = await Promise.all([
             userId ? this.getRecentlyPlayedRow(userId) : Promise.resolve([]),
             this.getNewReleasesRow(),
             userId ? this.getPersonalizedRow(userId) : Promise.resolve([]),
@@ -214,6 +214,8 @@ class HomepageService {
             this.getTopArtistsRow(),
             this.getTopAlbumsRow(),
             this.getFeaturedRow(),
+            userId ? this.getHeavyRotationRow(userId) : Promise.resolve([]),
+            userId ? this.getBecauseYouListenedRow(userId) : Promise.resolve(null),
         ]);
         // 1. Featured Now
         sections.push({
@@ -245,6 +247,24 @@ class HomepageService {
                 subtitle: 'BASED ON YOUR SONIC PREFERENCES',
                 type: 'personalized',
                 items: personalized,
+            });
+        }
+        // 4b. Heavy Rotation (based on web listening history)
+        if (heavyRotation && heavyRotation.length > 0) {
+            sections.push({
+                title: 'Heavy Rotation',
+                subtitle: 'YOUR MOST PLAYED ON WEB',
+                type: 'heavy_rotation',
+                items: heavyRotation,
+            });
+        }
+        // 4c. Because You Listened to [Artist]
+        if (becauseYouListened && becauseYouListened.items.length > 0) {
+            sections.push({
+                title: becauseYouListened.title,
+                subtitle: 'INSPIRED BY YOUR LISTENING HISTORY',
+                type: 'because_you_like',
+                items: becauseYouListened.items,
             });
         }
         // 5. Trending / Charts
@@ -591,7 +611,7 @@ class HomepageService {
     async getRecentlyPlayedRow(userId) {
         try {
             const history = await prisma_1.prisma.history.findMany({
-                where: { userId },
+                where: { userId, platform: 'web' },
                 orderBy: { playedAt: 'desc' },
                 take: 15,
                 include: {
@@ -614,6 +634,75 @@ class HomepageService {
         catch (err) {
             console.error('Recently played row failed:', err);
             return [];
+        }
+    }
+    // ========================================================
+    // ROW: Heavy Rotation (Web Listening History)
+    // ========================================================
+    async getHeavyRotationRow(userId) {
+        try {
+            const grouped = await prisma_1.prisma.history.groupBy({
+                by: ['trackId'],
+                where: { userId, platform: 'web' },
+                _count: { trackId: true },
+                orderBy: { _count: { trackId: 'desc' } },
+                take: 15,
+            });
+            if (!grouped.length)
+                return [];
+            const ids = grouped.map((g) => g.trackId);
+            const tracks = await prisma_1.prisma.track.findMany({
+                where: { id: { in: ids }, deletedAt: null },
+                select: SLIM_SELECT,
+            });
+            const byId = new Map(tracks.map((t) => [t.id, t]));
+            return ids.map((id) => byId.get(id)).filter(Boolean).map(formatTrack).slice(0, 12);
+        }
+        catch (err) {
+            console.error('Heavy rotation row failed:', err);
+            return [];
+        }
+    }
+    // ========================================================
+    // ROW: Because You Listened To [Artist] (Web Listening History)
+    // ========================================================
+    async getBecauseYouListenedRow(userId) {
+        try {
+            const recent = await prisma_1.prisma.history.findFirst({
+                where: { userId, platform: 'web', track: { deletedAt: null } },
+                orderBy: { playedAt: 'desc' },
+                include: { track: { include: { artist: true } } },
+            });
+            if (!recent?.track)
+                return null;
+            const seedArtistId = recent.track.artistId;
+            const seedArtistName = recent.track.artist?.name;
+            const seedGenre = recent.track.genre;
+            const seedLang = recent.track.language;
+            const recs = await prisma_1.prisma.track.findMany({
+                where: {
+                    deletedAt: null,
+                    id: { not: recent.trackId },
+                    OR: [
+                        ...(seedArtistId ? [{ artistId: seedArtistId }] : []),
+                        ...(seedGenre ? [{ genre: seedGenre }] : []),
+                        ...(seedLang ? [{ language: seedLang }] : []),
+                    ],
+                },
+                orderBy: { streams: 'desc' },
+                take: 15,
+                select: SLIM_SELECT,
+            });
+            if (!recs.length)
+                return null;
+            return {
+                title: seedArtistName ? `Because You Listened to ${seedArtistName}` : 'More Like Your Recent Listens',
+                items: recs.map(formatTrack).slice(0, 12),
+            };
+        }
+        catch (err) {
+            console.error('Because you listened row failed:', err);
+            return null;
         }
     }
     // ========================================================

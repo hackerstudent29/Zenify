@@ -18,11 +18,11 @@ class MailService {
                 const ips = await dns.resolve4(env_1.config.SMTP_HOST);
                 if (ips && ips.length > 0) {
                     resolvedHost = ips[0];
-                    console.log(`[Mail] Resolved ${env_1.config.SMTP_HOST} to ${resolvedHost} for IPv4 SMTP`);
+                    console.log('[Mail] Resolved IPv4 SMTP host successfully');
                 }
             }
             catch (dnsErr) {
-                console.warn(`[Mail] DNS resolution failed for ${env_1.config.SMTP_HOST}, falling back: ${dnsErr.message}`);
+                console.warn('[Mail] SMTP DNS resolution failed, falling back to default host');
             }
         }
         this.transporter = nodemailer_1.default.createTransport({

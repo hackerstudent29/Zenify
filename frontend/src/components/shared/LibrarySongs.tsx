@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { ArtistLinks } from "./ArtistLinks";
 import { Play, Pause, Shuffle, Trash2 } from "lucide-react";
 import { TrackActionsDropdown } from "@/components/shared/TrackActionsDropdown";
 import { UniversalMediaCover } from "@/components/shared/UniversalMediaCover";
@@ -105,7 +106,7 @@ export function LibrarySongs({
                     {formatDisplayTitle(t.title || t.name || "Untitled")}
                   </p>
                   <p className="truncate text-[12px] text-[#a7a7a7]">
-                    {t.artist?.name || t.artistName || ""}
+                    <ArtistLinks track={t} showRoles={false} maxArtists={3} linkClassName="text-inherit" />
                   </p>
                 </div>
               </div>

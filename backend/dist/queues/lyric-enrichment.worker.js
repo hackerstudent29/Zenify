@@ -38,45 +38,9 @@ class ElasticLyricWorker {
      * Enqueue a track for elastic asynchronous lyrics enrichment & onset alignment.
      * Deduplicates in-flight requests for the same track.
      */
-    static enqueue(trackId, options = {}) {
-        // 1. In-flight single-flight deduplication: collapse simultaneous user requests
-        if (this.inFlightJobs.has(trackId)) {
-            console.log(`[ElasticLyricWorker] In-flight single-flight match for track "${trackId}". Attaching to active resolution promise.`);
-            return this.inFlightJobs.get(trackId);
-        }
-        const priority = options.priority ?? (options.userInitiated ? 100 : 50);
-        let resolveJob;
-        let rejectJob;
-        const jobPromise = new Promise((resolve, reject) => {
-            resolveJob = resolve;
-            rejectJob = reject;
-        });
-        this.inFlightJobs.set(trackId, jobPromise);
-        // 2. Insert into priority queue
-        const newJob = {
-            trackId,
-            priority,
-            force: options.force,
-            userInitiated: options.userInitiated,
-            resolve: resolveJob,
-            reject: rejectJob,
-            enqueuedAt: Date.now()
-        };
-        // Maintain priority queue sorted descending by priority
-        const insertIdx = this.queue.findIndex(j => j.priority < priority);
-        if (insertIdx === -1) {
-            this.queue.push(newJob);
-        }
-        else {
-            this.queue.splice(insertIdx, 0, newJob);
-        }
-        // 3. Elastic Auto-Scaling Concurrency Allocation
-        this.scaleWorkers();
-        return jobPromise;
+    static async enqueue(trackId, options = {}) {
+        return { success: false, trackId, status: 'skipped', reason: 'On-demand native lyrics resolver; background AI worker retired' };
     }
-    /**
-     * Dynamically calculates load and spawns worker loops to reach the required concurrency.
-     */
     static scaleWorkers() {
         const demand = this.queue.length + this.activeWorkers;
         const targetConcurrency = Math.min(this.MAX_ALLOWED_CONCURRENCY, Math.max(1, demand));
@@ -141,28 +105,7 @@ class ElasticLyricWorker {
     /**
      * Start the 24/7 background database sweeper with elastic concurrency.
      */
-    static start() {
-        console.log('[ElasticLyricWorker] Initializing elastic auto-scaling lyric enrichment engine...');
-        // 1. Immediate startup recovery of any interrupted/crashed jobs
-        lyric_enrichment_service_js_1.LyricEnrichmentService.recoverStaleJobs().catch((err) => {
-            console.error('[ElasticLyricWorker] Error during startup stale job recovery:', err.message);
-        });
-        // 2. Initial sweep 3 seconds after server launch
-        setTimeout(() => {
-            ElasticLyricWorker.runSweep().catch((err) => {
-                console.error('[ElasticLyricWorker] Initial sweep error:', err.message);
-            });
-        }, 3000);
-        // 3. Continuous scheduled interval every 60 seconds
-        if (!this.sweepIntervalTimer) {
-            this.sweepIntervalTimer = setInterval(() => {
-                ElasticLyricWorker.runSweep().catch((err) => {
-                    console.error('[ElasticLyricWorker] Scheduled sweep error:', err.message);
-                });
-            }, this.POLL_INTERVAL_MS);
-        }
-        console.log(`[ElasticLyricWorker] Engine running (Max Concurrency: ${this.MAX_ALLOWED_CONCURRENCY}, Poll: ${this.POLL_INTERVAL_MS / 1000}s).`);
-    }
+    static start() { }
     /**
      * Stop the worker interval gracefully
      */
@@ -177,39 +120,7 @@ class ElasticLyricWorker {
      * Discover eligible tracks needing lyrics from DB and feed them to the elastic pool.
      * Automatically scales concurrency to match the discovered batch size.
      */
-    static async runSweep() {
-        if (this.isSweepRunning) {
-            console.log('[ElasticLyricWorker] Previous sweep is still discovering tracks. Skipping cycle.');
-            return { scanned: 0, queued: 0, activeWorkers: this.activeWorkers };
-        }
-        this.isSweepRunning = true;
-        try {
-            const eligibleTracks = await lyric_enrichment_service_js_1.LyricEnrichmentService.discoverEligibleTracks(this.SWEEP_DISCOVERY_BATCH);
-            if (eligibleTracks.length === 0) {
-                return { scanned: 0, queued: 0, activeWorkers: this.activeWorkers };
-            }
-            console.log(`[ElasticLyricWorker] Sweep discovered ${eligibleTracks.length} eligible tracks. Enqueueing into elastic pool...`);
-            let queuedCount = 0;
-            for (const track of eligibleTracks) {
-                if (!this.inFlightJobs.has(track.id)) {
-                    this.enqueue(track.id, { priority: 10, force: false });
-                    queuedCount++;
-                }
-            }
-            return {
-                scanned: eligibleTracks.length,
-                queued: queuedCount,
-                activeWorkers: this.activeWorkers
-            };
-        }
-        catch (err) {
-            console.error('[ElasticLyricWorker] Sweep encountered an error:', err.message);
-            return { scanned: 0, queued: 0, activeWorkers: this.activeWorkers };
-        }
-        finally {
-            this.isSweepRunning = false;
-        }
-    }
+    static async runSweep() { return { scanned: 0, queued: 0, activeWorkers: 0 }; }
     /**
      * Returns real-time metrics of the elastic worker pool.
      */

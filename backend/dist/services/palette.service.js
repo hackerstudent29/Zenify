@@ -16,6 +16,26 @@ const vibrant_sharp_1 = require("../utils/vibrant-sharp");
  * ─ Provides a backfill job for existing songs.
  */
 class PaletteService {
+    static assertSafePublicUrl(rawUrl) {
+        const parsed = new URL(rawUrl);
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+            throw new Error('Unsupported URL protocol');
+        }
+        const host = parsed.hostname.toLowerCase();
+        if (host === 'localhost' ||
+            host === '0.0.0.0' ||
+            host === '::1' ||
+            host.endsWith('.local') ||
+            host.endsWith('.internal') ||
+            /^127\./.test(host) ||
+            /^10\./.test(host) ||
+            /^192\.168\./.test(host) ||
+            /^169\.254\./.test(host) ||
+            /^172\.(1[6-9]|2\d|3[01])\./.test(host)) {
+            throw new Error('Disallowed private or loopback host');
+        }
+        return parsed;
+    }
     /** Extract up to 3 distinct colors from an image path or URL */
     static async extractColors(imageUrl) {
         if (!imageUrl)
@@ -25,7 +45,14 @@ class PaletteService {
             if (!imageUrl.startsWith('http') && !imageUrl.startsWith('data:')) {
                 // Local relative path (e.g. /public/... or uploads/...)
                 const cleanPath = imageUrl.replace(/^\/+/, '');
-                const localPath = path_1.default.resolve(__dirname, '../../', cleanPath);
+                if (cleanPath.includes('..') || cleanPath.includes('\\')) {
+                    return null;
+                }
+                const rootDir = path_1.default.resolve(__dirname, '../../');
+                const localPath = path_1.default.resolve(rootDir, cleanPath);
+                if (!localPath.startsWith(rootDir + path_1.default.sep)) {
+                    return null;
+                }
                 if (fs_1.default.existsSync(localPath)) {
                     buffer = fs_1.default.readFileSync(localPath);
                 }
@@ -35,14 +62,15 @@ class PaletteService {
                         || process.env.VITE_API_URL
                         || 'https://zenify-78e257420386.herokuapp.com/api';
                     const baseOrigin = API_BASE.replace(/\/api$/, '');
-                    const fullUrl = `${baseOrigin}/${cleanPath}`;
-                    const res = await axios_1.default.get(fullUrl, { responseType: 'arraybuffer', timeout: 10000, maxContentLength: 15 * 1024 * 1024 });
+                    const safeUrl = this.assertSafePublicUrl(`${baseOrigin}/${encodeURI(cleanPath)}`);
+                    const res = await axios_1.default.get(safeUrl.toString(), { responseType: 'arraybuffer', timeout: 10000, maxContentLength: 15 * 1024 * 1024 });
                     buffer = Buffer.from(res.data);
                 }
             }
             else if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://')) {
-                // Absolute HTTP URL
-                const res = await axios_1.default.get(imageUrl, { responseType: 'arraybuffer', timeout: 10000, maxContentLength: 15 * 1024 * 1024 });
+                // Absolute HTTP URL (SSRF-validated)
+                const safeUrl = this.assertSafePublicUrl(imageUrl);
+                const res = await axios_1.default.get(safeUrl.toString(), { responseType: 'arraybuffer', timeout: 10000, maxContentLength: 15 * 1024 * 1024 });
                 buffer = Buffer.from(res.data);
             }
             else {

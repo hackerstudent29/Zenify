@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { primaryCredit, realCredit } from "@/lib/mediaIdentity";
 import Link from "next/link";
 import { formatDisplayTitle, splitArtistNames, stripHonorifics } from "@/lib/utils";
 import { cn } from "@/lib/utils";
@@ -37,16 +38,16 @@ export function extractArtists(source: { track?: any; album?: any; artists?: any
   const credits: ExtractedArtist[] = [];
 
   const addCredit = (name: string, role?: string, id?: string, isMain = false) => {
-    if (!name || typeof name !== "string") return;
+    if (!realCredit(name)) return;
     const parts = splitArtistNames(name);
     for (const p of parts) {
       const clean = stripHonorifics(p.replace(/^[\s,;&/|•·\-–—]+|[\s,;&/|•·\-–—]+$/g, "").trim());
-      if (!clean || clean.length < 2 || /^\d+$/.test(clean) || /^itunes\s*artist\s*\d+/i.test(clean)) continue;
+      if (!realCredit(clean) || /^itunes\s*artist\s*\d+/i.test(clean)) continue;
       const lower = clean.toLowerCase();
       if (!seen.has(lower)) {
         seen.add(lower);
         // Assign specific entity ID only if there was exactly 1 artist part and valid ID
-        const individualId = parts.length === 1 && id && !id.startsWith("temp-") ? id : undefined;
+        const individualId = parts.length === 1 && id && !/^(temp-|unknown-)/.test(String(id)) ? String(id) : undefined;
         credits.push({
           id: individualId,
           name: formatDisplayTitle(clean),
@@ -75,13 +76,8 @@ export function extractArtists(source: { track?: any; album?: any; artists?: any
   // Case B: Album object passed
   const album = source.album || (source.tracks !== undefined && source.artist !== undefined && !source.audioUrl ? source : null);
   if (album) {
-    if (album.artist?.name) {
-      addCredit(album.artist.name, undefined, album.artist.id || album.artistId, true);
-    } else if (typeof album.artist === "string") {
-      addCredit(album.artist, undefined, album.artistId, true);
-    } else if (album.artistName) {
-      addCredit(album.artistName, undefined, album.artistId, true);
-    }
+    const credit = primaryCredit(album);
+    if (credit) addCredit(credit.name, undefined, credit.id, true);
 
     if (album.musicDirector) {
       addCredit(String(album.musicDirector), "Music Director", undefined, true);
@@ -146,36 +142,9 @@ export function extractArtists(source: { track?: any; album?: any; artists?: any
     }
 
     // 2. Primary artist from metadata
-    let rawPrimary = "";
-    let primaryId: string | undefined = undefined;
-
-    if (track.artist && (typeof track.artist === "string" || track.artist.name)) {
-      if (typeof track.artist === "string") {
-        rawPrimary = track.artist;
-      } else if (track.artist.name) {
-        rawPrimary = track.artist.name;
-        primaryId = track.artist.id || track.artist._id;
-      }
-    }
-    
-    if (!rawPrimary && track.artistName) {
-      rawPrimary = track.artistName;
-      primaryId = track.artistId;
-    }
-    if (!rawPrimary && track.primaryArtists) {
-      rawPrimary = track.primaryArtists;
-    }
-    if (!rawPrimary && track.album?.artist?.name) {
-      rawPrimary = track.album.artist.name;
-      primaryId = track.album.artist.id;
-    }
-    if (!rawPrimary && Array.isArray(track.artists?.items) && track.artists.items.length > 0) {
-      const p = track.artists.items[0]?.profile?.name || track.artists.items[0]?.name;
-      if (p) rawPrimary = p;
-    }
-    if (!rawPrimary && track.more_info?.primary_artists) {
-      rawPrimary = track.more_info.primary_artists;
-    }
+    const credit = primaryCredit(track);
+    let rawPrimary = credit?.name || "";
+    const primaryId = credit?.id;
     if (!rawPrimary && track.subtitle && typeof track.subtitle === "string") {
       if (!/^\d{4}\b/i.test(track.subtitle) && !/\bsong\b/i.test(track.subtitle)) {
         rawPrimary = track.subtitle;

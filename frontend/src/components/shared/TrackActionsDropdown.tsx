@@ -68,6 +68,7 @@ import { useRefetchAudio } from "@/hooks/useRefetchAudio";
 import { useRefetchLyrics, LYRICS_PROVIDERS } from "@/hooks/useRefetchLyrics";
 import { getLyricsProvider } from "@/lib/nativeLyrics";
 import type { AnimatedMenuItem } from "@/components/ui/animated-dropdown";
+import { releaseId } from "@/lib/mediaIdentity";
 import { cn, getArtistTarget, getMediaUrl, getTrackCover } from "@/lib/utils";
 
 /* ──────────────────────────────────────────────────────────────────────────
@@ -1017,7 +1018,7 @@ export function TrackActionsDropdown({
     ];
   } else if (isAlbum) {
     const albumTitle = track?.title || track?.name || "Album";
-    const albumId = track?.id || albumTitle;
+    const albumId = track?.id;
     const albumTarget = (track as any)?.href || `/album/${encodeURIComponent(String(albumId))}`;
     const artistTarget = getArtistTarget(track);
 
@@ -1079,7 +1080,7 @@ export function TrackActionsDropdown({
           !hide.has("artist") &&
             artistTarget &&
             !onArtistPage && { id: "artist", icon: <User />, label: "Artist", onClick: () => router.push(artistTarget) },
-          !hide.has("view-album") &&
+          !hide.has("view-album") && albumId &&
             !onAlbumPage && { id: "view-album", icon: <Disc />, label: "Album", onClick: () => router.push(albumTarget) },
         ])
       ),
@@ -1146,24 +1147,8 @@ export function TrackActionsDropdown({
     ];
   } else {
     /* Song / track */
-    const albumId = track?.album?.id || track?.albumId || track?.collectionId;
-    const albumTitle = track?.album?.title || track?.albumTitle || track?.collectionName;
-    const isSingleOrVirtual =
-      track?.isSingle ||
-      !albumTitle ||
-      albumTitle.toLowerCase() === "single" ||
-      albumTitle.toLowerCase() === "unknown" ||
-      albumTitle.toLowerCase() === "undefined" ||
-      albumTitle.toLowerCase().includes("youtube release") ||
-      (albumId && (String(albumId).startsWith("yt-album-") || String(albumId) === "yt-undefined")) ||
-      albumTitle.toLowerCase().trim() === (track?.title || "").toLowerCase().trim() ||
-      albumTitle.toLowerCase().endsWith(" - single");
-
-    const albumTarget = (!isSingleOrVirtual && albumId)
-      ? `/album/${encodeURIComponent(String(albumId))}`
-      : (!isSingleOrVirtual && albumTitle)
-      ? `/album/${encodeURIComponent(String(albumTitle))}`
-      : null;
+    const albumId = releaseId(track);
+    const albumTarget = albumId ? "/album/" + encodeURIComponent(albumId) : null;
     const artistTarget = getArtistTarget(track);
 
     const downloadItem: MenuItem | false = !hide.has("download") && {

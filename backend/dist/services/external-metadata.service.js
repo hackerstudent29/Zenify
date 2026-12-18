@@ -44,7 +44,6 @@ const fs_1 = __importDefault(require("fs"));
 const os_1 = __importDefault(require("os"));
 const cloudinary_1 = __importDefault(require("../utils/cloudinary"));
 const s3_1 = require("../utils/s3");
-const lyrics_enhancement_service_1 = require("./lyrics-enhancement.service");
 const system_settings_service_1 = require("./system-settings.service");
 const security_1 = require("../utils/security");
 const innertube_artwork_1 = require("../utils/innertube-artwork");
@@ -3357,82 +3356,10 @@ class ExternalMetadataService {
     // LYRICS FETCHER — multi-source with song structure formatting
     // ========================================================
     static async fetchLyrics(title, artist, durationSeconds) {
-        console.log(`[Lyrics] Fetching lyrics for: "${title}" by ${artist}`);
-        // Try the enhanced service first (which includes cache, Musixmatch, etc.)
-        const enhanced = await lyrics_enhancement_service_1.LyricsEnhancementService.getLyricsWithCache(title, artist, durationSeconds);
-        if (enhanced && enhanced.lyrics) {
-            return this.formatLyricsStructure(enhanced.lyrics);
-        }
-        // Clean the title for better search results
-        const cleanTitle = title
-            .replace(/\s*\(.*?\)\s*/g, '') // remove parenthetical info
-            .replace(/\s*\[.*?\]\s*/g, '') // remove bracket info
-            .replace(/\s*-\s*.*$/, '') // remove "- Remaster" etc.
-            .trim();
-        const artistList = artist.split(',').map(s => s.trim());
-        const primaryArtist = artistList[0]
-            .replace(/\s*feat\.?\s*.*/i, '')
-            .replace(/\s*ft\.?\s*.*/i, '')
-            .trim();
-        const fullCollective = artistList.join(', '); // Standardized ARJN, KDS, FIFTY4, RONN
-        let rawLyrics = null;
-        // Source 1: lyrics.ovh (Free, no API key)
-        if (!rawLyrics) {
-            try {
-                // Try primary artist first as lyrics.ovh is strict
-                const res = await axios_1.default.get(`https://api.lyrics.ovh/v1/${encodeURIComponent(primaryArtist)}/${encodeURIComponent(cleanTitle)}`, { timeout: 8000 });
-                if (res.data?.lyrics) {
-                    rawLyrics = res.data.lyrics.trim();
-                    console.log(`[Lyrics] Found via lyrics.ovh (${rawLyrics.length} chars)`);
-                }
-            }
-            catch (err) {
-                console.log('[Lyrics] lyrics.ovh miss, trying next source...');
-            }
-        }
-        // Source 3: lrclib.net (Free, has synced lyrics)
-        if (!rawLyrics) {
-            try {
-                // Try primary first
-                const res = await axios_1.default.get(`https://lrclib.net/api/get?artist_name=${encodeURIComponent(primaryArtist)}&track_name=${encodeURIComponent(cleanTitle)}`, { timeout: 8000 });
-                if (res.data?.plainLyrics) {
-                    rawLyrics = res.data.plainLyrics.trim();
-                    console.log(`[Lyrics] Found via lrclib.net (${rawLyrics.length} chars)`);
-                }
-                else if (res.data?.syncedLyrics) {
-                    // Strip timestamp tags
-                    rawLyrics = res.data.syncedLyrics.replace(/\[\d{2}:\d{2}\.\d{2,3}\]\s*/g, '').trim();
-                    console.log(`[Lyrics] Found synced lyrics via lrclib.net (${rawLyrics.length} chars)`);
-                }
-            }
-            catch (err) {
-                console.log('[Lyrics] lrclib.net miss, trying next source...');
-            }
-        }
-        // Source 4: Search lrclib by query (broad search with collective)
-        if (!rawLyrics) {
-            try {
-                // Use full collective for searching
-                const res = await axios_1.default.get(`https://lrclib.net/api/search?q=${encodeURIComponent(`${fullCollective} ${cleanTitle}`)}`, { timeout: 8000 });
-                if (res.data && res.data.length > 0) {
-                    const best = res.data[0];
-                    rawLyrics = (best.plainLyrics || best.syncedLyrics?.replace(/\[\d{2}:\d{2}\.\d{2,3}\]\s*/g, '') || '').trim();
-                }
-            }
-            catch (err) {
-                console.log('[Lyrics] lrclib.net search failed');
-            }
-        }
-        if (!rawLyrics) {
-            console.log(`[Lyrics] No lyrics found for "${title}" by ${artist}`);
-            return null;
-        }
-        // Format the lyrics into proper song structure
-        return this.formatLyricsStructure(rawLyrics);
+        const { resolveNative } = await Promise.resolve().then(() => __importStar(require('../lyrics/native-service')));
+        const { doc } = await resolveNative({ title, artist, duration: durationSeconds });
+        return doc?.lines.map(l => l.text).join('\n') || null;
     }
-    // ========================================================
-    // LYRICS FORMATTER — Detect and label song sections
-    // ========================================================
     static formatLyricsStructure(raw) {
         // If lyrics already have section labels like [Verse], [Chorus], return as-is
         if (/\[(Verse|Chorus|Bridge|Hook|Intro|Outro|Pre-Chorus|Refrain)/i.test(raw)) {

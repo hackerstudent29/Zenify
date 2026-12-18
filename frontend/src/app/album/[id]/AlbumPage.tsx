@@ -1,4 +1,5 @@
 "use client";
+import { matchesRelease } from "@/lib/mediaIdentity";
 import { getTrackCover } from "@/lib/utils";
 import { likedTrackIdsFor } from "@/lib/likedTrackIds";
 import { ShelfPage } from "@/components/shared/ShelfPage";
@@ -38,9 +39,10 @@ export default function AlbumPage() {
     queryKey: ["album", id],
     queryFn: async () => {
       const res = await api.get(`/albums/${encodeURIComponent(id)}`);
+      if (!matchesRelease(id, res.data)) throw new Error("Album identity mismatch");
       return res.data;
     },
-    enabled: !!id,
+    enabled: !!id, retry: false,
   });
 
   const { isLiked: isAlbumLiked, toggleLike: toggleAlbumLike } = useAlbumLike(

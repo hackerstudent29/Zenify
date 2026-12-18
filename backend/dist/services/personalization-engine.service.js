@@ -132,6 +132,7 @@ class PersonalizationEngineService {
                     data: {
                         userId: input.userId,
                         trackId: input.trackId,
+                        platform: 'web',
                         playedAt: new Date(),
                     }
                 }).catch(() => { });
@@ -390,7 +391,7 @@ class PersonalizationEngineService {
         let jumpBackInItems = [];
         if (userId && affinities.recentTrackIds.length > 0) {
             const historyRows = await prisma_js_1.prisma.history.findMany({
-                where: { userId },
+                where: { userId, platform: 'web' },
                 orderBy: { playedAt: 'desc' },
                 take: 30,
                 include: {

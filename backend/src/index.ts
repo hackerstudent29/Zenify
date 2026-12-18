@@ -1,4 +1,5 @@
 import fastify from 'fastify';
+import { repairWebCredits } from './services/web-credits.js';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import sensible from '@fastify/sensible';
@@ -273,6 +274,12 @@ import { tidalRoutes } from './routes/tidal.routes';
 import { feedbackRoutes } from './routes/feedback.routes';
 
 server.register(authMiddleware);
+
+server.addHook("preSerialization", async (req, reply, payload) => {
+  if (req.method !== "GET" || reply.statusCode !== 200 || req.headers["x-zenify-platform"] !== "web" ||
+      !/^\/api\/(?:homepage|search|queue|playlists|tracks|albums|artists)\//.test(req.url)) return payload;
+  return repairWebCredits(payload);
+});
 
 server.register(authRoutes, { prefix: '/api/auth' });
 server.register(trackRoutes, { prefix: '/api/tracks' });

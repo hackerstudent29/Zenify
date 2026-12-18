@@ -67,17 +67,6 @@ class CronService {
                 console.error('[Cron] Playback health sweep error:', healthErr.message);
             }
         });
-        // Run every 6 hours: Regional Lyrics Transliteration & Deepgram Synchronization Sweep
-        node_cron_1.default.schedule('0 */6 * * *', async () => {
-            console.log('[Cron] Running 6-hour regional lyrics romanization sweep...');
-            try {
-                const { runRomanizationSweep } = await Promise.resolve().then(() => __importStar(require('../queues/romanization.queue.js')));
-                await runRomanizationSweep();
-            }
-            catch (romErr) {
-                console.error('[Cron] Romanization sweep error:', romErr.message);
-            }
-        });
         // Trigger automated workers on boot (staggered to prevent database I/O spikes)
         setTimeout(() => {
             deduplication_service_js_1.DeduplicationService.runActiveWatcher().catch((err) => {
@@ -94,16 +83,6 @@ class CronService {
                 console.warn('[Cron] Boot metadata enrichment notice:', err.message);
             }
         }, 10000);
-        setTimeout(async () => {
-            try {
-                console.log('[Cron] Boot trigger: Running regional lyrics romanization sweep...');
-                const { runRomanizationSweep } = await Promise.resolve().then(() => __importStar(require('../queues/romanization.queue.js')));
-                await runRomanizationSweep();
-            }
-            catch (err) {
-                console.warn('[Cron] Boot romanization sweep notice:', err.message);
-            }
-        }, 15000);
         setTimeout(async () => {
             try {
                 console.log('[Cron] Boot trigger: Running metadata maintenance sweep...');
