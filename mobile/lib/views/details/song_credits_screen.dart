@@ -264,6 +264,7 @@ class _SongCreditsScreenState extends State<SongCreditsScreen> {
                           child: cover.startsWith('http')
                               ? CachedNetworkImage(
                                   imageUrl: cover,
+                                  memCacheWidth: 168,
                                   fit: BoxFit.cover,
                                   errorWidget: (_, _, _) => const Icon(
                                     CupertinoIcons.music_note,
@@ -679,6 +680,7 @@ class _PersonCreditRow extends StatelessWidget {
                       person.imageUrl!.startsWith('http'))
                   ? CachedNetworkImage(
                       imageUrl: person.imageUrl!,
+                      memCacheWidth: 126,
                       fit: BoxFit.cover,
                       errorWidget: (_, _, _) =>
                           MonogramAvatar(name: person.name, size: 42),

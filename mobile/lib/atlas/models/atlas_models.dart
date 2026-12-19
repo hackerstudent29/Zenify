@@ -318,3 +318,19 @@ class AtlasHit {
     return '';
   }
 }
+
+class AtlasCountryAlbum {
+  const AtlasCountryAlbum({
+    required this.title,
+    required this.artist,
+    required this.coverUrl,
+    this.browseId,
+    this.year,
+  });
+
+  final String title;
+  final String artist;
+  final String coverUrl;
+  final String? browseId;
+  final String? year;
+}

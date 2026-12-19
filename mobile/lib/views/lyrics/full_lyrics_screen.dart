@@ -5,13 +5,11 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_sficon/flutter_sficon.dart';
 import 'lyrics_sheet.dart'
     show kLyricFontFamilyFallback, kLyricWeightAxis, kNormalLyricFontSize, kBracketedLyricFontSize, ZenifyLyricScrollPhysics;
 import 'package:provider/provider.dart';
 
 import '../../design_system/zen.dart';
-import '../../features/story_sharing/story_sharing.dart';
 import '../../models/track.dart';
 import '../../services/lyrics_service.dart';
 import '../../services/player_state.dart';
@@ -89,17 +87,6 @@ class _FullLyricsScreenState extends State<FullLyricsScreen> {
       _lyrics = fetched;
       _loading = false;
     });
-  }
-
-  void _openShareLyrics() {
-    if (_lyrics == null || _lyrics!.isEmpty) return;
-    HapticFeedback.lightImpact();
-    Navigator.of(context).push(
-      CupertinoPageRoute<void>(
-        builder: (_) =>
-            LyricsSelectionScreen(track: widget.track, lyrics: _lyrics),
-      ),
-    );
   }
 
   @override
@@ -184,6 +171,7 @@ class _FullLyricsScreenState extends State<FullLyricsScreen> {
                               child: cover.startsWith('http')
                                   ? CachedNetworkImage(
                                       imageUrl: cover,
+                                      memCacheWidth: 168,
                                       fit: BoxFit.cover,
                                       errorWidget: (_, _, _) => const Icon(
                                         CupertinoIcons.music_note,
@@ -329,15 +317,6 @@ class _FullLyricsScreenState extends State<FullLyricsScreen> {
               backIcon: Icons.arrow_back_rounded,
               backIconSize: rootPageUnit(context, 17),
               onBack: () => Navigator.of(context).pop(),
-              trailing: Opacity(
-                opacity: hasLyrics ? 1.0 : 0.35,
-                child: DynamicIslandActionButton(
-                  icon: SFIcons.sf_quote_bubble,
-                  size: rootPageUnit(context, 32),
-                  iconSize: rootPageUnit(context, 17),
-                  onTap: hasLyrics ? _openShareLyrics : () {},
-                ),
-              ),
             ),
           ),
         ],

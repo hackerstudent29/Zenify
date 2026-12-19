@@ -17,6 +17,7 @@ class ZenifyAtlasSource implements AtlasMusicSource {
 
   final Map<String, AtlasCountryCharts> _chartsCache = {};
   final Map<String, List<AtlasSong>> _newReleasesCache = {};
+  final Map<String, List<AtlasCountryAlbum>> _albumsCache = {};
   final Map<String, AtlasCityPlaylist> _cityPlaylistsCache = {};
 
   void _syncNowPlaying() {
@@ -49,10 +50,9 @@ class ZenifyAtlasSource implements AtlasMusicSource {
   @override
   Future<String?> artistImage(String artist) async {
     try {
-      final profile = await ArtistService.instance.getArtist(artist);
-      final img = profile?.imageUrl;
-      if (img != null && img.isNotEmpty) {
-        return img;
+      final apple = await ArtistService.instance.resolveArtistImage(artist);
+      if (apple != null && apple.isNotEmpty) {
+        return apple;
       }
       final searchRes = await InnerTubeService.instance.searchArtists(artist);
       if (searchRes.isNotEmpty && searchRes.first.image.isNotEmpty) {
@@ -65,16 +65,21 @@ class ZenifyAtlasSource implements AtlasMusicSource {
   }
 
   @override
-  Future<AtlasCountryCharts> getCountryCharts(String countryIso) async {
+  Future<AtlasCountryCharts> getCountryCharts(
+    String countryIso, {
+    String? countryName,
+  }) async {
     final code = countryIso.toUpperCase();
     if (_chartsCache.containsKey(code)) {
       return _chartsCache[code]!;
     }
+    var atlasTracks = <AtlasSong>[];
+    var chartArtists = <AtlasChartArtist>[];
     try {
       final result = await InnerTubeService.instance.getCharts(
         countryCode: code,
       );
-      final atlasTracks = [
+      atlasTracks = [
         for (final t in result.tracks)
           AtlasSong(
             id: t.id,
@@ -85,34 +90,84 @@ class ZenifyAtlasSource implements AtlasMusicSource {
             durationSeconds: t.durationSeconds,
           ),
       ];
-      final chartArtists = [
+      chartArtists = [
         for (final a in result.artists)
           AtlasChartArtist(name: a.name, subs: a.subs, image: a.image),
       ];
-      final res = AtlasCountryCharts(tracks: atlasTracks, artists: chartArtists);
-      if (atlasTracks.isNotEmpty || chartArtists.isNotEmpty) {
-        _chartsCache[code] = res;
-      }
-      return res;
-    } catch (_) {
-      return const AtlasCountryCharts(
-        tracks: <AtlasSong>[],
-        artists: <AtlasChartArtist>[],
-      );
+    } catch (_) {}
+
+    final label = (countryName != null && countryName.trim().isNotEmpty)
+        ? countryName.trim()
+        : code;
+    if (atlasTracks.isEmpty) {
+      try {
+        final fallback = await InnerTubeService.instance.search(
+          '$label top hits songs',
+        );
+        atlasTracks = [
+          for (final t in fallback.take(20))
+            AtlasSong(
+              id: t.id,
+              title: t.title,
+              artist: t.artist,
+              thumbnail: t.coverUrl.isNotEmpty ? t.coverUrl : null,
+              album: t.album,
+              durationSeconds: t.durationSeconds,
+            ),
+        ];
+      } catch (_) {}
     }
+    if (chartArtists.isEmpty) {
+      try {
+        final fallbackArtists = await InnerTubeService.instance.searchArtists(
+          '$label music',
+        );
+        chartArtists = [
+          for (final a in fallbackArtists.take(12))
+            AtlasChartArtist(name: a.name, subs: '', image: a.image),
+        ];
+      } catch (_) {}
+    }
+    if (chartArtists.isNotEmpty) {
+      chartArtists = await Future.wait([
+        for (final a in chartArtists)
+          ArtistService.instance
+              .resolveArtistImage(a.name)
+              .then(
+                (apple) => (apple != null && apple.isNotEmpty)
+                    ? AtlasChartArtist(
+                        name: a.name,
+                        subs: a.subs,
+                        image: apple,
+                      )
+                    : a,
+              )
+              .catchError((_) => a),
+      ]);
+    }
+
+    final res = AtlasCountryCharts(tracks: atlasTracks, artists: chartArtists);
+    if (atlasTracks.isNotEmpty || chartArtists.isNotEmpty) {
+      _chartsCache[code] = res;
+    }
+    return res;
   }
 
   @override
-  Future<List<AtlasSong>> getCountryNewReleases(String countryIso) async {
+  Future<List<AtlasSong>> getCountryNewReleases(
+    String countryIso, {
+    String? countryName,
+  }) async {
     final code = countryIso.toUpperCase();
     if (_newReleasesCache.containsKey(code)) {
       return _newReleasesCache[code]!;
     }
+    var atlasSongs = <AtlasSong>[];
     try {
       final result = await InnerTubeService.instance.getNewReleases(
         countryCode: code,
       );
-      final atlasSongs = [
+      atlasSongs = [
         for (final t in result)
           AtlasSong(
             id: t.id,
@@ -123,10 +178,65 @@ class ZenifyAtlasSource implements AtlasMusicSource {
             durationSeconds: t.durationSeconds,
           ),
       ];
-      if (atlasSongs.isNotEmpty) {
-        _newReleasesCache[code] = atlasSongs;
+    } catch (_) {}
+
+    if (atlasSongs.isEmpty) {
+      try {
+        final label = (countryName != null && countryName.trim().isNotEmpty)
+            ? countryName.trim()
+            : code;
+        final fallback = await InnerTubeService.instance.search(
+          '$label new music releases',
+        );
+        atlasSongs = [
+          for (final t in fallback.take(12))
+            AtlasSong(
+              id: t.id,
+              title: t.title,
+              artist: t.artist,
+              thumbnail: t.coverUrl.isNotEmpty ? t.coverUrl : null,
+              album: t.album,
+              durationSeconds: t.durationSeconds,
+            ),
+        ];
+      } catch (_) {}
+    }
+    if (atlasSongs.isNotEmpty) {
+      _newReleasesCache[code] = atlasSongs;
+    }
+    return atlasSongs;
+  }
+
+  @override
+  Future<List<AtlasCountryAlbum>> getCountryAlbums(
+    String countryIso, {
+    String? countryName,
+  }) async {
+    final code = countryIso.toUpperCase();
+    if (_albumsCache.containsKey(code)) {
+      return _albumsCache[code]!;
+    }
+    final label = (countryName != null && countryName.trim().isNotEmpty)
+        ? countryName.trim()
+        : code;
+    try {
+      final raw = await InnerTubeService.instance.searchAlbumsNative(
+        '$label top albums',
+      );
+      final albums = <AtlasCountryAlbum>[
+        for (final a in raw.take(16))
+          AtlasCountryAlbum(
+            title: (a['title'] ?? 'Album').toString(),
+            artist: (a['artist'] ?? label).toString(),
+            coverUrl: (a['coverUrl'] ?? a['thumbnail'] ?? '').toString(),
+            browseId: (a['browseId'] ?? a['id'])?.toString(),
+            year: a['year']?.toString(),
+          ),
+      ];
+      if (albums.isNotEmpty) {
+        _albumsCache[code] = albums;
       }
-      return atlasSongs;
+      return albums;
     } catch (_) {
       return const [];
     }

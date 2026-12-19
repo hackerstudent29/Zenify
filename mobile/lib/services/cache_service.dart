@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import '../views/player/bleed_artwork.dart';
 import 'api_service.dart';
 import 'artist_service.dart';
+import 'artwork_color_service.dart';
 import 'innertube_service.dart';
 import 'lyrics_service.dart';
 import 'stream_resolver_service.dart';
@@ -38,6 +39,7 @@ class CacheService {
     StreamResolverService.instance.clearCache();
     BleedArtworkService.instance.clearCache();
     await ArtistService.clearPersistedArtworkCache();
+    await ArtworkColorService.instance.clear();
     await LyricsService.instance.clearAllLyricsCache();
 
     await DefaultCacheManager().emptyCache();
@@ -59,4 +61,3 @@ class CacheService {
     }
   }
 }
-

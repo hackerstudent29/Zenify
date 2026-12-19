@@ -200,6 +200,14 @@ class PlayerState extends ChangeNotifier
   );
 
   final Map<String, Track?> _counterpartCache = {};
+  bool _background = false;
+  int? _deferredVideoLookup;
+
+  @override
+  void didHaveMemoryPressure() {
+    _counterpartCache.clear();
+    LyricsService.instance.trimMemory(keep: 1);
+  }
 
   /// Plug in a palette extractor (e.g. palette_generator) from the UI layer.
   Future<Color?> Function(Track track)? accentResolver;
@@ -427,6 +435,7 @@ class PlayerState extends ChangeNotifier
   // Studio FX Engine Connection
   StudioFxState? _fxState;
   QueueState? _queueState;
+  int _prefetchGen = 0;
 
   QueueState? get queueState => _queueState;
   StudioFxState? get fxState => _fxState;
@@ -491,6 +500,7 @@ class PlayerState extends ChangeNotifier
   /// Synchronously invalidates any prefetched/preloaded/armed crossfade for an
   /// outdated next song whenever upcoming queue entries change or are replaced.
   void _invalidateNextTransition({bool forceResetDue = true}) {
+    _prefetchGen++;
     _lastPrefetchedNextKey = '__none__';
     _hasPrefetchedNext = false;
     unawaited(_audioPlayer.setNext(null));
@@ -810,7 +820,7 @@ class PlayerState extends ChangeNotifier
     );
     _subs.add(
       _audioPlayer.onVideoTextureId.listen((tid) {
-        if (tid >= 0) {
+        if (!_background && tid >= 0) {
           videoTextureIdNotifier.value = tid;
         }
       }),
@@ -1740,7 +1750,7 @@ class PlayerState extends ChangeNotifier
     }
 
     if (mixToken != _mixToken) return;
-    if (seedNorm.isEmpty || seedNorm.startsWith('trk_')) return;
+    if (seedNorm.isEmpty) return;
 
     try {
       final activeNorm = activeSeed.id.replaceFirst('yt-', '').trim();
@@ -1836,7 +1846,15 @@ class PlayerState extends ChangeNotifier
           (_currentTrack!.id == activeSeed.id ||
               (activeNorm.isNotEmpty &&
                   _currentTrack!.id.replaceFirst('yt-', '').trim() ==
-                      activeNorm));
+                      activeNorm) ||
+              SmartQueueEngine.normalizeSignature(
+                    _currentTrack!.title,
+                    _currentTrack!.artist,
+                  ) ==
+                  SmartQueueEngine.normalizeSignature(
+                    activeSeed.title,
+                    activeSeed.artist,
+                  ));
       if (!stillSameSeed || fresh.isEmpty) return;
 
       // Replace upcoming queue strictly with the fresh Radio Mix tracks
@@ -2254,10 +2272,10 @@ class PlayerState extends ChangeNotifier
   }
 
   Future<void> _ensureVideoTexturePrepared([int? token]) async {
-    if (videoTextureIdNotifier.value != null) return;
+    if (_background || videoTextureIdNotifier.value != null) return;
     final tid = await _audioPlayer.getVideoTextureId();
     if (token != null && token != _playToken) return;
-    if (tid != null) {
+    if (!_background && !_disposed && tid != null && tid >= 0) {
       videoTextureIdNotifier.value = tid;
     }
   }
@@ -2793,6 +2811,7 @@ class PlayerState extends ChangeNotifier
     if (_isLocalDeviceTrack(nextTrack)) return;
 
     final token = _playToken;
+    final prefetchGen = _prefetchGen;
     if (!nextIsOffline &&
         (await ap.AudioPlayer.isMeteredConnection() ||
             SettingsState.audioBitrateCeiling(
@@ -2803,12 +2822,18 @@ class PlayerState extends ChangeNotifier
                   SettingsState.instance.wifiQuality,
                 ) !=
                 null)) {
-      if (token == _playToken && !_disposed) {
+      if (token == _playToken && prefetchGen == _prefetchGen && !_disposed) {
         unawaited(_audioPlayer.setNext(null));
       }
       return;
     }
-    if (token != _playToken || !_isPlaying || _disposed) return;
+    if (token != _playToken ||
+        prefetchGen != _prefetchGen ||
+        !_isPlaying ||
+        _disposed) {
+      return;
+    }
+    if (nextTrack?.id != _peekNext()?.id) return;
 
     final nextKey = nextTrack != null
         ? '${nextTrack.id}:${nextTrack.isVideo}'
@@ -2885,6 +2910,13 @@ class PlayerState extends ChangeNotifier
           (nextLocalCover != null && File(nextLocalCover).existsSync())
           ? 'file://$nextLocalCover'
           : nextTrack.coverUrl;
+      if (token != _playToken ||
+          prefetchGen != _prefetchGen ||
+          !_isPlaying ||
+          _disposed ||
+          nextTrack.id != _peekNext()?.id) {
+        return;
+      }
       if (isGapless && xfadeSec == 0) {
         unawaited(
           _audioPlayer.setNext(
@@ -3580,6 +3612,9 @@ class PlayerState extends ChangeNotifier
     final currentlyVideo =
         track.isVideo ||
         Track.detectIsVideo(track.title, track.album, coverUrl: track.coverUrl);
+    while (_counterpartCache.length > 48) {
+      _counterpartCache.remove(_counterpartCache.keys.first);
+    }
     final cacheKey = '${track.id}:${currentlyVideo ? 'v' : 'a'}';
 
     if (_counterpartCache.containsKey(cacheKey)) {
@@ -3610,6 +3645,12 @@ class PlayerState extends ChangeNotifier
     }
 
     try {
+      // Audio-only background playback does not need a video search. Keep
+      // audio lookups for video tracks because lyrics depend on them.
+      if (_background && !currentlyVideo) {
+        _deferredVideoLookup = token;
+        return;
+      }
       final matched = await InnerTubeService.instance.getCounterpartTrack(
         track,
       );
@@ -4234,13 +4275,22 @@ class PlayerState extends ChangeNotifier
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final isForeground =
-        state == AppLifecycleState.resumed ||
-        state == AppLifecycleState.inactive;
+    // Inactive is also emitted during lock-screen transitions and focus
+    // changes. Only restore visual resources when actually resumed.
+    if (state == AppLifecycleState.inactive) return;
+    final isForeground = state == AppLifecycleState.resumed;
+    if (_background == !isForeground) return;
+    _background = !isForeground;
     unawaited(_audioPlayer.setLifecycle(isForeground));
     if (!isForeground) {
-      unawaited(setVideoViewport(state: 'hidden'));
+      LyricsService.instance.trimMemory(keep: 2);
+      videoTextureIdNotifier.value = null;
     } else {
+      final track = _currentTrack;
+      if (track != null && _deferredVideoLookup == _playToken) {
+        unawaited(_resolveCounterpartForTrack(track, _playToken));
+      }
+      _deferredVideoLookup = null;
       if (_isPlaying) {
         unawaited(syncPositionNow());
       }
@@ -4253,8 +4303,11 @@ class PlayerState extends ChangeNotifier
   }
 
   Future<void> _restoreVideoSurfaceAndViewport() async {
+    if (_background || _disposed) return;
+    final token = _playToken;
     try {
       final tid = await _audioPlayer.getVideoTextureId();
+      if (_background || _disposed || token != _playToken) return;
       if (tid != null && tid >= 0) {
         videoTextureIdNotifier.value = tid;
       }

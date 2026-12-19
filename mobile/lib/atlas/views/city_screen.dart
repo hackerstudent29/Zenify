@@ -1,6 +1,8 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 
 import '../core/atlas_tokens.dart';
+import '../widgets/atlas_art.dart';
 import '../core/haptics.dart';
 import '../data/atlas_music_source.dart';
 import '../models/atlas_models.dart';
@@ -21,7 +23,9 @@ class _CityScreenState extends State<CityScreen> {
   @override
   void initState() {
     super.initState();
-    PassportStore.instance.stamp(widget.city.id);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) PassportStore.instance.stamp(widget.city.id);
+    });
     _playlist = AtlasMusicSource.instance.getCityPlaylist(widget.city);
   }
 
@@ -36,10 +40,13 @@ class _CityScreenState extends State<CityScreen> {
     final city = widget.city;
     return CupertinoPageScaffold(
       backgroundColor: AtlasColors.bg,
-      child: CustomScrollView(
+      child: Material(
+        type: MaterialType.transparency,
+        child: CustomScrollView(
         physics: const BouncingScrollPhysics(),
         slivers: [
           AtlasSliverNav(city.name),
+          AtlasBanner(city),
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
@@ -184,6 +191,7 @@ class _CityScreenState extends State<CityScreen> {
             child: SizedBox(height: 180 + MediaQuery.paddingOf(context).bottom),
           ),
         ],
+        ),
       ),
     );
   }

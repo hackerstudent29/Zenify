@@ -70,6 +70,11 @@ class LyricWord {
       return 0.0;
     }
 
+    // Keep the provider's intensity on eligible sustained notes. If absent,
+    // normalise the automatic ramp so a genuinely long note reaches its peak.
+    if (accent != null && accent!.isFinite) {
+      return accent!.clamp(.18, 1.0).toDouble();
+    }
     // Gradually increase emphasis for held notes.
     final durationStrength =
         ((durMs - threshold) / 1800.0)
@@ -78,7 +83,7 @@ class LyricWord {
 
     final intensity =
         .30 +
-        .55 * durationStrength +
+        .65 * durationStrength +
         (isLastWord ? .06 : 0.0) +
         (longWord ? .04 : 0.0);
 

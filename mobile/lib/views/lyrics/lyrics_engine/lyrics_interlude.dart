@@ -18,7 +18,7 @@ class _Dots extends StatelessWidget {
       child: ValueListenableBuilder<double>(
         valueListenable: clock,
         builder: (_, t, _) => CustomPaint(
-          size: const Size(74, 16),
+          size: const Size(46, 16),
           painter: _DotsPainter(t: t, start: start, end: end, reduced: reduce),
         ),
       ),
@@ -58,7 +58,7 @@ class _DotsPainter extends CustomPainter {
 
     final breath = reduced
         ? 1.0
-        : 0.94 + 0.095 * math.cos((age - 1.65) * 2.0 * math.pi / 4.67);
+        : 0.97 + 0.045 * math.cos((age - 1.65) * 2.0 * math.pi / 4.67);
     final lastBloom = reduced
         ? 0.0
         : _smoothUnit((t - thirdFull + 0.48) / 0.62);
@@ -96,20 +96,20 @@ class _DotsPainter extends CustomPainter {
       final wave = reduced
           ? 0.0
           : math.sin(age * 2.0 * math.pi / 1.6 - i * 0.9) *
-              em * 0.05 * exit * enter;
+              em * 0.025 * exit * enter;
 
       final pos = centre.translate(
-        (i - 1) * em * 0.62 * groupScale * converge,
+        (i - 1) * em * 0.51 * groupScale * converge,
         wave,
       );
-      final radius = em * 0.195 * groupScale * pop.clamp(0.0, 1.3);
+      final radius = em * 0.15 * groupScale * pop.clamp(0.0, 1.3);
 
       if (q > 0.15 && !reduced) {
         canvas.drawCircle(
           pos,
           radius * 1.45,
           Paint()
-            ..color = Color.fromRGBO(255, 255, 255, alpha * 0.26 * q)
+            ..color = Color.fromRGBO(255, 255, 255, alpha * 0.20 * q)
             ..maskFilter = MaskFilter.blur(BlurStyle.normal, em * 0.12),
         );
       }

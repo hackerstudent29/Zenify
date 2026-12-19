@@ -195,7 +195,7 @@ Future<void> showRegionPickerSheet(BuildContext context, {Offset? anchor}) async
     context: context,
     compact: true,
     anchor: anchor,
-    autoFloating: false,
+    autoFloating: true,
     title: 'Music Region',
     subtitle: 'Sets charts, new releases and regional discovery.',
     items: [

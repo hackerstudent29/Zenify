@@ -46,7 +46,7 @@ class RolePill extends StatelessWidget {
 // ═══════════════════════════ Member sheet ═══════════════════════════
 
 Future<void> showMemberSheet(BuildContext context, TogetherMember m) {
-  return AppleSheet.show<void>(context,initial:.75,builder:(ctx,sc)=>_MemberBody(member:m));
+  return ZenMenuRoute.dropdown<void>(context:context,builder:(_)=>_MemberBody(member:m));
 }
 
 class _MemberBody extends StatelessWidget {
@@ -66,19 +66,7 @@ class _MemberBody extends StatelessWidget {
   }
 
   Future<bool> _confirm(BuildContext context, String title, String msg, String action) async {
-    final r = await showCupertinoDialog<bool>(
-      context: context,
-      useRootNavigator: true,
-      builder: (ctx) => CupertinoAlertDialog(
-        title: Text(title),
-        content: Text(msg),
-        actions: [
-          CupertinoDialogAction(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          CupertinoDialogAction(isDestructiveAction: true, onPressed: () => Navigator.pop(ctx, true), child: Text(action)),
-        ],
-      ),
-    );
-    return r ?? false;
+    return ZenDropdown.showConfirmSheet(context:context,title:title,message:msg,confirmLabel:action);
   }
 
   @override
@@ -102,19 +90,14 @@ class _MemberBody extends StatelessWidget {
       }
     }
 
-    return ListView(shrinkWrap: true, padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 24), children: [
-      SheetHeader(title:isMe?'${m.username} (You)':m.username,subtitle:role.label,leading:Avatar(name:m.username,size:56),onClose:()=>Navigator.pop(context)),
-      GroupedSection(children: [
-        AppleRow(title: 'Connection', trailing: Text(m.lastPing > 0 ? 'Online · ${m.lastPing} ms' : 'Offline', style: AT.subhead)),
-        AppleRow(title: 'Role', trailing: Text(role.label, style: AT.subhead)),
-      ]),
-      if (canRoles || canKick)
-        GroupedSection(title: 'Manage', children: [
+    return ZenDropdown.actionList(
+      title: isMe ? '${m.username} (You)' : m.username,
+      subtitle: "${role.label} · ${m.lastPing > 0 ? 'Online' : 'Offline'}",
+      groups: [[
           if (canRoles)
-            AppleRow(
-              leading: const IconTile(CupertinoIcons.arrow_up_arrow_down, size: 28),
+            ZenDropdownItem(
+              icon: CupertinoIcons.arrow_up_arrow_down,
               title: 'Change role',
-              chevron: true,
               onTap: () async {
                 final opts = _assignable(t);
                 if (opts.isEmpty) {
@@ -124,7 +107,7 @@ class _MemberBody extends StatelessWidget {
                 RoomRole? r;
                 await ZenDropdown.show<void>(
                   context: context,
-                  title: 'Role for ${m.username}',
+                  title: 'Role', subtitle: m.username,
                   compact: true,
                   items: [
                     for (final o in opts)
@@ -140,11 +123,10 @@ class _MemberBody extends StatelessWidget {
               },
             ),
           if (t.isHost && !isMe)
-            AppleRow(
-              leading: const IconTile(CupertinoIcons.star_fill, size: 28, color: AT.amber),
+            ZenDropdownItem(
+              icon: CupertinoIcons.star_fill,
               title: 'Make host',
               subtitle: 'You become a co-host',
-              chevron: true,
               onTap: () async {
                 if (await _confirm(context, 'Transfer ownership?', '${m.username} becomes the host. You keep a co-host role.', 'Transfer')) {
                   await run(() => t.transferOwnership(m.userId), 'Could not transfer ownership.');
@@ -153,10 +135,10 @@ class _MemberBody extends StatelessWidget {
               },
             ),
           if (canKick)
-            AppleRow(
-              leading: const IconTile(CupertinoIcons.person_badge_minus, size: 28, color: AT.red),
+            ZenDropdownItem(
+              icon: CupertinoIcons.person_badge_minus,
               title: 'Remove from room',
-              destructive: true,
+              isDestructive: true,
               onTap: () async {
                 if (await _confirm(context, 'Remove ${m.username}?', 'They can rejoin with the code unless you block them.', 'Remove')) {
                   await run(() => t.removeMember(m.userId), 'Could not remove member.');
@@ -165,10 +147,10 @@ class _MemberBody extends StatelessWidget {
               },
             ),
           if (canKick)
-            AppleRow(
-              leading: const IconTile(CupertinoIcons.nosign, size: 28, color: AT.red),
+            ZenDropdownItem(
+              icon: CupertinoIcons.nosign,
               title: 'Block',
-              destructive: true,
+              isDestructive: true,
               onTap: () async {
                 if (await _confirm(context, 'Block ${m.username}?', 'They cannot rejoin this room.', 'Block')) {
                   await run(() => t.blockMember(m.userId), 'Could not block member.');
@@ -176,36 +158,30 @@ class _MemberBody extends StatelessWidget {
                 }
               },
             ),
-        ]),
-    ]);
+      ]],
+    );
   }
 }
 
 // ═══════════════════════════ Room menu ═══════════════════════════
 
 Future<void> showRoomMenu(BuildContext context) {
-  return ZenMenuRoute.show<void>(context: context, autoFloating: false,
-    maxHeightFraction: .78, width: 340, builder: (ctx) => SizedBox(
-      height: MediaQuery.sizeOf(ctx).height * .72, child: const _MenuBody()));
+  return ZenMenuRoute.dropdown<void>(context:context,builder:(_)=>const _MenuBody());
 }
 
-class _MenuBody extends StatelessWidget {
+class _MenuBody extends StatefulWidget {
   const _MenuBody();
+  @override
+  State<_MenuBody> createState()=>_MenuBodyState();
+}
+class _MenuBodyState extends State<_MenuBody> {
+  bool _share=true;
+  bool _saving=false;
 
   Future<void> _leave(BuildContext context, TogetherService t) async {
     final host = t.isHost;
-    final ok = await showCupertinoDialog<bool>(
-      context: context,
-      useRootNavigator: true,
-      builder: (ctx) => CupertinoAlertDialog(
-        title: const Text('Leave room?'),
-        content: Text(host ? 'The room keeps playing for everyone else. Host will pass to the next eligible person.' : 'You will stop listening. The room continues without you.'),
-        actions: [
-          CupertinoDialogAction(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          CupertinoDialogAction(isDestructiveAction: true, onPressed: () => Navigator.pop(ctx, true), child: const Text('Leave')),
-        ],
-      ),
-    );
+    final ok = await ZenDropdown.showConfirmSheet(context:context,title:'Leave Room?',
+      message:host?'The room keeps playing. Host passes to the next eligible person.':'The room continues without you.', confirmLabel:'Leave');
     if (ok == true) {
       if (context.mounted) Navigator.pop(context);
       await t.leaveRoom();
@@ -213,18 +189,8 @@ class _MenuBody extends StatelessWidget {
   }
 
   Future<void> _close(BuildContext context, TogetherService t) async {
-    final ok = await showCupertinoDialog<bool>(
-      context: context,
-      useRootNavigator: true,
-      builder: (ctx) => CupertinoAlertDialog(
-        title: const Text('Close room for everyone?'),
-        content: const Text('The session ends now for all ${''}participants. This cannot be undone.'),
-        actions: [
-          CupertinoDialogAction(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          CupertinoDialogAction(isDestructiveAction: true, onPressed: () => Navigator.pop(ctx, true), child: const Text('Close Room')),
-        ],
-      ),
-    );
+    final ok = await ZenDropdown.showConfirmSheet(context:context,title:'Close Room?',
+      message:'The session ends now for everyone. This cannot be undone.',confirmLabel:'Close Room');
     if (ok != true) return;
     final done = await t.closeRoom();
     if (!context.mounted) return;
@@ -242,91 +208,48 @@ class _MenuBody extends StatelessWidget {
     final cfg = t.roomConfig;
     final ends = t.roomEndsAt;
 
-    return Column(children: [
-      SheetHeader(title: cfg?.name.isNotEmpty == true ? cfg!.name : 'Room', onClose: () => Navigator.pop(context)),
-      Expanded(
-        child: ListView(padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 24), children: [
-          // Invite
-          GroupedSection(title: 'Invite', children: [
-            AppleRow(
-              title: t.roomCode,
-              subtitle: 'Room code',
-              leading: const IconTile(CupertinoIcons.number, size: 30),
-              trailing: const Icon(CupertinoIcons.doc_on_doc, size: 18, color: AT.label2),
-              onTap: t.can(RoomPermission.invite)
-                  ? () {
-                      Clipboard.setData(ClipboardData(text: t.roomCode));
-                      appleToast(context, 'Code copied', icon: CupertinoIcons.checkmark_circle_fill);
-                    }
-                  : null,
-            ),
-            AppleRow(
-              leading: const IconTile(CupertinoIcons.qrcode, size: 30, color: AT.blue),
-              title: 'QR, links & waiting room',
-              trailing: t.joinRequests.isEmpty ? null : _Badge(t.joinRequests.length),
-              chevron: true,
-              onTap: () => showInvitationSheet(context),
-            ),
-            if (ends != null) AppleRow(leading: const IconTile(CupertinoIcons.timer, size: 30, color: AT.blue), title: 'Ends', trailing: Text(_endsLabel(ends), style: AT.subhead)),
-          ]),
-
-          GroupedSection(title: 'Listen', children: [
-            AppleRow(leading: const IconTile(CupertinoIcons.bookmark_fill, size: 30, color: AT.amber), title: 'Moments', chevron: true, onTap: () => showBookmarksSheet(context, momentActionsFor(context))),
-            AppleRow(leading: const IconTile(CupertinoIcons.heart_fill, size: 30), title: 'Reaction timeline', chevron: true, onTap: () => showReactionTimelineSheet(context, momentActionsFor(context))),
-            AppleRow(leading: const IconTile(CupertinoIcons.music_note_list, size: 30, color: AT.blue), title: 'Song requests', trailing: t.pendingRequestCount == 0 ? null : _Badge(t.pendingRequestCount), chevron: true, onTap: () => showRequestsSheet(context)),
-            AppleRow(leading: const IconTile(CupertinoIcons.sparkles, size: 30, color: AT.accent), title: 'Discover', chevron: true, onTap: () => showRecommendationsSheet(context)),
-          ]),
-
-          GroupedSection(title: 'Room', children: [
-            AppleRow(leading: const IconTile(CupertinoIcons.list_bullet_indent, size: 30, color: AT.surfaceHi), title: 'Activity', chevron: true, onTap: () => showActivitySheet(context)),
-            AppleRow(leading: const IconTile(CupertinoIcons.chart_pie_fill, size: 30, color: AT.blue), title: 'Room stats', chevron: true, onTap: () => showRoomStatsSheet(context)),
-            AppleRow(leading: const IconTile(CupertinoIcons.paintbrush_fill, size: 30, color: AT.accent), title: 'Theme', chevron: true, onTap: () => showThemeSheet(context)),
-            AppleRow(
-              leading: const IconTile(CupertinoIcons.tv, size: 30, color: AT.blue),
-              title: 'Party display',
-              subtitle: 'Read-only screen for big displays',
-              chevron: true,
-              onTap: () => Navigator.of(context).push(
-                CupertinoPageRoute<void>(builder: (_) => const _PartyDisplayScreen()),
-              ),
-            ),
-            AppleRow(leading: const IconTile(CupertinoIcons.slider_horizontal_3, size: 30, color: AT.amber), title: 'DJ controls', chevron: true, onTap: () => showDjSettingsSheet(context)),
-            if (cfg != null)
-              AppleRow(
-                leading: const IconTile(CupertinoIcons.lock_shield_fill, size: 30, color: AT.amber),
-                title: t.isHost ? 'Permissions' : 'Roles & permissions',
-                chevron: true,
-                onTap: () => AppleSheet.show<void>(context, initial: 0.8, builder: (ctx, sc) => _PermissionsBody(scroll: sc)),
-              ),
-          ]),
-
-          GroupedSection(title: 'You', children: [
-            AppleRow(leading: const IconTile(CupertinoIcons.chart_bar_fill, size: 30, color: AT.blue), title: 'Room Together Insights', chevron: true, onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const RoomInsightsScreen()))),
-            AppleRow(leading: const IconTile(CupertinoIcons.rosette, size: 30, color: AT.amber), title: 'Achievements', chevron: true, onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const AchievementsScreen()))),
-            const _ActivityPrivacyRow(),
-          ]),
-
-          GroupedSection(title:'Connection & safety',children:[
-            AppleSwitchRow(
-              title: 'Quiet mode',
-              subtitle: 'Hide reaction animations and suppress non-essential alerts',
-              value: t.quietReactions,
-              onChanged: t.setQuietReactions,
-            ),
-            AppleRow(
-              leading: IconTile(
-                CupertinoIcons.wifi,
-                size: 30,
-                color: t.syncHealth == SyncHealth.connected
-                    ? AT.green
-                    : t.syncHealth == SyncHealth.disconnected
-                        ? AT.amber
-                        : AT.blue,
-              ),
-              title: 'Connection details',
-              subtitle: t.pingMs > 0 ? '${t.syncHealth.name} · ${t.pingMs} ms' : t.syncHealth.name,
-              chevron: true,
-              onTap: () => AppleSheet.show<void>(
+    return ZenDropdown.actionList(
+      title: cfg?.name.isNotEmpty == true ? cfg!.name : 'Room',
+      subtitle: [t.myRole.label, if(ends!=null)'Ends ${_endsLabel(ends)}'].join(' · '),
+      groups:[
+        [
+          ZenDropdownItem(title:t.roomCode,subtitle:'Room code',icon:CupertinoIcons.doc_on_doc,
+            onTap: t.can(RoomPermission.invite) ? () {
+              Clipboard.setData(ClipboardData(text:t.roomCode));
+              appleToast(context,'Code copied',icon:CupertinoIcons.checkmark_circle_fill);
+            }:null),
+          ZenDropdownItem(title:'Invite People',icon:CupertinoIcons.qrcode,
+            subtitle:t.joinRequests.isEmpty?'QR, links & waiting room':'${t.joinRequests.length} waiting',
+            onTap:()=>showInvitationSheet(context)),
+        ],
+        [
+          ZenDropdownItem(title:'Moments',icon:CupertinoIcons.bookmark,onTap:()=>showBookmarksSheet(context,momentActionsFor(context))),
+          ZenDropdownItem(title:'Reaction Timeline',icon:CupertinoIcons.heart,onTap:()=>showReactionTimelineSheet(context,momentActionsFor(context))),
+          ZenDropdownItem(title:'Song Requests',icon:CupertinoIcons.music_note_list,subtitle:t.pendingRequestCount==0?null:'${t.pendingRequestCount} pending',onTap:()=>showRequestsSheet(context)),
+          ZenDropdownItem(title:'Discover',icon:CupertinoIcons.sparkles,onTap:()=>showRecommendationsSheet(context)),
+        ],
+        [
+          ZenDropdownItem(title:'Activity',icon:CupertinoIcons.list_bullet,onTap:()=>showActivitySheet(context)),
+          ZenDropdownItem(title:'Room Stats',icon:CupertinoIcons.chart_pie,onTap:()=>showRoomStatsSheet(context)),
+          ZenDropdownItem(title:'Theme',icon:CupertinoIcons.paintbrush,onTap:()=>showThemeSheet(context)),
+          ZenDropdownItem(title:'Party Display',icon:CupertinoIcons.tv,onTap:()=>Navigator.of(context).push(CupertinoPageRoute<void>(builder:(_)=>const _PartyDisplayScreen()))),
+          ZenDropdownItem(title:'DJ Controls',icon:CupertinoIcons.slider_horizontal_3,onTap:()=>showDjSettingsSheet(context)),
+          if(cfg!=null) ZenDropdownItem(title:t.isHost?'Permissions':'Roles & Permissions',icon:CupertinoIcons.lock_shield,onTap:()=>AppleSheet.show<void>(context,initial:.8,builder:(ctx,sc)=>_PermissionsBody(scroll:sc))),
+        ],
+        [
+          ZenDropdownItem(title:'Room Insights',icon:CupertinoIcons.chart_bar,onTap:()=>Navigator.of(context).push(CupertinoPageRoute<void>(builder:(_)=>const RoomInsightsScreen()))),
+          ZenDropdownItem(title:'Achievements',icon:CupertinoIcons.rosette,onTap:()=>Navigator.of(context).push(CupertinoPageRoute<void>(builder:(_)=>const AchievementsScreen()))),
+          ZenDropdownItem(title:'Share Activity',icon:CupertinoIcons.eye,isSelected:_share,subtitle:'Share your status and position',enabled:!_saving,onTap:() async {
+            setState((){_saving=true;_share=!_share;});
+            try {
+              final ok=await t.setActivityVisibility(_share);
+              if(!ok && mounted){setState(()=>_share=!_share);if(context.mounted)appleToast(context,'Could not update privacy.');}
+            }finally{if(mounted)setState(()=>_saving=false);}
+          }),
+          ZenDropdownItem(title:'Quiet Mode',icon:CupertinoIcons.bell_slash,isSelected:t.quietReactions,onTap:()=>t.setQuietReactions(!t.quietReactions)),
+          ZenDropdownItem(title:'Connection Details',icon:CupertinoIcons.wifi,
+            subtitle:[t.syncHealth.name, if(t.pingMs>0)'${t.pingMs} ms', t.leaveSync?'Detached':'In sync'].join(' · '),
+            onTap: () => AppleSheet.show<void>(
                 context,
                 initial: .58,
                 builder: (ctx, sc) => Consumer<TogetherService>(
@@ -386,23 +309,13 @@ class _MenuBody extends StatelessWidget {
                 ),
               ),
             ),
-            if(t.can(RoomPermission.manageRoles))AppleRow(title:'Blocked members',chevron:true,onTap:()=>AppleSheet.show<void>(context,initial:.65,builder:(ctx,sc)=>_BlockedMembers(scroll:sc))),
-          ]),
-          // Diagnostics (existing capability preserved)
-          GroupedSection(title: 'Diagnostics', children: [
-            AppleRow(title: 'Sync', trailing: Text(t.syncHealth.name, style: AT.subhead)),
-            AppleRow(title: 'Latency', trailing: Text(t.pingMs > 0 ? '${t.pingMs} ms' : '—', style: AT.subhead)),
-            AppleRow(title: 'Playback', trailing: Text(t.leaveSync ? 'Detached' : 'In sync', style: AT.subhead)),
-            AppleRow(title: 'Your role', trailing: Text(t.myRole.label, style: AT.subhead)),
-          ]),
-
-          GroupedSection(title: 'Session', footer: t.isHost ? 'Leave keeps the room alive. Close ends it for everyone.' : null, children: [
-            AppleRow(leading: const IconTile(CupertinoIcons.square_arrow_left, size: 30, color: AT.surfaceHi), title: 'Leave Room', onTap: () => _leave(context, t)),
-            if (t.isHost) AppleRow(leading: const IconTile(CupertinoIcons.xmark_octagon_fill, size: 30, color: AT.red), title: 'Close Room', destructive: true, onTap: () => _close(context, t)),
-          ]),
-        ]),
-      ),
-    ]);
+          if(t.can(RoomPermission.manageRoles)) ZenDropdownItem(title:'Blocked Members',icon:CupertinoIcons.nosign,onTap:()=>AppleSheet.show<void>(context,initial:.65,builder:(ctx,sc)=>_BlockedMembers(scroll:sc))),
+        ],
+        [
+          ZenDropdownItem(title:'Leave Room',icon:CupertinoIcons.square_arrow_left,onTap:()=>_leave(context,t)),
+          if(t.isHost)ZenDropdownItem(title:'Close Room',isDestructive:true,icon:CupertinoIcons.xmark_octagon,onTap:()=>_close(context,t)),
+        ]
+      ]);
   }
 
   String _endsLabel(DateTime d) {
@@ -448,41 +361,6 @@ class _PermissionsBodyState extends State<_PermissionsBody> {
       ),
     ]);
   }
-}
-
-class _Badge extends StatelessWidget {
-  const _Badge(this.n);
-  final int n;
-  @override
-  Widget build(BuildContext context) => Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), decoration: const ShapeDecoration(color: AT.accent, shape: StadiumBorder()), child: Text('$n', style: AT.micro.copyWith(color: Colors.white)));
-}
-
-/// Lets a member hide what they are listening to from others in the room (server enforces).
-class _ActivityPrivacyRow extends StatefulWidget {
-  const _ActivityPrivacyRow();
-  @override
-  State<_ActivityPrivacyRow> createState() => _ActivityPrivacyRowState();
-}
-
-class _ActivityPrivacyRowState extends State<_ActivityPrivacyRow> {
-  bool _share = true;
-  @override
-  Widget build(BuildContext context) => AppleSwitchRow(
-        leading: const IconTile(CupertinoIcons.eye_fill, size: 30, color: AT.green),
-        title: 'Share my listening activity',
-        subtitle: 'Others see your status and position',
-        value: _share,
-        onChanged: (v) async {
-          setState(() => _share = v);
-          final ok = await context.read<TogetherService>().setActivityVisibility(v);
-          if (!ok && mounted) {
-            setState(() => _share = !v);
-            if (context.mounted) {
-              appleToast(context, 'Could not update privacy.');
-            }
-          }
-        },
-      );
 }
 
 class _BlockedMembers extends StatefulWidget{

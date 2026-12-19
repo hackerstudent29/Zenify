@@ -6,11 +6,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
+import 'services/artwork_color_service.dart';
+import 'services/artwork_memory.dart';
 import 'data/datasources/catalog_datasource.dart';
 import 'design_system/zen.dart';
 import 'design_system/widgets/adaptive_menu_backdrop.dart';
+import 'design_system/widgets/zen_menu_route.dart';
 import 'services/download_service.dart';
 import 'services/player_state.dart';
+import 'services/performance_probe.dart';
 import 'services/queue_state.dart';
 import 'services/smart_queue_engine.dart';
 import 'services/together_service.dart';
@@ -57,20 +61,22 @@ Future<void> _pruneStaleTempFiles() async {
 }
 
 void main() async {
+  final launch = PerformanceProbe.enabled ? (Stopwatch()..start()) : null;
   WidgetsFlutterBinding.ensureInitialized();
+  if (launch != null) PerformanceProbe.start(launch);
 
-  // Cap in-memory image cache to 35MB & 80 images for ultra-lean memory & storage footprint
-  PaintingBinding.instance.imageCache.maximumSize = 80;
-  PaintingBinding.instance.imageCache.maximumSizeBytes = 35 * 1024 * 1024;
+  ArtworkMemory.instance.install();
+  unawaited(ArtworkColorService.instance.init());
 
   await runCacheMigration();
-  unawaited(_pruneStaleTempFiles());
   await CountryService.instance.init();
   await UserPreferencesService.instance.init();
-  await ListeningHistoryService.instance.init();
+  await Future.wait<void>([
+    ListeningHistoryService.instance.init(),
+    ArtistService.instance.init(),
+  ]);
   await SettingsState.instance.initialize();
   await ListeningTrackerService.instance.initialize();
-  await ArtistService.instance.init();
   final authState = AuthState();
   await authState.ensureLoaded();
   await SuggestLessService.instance.init(
@@ -102,7 +108,6 @@ void main() async {
   unawaited(DownloadService.instance.init());
   AtlasMusicSource.instance = ZenifyAtlasSource(playerState);
   unawaited(SystemNotificationService.instance.initialize());
-  unawaited(StoryImageRenderer.cleanupOldTempStoryFiles());
 
   // Initialize background media notifications and lock screen controls
   try {
@@ -115,21 +120,25 @@ void main() async {
 
   // Edge-to-edge, transparent system bars with light icons (Apple dark look).
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
-    statusBarBrightness: Brightness.dark,
-    systemNavigationBarColor: Colors.transparent,
-    systemNavigationBarDividerColor: Colors.transparent,
-    systemNavigationBarIconBrightness: Brightness.light,
-  ));
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      statusBarBrightness: Brightness.dark,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarDividerColor: Colors.transparent,
+      systemNavigationBarIconBrightness: Brightness.light,
+    ),
+  );
   SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
 
-  final bool enableDevicePreview = kIsWeb &&
-      !Uri.base.queryParameters.containsKey('raw');
+  final bool enableDevicePreview =
+      kIsWeb && !Uri.base.queryParameters.containsKey('raw');
 
   WidgetsBinding.instance.addPostFrameCallback((_) {
     playerState.prewarm();
+    unawaited(_pruneStaleTempFiles());
+    unawaited(StoryImageRenderer.cleanupOldTempStoryFiles());
   });
 
   runApp(
@@ -192,8 +201,12 @@ class ZenifyMobileApp extends StatelessWidget {
         ChangeNotifierProvider<QueueState>.value(value: queue),
         ChangeNotifierProvider<TogetherService>.value(value: together),
         ChangeNotifierProvider<AuthState>.value(value: auth),
-        ChangeNotifierProvider<SettingsState>.value(value: SettingsState.instance),
-        ChangeNotifierProvider<IslandNotifier>.value(value: IslandNotifier.instance),
+        ChangeNotifierProvider<SettingsState>.value(
+          value: SettingsState.instance,
+        ),
+        ChangeNotifierProvider<IslandNotifier>.value(
+          value: IslandNotifier.instance,
+        ),
       ],
       child: MaterialApp(
         title: 'Zenify',
@@ -209,7 +222,7 @@ class ZenifyMobileApp extends StatelessWidget {
             behavior: const ZenScrollBehavior(),
             child: RepaintBoundary(
               key: AdaptiveMenuBackdrop.sceneKey,
-              child: app,
+              child: ZenMenuRoute.trackTaps(app),
             ),
           );
         },
@@ -247,9 +260,7 @@ class _AppEntranceState extends State<_AppEntrance> {
   @override
   Widget build(BuildContext context) {
     if (!_splashDone) {
-      return ZenifySplashScreen(
-        onFinished: _onSplashFinished,
-      );
+      return ZenifySplashScreen(onFinished: _onSplashFinished);
     }
 
     if (_showWelcomeGate) {
@@ -258,10 +269,8 @@ class _AppEntranceState extends State<_AppEntrance> {
         tween: Tween(begin: 0, end: 1),
         duration: const Duration(milliseconds: 520),
         curve: Curves.easeOutCubic,
-        builder: (context, t, child) => Opacity(
-          opacity: t.clamp(0.0, 1.0),
-          child: child,
-        ),
+        builder: (context, t, child) =>
+            Opacity(opacity: t.clamp(0.0, 1.0), child: child),
         child: WelcomeScreen(
           onFinished: () {
             if (mounted) setState(() => _showWelcomeGate = false);

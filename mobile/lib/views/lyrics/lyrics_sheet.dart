@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data' show Float32List, Int32List;
 import 'dart:ui' as ui;
 import 'dart:ui'
     show FontFeature, FontVariation, ImageFilter, TextBox, PathFillType;
@@ -10,7 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart'
-    show RenderAbstractViewport, RenderProxyBox, ScrollDirection;
+    show RenderAbstractViewport, RenderProxyBox, RenderTransform, PipelineOwner;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -18,10 +19,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../design_system/tokens/app_colors.dart';
 import '../../design_system/widgets/zen_dropdown.dart';
-import '../../features/story_sharing/story_sharing.dart';
 import '../../models/track.dart';
 import '../../services/crossfade_controller.dart';
-import '../../services/lyrics_service.dart';
 import '../../services/lyrics_sync_service.dart';
 import '../../services/player_state.dart';
 
@@ -410,24 +409,6 @@ class _LyricsSheetState extends State<LyricsSheet> {
         );
         final lines = extracted.lines;
 
-        void openShareLyrics() {
-          final t = track ?? player.currentTrack;
-          if (t == null) return;
-          final lyricsRes = hasLyrics
-              ? LyricsResult(
-                  lines: rawLines,
-                  synced: isSynced,
-                  source: 'current',
-                )
-              : null;
-          Navigator.of(context).push(
-            CupertinoPageRoute(
-              builder: (_) =>
-                  LyricsSelectionScreen(track: t, lyrics: lyricsRes),
-            ),
-          );
-        }
-
         final isDuetTrack =
             track != null &&
             (track.artists.length >= 2 ||
@@ -465,7 +446,6 @@ class _LyricsSheetState extends State<LyricsSheet> {
           isSynced: isSynced,
           onImmersiveChanged: widget.onImmersiveChanged,
           immersiveListenable: widget.immersiveListenable,
-          onShareLyrics: openShareLyrics,
           open: widget.open,
           trackId: track?.id,
           initialLang: _langForTrack(track?.id),
@@ -547,7 +527,7 @@ class _LyricsViewState extends State<LyricsView>
   static const _step = kLyricsSyncStepMs;
   static const _maxOffset = kLyricsSyncMaxOffsetMs;
 
-  final _scroll = ScrollController();
+  final _scroll = _LyricScrollController();
   final _clock = ValueNotifier<double>(0);
   late final Ticker _ticker = createTicker(_onFrame);
 
@@ -575,23 +555,30 @@ class _LyricsViewState extends State<LyricsView>
   int _followEpoch = 0;
   double? _drivenTarget;
   double? _driftStart;
-  double _driftDurationMs = 600.0;
+  double _driftDurationMs = 772.0;
+  _TravelCurve _motionCurve = const _TravelCurve();
+  int? _driftAnchor;
+  double? _phaseAtPixels;
+  double _phaseTime = 0.0;
+  final Map<int, double> _carriedOffsets = {};
+  final Map<int, int> _groupOrder = {};
+  final List<double> _events = [];
+  double _lastTick = double.negativeInfinity;
+  double _nextEvent = double.negativeInfinity;
+  bool _canCoast = false;
+  final _motionRevision = ValueNotifier<int>(0);
+  late final Listenable _rowMotion = Listenable.merge([_scroll, _motionRevision]);
+  bool _layoutFollowPending = false;
   int? _tappedIndex;
   double? _pendingSeekSec;
+  bool _dispatchingSeek = false;
   Timer? _seekTimeout;
-  Timer? _tapFollowTimer;
-  bool _holdTapFollow = false;
 
   void _clearPendingSeek({bool clearTap = false}) {
     _seekTimeout?.cancel();
     _seekTimeout = null;
     _pendingSeekSec = null;
-    if (clearTap) {
-      _tapFollowTimer?.cancel();
-      _tapFollowTimer = null;
-      _holdTapFollow = false;
-      _tappedIndex = null;
-    }
+    if (clearTap) _tappedIndex = null;
   }
 
   Timer? _layoutFollowTimer;
@@ -760,9 +747,9 @@ class _LyricsViewState extends State<LyricsView>
     _revealCtl.dispose();
     _resume?.cancel();
     _layoutFollowTimer?.cancel();
-    _tapFollowTimer?.cancel();
     _idle?.cancel();
     _scroll.dispose();
+    _motionRevision.dispose();
     _clock.dispose();
     super.dispose();
   }
@@ -809,6 +796,13 @@ class _LyricsViewState extends State<LyricsView>
 
   void _rebuildItems() {
     _driftStart = null;
+    _driftAnchor = null;
+    _phaseAtPixels = null;
+    _groupOrder.clear();
+    _events.clear();
+    _canCoast = false;
+    _carriedOffsets.clear();
+    _layoutFollowPending = false;
     _clusterEnds.clear();
     _clusterStarts.clear();
     _active = -1;
@@ -1151,10 +1145,41 @@ class _LyricsViewState extends State<LyricsView>
     for (var i = 0; i < _items.length; i++) {
       final a = _anchorFor(i);
       final item = _items[i];
+      _groupOrder.putIfAbsent(a, () => _groupOrder.length);
       _clusterStarts[a] = math.min(_clusterStarts[a] ?? item.start, item.start);
       _clusterEnds[a] = math.max(_clusterEnds[a] ?? item.end, item.end);
     }
+    // Index all discrete changes. Every frame still updates the painter
+    // clock, but the UI only scans lyrics when crossing an event boundary.
+    for (var i = 0; i < _items.length; i++) {
+      final row = _items[i];
+      final group = _anchorFor(i);
+      final first = _clusterStarts[group] ?? row.start;
+      final last = _clusterEnds[group] ?? row.end;
+      _events.addAll([
+        row.start, row.end, row.end + _graceFor(row),
+        first - _kScrollLead, last - .24, first, last,
+        if (row.backing) math.min(first - .22, row.start - .28),
+        if (row.backing) math.max(last, row.end) + .12,
+      ]);
+    }
+    _events.sort();
     _computeDists();
+  }
+
+  double _graceFor(_Item row) => row.backing ? .12 : .17;
+
+  double _eventAfter(double time) {
+    var low = 0, high = _events.length;
+    while (low < high) {
+      final mid = (low + high) ~/ 2;
+      if (_events[mid] <= time) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    return low < _events.length ? _events[low] : double.infinity;
   }
 
   // ----- smooth clock (PlaybackClock interpolation) -----
@@ -1225,16 +1250,21 @@ class _LyricsViewState extends State<LyricsView>
     // Do not let those samples pull the pressed lyric back down the screen.
     final requested = _pendingSeekSec;
     if (requested != null) {
+      // PlayerState.seek publishes its target synchronously, before native
+      // playback moves. Keep guarding against the previous tap's samples.
+      if (_dispatchingSeek) return;
       final predicted = _raw();
-      if (pos < requested - .50 || (pos - predicted).abs() > .85) return;
+      if (pos < requested - .025 || pos > predicted + .45 ||
+          pos < predicted - .85) return;
       _clearPendingSeek();
-      _syncClockSample(pos, advancing: widget.isPlaying, discontinuity: true);
-      _publish(pos);
+      final confirmed = math.max(requested, pos);
+      _syncClockSample(confirmed, advancing: _ticker.isActive);
+      _publish(_raw());
       return;
     }
     if (_ticker.isActive) {
       final discontinuity = (pos - _raw()).abs() > 1.8;
-      if (discontinuity && !_holdTapFollow && _tappedIndex == null) {
+      if (discontinuity && _tappedIndex == null) {
         _snapNextFollow = true;
         _resume?.cancel();
         _manual = false;
@@ -1243,7 +1273,6 @@ class _LyricsViewState extends State<LyricsView>
       if (discontinuity) _publish(pos);
     } else {
       if ((pos - _raw()).abs() > 1.8 &&
-          !_holdTapFollow &&
           _tappedIndex == null) {
         _snapNextFollow = true;
         _resume?.cancel();
@@ -1352,7 +1381,7 @@ class _LyricsViewState extends State<LyricsView>
         previous < _items.length &&
         !_items[previous].interlude) {
       final prevEnd = _clusterEnds[previous] ?? _items[previous].end;
-      if (eff < prevEnd - 0.08) {
+      if (eff < prevEnd - 0.24) {
         return previous;
       }
     }
@@ -1363,9 +1392,10 @@ class _LyricsViewState extends State<LyricsView>
       return current;
     }
 
-    // Never scroll the active phrase up before it finishes filling.
+    // Begin the gentle acceleration near the previous phrase's ending,
+    // without changing vocal illumination or moving an unfinished ad-lib.
     final finished = _clusterEnds[anchor] ?? _items[anchor].end;
-    if (eff < finished) {
+    if (eff < finished - .24) {
       return anchor;
     }
 
@@ -1383,10 +1413,8 @@ class _LyricsViewState extends State<LyricsView>
 
       final nextStart = _clusterStarts[next] ?? item.start;
 
-      final timeUntilNext = nextStart - eff;
-
       // Move the next phrase into position before singing.
-      if (timeUntilNext <= _kScrollLead) {
+      if (eff >= nextStart - _kScrollLead) {
         return next;
       }
 
@@ -1406,15 +1434,9 @@ class _LyricsViewState extends State<LyricsView>
         if (eff < item.end) set.add(k);
         continue;
       }
-      final anchor = _anchorFor(k);
-      final clusterEnd = _clusterEnds[anchor] ?? item.end;
-      final grace = item.backing ? .12 : .40;
-
-      // Illumination depends on vocal timing,
-      // not the anticipated scroll destination.
-      if (eff < item.end + grace || eff < clusterEnd + grace) {
-        set.add(k);
-      }
+      // The group owns scroll focus only. A later ad-lib must never keep
+      // the finished lead bright until the end of the whole group.
+      if (eff < item.end + _graceFor(item)) set.add(k);
     }
     return set;
   }
@@ -1423,6 +1445,14 @@ class _LyricsViewState extends State<LyricsView>
     if (!mounted) return;
     final eff = raw + _offsetMs / 1000;
     _clock.value = eff;
+    final coast = widget.isPlaying && widget.isSynced && _didFirstFollow &&
+        !_manual && !_snapNextFollow && _tappedIndex == null &&
+        _pendingSeekSec == null;
+    final sameInterval = _canCoast && coast && eff >= _lastTick && eff < _nextEvent;
+    _lastTick = eff;
+    _canCoast = coast;
+    if (sameInterval) return;
+    _nextEvent = _eventAfter(eff);
     final i = _indexFor(eff);
     final focus = _visualAnchor(eff, i);
     final changed = focus != _focusAnchor;
@@ -1443,6 +1473,7 @@ class _LyricsViewState extends State<LyricsView>
         _computeDists();
       });
     }
+    if (changed) _canCoast = false;
     if (changed || _snapNextFollow || !_didFirstFollow) _queueFollow();
   }
 
@@ -1511,14 +1542,14 @@ class _LyricsViewState extends State<LyricsView>
       item.end,
     ) + .12;
 
-    return eff >= revealAt && eff <= hideAt;
+    return eff >= revealAt && eff < hideAt;
   }
 
   // Native scroll position is the displayed position. No FLIP offsets and
   // no correctBy calls while render objects are laying out.
   void _queueFollow({bool force = false}) {
     _forceFollow = _forceFollow || force;
-    if (_holdTapFollow || _followQueued || !mounted) return;
+    if (_followQueued || !mounted) return;
     _followQueued = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _followQueued = false;
@@ -1541,11 +1572,16 @@ class _LyricsViewState extends State<LyricsView>
 
   // Measure the destination in the *settled* layout. A closing row is
   // still present in the first layout pass, but must not count toward travel.
-  double _closingGapHeight(int index) {
+  double _closingGapHeight(int index, int focus) {
     final item = _items[index];
-    if (!(item.interlude || (item.backing && item.collapsible)) ||
-        _isTileRevealed(index) ||
-        (item.backing && _activeIndices.contains(index))) {
+    if (!item.collapsible) return 0;
+    // A departing backing row can still be visible during anticipation
+    // and the 120 ms vocal grace period. Count its final spacer only.
+    final departing = item.backing && index < focus &&
+        _anchorFor(index) < focus &&
+        _clock.value >= (_clusterEnds[_anchorFor(index)] ?? item.end) - .24;
+    if (!departing &&
+        (_isTileRevealed(index) || _activeIndices.contains(index))) {
       return 0;
     }
     final box = _keys[index].currentContext?.findRenderObject();
@@ -1554,27 +1590,38 @@ class _LyricsViewState extends State<LyricsView>
     return math.max(0.0, box.size.height - finalHeight);
   }
 
+  double _readingInset(double height) =>
+      (height * .088).clamp(34.0, 65.0).toDouble();
+
+  int get _followAnchor {
+    final tapped = _tappedIndex;
+    return tapped == null ? _focusAnchor : _anchorFor(tapped);
+  }
+
   void _follow({bool forceAnimated = false}) {
     if (!widget.isSynced || !mounted || _manual || !_scroll.hasClients) return;
     final pos = _scroll.position;
     if (!pos.hasContentDimensions) return;
-    final focusIdx = _tappedIndex ?? _focusAnchor;
-    final snap = _snapNextFollow;
+    // A backing vocal seeks to its own timestamp but travels with its lead.
+    final focusIdx = _followAnchor;
     double target = 0;
     double closingTotal = 0;
+    double closingAbove = 0;
     for (var k = 0; k < _items.length; k++) {
-      closingTotal += _closingGapHeight(k);
+      final closing = _closingGapHeight(k, focusIdx);
+      closingTotal += closing;
+      if (k < focusIdx) closingAbove += closing;
     }
     if (focusIdx >= 0 && focusIdx < _keys.length) {
       final ro = _keys[focusIdx].currentContext?.findRenderObject();
       if (ro == null || !ro.attached) return;
-      final beforeReserve = focusIdx > 0 ? 44.0 : 4.0;
+      final beforeReserve = _readingInset(pos.viewportDimension);
       target =
           RenderAbstractViewport.of(ro).getOffsetToReveal(ro, 0).offset -
-          beforeReserve;
-      for (var k = 0; k < focusIdx; k++) {
-        target -= _closingGapHeight(k);
-      }
+          beforeReserve - closingAbove;
+    }
+    if (focusIdx == 0 || (focusIdx == 1 && _items.isNotEmpty && _items.first.interlude)) {
+      target = pos.minScrollExtent;
     }
     final finalMax = math.max(
       pos.minScrollExtent,
@@ -1592,13 +1639,38 @@ class _LyricsViewState extends State<LyricsView>
         (_drivenTarget! - target).abs() < 6.0) {
       return;
     }
-    if (delta.abs() < .75 && !_isAutoScrolling) return;
+    if (delta.abs() < .75 && !_isAutoScrolling) {
+      _tappedIndex = null;
+      return;
+    }
 
+    // Derive the previous segment's instantaneous velocity from its actual
+    // native position before retargeting. This avoids re-starting at zero
+    // speed when a rapid new lyric arrives during a glide.
+    final previousVelocity = _currentGlideVelocity();
+    final wasGliding = _isAutoScrolling;
+    // Snapshot on-screen offsets before replacing a glide. Otherwise a rapid
+    // handoff makes a delayed row jump to the native scroll position.
+    final carry = <int, double>{};
+    if (wasGliding && _driftStart != null) {
+      for (final group in _groupOrder.keys) {
+        if (_keys[group].currentContext == null || _dists[group].abs() > 11) {
+          continue;
+        }
+        final dy = _lyricDriftOffset(group);
+        if (dy.abs() > .05) carry[group] = dy;
+      }
+    }
+    _carriedOffsets
+      ..clear()
+      ..addAll(carry);
     final epoch = ++_followEpoch;
 
     _isAutoScrolling = true;
     _drivenTarget = target;
     _driftStart = null;
+    _phaseAtPixels = null;
+    _layoutFollowPending = false;
 
     final reduce = MediaQuery.disableAnimationsOf(context);
 
@@ -1607,182 +1679,148 @@ class _LyricsViewState extends State<LyricsView>
     // Only jump without animation on initial open (first) or when OS animations are disabled.
     if (reduce || (!animateRequested && first)) {
       _scroll.jumpTo(target);
+      _tappedIndex = null;
 
       _isAutoScrolling = false;
       _drivenTarget = null;
       _driftStart = null;
+      _driftAnchor = null;
+      _carriedOffsets.clear();
+      _motionRevision.value++;
       return;
     }
 
-    // Keep the normal climbing curve for forward lyric transitions unless
-    // explicitly snapping/seeking.
-    final normalTransition =
-        !forceAnimated &&
-        !first &&
-        !snap &&
-        _tappedIndex == null &&
-        focusIdx >= 0 &&
+    // Tapping, resuming and playback share one group travel profile.
+    // Only the instrumental spacer uses a distance-dependent transition.
+    final lyricTravel = focusIdx >= 0 &&
         focusIdx < _items.length &&
-        !_items[focusIdx].interlude &&
-        delta > 0;
+        !_items[focusIdx].interlude;
+    final duration = lyricTravel
+        ? 772
+        : (animateRequested
+            ? (540 + delta.abs() * .45).round().clamp(540, 1000).toInt()
+            : (630 + delta.abs() * .48).round().clamp(630, 900).toInt());
 
-    // Travel duration adapts to the actual distance.
-    final int duration;
+    // Match the old motion's direction and speed on interrupted segments.
+    // Direction reversals/seeks ease in from rest instead of overshooting.
+    final slope = wasGliding && delta.abs() > 1.0 &&
+            previousVelocity * delta > 0
+        ? (previousVelocity * (duration / 1000.0) / delta)
+            .clamp(0.0, 2.1).toDouble()
+        : 0.0;
+    _motionCurve = _TravelCurve(slope);
+    _driftStart = pos.pixels;
+    _driftDurationMs = duration.toDouble();
+    _driftAnchor = lyricTravel ? focusIdx : null;
 
-    if (normalTransition) {
-      final baseDuration = (580 + delta.abs() * .72)
-          .round()
-          .clamp(580, 920)
-          .toInt();
-
-      final nextStart = _clusterStarts[focusIdx] ?? _items[focusIdx].start;
-
-      final timeUntilVocal = nextStart - _clock.value;
-
-      // Reserve 80ms before illumination begins.
-      final availableMs = ((timeUntilVocal - .080) * 1000).round();
-
-      // Fit the scroll into the available pre-roll time without ever dropping
-      // below 480ms so rapid lines still climb smoothly at normal speed.
-      duration = timeUntilVocal > 0
-          ? math.min(baseDuration, availableMs.clamp(480, baseDuration).toInt())
-          : baseDuration;
-
-      _driftStart = pos.pixels;
-      _driftDurationMs = duration.toDouble();
-    } else {
-      // Smooth, visible glide for tap-to-seek and gap transitions.
-      duration = animateRequested
-          ? (560 + delta.abs() * .35).round().clamp(560, 960).toInt()
-          : (630 + delta.abs() * .52).round().clamp(650, 1050).toInt();
-    }
-
-    final isTapScroll = _tappedIndex != null || forceAnimated;
-    _scroll
-        .animateTo(
-          target,
-          duration: Duration(milliseconds: duration),
-
-          // Measured acceleration curve for normal lyrics, smooth easeInOutCubic
-          // for tap-to-seek so the line visibly glides to the top.
-          curve: normalTransition
-              ? _glideTravel
-              : (isTapScroll ? Curves.easeInOutCubic : _nativeLyricSpring),
-        )
-        .whenComplete(() {
-          if (mounted && epoch == _followEpoch) {
-            _isAutoScrolling = false;
-            _drivenTarget = null;
-            _driftStart = null;
-            _tappedIndex = null;
-          }
+    _scroll.animateTo(
+      target,
+      duration: Duration(milliseconds: duration),
+      curve: _motionCurve,
+    ).whenComplete(() {
+      if (!mounted || epoch != _followEpoch) return;
+      _isAutoScrolling = false;
+      _drivenTarget = null;
+      _driftStart = null;
+      _driftAnchor = null;
+      _carriedOffsets.clear();
+      _phaseAtPixels = null;
+      _tappedIndex = null;
+      _motionRevision.value++;
+      // A backing row may settle while the scroll is moving. Recheck once
+      // after its layout animation rather than chase every intermediate frame.
+      if (_layoutFollowPending && !_manual) {
+        _layoutFollowPending = false;
+        _layoutFollowTimer?.cancel();
+        _layoutFollowTimer = Timer(const Duration(milliseconds: 120), () {
+          if (mounted && !_manual && !_isAutoScrolling) _queueFollow();
         });
+      }
+    });
   }
 
   void _interruptGlide() {
     ++_followEpoch;
-
     _isAutoScrolling = false;
     _drivenTarget = null;
     _snapNextFollow = false;
-
     _driftStart = null;
-
-    // Native drag activity interrupts automatic scrolling.
+    _driftAnchor = null;
+    _carriedOffsets.clear();
+    _phaseAtPixels = null;
+    _layoutFollowPending = false;
+    _motionRevision.value++;
+    // Native drag activity itself interrupts automatic scrolling.
   }
 
-  double _lyricDriftOffset(int distance) {
+  // Derive the time of the native scroll once per frame. The row transforms
+  // share its phase, including frames dropped by the device or interrupted by
+  // a seek. There are no independent row timers.
+  double _glideTime(double start, double target) {
+    final pixels = _scroll.position.pixels;
+    if (_phaseAtPixels != pixels) {
+      _phaseAtPixels = pixels;
+      _phaseTime = _motionCurve.timeAt(_unitClamp((pixels - start) / (target - start)));
+    }
+    return _phaseTime;
+  }
+
+  double _currentGlideVelocity() {
     final start = _driftStart;
     final target = _drivenTarget;
+    if (!_isAutoScrolling || start == null || target == null ||
+        !_scroll.hasClients || (target - start).abs() < .5) return 0.0;
+    return _motionCurve.slopeAt(_glideTime(start, target)) *
+        (target - start) * 1000.0 / _driftDurationMs;
+  }
 
-    if (start == null ||
-        target == null ||
-        !_isAutoScrolling ||
-        _manual ||
-        !_scroll.hasClients ||
-        distance <= 0 ||
-        distance > 6) {
-      return 0.0;
-    }
-
-    final travel = target - start;
-
-    if (travel <= 0.5) return 0.0;
-
-    final progress = ((_scroll.position.pixels - start) / travel)
-        .clamp(0.0, 1.0)
-        .toDouble();
-
-    if (progress <= 0.0 || progress >= .999) {
-      return 0.0;
-    }
-
-    // Recover the time progress from the actual
-    // native scroll displacement.
-    double low = 0.0;
-    double high = 1.0;
-
-    for (var i = 0; i < 12; i++) {
-      final mid = (low + high) * 0.5;
-
-      if (_glideTravel.transform(mid) < progress) {
-        low = mid;
-      } else {
-        high = mid;
-      }
-    }
-
-    final t = (low + high) * 0.5;
-
-    // Following phrases begin slightly later.
-    // Taper the effect for distant rows.
-    final rank = distance <= 3 ? distance : 7 - distance;
-
-    final delayMs = rank * 22.0;
-
-    final delay = (delayMs / _driftDurationMs).clamp(0.0, .15).toDouble();
-
-    // All phrases still arrive at the same destination.
-    final delayedTime = ((t - delay) / (1.0 - delay))
-        .clamp(0.0, 1.0)
-        .toDouble();
-
-    final delayedProgress = _glideTravel.transform(delayedTime);
-
-    final displacement = travel * (progress - delayedProgress);
-
-    // Restrained visual lag, not a second scroll.
-    return displacement.clamp(0.0, 16.0).toDouble();
+  double _lyricDriftOffset(int index) {
+    final start = _driftStart;
+    final target = _drivenTarget;
+    if (start == null || target == null || !_isAutoScrolling ||
+        _manual || !_scroll.hasClients || (target - start).abs() < .5 ||
+        index < 0 || index >= _items.length) return 0.0;
+    final group = _anchorFor(index);
+    final carry = _carriedOffsets[group] ?? 0.0;
+    final anchor = _driftAnchor;
+    // The destination and outgoing text travel together. Delay groups on
+    // the trailing side only, mirroring the order when seeking backwards.
+    final relative = anchor == null
+        ? 0
+        : (_groupOrder[group] ?? 0) - (_groupOrder[anchor] ?? 0);
+    final rank = target >= start ? relative : -relative;
+    if (rank <= 0 && carry == 0) return 0.0;
+    final time = _glideTime(start, target);
+    final phase = _motionCurve.phase(time, rank, _driftDurationMs);
+    final fraction = _motionCurve.transform(phase);
+    final travelled = _scroll.position.pixels - start;
+    final distance = target - start;
+    final lag = travelled - distance * fraction;
+    // On very tall lines limit separation between adjacent paragraphs while
+    // preserving the shape of the delay, including its trailing deceleration.
+    final factor = math.min(1.0, 185.0 / distance.abs());
+    return lag * factor + carry * (1.0 - fraction);
   }
 
   Widget _withLyricDrift(int index, Widget child) {
     final anchor = _anchorFor(index);
-
     final distance = anchor >= 0 && anchor < _dists.length ? _dists[anchor] : 0;
-
-    final eligible =
-        widget.isSynced &&
-        !_manual &&
-        !_items[index].interlude &&
-        distance > 0 &&
-        distance <= 6;
-
-    return AnimatedBuilder(
-      animation: eligible ? _scroll : const AlwaysStoppedAnimation<double>(0),
+    final eligible = widget.isSynced && !_manual &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        !_items[index].interlude && distance.abs() <= 11;
+    return _LyricDrift(
+      motion: eligible ? _rowMotion : null,
+      offset: () => _lyricDriftOffset(index),
       child: child,
-      builder: (context, content) {
-        final dy = eligible ? _lyricDriftOffset(distance) : 0.0;
-
-        return Transform.translate(offset: Offset(0, dy), child: content);
-      },
     );
   }
 
   void _onTileResize(int index, double delta, RenderBox box) {
-    if (!mounted ||
-        _manual ||
-        _isAutoScrolling ||
-        index >= (_tappedIndex ?? _focusAnchor)) {
+    if (!mounted || _manual || index >= _followAnchor) {
+      return;
+    }
+    if (_isAutoScrolling) {
+      _layoutFollowPending = true;
       return;
     }
     // The in-flight destination already excludes the closing gap. Only verify
@@ -1807,15 +1845,10 @@ class _LyricsViewState extends State<LyricsView>
     _tappedIndex = i;
     _pendingSeekSec = seconds;
     _snapNextFollow = false;
-    _holdTapFollow = false;
     final willPlay = widget.isPlaying || widget.onPlay != null;
     _syncClockSample(seconds, advancing: willPlay, discontinuity: true);
     _publish(seconds);
     _queueFollow(force: true);
-    _tapFollowTimer?.cancel();
-    _tapFollowTimer = Timer(const Duration(milliseconds: 420), () {
-      _holdTapFollow = false;
-    });
     _seekTimeout = Timer(const Duration(milliseconds: 1600), () {
       if (!mounted || _pendingSeekSec == null) return;
       // If the backend never acknowledges the seek, reconcile with real audio
@@ -1831,7 +1864,21 @@ class _LyricsViewState extends State<LyricsView>
       _publish(actual);
       _queueFollow(force: true);
     });
-    seek(Duration(milliseconds: seekMs));
+    _dispatchingSeek = true;
+    try {
+      seek(Duration(milliseconds: seekMs));
+    } finally {
+      _dispatchingSeek = false;
+    }
+    // Some players emit no second sample when paused at the exact target.
+    // Match the player's seek guard, then release without replaying the glide.
+    if (mounted && _pendingSeekSec == seconds &&
+        (_posSeconds() - seconds).abs() < .001) {
+      _seekTimeout?.cancel();
+      _seekTimeout = Timer(const Duration(milliseconds: 450), () {
+        if (mounted) _clearPendingSeek();
+      });
+    }
     if (!widget.isPlaying) {
       widget.onPlay?.call();
     }
@@ -1885,43 +1932,35 @@ class _LyricsViewState extends State<LyricsView>
   Widget build(BuildContext context) {
     final h = MediaQuery.sizeOf(context).height;
 
+    // Keep the first line clear of the controls just like later phrases.
+    // The inset is static while the shell's overlay fades in and out.
     final viewport = _LyricsViewportMask(
       enabled: widget.isSynced,
       shaderCallback: (r) => LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
-          widget.immersiveListenable == null
-              ? Colors.transparent
-              : const Color(0xFFFFFFFF),
-          const Color(0xFFFFFFFF),
-          const Color(0xFFFFFFFF),
-          const Color(0xE8000000),
-          const Color(0xB8000000),
-          const Color(0x66000000),
-          const Color(0x22000000),
+          Colors.transparent,
+          const Color(0x75FFFFFF),
+          Colors.white,
+          Colors.white,
+          const Color(0xDAFFFFFF),
+          const Color(0x91FFFFFF),
+          const Color(0x36FFFFFF),
           Colors.transparent,
         ],
-        stops: const [
-          0.00,
-          0.025,
-          0.68,
-          0.78,
-          0.86,
-          0.92,
-          0.97,
-          1.00,
-        ],
+        stops: const [0.0, .032, .094, .49, .64, .79, .92, 1.0],
               ).createShader(r),
               child: NotificationListener<ScrollNotification>(
                 onNotification: (n) {
+                  // Flutter may emit UserScrollNotification when a viewport
+                  // changes or driven activity goes idle. Only a real drag
+                  // should suspend automatic lyrics follow.
+                  if (n.depth != 0) return false;
                   final isUserDrag =
                       (n is ScrollStartNotification && n.dragDetails != null) ||
-                      (n is ScrollUpdateNotification &&
-                          n.dragDetails != null) ||
-                      (n is UserScrollNotification &&
-                          n.direction != ScrollDirection.idle &&
-                          !_isAutoScrolling);
+                      (n is ScrollUpdateNotification && n.dragDetails != null) ||
+                      (n is OverscrollNotification && n.dragDetails != null);
 
                   if (isUserDrag) {
                     _resume?.cancel();
@@ -1940,22 +1979,26 @@ class _LyricsViewState extends State<LyricsView>
                   physics: const ZenifyLyricScrollPhysics(
                     parent: AlwaysScrollableScrollPhysics(),
                   ),
-                  padding: EdgeInsets.only(top: 0, bottom: h * 0.82),
+                  padding: EdgeInsets.only(
+                    top: widget.isSynced ? _readingInset(h * .80) : 16.0,
+                    bottom: h * 0.82,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       for (var i = 0; i < _items.length; i++)
                         RepaintBoundary(
+                          key: _keys[i],
                           child: _withLyricDrift(
                             i,
                             _LineTile(
-                              key: _keys[i],
                               item: _items[i],
                               followedByBacking:
                                   i + 1 < _items.length &&
                                   _items[i + 1].backing &&
                                   _anchorFor(i + 1) == _anchorFor(i),
                               index: i,
+                              seeking: _tappedIndex != null,
                               lang: _lang,
                               clock: _clock,
                               reveal: _reveal,
@@ -2002,6 +2045,29 @@ class _LyricsViewState extends State<LyricsView>
         child: Stack(
           fit: StackFit.expand,
           children: [
+            // A low-strength, edge-transparent reading veil preserves the
+            // artwork's hue and movement while calming bright backgrounds.
+            // Do not touch PlayerShell's existing scrim or hide/reveal animation.
+            if (widget.immersiveListenable != null)
+              const Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.transparent,
+                          Color(0x15000000),
+                          Color(0x22000000),
+                          Colors.transparent,
+                        ],
+                        stops: [0.0, .22, .70, 1.0],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             widget.lyricsFadeBuilder?.call(viewport) ?? viewport,
             if (widget.isSynced)
               Positioned(

@@ -1,6 +1,5 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 
-import '../core/atlas_tokens.dart';
 import 'atlas_press.dart';
 
 /// Popover with an arrow pointing at the globe marker. One painted shape
@@ -33,14 +32,17 @@ class AtlasCallout extends StatelessWidget {
       child: AtlasPress(
         scale: 0.985,
         onTap: onOpen,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            14,
-            12 + (flipped ? arrowHeight : 0),
-            14,
-            12 + (flipped ? 0 : arrowHeight),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              14,
+              12 + (flipped ? arrowHeight : 0),
+              14,
+              12 + (flipped ? 0 : arrowHeight),
+            ),
+            child: child,
           ),
-          child: child,
         ),
       ),
     ),
@@ -79,7 +81,14 @@ class _CalloutPainter extends CustomPainter {
     tri.close();
     final shape = Path.combine(PathOperation.union, path, tri);
     canvas.drawShadow(shape, const Color(0xFF000000), 14, true);
-    canvas.drawPath(shape, Paint()..color = AtlasColors.surfaceHigh);
+    canvas.drawPath(shape, Paint()..color = const Color(0xE81C1C1E));
+    canvas.drawPath(
+      shape,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.7
+        ..color = const Color(0x24FFFFFF),
+    );
   }
 
   @override

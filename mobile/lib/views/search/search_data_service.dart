@@ -17,37 +17,97 @@ import 'search_models.dart';
 import 'search_parser.dart';
 import 'search_ranker.dart';
 
-typedef _SuggestionBundle = ({List<String> queries, List<SearchItem> recommendedItems});
+typedef _SuggestionBundle = ({
+  List<String> queries,
+  List<SearchItem> recommendedItems,
+});
 typedef _ParseJob = ({Map<String, dynamic> raw, String query, String stream});
-ParsedSearchPayload _parseSearchWorker(_ParseJob job) => SearchParser.parse(
-  job.raw, query: job.query, sourceStream: job.stream);
+ParsedSearchPayload _parseSearchWorker(_ParseJob job) =>
+    SearchParser.parse(job.raw, query: job.query, sourceStream: job.stream);
 
-typedef _RankJob = ({String query, List<SearchItem> items, List<String> suggestions,
-  String country, Set<String> affinity, List<String> languages, List<String> favourites,
-  SearchTopResult? top, String? correction, String? continuation, Map<String, int> latencies});
+typedef _RankJob = ({
+  String query,
+  List<SearchItem> items,
+  List<String> suggestions,
+  String country,
+  Set<String> affinity,
+  List<String> languages,
+  List<String> favourites,
+  SearchTopResult? top,
+  String? correction,
+  String? continuation,
+  Map<String, int> latencies,
+});
 SearchResult _rankSearchWorker(_RankJob job) => SearchRanker.rank(
   items: job.items,
-  intent: SearchIntentDetector.detectIntent(job.query, job.items, querySuggestions: job.suggestions),
-  countryCode: job.country, affinityKeys: job.affinity,
-  preferredLanguages: job.languages, favoriteArtists: job.favourites,
-  initialTopResult: job.top, didYouMean: job.correction, continuation: job.continuation,
-  streamLatenciesMs: job.latencies, querySuggestions: job.suggestions);
+  intent: SearchIntentDetector.detectIntent(
+    job.query,
+    job.items,
+    querySuggestions: job.suggestions,
+  ),
+  countryCode: job.country,
+  affinityKeys: job.affinity,
+  preferredLanguages: job.languages,
+  favoriteArtists: job.favourites,
+  initialTopResult: job.top,
+  didYouMean: job.correction,
+  continuation: job.continuation,
+  streamLatenciesMs: job.latencies,
+  querySuggestions: job.suggestions,
+);
 
-ParsedSearchPayload _parseNativeSummaryWorker(({List summaries, String query}) job) =>
-    SearchParser.parseNativeSummaries(job.summaries, query: job.query);
+ParsedSearchPayload _parseNativeSummaryWorker(
+  ({List summaries, String query}) job,
+) => SearchParser.parseNativeSummaries(job.summaries, query: job.query);
 
-typedef _PageRankJob = ({SearchResult current, ParsedSearchPayload parsed,
-  String country, Set<String> affinity, List<String> languages});
+typedef _PageRankJob = ({
+  SearchResult current,
+  ParsedSearchPayload parsed,
+  String country,
+  Set<String> affinity,
+  List<String> languages,
+});
 SearchResult _rankPageWorker(_PageRankJob job) {
   final current = job.current;
   return SearchRanker.rank(
-    items: [if (current.topResult != null) current.topResult!.item,
-      ...current.sections.values.expand((list) => list), ...job.parsed.items],
-    intent: current.intent, countryCode: job.country, affinityKeys: job.affinity,
-    preferredLanguages: job.languages, initialTopResult: current.topResult,
-    didYouMean: current.correctedQuery, continuation: job.parsed.continuation,
+    items: [
+      if (current.topResult != null) current.topResult!.item,
+      ...current.sections.values.expand((list) => list),
+      ...job.parsed.items,
+    ],
+    intent: current.intent,
+    countryCode: job.country,
+    affinityKeys: job.affinity,
+    preferredLanguages: job.languages,
+    initialTopResult: current.topResult,
+    didYouMean: current.correctedQuery,
+    continuation: job.parsed.continuation,
     querySuggestions: current.suggestions,
   );
+}
+
+/// A display label is not an identity: clean/explicit songs and different
+/// releases may have the same title. Legacy query rows retain their labels.
+@immutable
+class SearchRecentEntry {
+  const SearchRecentEntry({required this.key, required this.label});
+  final String key;
+  final String label;
+
+  static String queryKey(String label) => 'query:${label.trim().toLowerCase()}';
+  static String mediaKey(String type, String id) =>
+      'media:$type:${base64Url.encode(utf8.encode(id))}';
+  static SearchRecentEntry legacy(String label) => SearchRecentEntry(
+    key: 'legacy:${label.trim().toLowerCase()}',
+    label: label,
+  );
+  bool get isLegacy => key.startsWith('legacy:');
+  Map<String, String> toJson() => {'key': key, 'label': label};
+  factory SearchRecentEntry.fromJson(Map<String, dynamic> json) =>
+      SearchRecentEntry(
+        key: json['key'] as String,
+        label: json['label'] as String,
+      );
 }
 
 /// Single source of truth for Zenify search data, autocomplete, caching, and ranking.
@@ -56,38 +116,77 @@ class SearchDataService {
   static final SearchDataService instance = SearchDataService._();
 
   static const String _recentPrefKey = 'zenify_recent_search_history_v2';
+  static const String _recentEntriesPrefKey = 'zenify_recent_search_entries_v3';
+  final ValueNotifier<List<SearchRecentEntry>> recentEntriesNotifier =
+      ValueNotifier<List<SearchRecentEntry>>(const []);
+  Future<void> _recentWrites = Future<void>.value();
   final ValueNotifier<List<String>> recentsNotifier =
       ValueNotifier<List<String>>([]);
 
   final SearchTrie _trie = SearchTrie();
   final SearchRawProviderCache _rawProviderCache = SearchRawProviderCache();
   final SearchLruCache _lruCache = SearchLruCache();
-  final LinkedHashMap<String, ({SearchResult result, DateTime expires})> _prefixCache = LinkedHashMap();
+  final LinkedHashMap<String, ({SearchResult result, DateTime expires})>
+  _prefixCache = LinkedHashMap();
   static const int _prefixCacheCapacity = 100;
   final Map<String, List<String>> _queryAffinity = {};
-  final Map<String, ({_SuggestionBundle bundle, DateTime expires})> _suggestionCache = {};
+  final Map<String, ({_SuggestionBundle bundle, DateTime expires})>
+  _suggestionCache = {};
 
   final Map<String, Future<_SuggestionBundle>> _suggestionInFlight = {};
-  bool _initializedRecents = false;
+  Future<void>? _recentsInit;
+
+  void trimResults() {
+    _rawProviderCache.clear();
+    _lruCache.clear();
+    _prefixCache.clear();
+    _suggestionCache.clear();
+  }
 
   /// Initializes recent searches and populates the Trie prefix tree.
-  Future<void> initRecents() async {
-    if (_initializedRecents) return;
-    _initializedRecents = true;
+  Future<void> initRecents() => _recentsInit ??= _loadRecents();
+
+  Future<void> _loadRecents() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final saved =
-          prefs.getStringList(_recentPrefKey) ??
-          prefs.getStringList('zenify_recent_search_history');
-      if (saved != null && saved.isNotEmpty) {
-        recentsNotifier.value = saved;
-        // Seed Trie with recents with descending popularity
-        for (int i = 0; i < saved.length; i++) {
-          final query = saved[i];
-          final weight = math.max(1, 100 - (i * 4));
-          _trie.insert(query, frequency: weight);
-          ApiService.addRecentSearch(query);
+      List<SearchRecentEntry>? entries;
+      final raw = prefs.getString(_recentEntriesPrefKey);
+      if (raw != null) {
+        try {
+          entries = (jsonDecode(raw) as List)
+              .map(
+                (item) => SearchRecentEntry.fromJson(
+                  Map<String, dynamic>.from(item as Map),
+                ),
+              )
+              .where(
+                (item) => item.key.isNotEmpty && item.label.trim().isNotEmpty,
+              )
+              .toList();
+        } catch (_) {
+          // Fall back to the v2 history if the new value is malformed.
         }
+      }
+      entries ??=
+          (prefs.getStringList(_recentPrefKey) ??
+                  prefs.getStringList('zenify_recent_search_history') ??
+                  const <String>[])
+              .where((item) => item.trim().isNotEmpty)
+              .map(SearchRecentEntry.legacy)
+              .toList();
+      final seen = <String>{};
+      _publishRecentEntries(
+        entries
+            .where((e) => seen.add(e.key))
+            .take(SearchRankingConfig.kMaxRecentSearches)
+            .toList(),
+      );
+      final saved = recentsNotifier.value;
+      for (int i = 0; i < saved.length; i++) {
+        final query = saved[i];
+        final weight = math.max(1, 100 - (i * 4));
+        _trie.insert(query, frequency: weight);
+        ApiService.addRecentSearch(query);
       }
 
       final affStr = prefs.getString('zenify_search_query_affinities');
@@ -106,54 +205,87 @@ class SearchDataService {
     }
   }
 
-  /// Adds a query to recent searches, persists to SharedPreferences, and updates Trie.
-  Future<void> addRecent(String query) async {
+  void _publishRecentEntries(List<SearchRecentEntry> entries) {
+    recentEntriesNotifier.value = List<SearchRecentEntry>.unmodifiable(entries);
+    final seen = <String>{};
+    // Only real display labels reach autocomplete, the Trie or ApiService.
+    recentsNotifier.value = List<String>.unmodifiable(
+      entries
+          .map((entry) => entry.label)
+          .where((label) => seen.add(label.toLowerCase())),
+    );
+  }
+
+  Future<void> _persistEntries(List<SearchRecentEntry> entries) {
+    final payload = jsonEncode(entries.map((e) => e.toJson()).toList());
+    _recentWrites = _recentWrites.then((_) async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_recentEntriesPrefKey, payload);
+      } catch (e) {
+        if (kDebugMode) debugPrint('[SearchDataService] recent write: $e');
+      }
+    });
+    return _recentWrites;
+  }
+
+  /// Preserve the existing label-based autocomplete API; use [entryKey]
+  /// only when a concrete media entity was selected.
+  Future<void> addRecent(String query, {String? entryKey}) async {
     final q = query.trim();
     if (q.isEmpty) return;
-
-    final current = List<String>.from(recentsNotifier.value);
-    current.removeWhere((item) => item.toLowerCase() == q.toLowerCase());
-    current.insert(0, q);
+    await initRecents();
+    final key = entryKey ?? SearchRecentEntry.queryKey(q);
+    final current = recentEntriesNotifier.value
+        .where(
+          (entry) =>
+              entry.key != key &&
+              !(entry.isLegacy && entry.label.toLowerCase() == q.toLowerCase()),
+        )
+        .toList();
+    current.insert(0, SearchRecentEntry(key: key, label: q));
     if (current.length > SearchRankingConfig.kMaxRecentSearches) {
       current.removeRange(
         SearchRankingConfig.kMaxRecentSearches,
         current.length,
       );
     }
-    recentsNotifier.value = current;
+    _publishRecentEntries(current);
     ApiService.addRecentSearch(q);
-
     _trie.insert(q, frequency: 100);
+    await _persistEntries(current);
+  }
 
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(_recentPrefKey, current);
-    } catch (e) {
-      if (kDebugMode) debugPrint('[SearchDataService] addRecent error: $e');
+  Future<void> removeRecentEntry(SearchRecentEntry entry) async {
+    await initRecents();
+    final current = recentEntriesNotifier.value
+        .where((item) => item.key != entry.key)
+        .toList();
+    _publishRecentEntries(current);
+    if (!current.any(
+      (item) => item.label.toLowerCase() == entry.label.toLowerCase(),
+    )) {
+      ApiService.removeRecentSearch(entry.label);
     }
+    await _persistEntries(current);
   }
 
-  /// Removes a single query from recents.
   Future<void> removeRecent(String query) async {
-    final current = List<String>.from(recentsNotifier.value);
-    current.removeWhere((item) => item.toLowerCase() == query.toLowerCase());
-    recentsNotifier.value = current;
+    await initRecents();
+    final current = recentEntriesNotifier.value
+        .where((entry) => entry.label.toLowerCase() != query.toLowerCase())
+        .toList();
+    _publishRecentEntries(current);
     ApiService.removeRecentSearch(query);
-
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(_recentPrefKey, current);
-    } catch (_) {}
+    await _persistEntries(current);
   }
 
-  /// Clears all recent searches.
   Future<void> clearRecents() async {
-    recentsNotifier.value = [];
+    await initRecents();
+    _publishRecentEntries(const []);
     ApiService.clearRecentSearches();
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_recentPrefKey);
-    } catch (_) {}
+    // Persist an explicit empty list so old v2 history cannot reappear.
+    await _persistEntries(const []);
   }
 
   /// Returns clicked entity keys (IDs and titles) associated with this query.
@@ -243,11 +375,19 @@ class SearchDataService {
     return best;
   }
 
-  void _putPrefixCache(String query, SearchFilter filter, SearchResult result, String country) {
+  void _putPrefixCache(
+    String query,
+    SearchFilter filter,
+    SearchResult result,
+    String country,
+  ) {
     if (result.isEmpty) return;
     final key = '$country|${filter.name}|${query.trim().toLowerCase()}';
     _prefixCache.remove(key);
-    _prefixCache[key] = (result: result, expires: DateTime.now().add(SearchRankingConfig.kLruCacheTtl));
+    _prefixCache[key] = (
+      result: result,
+      expires: DateTime.now().add(SearchRankingConfig.kLruCacheTtl),
+    );
     while (_prefixCache.length > _prefixCacheCapacity) {
       _prefixCache.remove(_prefixCache.keys.first);
     }
@@ -281,14 +421,28 @@ class SearchDataService {
           )
           .timeout(const Duration(milliseconds: 2400));
       if (isCurrent?.call() == false) return const [];
-      final parsed = await compute(_parseSearchWorker,
-        (raw: raw, query: q, stream: 'typeahead'));
+      final parsed = await compute(_parseSearchWorker, (
+        raw: raw,
+        query: q,
+        stream: 'typeahead',
+      ));
       if (isCurrent?.call() == false) return const [];
       final seen = <String>{};
-      return <SearchItem>[if (parsed.topResult != null) parsed.topResult!.item, ...parsed.items]
-          .where((item) => (item is SearchSongItem || item is SearchArtistItem ||
-            item is SearchAlbumItem || item is SearchPlaylistItem || item is SearchVideoItem) &&
-            seen.add('${item.type.name}|${item.id}')).take(limit).toList();
+      return <SearchItem>[
+            if (parsed.topResult != null) parsed.topResult!.item,
+            ...parsed.items,
+          ]
+          .where(
+            (item) =>
+                (item is SearchSongItem ||
+                    item is SearchArtistItem ||
+                    item is SearchAlbumItem ||
+                    item is SearchPlaylistItem ||
+                    item is SearchVideoItem) &&
+                seen.add('${item.type.name}|${item.id}'),
+          )
+          .take(limit)
+          .toList();
     } catch (_) {
       return const [];
     }
@@ -299,7 +453,11 @@ class SearchDataService {
   Future<({List<String> queries, List<SearchItem> recommendedItems})>
   getSuggestionBundle(String query) async {
     final q = query.trim();
-    if (q.isEmpty) return (queries: recentsNotifier.value.take(6).toList(), recommendedItems: const <SearchItem>[]);
+    if (q.isEmpty)
+      return (
+        queries: recentsNotifier.value.take(6).toList(),
+        recommendedItems: const <SearchItem>[],
+      );
     final key = '${CountryService.instance.currentCode}|${q.toLowerCase()}';
     final cached = _suggestionCache.remove(key);
     if (cached != null && DateTime.now().isBefore(cached.expires)) {
@@ -310,11 +468,18 @@ class SearchDataService {
     if (pending != null) return pending;
     final request = _fetchSuggestionBundle(q, key);
     _suggestionInFlight[key] = request;
-    try { return await request; }
-    finally { if (identical(_suggestionInFlight[key], request)) _suggestionInFlight.remove(key); }
+    try {
+      return await request;
+    } finally {
+      if (identical(_suggestionInFlight[key], request))
+        _suggestionInFlight.remove(key);
+    }
   }
 
-  Future<_SuggestionBundle> _fetchSuggestionBundle(String query, String sugKey) async {
+  Future<_SuggestionBundle> _fetchSuggestionBundle(
+    String query,
+    String sugKey,
+  ) async {
     final q = query.trim();
     if (q.isEmpty) {
       return (
@@ -347,7 +512,10 @@ class SearchDataService {
         if (_suggestionCache.length >= 64) {
           _suggestionCache.remove(_suggestionCache.keys.first);
         }
-        _suggestionCache[sugKey] = (bundle: res, expires: DateTime.now().add(const Duration(minutes: 3)));
+        _suggestionCache[sugKey] = (
+          bundle: res,
+          expires: DateTime.now().add(const Duration(minutes: 3)),
+        );
         return res;
       }
 
@@ -389,14 +557,44 @@ class SearchDataService {
     for (final s in sugQueries) {
       final sNorm = QueryPreprocessor.normalize(s);
       if (sNorm.isEmpty || sNorm == qNorm) continue;
+      final qCompact = qNorm.replaceAll(' ', '');
+      final sCompact = sNorm.replaceAll(' ', '');
+      // Spaced compound match (e.g. "afterhours" -> "after hours")
+      if (!qNorm.contains(' ') && sNorm.contains(' ') && sCompact == qCompact) {
+        return s;
+      }
       // Short/partial query (e.g. "star" -> "starboy", "wee" -> "weeknd", "ari" -> "arijit singh", "kesa" -> "kesariya")
       if (qNorm.length <= 6 &&
           (sNorm.startsWith(qNorm) || !qNorm.contains(' '))) {
         return s;
       }
       // Clear completion for longer prefix without full words (e.g. "anirud" -> "anirudh ravichander")
-      if (!qNorm.contains(' ') && sNorm.startsWith(qNorm)) {
+      if (!qNorm.contains(' ') &&
+          (sNorm.startsWith(qNorm) ||
+              (qCompact.length >= 5 && sCompact.startsWith(qCompact)))) {
         return s;
+      }
+    }
+    return null;
+  }
+
+  String? _pickSpacedExpansion(
+    String qNorm,
+    List<String> sugQueries,
+    String? didYouMean,
+  ) {
+    if (qNorm.contains(' ') || qNorm.length < 5) return null;
+    final qCompact = qNorm.replaceAll(' ', '');
+    for (final s in sugQueries) {
+      final sNorm = QueryPreprocessor.normalize(s);
+      if (sNorm.contains(' ') && sNorm.replaceAll(' ', '') == qCompact) {
+        return s;
+      }
+    }
+    if (didYouMean != null && didYouMean.trim().isNotEmpty) {
+      final dNorm = QueryPreprocessor.normalize(didYouMean);
+      if (dNorm.contains(' ') && dNorm.replaceAll(' ', '') == qCompact) {
+        return didYouMean.trim();
       }
     }
     return null;
@@ -413,8 +611,14 @@ class SearchDataService {
   }) async {
     final q = query.trim();
     bool active() => isCurrent?.call() != false;
-    SearchResult obsolete() => SearchResult(originalQuery: q,
-      intent: SearchIntent(originalQuery: q, normalizedQuery: q.toLowerCase(), entityText: q));
+    SearchResult obsolete() => SearchResult(
+      originalQuery: q,
+      intent: SearchIntent(
+        originalQuery: q,
+        normalizedQuery: q.toLowerCase(),
+        entityText: q,
+      ),
+    );
     if (!active()) return obsolete();
     final country = CountryService.instance.currentCode;
     final userLanguages =
@@ -463,12 +667,22 @@ class SearchDataService {
     String? continuation;
     final latencies = <String, int>{};
 
-    Future<SearchResult> buildRankedResult(List<SearchItem> items, List<String> suggestions) =>
-      compute(_rankSearchWorker, (query: q, items: List<SearchItem>.of(items),
-        suggestions: List<String>.of(suggestions), country: country,
-        affinity: getAffinityKeys(q), languages: List<String>.of(userLanguages),
-        favourites: favArtistNames, top: topResult, correction: didYouMean,
-        continuation: continuation, latencies: Map<String, int>.of(latencies)));
+    Future<SearchResult> buildRankedResult(
+      List<SearchItem> items,
+      List<String> suggestions,
+    ) => compute(_rankSearchWorker, (
+      query: q,
+      items: List<SearchItem>.of(items),
+      suggestions: List<String>.of(suggestions),
+      country: country,
+      affinity: getAffinityKeys(q),
+      languages: List<String>.of(userLanguages),
+      favourites: favArtistNames,
+      top: topResult,
+      correction: didYouMean,
+      continuation: continuation,
+      latencies: Map<String, int>.of(latencies),
+    ));
 
     // Helper: Stream retrieval with Layer A Raw Provider Cache & independent timeout
     Future<ParsedSearchPayload> fetchStream({
@@ -488,7 +702,11 @@ class SearchDataService {
       if (!forceRefresh) {
         final cachedRaw = _rawProviderCache.get(rawKey);
         if (cachedRaw != null) {
-          return compute(_parseSearchWorker, (raw: cachedRaw, query: queryParam, stream: streamName));
+          return compute(_parseSearchWorker, (
+            raw: cachedRaw,
+            query: queryParam,
+            stream: streamName,
+          ));
         }
       }
 
@@ -507,7 +725,11 @@ class SearchDataService {
         latencies[streamName] = sw.elapsedMilliseconds;
         _rawProviderCache.put(rawKey, raw);
         if (!active()) return const ParsedSearchPayload();
-        return compute(_parseSearchWorker, (raw: raw, query: queryParam, stream: streamName));
+        return await compute(_parseSearchWorker, (
+          raw: raw,
+          query: queryParam,
+          stream: streamName,
+        ));
       } catch (e) {
         sw.stop();
         latencies[streamName] = sw.elapsedMilliseconds;
@@ -556,37 +778,46 @@ class SearchDataService {
         // Inject YouTube Music recommended entities directly (high-popularity signal)
         candidateItems.addAll(suggestedEntities);
 
-        if (active() && onPreliminary != null && candidateItems.isNotEmpty &&
+        if (active() &&
+            onPreliminary != null &&
+            candidateItems.isNotEmpty &&
             candidateItems.length < 6) {
-          final prelim = await buildRankedResult(candidateItems, querySuggestions);
+          final prelim = await buildRankedResult(
+            candidateItems,
+            querySuggestions,
+          );
           if (!active()) return obsolete();
           if (!prelim.isEmpty) onPreliminary(prelim);
         }
-        // Only run query expansion if primary results are sparse (avoids extra latency on normal queries)
+        // Run query expansion when primary results are sparse OR when a spaceless
+        // query (e.g. "afterhours") has a spaced canonical form (e.g. "after hours").
         final qNorm = QueryPreprocessor.normalize(q);
-        if (candidateItems.length < 6 && qNorm.length <= 5) {
-          final expQ = _pickExpansionQuery(
-            q,
-            querySuggestions,
-            suggestedEntities,
-          );
-          if (expQ != null) {
-            final expandedResults = await Future.wait([
-              fetchStream(
-                streamName: 'expanded_general',
-                body: {'query': expQ},
-                timeout: const Duration(milliseconds: 900),
-              ),
-              fetchStream(
-                streamName: 'expanded_songs',
-                body: {'query': expQ, 'params': SearchFilter.songs.params},
-                timeout: const Duration(milliseconds: 900),
-              ),
-            ]);
-            if (!active()) return obsolete();
-            for (final res in expandedResults) {
-              candidateItems.addAll(res.items);
-            }
+        final spacedExpQ = _pickSpacedExpansion(
+          qNorm,
+          querySuggestions,
+          didYouMean,
+        );
+        final expQ =
+            spacedExpQ ??
+            ((candidateItems.length < 6 && qNorm.length <= 5)
+                ? _pickExpansionQuery(q, querySuggestions, suggestedEntities)
+                : null);
+        if (expQ != null) {
+          final expandedResults = await Future.wait([
+            fetchStream(
+              streamName: 'expanded_general',
+              body: {'query': expQ},
+              timeout: const Duration(milliseconds: 900),
+            ),
+            fetchStream(
+              streamName: 'expanded_songs',
+              body: {'query': expQ, 'params': SearchFilter.songs.params},
+              timeout: const Duration(milliseconds: 900),
+            ),
+          ]);
+          if (!active()) return obsolete();
+          for (final res in expandedResults) {
+            candidateItems.addAll(res.items);
           }
         }
 
@@ -651,7 +882,10 @@ class SearchDataService {
           candidateItems.addAll(parsed.items);
         }
 
-        if (onPreliminary != null && candidateItems.isNotEmpty && candidateItems.length < 6 && QueryPreprocessor.normalize(q).length <= 5) {
+        if (onPreliminary != null &&
+            candidateItems.isNotEmpty &&
+            candidateItems.length < 6 &&
+            QueryPreprocessor.normalize(q).length <= 5) {
           final prelim = await buildRankedResult(
             List<SearchItem>.of(candidateItems),
             getInstantLocalSuggestions(q),
@@ -697,7 +931,9 @@ class SearchDataService {
     // 2. SECONDARY FALLBACK: Native Metrolist search (Android) if HTTP returned empty
     if (candidateItems.isEmpty && InnerTubeService.instance.isNativeAvailable) {
       try {
-        await InnerTubeService.instance.syncNativeLocale(country).timeout(const Duration(milliseconds: 500), onTimeout: () {});
+        await InnerTubeService.instance
+            .syncNativeLocale(country)
+            .timeout(const Duration(milliseconds: 500), onTimeout: () {});
         if (!active()) return obsolete();
         if (filter == SearchFilter.all) {
           final nativeData = await InnerTubeService.instance
@@ -705,7 +941,10 @@ class SearchDataService {
               .timeout(const Duration(seconds: 2), onTimeout: () => null);
           if (!active()) return obsolete();
           if (nativeData != null && nativeData['summaries'] is List) {
-            final parsed = await compute(_parseNativeSummaryWorker, (summaries: nativeData['summaries'] as List, query: q));
+            final parsed = await compute(_parseNativeSummaryWorker, (
+              summaries: nativeData['summaries'] as List,
+              query: q,
+            ));
             if (!active()) return obsolete();
             if (parsed.items.isNotEmpty) {
               candidateItems = parsed.items;
@@ -804,7 +1043,11 @@ class SearchDataService {
     if (!active()) return obsolete();
     // Local catalog fallback only if network completely returned empty
     if (candidateItems.isEmpty) {
-      candidateItems = await _fetchFallbackItems(q, filter, isCurrent: isCurrent);
+      candidateItems = await _fetchFallbackItems(
+        q,
+        filter,
+        isCurrent: isCurrent,
+      );
     }
 
     if (!active()) return obsolete();
@@ -820,7 +1063,10 @@ class SearchDataService {
     }
 
     // 5-6. Detect Intent & Rank, Deduplicate, Fuse Streams (RRF), and Structure Shelves
-    final rankedResult = await buildRankedResult(candidateItems, querySuggestions);
+    final rankedResult = await buildRankedResult(
+      candidateItems,
+      querySuggestions,
+    );
     if (!active()) return obsolete();
     if (kDebugMode) {
       debugPrint(
@@ -845,7 +1091,8 @@ class SearchDataService {
     bool Function()? isCurrent,
   }) async {
     final token = currentResult.continuation;
-    if (token == null || token.isEmpty || isCurrent?.call() == false) return currentResult;
+    if (token == null || token.isEmpty || isCurrent?.call() == false)
+      return currentResult;
 
     final country = CountryService.instance.currentCode;
     final userLanguages =
@@ -861,12 +1108,20 @@ class SearchDataService {
           .timeout(const Duration(seconds: 4));
 
       if (isCurrent?.call() == false) return currentResult;
-      final parsed = await compute(_parseSearchWorker,
-        (raw: res, query: currentResult.originalQuery, stream: 'general'));
-      if (parsed.items.isEmpty || isCurrent?.call() == false) return currentResult;
-      final ranked = await compute(_rankPageWorker, (current: currentResult,
-        parsed: parsed, country: country, affinity: getAffinityKeys(currentResult.originalQuery),
-        languages: List<String>.of(userLanguages)));
+      final parsed = await compute(_parseSearchWorker, (
+        raw: res,
+        query: currentResult.originalQuery,
+        stream: 'general',
+      ));
+      if (parsed.items.isEmpty || isCurrent?.call() == false)
+        return currentResult;
+      final ranked = await compute(_rankPageWorker, (
+        current: currentResult,
+        parsed: parsed,
+        country: country,
+        affinity: getAffinityKeys(currentResult.originalQuery),
+        languages: List<String>.of(userLanguages),
+      ));
       if (isCurrent?.call() == false) return currentResult;
 
       return ranked;

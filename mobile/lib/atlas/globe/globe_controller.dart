@@ -25,7 +25,7 @@ class GlobeController extends ChangeNotifier {
   }
 
   static const double minZoom = 0.85;
-  static const double maxZoom = 2.8;
+  static const double maxZoom = 8.5;
   static const double _hitRadius = 26;
 
   final List<AtlasCity> cities;
@@ -48,6 +48,30 @@ class GlobeController extends ChangeNotifier {
   double _lastInteraction = 0; // seconds on _clock
   Completer<void>? _flight;
   bool autoRotate = true;
+  bool _paused = false;
+  bool _reducedMotion = false;
+  bool get reducedMotion => _reducedMotion;
+  set reducedMotion(bool value) {
+    if (_reducedMotion == value) return;
+    _reducedMotion = value;
+    _poke();
+  }
+
+  bool get paused => _paused;
+  final pulse = ValueNotifier<int>(0);
+
+  void setPaused(bool value) {
+    if (_paused == value) return;
+    _paused = value;
+    if (value) {
+      _ticker.stop();
+      _last = Duration.zero;
+    } else {
+      _lastInteraction = time;
+      _poke();
+    }
+  }
+
   bool _atZoomLimit = false;
 
   double get lat => _lat.value;
@@ -61,8 +85,8 @@ class GlobeController extends ChangeNotifier {
   AtlasCity? get selectedCity => _selectedCity;
   AtlasCountry? get selectedCountry => _selectedCountry;
 
-  Offset get center => Offset(viewport.width / 2, viewport.height * 0.47);
-  double get radius => viewport.width * 0.42 * _zoom.value;
+  Offset get center => Offset(viewport.width / 2, viewport.height * 0.5);
+  double get radius => viewport.shortestSide * 0.495 * _zoom.value;
 
   // ───────── projection ─────────
 
@@ -173,7 +197,7 @@ class GlobeController extends ChangeNotifier {
   }
 
   void selectCountry(AtlasCountry? c) {
-    if (_selectedCountry == c && _selectedCity == null) return;
+    if (identical(_selectedCountry, c) && _selectedCity == null) return;
     _selectedCountry = c;
     _selectedCity = null;
     _poke();
@@ -216,6 +240,8 @@ class GlobeController extends ChangeNotifier {
     if (limit && !_atZoomLimit) H.select();
     _atZoomLimit = limit;
     _zoom.snapTo(c);
+    _lastInteraction = time;
+    _poke();
     notifyListeners();
   }
 
@@ -254,6 +280,13 @@ class GlobeController extends ChangeNotifier {
     _lng.target = _lng.value + d;
     _lat.target = targetLat.clamp(-65.0, 65.0).toDouble();
     _zoom.target = zoom.clamp(minZoom, maxZoom).toDouble();
+    if (reducedMotion) {
+      for (final s in [_lat, _lng, _zoom]) {
+        s.snapTo(s.target);
+      }
+      notifyListeners();
+      return Future.value();
+    }
     final done = Completer<void>();
     _flight = done;
     _poke();
@@ -297,12 +330,11 @@ class GlobeController extends ChangeNotifier {
       _inertia ||
       !_springsSettled ||
       _flight != null ||
-      _selectedCity != null ||
-      _selectedCountry != null ||
-      autoRotate;
+      (!reducedMotion &&
+          (_selectedCity != null || (_selectedCountry == null && autoRotate)));
 
   void _poke() {
-    if (!_ticker.isActive && _needsTicker) {
+    if (!_paused && !_ticker.isActive && _needsTicker) {
       _last = Duration.zero;
       _ticker.start();
     }
@@ -314,9 +346,25 @@ class GlobeController extends ChangeNotifier {
       return;
     }
     final dt = (elapsed - _last).inMicroseconds / 1e6;
+    final resting = !_inertia && _flight == null && _springsSettled;
+    if (resting && dt < 0.030) return;
     _last = elapsed;
     if (dt <= 0 || dt > 0.1) return;
 
+    if (resting) {
+      if (!_needsTicker) {
+        _ticker.stop();
+        return;
+      }
+      if (_selectedCity != null && !reducedMotion) pulse.value++;
+      if (_touching ||
+          _selectedCity != null ||
+          _selectedCountry != null ||
+          !autoRotate ||
+          reducedMotion ||
+          time - _lastInteraction <= 3)
+        return;
+    }
     if (_inertia && !_touching) {
       final decay = math.exp(-4.2 * dt);
       _lng.snapTo(_lng.value + _vLng * dt);
@@ -330,7 +378,8 @@ class GlobeController extends ChangeNotifier {
       }
     }
 
-    if (autoRotate &&
+    if (!reducedMotion &&
+        autoRotate &&
         !_touching &&
         !_inertia &&
         _selectedCity == null &&
@@ -360,6 +409,8 @@ class GlobeController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _cancelFlight();
+    pulse.dispose();
     _ticker.dispose();
     super.dispose();
   }

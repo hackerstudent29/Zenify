@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -9,18 +8,23 @@ import 'package:provider/provider.dart';
 import '../../services/dock_visibility.dart';
 import '../../services/player_state.dart';
 import '../../services/settings_service.dart';
-import 'pressable_scale.dart';
+import '../../design/zen/zen_inputs.dart';
+
 import '../apple/apple_music_kit.dart';
+import 'media_action_surface.dart';
+import 'pressable_scale.dart';
 import 'zen_dropdown.dart';
 import 'zen_menu_route.dart';
 
-/// Sleep timer modal sheet (10 minutes to 6 hours, end-of-song, fade-out toggle,
-/// live countdown, and quick +10m extend / cancel controls).
 class SleepTimerSheet extends StatefulWidget {
-  const SleepTimerSheet({super.key, this.isLandscape = false});
+  const SleepTimerSheet({
+    super.key,
+    this.isLandscape = false,
+  });
 
   final bool isLandscape;
 
+  // Modal presentation
   static Future<void> show(
     BuildContext context, {
     bool landscape = false,
@@ -29,9 +33,6 @@ class SleepTimerSheet extends StatefulWidget {
   }) async {
     HapticFeedback.lightImpact();
 
-    Widget buildSheet(BuildContext _) =>
-        SleepTimerSheet(isLandscape: landscape);
-
     if (configuredMenu) {
       await ZenMenuRoute.show<void>(
         context: context,
@@ -39,7 +40,9 @@ class SleepTimerSheet extends StatefulWidget {
         autoFloating: false,
         allowAdaptive: false,
         width: 360,
-        builder: (_) => const SleepTimerSheet(isLandscape: true),
+        builder: (_) => const SleepTimerSheet(
+          isLandscape: true,
+        ),
       );
       return;
     }
@@ -48,529 +51,924 @@ class SleepTimerSheet extends StatefulWidget {
       await DockVisibility.runModal(
         () => ZenDropdown.showLandscapePanel<void>(
           context,
-          builder: buildSheet,
+          builder: (_) => const SleepTimerSheet(
+            isLandscape: true,
+          ),
         ),
       );
       return;
     }
 
+    final reduceMotion =
+        SettingsState.instance.reduceMotion ||
+        MediaQuery.disableAnimationsOf(context);
+
     await DockVisibility.runModal(
       () => showModalBottomSheet<void>(
         context: context,
         useRootNavigator: true,
+        useSafeArea: true,
         backgroundColor: Colors.transparent,
-        barrierColor: Colors.black.withValues(alpha: 0.55),
+        barrierColor: Colors.black.withValues(alpha: 0.27),
         isScrollControlled: true,
         enableDrag: true,
-        builder: buildSheet,
+        sheetAnimationStyle: AnimationStyle(
+          duration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 380),
+          reverseDuration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 260),
+        ),
+        builder: (_) => const SleepTimerSheet(),
       ),
     );
   }
 
   static String formatMinutes(int minutes) {
-    final clamped = minutes.clamp(10, 360);
-    final hrs = clamped ~/ 60;
-    final mins = clamped % 60;
-    if (hrs > 0 && mins > 0) return '${hrs}h ${mins}m';
-    if (hrs > 0) return '$hrs hr${hrs > 1 ? 's' : ''}';
-    return '$mins min';
+    final value = minutes.clamp(10, 360);
+    final hours = value ~/ 60;
+    final mins = value % 60;
+
+    if (hours == 0) return '$mins min';
+    if (mins == 0) return '$hours hr';
+    return '${hours}h ${mins}m';
   }
 
-  static String formatCountdown(Duration d) {
-    final total = d.inSeconds;
-    if (total <= 0) return '0:00';
-    final hrs = total ~/ 3600;
-    final mins = (total % 3600) ~/ 60;
-    final secs = total % 60;
-    if (hrs > 0) {
-      return '$hrs:${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
+  static String formatCountdown(Duration duration) {
+    final total = duration.inSeconds.clamp(0, 21600);
+    final hours = total ~/ 3600;
+    final minutes = (total % 3600) ~/ 60;
+    final seconds = total % 60;
+
+    final ss = seconds.toString().padLeft(2, '0');
+
+    if (hours > 0) {
+      return '$hours:${minutes.toString().padLeft(2, '0')}:$ss';
     }
-    return '$mins:${secs.toString().padLeft(2, '0')}';
+
+    return '$minutes:$ss';
   }
 
   @override
-  State<SleepTimerSheet> createState() => _SleepTimerSheetState();
+  State<SleepTimerSheet> createState() =>
+      _SleepTimerSheetState();
 }
 
 class _SleepTimerSheetState extends State<SleepTimerSheet> {
-  static const int _minMinutes = 10;
-  static const int _maxMinutes = 360;
-  static const List<int> _presets = [10, 15, 30, 45, 60, 120, 240, 360];
+  static const _presets = [10, 15, 30, 45, 60];
+
+  static const _rose = AM.rose;
+
+  static const _animationCurve = Curves.easeOutCubic;
+
+  late FixedExtentScrollController _hoursController;
+  late FixedExtentScrollController _minutesController;
+
+  Timer? _ticker;
 
   int _selectedMinutes = 30;
-  Timer? _tick;
+
+  bool _initialized = false;
+  bool _endOfTrack = false;
+  bool _customSelected = false;
+  bool _customExpanded = true;
+  bool _durationChanged = false;
+  bool _fadeOut = true;
+  bool _syncingWheels = false;
+
+  Color get _foreground =>
+      Theme.of(context).colorScheme.onSurface;
+
+  Color get _muted =>
+      _foreground.withValues(alpha: 0.60);
+
+  Duration get _animationDuration =>
+      SettingsState.instance.reduceMotion ||
+      MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 280);
 
   @override
   void initState() {
     super.initState();
-    final saved = SettingsState.instance.sleepTimerMinutes;
-    if (saved >= _minMinutes && saved <= _maxMinutes) {
-      _selectedMinutes = saved;
-    }
-    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
-    });
+
+    final settings = SettingsState.instance;
+    final saved = settings.sleepTimerMinutes;
+
+    _selectedMinutes = saved > 0
+        ? ((saved / 5).round() * 5).clamp(10, 360).toInt()
+        : 30;
+
+    _fadeOut = settings.sleepFadeOut;
+
+    _hoursController = FixedExtentScrollController(
+      initialItem: _selectedMinutes ~/ 60,
+    );
+
+    _minutesController = FixedExtentScrollController(
+      initialItem: (_selectedMinutes % 60) ~/ 5,
+    );
+
+    _ticker = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) {
+        if (mounted) setState(() {});
+      },
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+
+    if (_initialized) return;
+    _initialized = true;
+
+    final player = context.read<PlayerState?>();
+
+    _endOfTrack = player?.sleepAtEndOfTrack ?? false;
+    _customSelected =
+        !_endOfTrack && !_presets.contains(_selectedMinutes);
+
+    _durationChanged = !(player?.sleepTimerActive ?? false);
   }
 
   @override
   void dispose() {
-    _tick?.cancel();
+    _ticker?.cancel();
+    _hoursController.dispose();
+    _minutesController.dispose();
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    PlayerState? player;
-    try {
-      player = context.watch<PlayerState>();
-    } catch (_) {
-      player = null;
+  // Countdown formatting and wheel synchronization
+
+  void _syncWheels() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_customExpanded) return;
+
+      _syncingWheels = true;
+
+      if (_hoursController.hasClients) {
+        _hoursController.jumpToItem(
+          _selectedMinutes ~/ 60,
+        );
+      }
+
+      if (_minutesController.hasClients) {
+        _minutesController.jumpToItem(
+          (_selectedMinutes % 60) ~/ 5,
+        );
+      }
+
+      _syncingWheels = false;
+    });
+  }
+
+  void _selectPreset(int minutes) {
+    HapticFeedback.selectionClick();
+
+    setState(() {
+      _selectedMinutes = minutes;
+      _endOfTrack = false;
+      _customSelected = false;
+      _durationChanged = true;
+    });
+
+    _syncWheels();
+  }
+
+  void _selectEndOfTrack() {
+    HapticFeedback.selectionClick();
+
+    setState(() {
+      _endOfTrack = true;
+      _customSelected = false;
+      _durationChanged = true;
+    });
+  }
+
+  void _updateCustomDuration({
+    int? hours,
+    int? minutes,
+  }) {
+    if (_syncingWheels) return;
+
+    final h = hours ?? _selectedMinutes ~/ 60;
+    final m = minutes ?? _selectedMinutes % 60;
+
+    final raw = h * 60 + m;
+
+    final value = raw.clamp(10, 360).toInt();
+
+    if (value == _selectedMinutes &&
+        _customSelected &&
+        !_endOfTrack) {
+      return;
     }
 
-    final settings = context.watch<SettingsState>();
-    final safeBottom = MediaQuery.paddingOf(context).bottom;
-    final active = player?.sleepTimerActive ?? false;
-    final atEndOfTrack = player?.sleepAtEndOfTrack ?? false;
-    final remaining = player?.sleepRemaining;
-    final isVideo = player?.isCurrentVideo ?? false;
+    HapticFeedback.selectionClick();
 
-    final body = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (!widget.isLandscape)
-          Center(
-            child: Container(
-              width: 36,
-              height: 4.5,
-              margin: const EdgeInsets.only(top: 10, bottom: 14),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.24),
-                borderRadius: BorderRadius.circular(2.5),
-              ),
-            ),
-          ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-          child: Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE11D48).withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(
-                  CupertinoIcons.moon_zzz_fill,
-                  color: Color(0xFFE11D48),
-                  size: 18,
-                ),
-              ),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Sleep Timer',
-                      style: TextStyle(
-                        fontFamily: 'SF Pro Display',
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.4,
-                        color: Colors.white,
-                      ),
-                    ),
-                    SizedBox(height: 1),
-                    Text(
-                      'Stops playback after 10 min – 6 hrs',
-                      style: TextStyle(
-                        fontFamily: 'SF Pro',
-                        fontSize: 12.5,
-                        color: Color(0xFF98989F),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              PressableScale(
-                onTap: () => Navigator.of(context).pop(),
-                child: Container(
-                  padding: const EdgeInsets.all(5),
-                  decoration: const ShapeDecoration(
-                    shape: CircleBorder(),
-                    color: Color(0x1FFFFFFF),
-                  ),
-                  child: const Icon(
-                    Icons.close_rounded,
-                    size: 18,
-                    color: Colors.white70,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const Divider(height: 0.5, thickness: 0.5, color: Color(0xFF38383A)),
-        Padding(
-          padding: EdgeInsets.fromLTRB(20, 16, 20, safeBottom + 18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (active) ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE11D48).withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: const Color(0xFFE11D48).withValues(alpha: 0.32),
-                      width: 0.8,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        CupertinoIcons.timer,
-                        color: Color(0xFFE11D48),
-                        size: 18,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          atEndOfTrack
-                              ? (isVideo
-                                  ? 'Stops at end of current video'
-                                  : 'Stops at end of current song')
-                              : 'Stops in ${SleepTimerSheet.formatCountdown(remaining ?? Duration.zero)}',
-                          style: const TextStyle(
-                            fontFamily: 'SF Pro',
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                      if (!atEndOfTrack && player != null)
-                        PressableScale(
-                          onTap: () {
-                            HapticFeedback.lightImpact();
-                            player!.extendSleepTimer(
-                              const Duration(minutes: 10),
-                            );
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: const Text(
-                              '+10m',
-                              style: TextStyle(
-                                fontFamily: 'SF Pro',
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ),
-                      if (player != null) ...[
-                        const SizedBox(width: 8),
-                        PressableScale(
-                          onTap: () {
-                            HapticFeedback.lightImpact();
-                            player!.cancelSleepTimer();
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: const Text(
-                              'Off',
-                              style: TextStyle(
-                                fontFamily: 'SF Pro',
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFFFF6B81),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-              ],
+    setState(() {
+      _selectedMinutes = value;
+      _customSelected = true;
+      _endOfTrack = false;
+      _durationChanged = true;
+    });
 
-              // Custom duration header + stepper
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Custom Duration',
-                    style: TextStyle(
-                      fontFamily: 'SF Pro',
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFFAEAEB2),
-                    ),
-                  ),
-                  Text(
-                    SleepTimerSheet.formatMinutes(_selectedMinutes),
-                    style: const TextStyle(
-                      fontFamily: 'SF Pro',
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                      color: Color(0xFFE11D48),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              SliderTheme(
-                data: SliderTheme.of(context).copyWith(
-                  activeTrackColor: const Color(0xFFE11D48),
-                  inactiveTrackColor: Colors.white.withValues(alpha: 0.14),
-                  thumbColor: Colors.white,
-                  overlayColor: const Color(0xFFE11D48).withValues(alpha: 0.2),
-                ),
-                child: Slider(
-                  value: _selectedMinutes.toDouble(),
-                  min: _minMinutes.toDouble(),
-                  max: _maxMinutes.toDouble(),
-                  divisions: (_maxMinutes - _minMinutes) ~/ 5,
-                  onChanged: (v) {
-                    setState(
-                      () => _selectedMinutes = v.round().clamp(
-                        _minMinutes,
-                        _maxMinutes,
-                      ),
-                    );
-                  },
-                ),
-              ),
-              const Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    '10 min',
-                    style: TextStyle(
-                      fontFamily: 'SF Pro',
-                      fontSize: 11,
-                      color: Color(0xFF8E8E93),
-                    ),
-                  ),
-                  Text(
-                    '6 hrs',
-                    style: TextStyle(
-                      fontFamily: 'SF Pro',
-                      fontSize: 11,
-                      color: Color(0xFF8E8E93),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
+    if (raw != value) {
+      _syncWheels();
+    }
+  }
 
-              // Quick presets (10m .. 6h)
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final mins in _presets)
-                    PressableScale(
-                      scale: 0.95,
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() => _selectedMinutes = mins);
-                        if (player != null) {
-                          player.setSleepTimer(Duration(minutes: mins));
-                          Navigator.of(context).pop();
-                        }
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _selectedMinutes == mins
-                              ? const Color(0xFFE11D48).withValues(alpha: 0.22)
-                              : Colors.white.withValues(alpha: 0.08),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: _selectedMinutes == mins
-                                ? const Color(0xFFE11D48)
-                                : Colors.white.withValues(alpha: 0.1),
-                            width: 0.8,
-                          ),
-                        ),
-                        child: Text(
-                          SleepTimerSheet.formatMinutes(mins),
-                          style: TextStyle(
-                            fontFamily: 'SF Pro',
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: _selectedMinutes == mins
-                                ? Colors.white
-                                : Colors.white.withValues(alpha: 0.85),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+  void _toggleCustom() {
+    HapticFeedback.selectionClick();
 
-              const SizedBox(height: 16),
+    setState(() {
+      _customExpanded = !_customExpanded;
+    });
 
-              // Extra options: End of current song + Fade out audio
-              Material(
-                color: Colors.white.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(14),
-                clipBehavior: Clip.antiAlias,
-                child: Column(
-                  children: [
-                    ListTile(
-                      dense: true,
-                      onTap: player == null
-                          ? null
-                          : () {
-                              HapticFeedback.lightImpact();
-                              player!.sleepAtEndOfCurrentTrack();
-                              Navigator.of(context).pop();
-                            },
-                      leading: const Icon(
-                        CupertinoIcons.music_note,
-                        color: Colors.white70,
-                        size: 19,
-                      ),
-                      title: Text(
-                        isVideo
-                            ? 'End of current video'
-                            : 'End of current song',
-                        style: const TextStyle(
-                          fontFamily: 'SF Pro',
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: Colors.white,
-                        ),
-                      ),
-                      trailing: atEndOfTrack
-                          ? const Icon(
-                              CupertinoIcons.checkmark_circle_fill,
-                              color: Color(0xFFE11D48),
-                              size: 19,
-                            )
-                          : const Icon(
-                              CupertinoIcons.chevron_right,
-                              color: Colors.white38,
-                              size: 15,
-                            ),
-                    ),
-                    const Divider(
-                      height: 0.5,
-                      thickness: 0.5,
-                      indent: 48,
-                      color: Color(0xFF38383A),
-                    ),
-                    AMSwitchRow(
-                      title: 'Fade out audio',
-                      subtitle: 'Fade for 4 seconds before stopping',
-                      value: settings.sleepFadeOut,
-                      onChanged: settings.setSleepFadeOut,
-                    ),
-                  ],
-                ),
-              ),
+    if (_customExpanded) {
+      _syncWheels();
+    }
+  }
 
-              const SizedBox(height: 16),
+  void _extendTimer(PlayerState player, int minutes) {
+    if (!player.sleepTimerActive ||
+        player.sleepAtEndOfTrack ||
+        _durationChanged) {
+      return;
+    }
 
-              // Primary CTA button
-              PressableScale(
-                scale: 0.97,
-                onTap: player == null
-                    ? null
-                    : () {
-                        HapticFeedback.mediumImpact();
-                        player!.setSleepTimer(
-                          Duration(minutes: _selectedMinutes),
-                        );
-                        Navigator.of(context).pop();
-                      },
-                child: Container(
-                  height: 46,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE11D48),
-                    borderRadius: BorderRadius.circular(13),
-                  ),
-                  child: Text(
-                    'Start ${SleepTimerSheet.formatMinutes(_selectedMinutes)} Timer',
-                    style: const TextStyle(
-                      fontFamily: 'SF Pro',
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+    HapticFeedback.lightImpact();
+
+    player.extendSleepTimer(
+      Duration(minutes: minutes),
     );
 
-    if (widget.isLandscape) {
-      return SafeArea(
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          child: body,
-        ),
-      );
+    final remaining = player.sleepRemaining;
+
+    if (remaining != null) {
+      setState(() {
+        _selectedMinutes =
+            ((remaining.inSeconds / 300).ceil() * 5)
+                .clamp(10, 360)
+                .toInt();
+
+        _customSelected =
+            !_presets.contains(_selectedMinutes);
+      });
+
+      _syncWheels();
+    }
+  }
+
+  void _applyTimer(PlayerState player) {
+    HapticFeedback.mediumImpact();
+
+    SettingsState.instance.setSleepFadeOut(_fadeOut);
+
+    if (_durationChanged || !player.sleepTimerActive) {
+      if (_endOfTrack) {
+        player.sleepAtEndOfCurrentTrack();
+      } else {
+        player.setSleepTimer(
+          Duration(minutes: _selectedMinutes),
+        );
+      }
     }
 
-    return ClipRRect(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 25, sigmaY: 25),
-        child: Container(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.88,
-          ),
-          decoration: BoxDecoration(
-            color: const Color(0xF21C1C1E),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            border: Border(
-              top: BorderSide(
-                color: Colors.white.withValues(alpha: 0.12),
-                width: 0.6,
+    Navigator.of(context).pop();
+  }
+
+  void _turnOff(PlayerState player) {
+    HapticFeedback.lightImpact();
+
+    player.cancelSleepTimer();
+
+    Navigator.of(context).pop();
+  }
+
+  // Shared translucent group
+
+  Widget _glassGroup({
+    required Widget child,
+    double radius = 15,
+  }) {
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: _foreground.withValues(alpha: 0.065),
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(
+          color: _foreground.withValues(alpha: 0.07),
+          width: 0.7,
+        ),
+      ),
+      child: child,
+    );
+  }
+
+  // Glass pill with Zenify's spring press physics
+
+  Widget _glassPill({
+    required String label,
+    required VoidCallback? onTap,
+    Color? textColor,
+    bool primary = false,
+    double height = 36,
+    double fontSize = 13,
+  }) {
+    final enabled = onTap != null;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      child: Opacity(
+        opacity: enabled ? 1 : 0.38,
+        child: PressableScale(
+          scale: 0.95,
+          onTap: onTap,
+          child: Container(
+            height: height,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(
+              horizontal: 14,
+            ),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              color: _foreground.withValues(alpha: primary ? 0.10 : 0.08),
+            ),
+            child: Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                fontFamily: AM.font,
+                fontSize: fontSize,
+                fontWeight: FontWeight.w600,
+                color: primary ? _rose : (textColor ?? _foreground),
               ),
             ),
-          ),
-          child: SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            child: body,
           ),
         ),
       ),
     );
+  }
+
+  Widget _separator() {
+    return Divider(
+      height: 1,
+      thickness: 0.5,
+      indent: 13,
+      endIndent: 13,
+      color: _foreground.withValues(alpha: 0.09),
+    );
+  }
+
+  // Minimal header
+
+  Widget _header(PlayerState? player) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 76,
+          child: PressableScale(
+            onTap: () => Navigator.of(context).pop(),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                vertical: 12,
+              ),
+              child: Text(
+                'Cancel',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: AM.font,
+                  fontSize: 14,
+                  color: _muted,
+                ),
+              ),
+            ),
+          ),
+        ),
+
+        Expanded(
+          child: Text(
+            'Sleep Timer',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: AM.font,
+              fontSize: 17,
+              fontWeight: FontWeight.w600,
+              color: _foreground,
+            ),
+          ),
+        ),
+
+        SizedBox(
+          width: 76,
+          child: _glassPill(
+            label: 'Done',
+            primary: true,
+            height: 36,
+            fontSize: 14,
+            onTap: player == null
+                ? null
+                : () => _applyTimer(player),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // Compact countdown -- no decorative icons
+
+  Widget _timerStatus(PlayerState? player) {
+    final active = player?.sleepTimerActive ?? false;
+    final trackMode = player?.sleepAtEndOfTrack ?? false;
+
+    final extendingAllowed =
+        active && !trackMode && !_durationChanged;
+
+    String label;
+    String value;
+
+    if (_durationChanged) {
+      label = active ? 'New duration' : 'Duration';
+
+      value = _endOfTrack
+          ? 'Track end'
+          : SleepTimerSheet.formatMinutes(_selectedMinutes);
+    } else if (trackMode) {
+      label = 'Stop playback';
+      value = 'Track end';
+    } else if (active) {
+      label = 'Time remaining';
+      value = SleepTimerSheet.formatCountdown(
+        player?.sleepRemaining ?? Duration.zero,
+      );
+    } else {
+      label = 'Sleep timer';
+      value = 'Off';
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: AM.font,
+                    color: _muted,
+                    fontSize: 12,
+                  ),
+                ),
+
+                const SizedBox(height: 3),
+
+                Text(
+                  value,
+                  style: TextStyle(
+                    fontFamily: AM.font,
+                    color: _foreground,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [
+                      FontFeature.tabularFigures(),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          _glassPill(
+            label: 'Add 5m',
+            onTap: extendingAllowed && player != null
+                ? () => _extendTimer(player, 5)
+                : null,
+          ),
+
+          const SizedBox(width: 6),
+
+          _glassPill(
+            label: 'Add 15m',
+            onTap: extendingAllowed && player != null
+                ? () => _extendTimer(player, 15)
+                : null,
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Grouped duration rows
+
+  Widget _durationRow({
+    required String title,
+    required VoidCallback onTap,
+    bool selected = false,
+    String? trailing,
+  }) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: PressableScale(
+        scale: 0.985,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: _animationDuration,
+          curve: _animationCurve,
+          constraints: const BoxConstraints(
+            minHeight: 44,
+          ),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 13,
+            vertical: 10,
+          ),
+          color: selected
+              ? _foreground.withValues(alpha: 0.075)
+              : Colors.transparent,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontFamily: AM.font,
+                    fontSize: 15,
+                    fontWeight: selected
+                        ? FontWeight.w600
+                        : FontWeight.w400,
+                    color: _foreground,
+                  ),
+                ),
+              ),
+
+              if (trailing != null || selected)
+                Text(
+                  trailing ?? 'Selected',
+                  style: TextStyle(
+                    fontFamily: AM.font,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: selected ? _rose : _muted,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Native Cupertino duration wheel
+
+  Widget _wheel({
+    required FixedExtentScrollController controller,
+    required List<int> values,
+    required String unit,
+    required ValueChanged<int> onChanged,
+  }) {
+    return CupertinoTheme(
+      data: CupertinoThemeData(
+        brightness:
+            _foreground.computeLuminance() > 0.5
+                ? Brightness.dark
+                : Brightness.light,
+        primaryColor: _rose,
+        textTheme: CupertinoTextThemeData(
+          pickerTextStyle: TextStyle(
+            fontFamily: AM.font,
+            fontSize: 22,
+            color: _foreground,
+          ),
+        ),
+      ),
+      child: CupertinoPicker(
+        scrollController: controller,
+        itemExtent: 40,
+        diameterRatio: 1.35,
+        squeeze: 1.15,
+        useMagnifier: true,
+        magnification: 1.08,
+        selectionOverlay: null,
+        onSelectedItemChanged: (index) {
+          onChanged(values[index]);
+        },
+        children: [
+          for (final value in values)
+            Center(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '$value',
+                    style: const TextStyle(
+                      fontFeatures: [
+                        FontFeature.tabularFigures(),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(width: 5),
+
+                  Text(
+                    unit,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _durationPicker() {
+    return SizedBox(
+      height: 134,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          // Single shared selection band
+          Positioned(
+            left: 8,
+            right: 8,
+            child: Container(
+              height: 40,
+              decoration: BoxDecoration(
+                color: _foreground.withValues(alpha: 0.105),
+                borderRadius: BorderRadius.circular(9),
+              ),
+            ),
+          ),
+
+          Row(
+            children: [
+              Expanded(
+                child: _wheel(
+                  controller: _hoursController,
+                  values: List.generate(7, (i) => i),
+                  unit: 'hr',
+                  onChanged: (value) {
+                    _updateCustomDuration(hours: value);
+                  },
+                ),
+              ),
+
+              Expanded(
+                child: _wheel(
+                  controller: _minutesController,
+                  values: List.generate(12, (i) => i * 5),
+                  unit: 'min',
+                  onChanged: (value) {
+                    _updateCustomDuration(minutes: value);
+                  },
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _durationOptions(PlayerState? player) {
+    return _glassGroup(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final minutes in _presets) ...[
+            _durationRow(
+              title: minutes == 60
+                  ? '1 Hour'
+                  : '$minutes Minutes',
+              selected:
+                  !_endOfTrack &&
+                  !_customSelected &&
+                  _selectedMinutes == minutes,
+              onTap: () => _selectPreset(minutes),
+            ),
+
+            _separator(),
+          ],
+
+          _durationRow(
+            title: player?.isCurrentVideo == true
+                ? 'When current video ends'
+                : 'When current track ends',
+            selected: _endOfTrack,
+            onTap: _selectEndOfTrack,
+          ),
+
+          _separator(),
+
+          _durationRow(
+            title: 'Custom duration',
+            selected: _customSelected && !_endOfTrack,
+            trailing:
+                '${SleepTimerSheet.formatMinutes(_selectedMinutes)}'
+                '  ${_customExpanded ? "Hide" : "Show"}',
+            onTap: _toggleCustom,
+          ),
+
+          // Smooth expand / collapse animation
+          AnimatedSize(
+            duration: _animationDuration,
+            reverseDuration: _animationDuration,
+            curve: _animationCurve,
+            alignment: Alignment.topCenter,
+            clipBehavior: Clip.hardEdge,
+            child: _customExpanded
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _separator(),
+                      _durationPicker(),
+                    ],
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Existing Zenify animated switch component
+
+  Widget _fadeOutSection() {
+    return _glassGroup(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: 13,
+          vertical: 11,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Fade out audio',
+                    style: TextStyle(
+                      fontFamily: AM.font,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: _foreground,
+                    ),
+                  ),
+
+                  const SizedBox(height: 3),
+
+                  Text(
+                    'Lower volume before stopping',
+                    style: TextStyle(
+                      fontFamily: AM.font,
+                      color: _muted,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(width: 8),
+
+            ZenSwitch(
+              value: _fadeOut,
+              activeColor: _rose,
+              onChanged: (value) {
+                setState(() {
+                  _fadeOut = value;
+                });
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Sheet content
+
+  Widget _buildContent(PlayerState? player) {
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!widget.isLandscape)
+            Center(
+              child: Container(
+                width: 34,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 5),
+                decoration: BoxDecoration(
+                  color: _foreground.withValues(alpha: 0.28),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ),
+
+          _header(player),
+
+          const SizedBox(height: 6),
+
+          _timerStatus(player),
+
+          _separator(),
+
+          const SizedBox(height: 9),
+
+          Padding(
+            padding: const EdgeInsets.only(
+              left: 5,
+              bottom: 7,
+            ),
+            child: Text(
+              'Stop playback',
+              style: TextStyle(
+                fontFamily: AM.font,
+                color: _muted,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+
+          _durationOptions(player),
+
+          const SizedBox(height: 8),
+
+          _fadeOutSection(),
+
+          const SizedBox(height: 8),
+
+          _glassPill(
+            label: 'Turn Off Timer',
+            textColor: _rose,
+            height: 44,
+            fontSize: 15,
+            onTap: player?.sleepTimerActive == true
+                ? () => _turnOff(player!)
+                : null,
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final player = context.watch<PlayerState?>();
+
+    // Landscape and configured menus already have
+    // Zenify's glass surface provided by their route.
+    if (widget.isLandscape) {
+      return _buildContent(player);
+    }
+
+    // Use the SAME glass engine as Zenify dropdowns.
+    // No separate private blur implementation.
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      child: MediaActionSurface(
+        allowAdaptive: false,
+        radius: BorderRadius.circular(29),
+        maxHeight: MediaQuery.sizeOf(context).height * 0.90,
+        child: Builder(
+          builder: (glassContext) {
+            return _GlassSleepTimerContent(
+              builder: () => _buildContent(player),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _GlassSleepTimerContent extends StatelessWidget {
+  const _GlassSleepTimerContent({
+    required this.builder,
+  });
+
+  final Widget Function() builder;
+
+  @override
+  Widget build(BuildContext context) {
+    return builder();
   }
 }

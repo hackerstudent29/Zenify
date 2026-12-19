@@ -129,6 +129,21 @@ class SettingsState extends ChangeNotifier {
   String _preferredLyricsProvider = 'auto';
   String get preferredLyricsProvider => _preferredLyricsProvider;
 
+  static const _trackLyricsProvidersKey = 'zen_track_lyrics_providers_v1';
+  final Map<String, String> _trackLyricsProviders = <String, String>{};
+
+  static String _normTrackLyricsKey(String trackId) =>
+      trackId.replaceFirst('yt-', '').trim();
+
+  String? trackLyricsProvider(String trackId) {
+    final key = _normTrackLyricsKey(trackId);
+    if (key.isEmpty) return null;
+    return _trackLyricsProviders[key];
+  }
+
+  String effectiveLyricsProviderForTrack(String trackId) =>
+      trackLyricsProvider(trackId) ?? _preferredLyricsProvider;
+
   double _lyricsScale = 1.0;
   double get lyricsScale => _lyricsScale;
 
@@ -322,6 +337,22 @@ class SettingsState extends ChangeNotifier {
     _resumeWhereLeftOff = _prefs.getBool('zen_resume_where_left_off') ?? true;
     _lyricsDefaultScript = _prefs.getString('zen_lyrics_script') ?? 'original';
     _preferredLyricsProvider = _prefs.getString('zen_lyrics_provider') ?? 'auto';
+    _trackLyricsProviders.clear();
+    final rawTrackProviders = _prefs.getString(_trackLyricsProvidersKey);
+    if (rawTrackProviders != null && rawTrackProviders.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawTrackProviders);
+        if (decoded is Map) {
+          for (final entry in decoded.entries) {
+            final k = entry.key.toString().trim();
+            final v = entry.value?.toString().trim() ?? '';
+            if (k.isNotEmpty && v.isNotEmpty && v != 'auto') {
+              _trackLyricsProviders[k] = v;
+            }
+          }
+        }
+      } catch (_) {}
+    }
     _lyricsScale = _prefs.getDouble('zen_lyrics_scale') ?? 1.0;
 
     _accentColor = _prefs.getString('zen_accent_color') ?? 'crimson';
@@ -985,6 +1016,20 @@ class SettingsState extends ChangeNotifier {
     _preferredLyricsProvider = id;
     _prefs.setString('zen_lyrics_provider', id);
     _recordChange('preferredLyricsProvider', id);
+    notifyListeners();
+  }
+
+  void setTrackLyricsProvider(String trackId, String id) {
+    final key = _normTrackLyricsKey(trackId);
+    if (key.isEmpty) return;
+    if (id == 'auto') {
+      if (!_trackLyricsProviders.containsKey(key)) return;
+      _trackLyricsProviders.remove(key);
+    } else {
+      if (_trackLyricsProviders[key] == id) return;
+      _trackLyricsProviders[key] = id;
+    }
+    _prefs.setString(_trackLyricsProvidersKey, jsonEncode(_trackLyricsProviders));
     notifyListeners();
   }
 

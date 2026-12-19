@@ -4,13 +4,13 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/cupertino.dart'
-    show CupertinoActivityIndicator, CupertinoIcons;
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:visibility_detector/visibility_detector.dart';
 
 import '../../design_system/widgets/album_playlist_cards.dart';
 import '../../design_system/widgets/favourite_songs_artwork.dart';
@@ -38,6 +38,19 @@ import '../../services/suggest_less_service.dart';
 import '../../services/user_preferences_service.dart';
 import '../../services/update_service.dart';
 import '../../utils/media_normalizer.dart';
+import '../../services/apple_editorial_service.dart';
+import '../../services/artwork_color_service.dart';
+import '../../services/auth_state.dart';
+import '../../services/settings_service.dart';
+import '../../services/smart_queue_engine.dart';
+import '../details/album_screen.dart';
+import '../new/editorial_playlist_screen.dart';
+import '../insights/insights_screen.dart';
+import 'home_catalog.dart';
+import 'home_taste.dart';
+
+part 'home_artwork.dart';
+part 'home_cards.dart';
 
 /* ------------------------------------------------------------------ */
 /*  Physics primitives                                                  */
@@ -55,42 +68,47 @@ const _kGray = ColorFilter.matrix(<double>[
   0, 0, 0, 1, 0,
 ]);
 
-/// +70% saturation matrix matching Zenify Liquid Glass over artwork.
-const _kHeroGlassSat = ColorFilter.matrix(<double>[
-  1.5512, -0.5006, -0.0506, 0, 0, //
-  -0.1488, 1.1994, -0.0506, 0, 0,
-  -0.1488, -0.5006, 1.6494, 0, 0,
-  0, 0, 0, 1, 0,
-]);
-
 const _kHeroTextShadows = <Shadow>[
   Shadow(color: Color(0x55000000), blurRadius: 8, offset: Offset(0, 1)),
 ];
 
 /// Horizontal shelf physics: flings settle on a card with a real spring.
 class SnapSpringPhysics extends ScrollPhysics {
-  const SnapSpringPhysics({super.parent, required this.itemExtent});
+  const SnapSpringPhysics({
+    super.parent,
+    required this.itemExtent,
+    this.portrait = false,
+  });
+  final bool portrait;
   final double itemExtent;
 
   @override
-  SnapSpringPhysics applyTo(ScrollPhysics? ancestor) =>
-      SnapSpringPhysics(parent: buildParent(ancestor), itemExtent: itemExtent);
+  SnapSpringPhysics applyTo(ScrollPhysics? ancestor) => SnapSpringPhysics(
+    parent: buildParent(ancestor),
+    itemExtent: itemExtent,
+    portrait: portrait,
+  );
 
   @override
-  SpringDescription get spring =>
-      SpringDescription.withDampingRatio(mass: 0.5, stiffness: 110, ratio: 1.0);
+  SpringDescription get spring => SpringDescription.withDampingRatio(
+    mass: 0.5,
+    stiffness: portrait ? 145 : 106,
+    ratio: 1.0,
+  );
 
   double _target(ScrollMetrics m, double velocity) {
     final page = m.pixels / itemExtent;
     final tol = toleranceFor(m).velocity;
-    final double t;
-    if (velocity < -tol) {
-      t = page.floorToDouble();
-    } else if (velocity > tol) {
-      t = page.ceilToDouble();
-    } else {
-      t = page.roundToDouble();
-    }
+
+    // Retain the drag position and project short fast throws across compact cards.
+    final direction = velocity.sign;
+    final extra = portrait
+        ? 0
+        : (velocity.abs() * .13 / itemExtent).floor().clamp(0, 2);
+    final t = velocity.abs() <= tol
+        ? page.roundToDouble()
+        : (velocity.isNegative ? page.floorToDouble() : page.ceilToDouble()) +
+              direction * extra;
     return (t * itemExtent)
         .clamp(m.minScrollExtent, m.maxScrollExtent)
         .toDouble();
@@ -106,12 +124,16 @@ class SnapSpringPhysics extends ScrollPhysics {
       return super.createBallisticSimulation(position, velocity);
     }
     final target = _target(position, velocity);
+    final delta = target - position.pixels;
+    final settleVelocity = velocity.sign == delta.sign
+        ? velocity.sign * math.min(velocity.abs(), delta.abs() * 14)
+        : 0.0;
     if ((target - position.pixels).abs() < 0.5) return null;
     return ScrollSpringSimulation(
       spring,
       position.pixels,
       target,
-      velocity,
+      settleVelocity,
       tolerance: toleranceFor(position),
     );
   }
@@ -147,7 +169,8 @@ class _SpringPressState extends State<SpringPress>
   }
 
   void _to(double v) {
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (SettingsState.instance.reduceMotion ||
+        MediaQuery.disableAnimationsOf(context)) {
       _c.value = 1;
       return;
     }
@@ -244,14 +267,14 @@ class _Img extends StatelessWidget {
     this.radius = 10,
     this.circular = false,
     this.cacheWidth = 520,
-    this.fit = BoxFit.cover,
+
     this.fallbackVideoId,
   });
   final String url;
   final double radius;
   final bool circular;
   final int cacheWidth;
-  final BoxFit fit;
+
   final String? fallbackVideoId;
 
   @override
@@ -262,7 +285,7 @@ class _Img extends StatelessWidget {
       targetSize: cacheWidth,
       memCacheWidth: cacheWidth,
       isArtistAvatar: circular,
-      fit: fit,
+      fit: BoxFit.cover,
       fadeInDuration: const Duration(milliseconds: 160),
       placeholder: Container(color: AppColors.surface2),
       errorWidget: Container(
@@ -282,12 +305,15 @@ class _Img extends StatelessWidget {
 /// Dynamic artist avatar that checks cache and asynchronously resolves authentic InnerTube image
 class _ArtistAvatarDynamic extends StatefulWidget {
   const _ArtistAvatarDynamic({
+    super.key,
+    this.onResolved,
     required this.artistName,
     this.initialUrl = '',
     this.size = 56,
   });
   final String artistName;
   final String initialUrl;
+  final ValueChanged<String>? onResolved;
   final double size;
 
   @override
@@ -313,6 +339,7 @@ class _ArtistAvatarDynamicState extends State<_ArtistAvatarDynamic> {
   }
 
   void _resolve() {
+    _url = "";
     if (widget.initialUrl.isNotEmpty) {
       _url = widget.initialUrl;
       return;
@@ -322,9 +349,11 @@ class _ArtistAvatarDynamicState extends State<_ArtistAvatarDynamic> {
       _url = cached;
       return;
     }
-    ArtistService.resolveArtistAvatar(widget.artistName).then((resolved) {
-      if (mounted && resolved.isNotEmpty) {
+    final requestName = widget.artistName;
+    ArtistService.resolveArtistAvatar(requestName).then((resolved) {
+      if (mounted && widget.artistName == requestName && resolved.isNotEmpty) {
         setState(() => _url = resolved);
+        widget.onResolved?.call(resolved);
       }
     });
   }
@@ -408,9 +437,9 @@ class _SecHeader extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.fromLTRB(
         rootPageUnit(context, 17),
-        rootPageUnit(context, 24),
+        rootPageUnit(context, 19),
         rootPageUnit(context, 17),
-        rootPageUnit(context, 9),
+        rootPageUnit(context, 10),
       ),
       child: SpringPress(
         scale: 0.985,
@@ -445,10 +474,11 @@ class _SecHeader extends StatelessWidget {
                           title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: 'SF Pro Display',
                             color: Colors.white,
-                            fontSize: 20,
+                            height: 1.2,
+                            fontSize: rootPageUnit(context, 17.5),
                             fontWeight: FontWeight.w700,
                             letterSpacing: -0.45,
                           ),
@@ -481,10 +511,11 @@ class _Shelf extends StatefulWidget {
     required this.count,
     required this.builder,
     this.leadId,
+    this.portrait = false,
     this.classicCards = false,
   });
   final double height, itemExtent;
-  final bool classicCards;
+  final bool classicCards, portrait;
   final int count;
   final Widget Function(BuildContext, int) builder;
   final String? leadId;
@@ -539,6 +570,7 @@ class _ShelfState extends State<_Shelf> {
           right: math.max(0.0, gutter - gap),
         ),
         physics: SnapSpringPhysics(
+          portrait: widget.portrait,
           parent: const BouncingScrollPhysics(),
           itemExtent: widget.itemExtent,
         ),
@@ -599,17 +631,15 @@ class _GlassPlay extends StatelessWidget {
         child: icon,
       );
     }
-    return ClipOval(
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-        child: Container(
-          width: size,
-          height: size,
-          alignment: Alignment.center,
-          color: Colors.white.withValues(alpha: 0.24),
-          child: icon,
-        ),
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.28),
+        shape: BoxShape.circle,
       ),
+      child: icon,
     );
   }
 }
@@ -618,249 +648,6 @@ class _GlassPlay extends StatelessWidget {
 /*  HERO - Apple Music "Top Picks" carousel                             */
 /*  Caption above the artwork, big square media card, soft parallax.    */
 /* ------------------------------------------------------------------ */
-enum _HeroKind { release, artist, collage, station, favorites }
-
-class _HeroItem {
-  const _HeroItem(
-    this.kind,
-    this.tag,
-    this.title,
-    this.onTap, {
-    this.subtitle = '',
-    this.images = const [],
-    this.track,
-    this.stationIcon = Icons.graphic_eq_rounded,
-    this.accent = const Color(0xFFFFAABF),
-  });
-
-  final _HeroKind kind;
-  final String tag, title, subtitle;
-  final List<String> images;
-  final Track? track;
-  final IconData stationIcon;
-  final Color accent;
-  final VoidCallback onTap;
-}
-
-class _Hero extends StatelessWidget {
-  const _Hero({super.key, required this.items});
-
-  final List<_HeroItem> items;
-
-  @override
-  Widget build(BuildContext context) {
-    final width = math.min(MediaQuery.sizeOf(context).width * .62, 280.0);
-    final captions = MediaQuery.textScalerOf(context).scale(16) * 3.5 + 32;
-    final height = math.max(width * 4 / 3, width * .62 + captions);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const _SecHeader(title: 'Top Picks for You'),
-        _Shelf(
-          height: height,
-          itemExtent: width + AlbumPlaylistCards.gap,
-          count: items.length,
-          builder: (context, index) => _card(items[index], width, height),
-        ),
-      ],
-    );
-  }
-
-  Widget _card(_HeroItem item, double width, double height) {
-    final cover = item.images.firstOrNull ?? '';
-    final palette = Color.lerp(item.accent, const Color(0xFF21142C), .56)!;
-    final station = item.kind == _HeroKind.station;
-    final collage = item.kind == _HeroKind.collage;
-    final workout = station && item.stationIcon == Icons.bolt_rounded;
-
-    return SpringPress(
-      scale: .97,
-      onTap: item.onTap,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(17),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                palette,
-                collage
-                    ? item.accent.withValues(alpha: .82)
-                    : const Color(0xFF14121C),
-              ],
-            ),
-          ),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (item.kind == _HeroKind.release) ...[
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  height: height * .42,
-                  child: ImageFiltered(
-                    imageFilter: ui.ImageFilter.blur(
-                      sigmaX: 22,
-                      sigmaY: 22,
-                      tileMode: ui.TileMode.clamp,
-                    ),
-                    child: _Img(
-                      cover,
-                      radius: 0,
-                      cacheWidth: 80,
-                      fit: BoxFit.fill,
-                    ),
-                  ),
-                ),
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: width,
-                  child: ShaderMask(
-                    blendMode: BlendMode.dstIn,
-                    shaderCallback: (bounds) => const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Colors.white, Colors.white, Colors.transparent],
-                      stops: [0, .78, 1],
-                    ).createShader(bounds),
-                    child: _Img(cover, radius: 0, cacheWidth: 640),
-                  ),
-                ),
-              ],
-              if (item.kind == _HeroKind.artist)
-                _Img(cover, radius: 0, cacheWidth: 640),
-              if (collage) _ArtistShelfArt(item.images),
-              if (item.kind == _HeroKind.favorites)
-                Positioned(
-                  left: 14,
-                  right: 14,
-                  top: 14,
-                  height: width - 28,
-                  child: const ClipRRect(
-                    borderRadius: BorderRadius.all(Radius.circular(12)),
-                    child: FavouriteSongsArtwork(),
-                  ),
-                ),
-              if (station)
-                _ShelfArtwork(item.accent, item.stationIcon, station: true),
-              if (workout)
-                Align(
-                  alignment: const Alignment(0, .04),
-                  child: Text(
-                    item.title,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: width * .155,
-                      fontWeight: FontWeight.w700,
-                      shadows: _kHeroTextShadows,
-                    ),
-                  ),
-                ),
-              if (item.kind != _HeroKind.favorites)
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.transparent,
-                      Colors.transparent,
-                      const Color(0xFF10101C).withValues(alpha: collage ? .56 : .88),
-                    ],
-                    stops: const [0, .46, 1],
-                  ),
-                ),
-              ),
-              Positioned(
-                left: 14,
-                right: 14,
-                bottom: 14,
-                child: _buildCaption(item, width - 28, hideTitle: workout),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCaption(
-    _HeroItem item,
-    double maxWidth, {
-    bool hideTitle = false,
-  }) {
-    final titleStyle = const TextStyle(
-      color: Colors.white,
-      fontSize: 15.5,
-      shadows: _kHeroTextShadows,
-      height: 19.5 / 15.5,
-      fontWeight: FontWeight.w600,
-    );
-    final twoLineTitle = !hideTitle &&
-        (TextPainter(
-          text: TextSpan(text: item.title, style: titleStyle),
-          maxLines: 2,
-          textDirection: TextDirection.ltr,
-        )..layout(maxWidth: math.max(1.0, maxWidth)))
-                .computeLineMetrics()
-                .length >
-            1;
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _caption(item.tag, Colors.white70, size: 12.5, height: 15.5 / 12.5),
-        if (!hideTitle)
-          Text(
-            item.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: titleStyle,
-          ),
-        if (!twoLineTitle && item.subtitle.isNotEmpty)
-          _caption(
-            item.subtitle,
-            Colors.white.withValues(alpha: .80),
-            size: 12.0,
-            height: 15.0 / 12.0,
-          ),
-      ],
-    );
-  }
-
-  Widget _caption(
-    String value,
-    Color color, {
-    double size = 12.5,
-    double height = 15.5 / 12.5,
-  }) {
-    return Text(
-      value,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        color: color,
-        fontSize: size,
-        shadows: _kHeroTextShadows,
-        height: height,
-        fontWeight: FontWeight.w400,
-      ),
-    );
-  }
-}
-
-/* ------------------------------------------------------------------ */
-/*  Card layouts                                                        */
-/* ------------------------------------------------------------------ */
-
-/// Compact artwork card using the shared root-page reference proportions.
 class _CoverCard extends StatelessWidget {
   const _CoverCard({
     required this.url,
@@ -883,7 +670,7 @@ class _CoverCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final radius = classicArtwork
         ? AlbumPlaylistCards.radius
-        : rootPageUnit(context, 4);
+        : rootPageUnit(context, 6);
     return SpringPress(
       onTap: onTap,
       child: Column(
@@ -938,7 +725,7 @@ class _CoverCard extends StatelessWidget {
               ),
             ),
           ),
-          SizedBox(height: rootPageUnit(context, 5)),
+          SizedBox(height: rootPageUnit(context, 7)),
           Text(
             MediaNormalizer.cleanCompactTitle(title),
             maxLines: 1,
@@ -947,7 +734,7 @@ class _CoverCard extends StatelessWidget {
             style: TextStyle(
               fontFamily: 'SF Pro',
               color: current ? AppColors.accent : Colors.white,
-              fontSize: 15,
+              fontSize: rootPageUnit(context, 13),
               fontWeight: FontWeight.w500,
               letterSpacing: -0.23,
               height: 1.25,
@@ -957,10 +744,10 @@ class _CoverCard extends StatelessWidget {
             InteractiveArtistsText(
               artists: artists!,
               maxLines: 1,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'SF Pro',
                 color: Color(0xFF8E8E93),
-                fontSize: 15,
+                fontSize: rootPageUnit(context, 12),
                 fontWeight: FontWeight.w400,
                 letterSpacing: -0.23,
                 height: 1.25,
@@ -977,10 +764,10 @@ class _CoverCard extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: circular ? TextAlign.center : TextAlign.start,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'SF Pro',
                 color: Color(0xFF8E8E93),
-                fontSize: 15,
+                fontSize: rootPageUnit(context, 12),
                 fontWeight: FontWeight.w400,
                 letterSpacing: -0.23,
                 height: 1.25,
@@ -1158,67 +945,60 @@ class _FrostCard extends StatelessWidget {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                child: ClipRect(
-                  child: BackdropFilter(
-                    filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                    child: Container(
-                      color: Colors.black.withValues(alpha: 0.34),
-                      padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  MediaNormalizer.cleanCompactTitle(
-                                    track.title,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: current
-                                        ? AppColors.accent
-                                        : Colors.white,
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: -0.2,
-                                  ),
-                                ),
-                                const SizedBox(height: 1),
-                                Text(
-                                  MediaNormalizer.formatArtists(track.artist),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.7),
-                                    fontSize: 12.5,
-                                  ),
-                                ),
-                              ],
+                child: Container(
+                  color: Colors.black.withValues(alpha: 0.58),
+                  padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              MediaNormalizer.cleanCompactTitle(track.title),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: current
+                                    ? AppColors.accent
+                                    : Colors.white,
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: -0.2,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            width: 30,
-                            height: 30,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.2),
-                              shape: BoxShape.circle,
+                            const SizedBox(height: 1),
+                            Text(
+                              MediaNormalizer.formatArtists(track.artist),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.7),
+                                fontSize: 12.5,
+                              ),
                             ),
-                            child: current
-                                ? _EqBars(playing: playing, height: 12)
-                                : const Icon(
-                                    Icons.play_arrow_rounded,
-                                    color: Colors.white,
-                                    size: 20,
-                                  ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 8),
+                      Container(
+                        width: 30,
+                        height: 30,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.2),
+                          shape: BoxShape.circle,
+                        ),
+                        child: current
+                            ? _EqBars(playing: playing, height: 12)
+                            : const Icon(
+                                Icons.play_arrow_rounded,
+                                color: Colors.white,
+                                size: 20,
+                              ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -2029,25 +1809,22 @@ class _ChartHeroCard extends StatelessWidget {
                   Positioned(
                     left: 14,
                     top: 14,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: BackdropFilter(
-                        filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 5,
-                          ),
-                          color: Colors.black.withValues(alpha: 0.35),
-                          child: const Text(
-                            '#1',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.6,
-                            ),
-                          ),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.56),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Text(
+                        '#1',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.6,
                         ),
                       ),
                     ),
@@ -2268,7 +2045,7 @@ class _SongRow extends StatelessWidget {
                   child: Builder(
                     builder: (anchorContext) => IconButton(
                       icon: const Icon(
-                        Icons.more_vert_rounded,
+                        CupertinoIcons.ellipsis_vertical,
                         color: AppColors.textTertiary,
                         size: 22,
                       ),
@@ -2281,49 +2058,53 @@ class _SongRow extends StatelessWidget {
                           context: context,
                           anchor: ZenDropdown.anchorOf(anchorContext),
                           track: track is Track ? track : null,
-                        trackTitle: track.title,
-                        artistName: track.artist,
-                        albumName: track.album,
-                        coverUrl: track.coverUrl,
-                        onPlayNext: () => p.playNext(track),
-                        onPlayLater: () => p.playLast(track),
-                        onGoToArtist: () {
-                          if (resolvedArtists.length > 1) {
-                            showArtistPopup(context, artists: resolvedArtists);
-                          } else if (resolvedArtists.isNotEmpty) {
-                            Navigator.push(
-                              context,
-                              ZenPageRoute(
-                                builder: (_) => ArtistScreen(
-                                  artistName: resolvedArtists.first.name,
+                          trackTitle: track.title,
+                          artistName: track.artist,
+                          albumName: track.album,
+                          coverUrl: track.coverUrl,
+                          onPlayNext: () => p.playNext(track),
+                          onPlayLater: () => p.playLast(track),
+                          onGoToArtist: () {
+                            if (resolvedArtists.length > 1) {
+                              showArtistPopup(
+                                context,
+                                artists: resolvedArtists,
+                              );
+                            } else if (resolvedArtists.isNotEmpty) {
+                              Navigator.push(
+                                context,
+                                ZenPageRoute(
+                                  builder: (_) => ArtistScreen(
+                                    artistName: resolvedArtists.first.name,
+                                  ),
                                 ),
-                              ),
-                            );
-                          }
-                        },
-                        onGoToAlbum: track is Track
-                            ? (AlbumResolver.isValidAlbumTitle(track.album)
-                                  ? () => MediaRouter.openForTrack(
-                                      context,
-                                      track,
-                                      forceSingle:
-                                          AlbumResolver.isSingleReleaseTitle(
-                                            track.album,
-                                          ),
-                                      useShellTab: true,
-                                    )
-                                  : null)
-                            : (track.album.isNotEmpty && track.album != 'Single'
-                                  ? () => MediaRouter.openRelease(
-                                      context,
-                                      albumTitle: '${track.album}',
-                                      artistName: '${track.artist ?? ''}',
-                                      coverUrl: track.coverUrl as String?,
-                                      useShellTab: true,
-                                    )
-                                  : null),
-                      );
-                    },
+                              );
+                            }
+                          },
+                          onGoToAlbum: track is Track
+                              ? (AlbumResolver.isValidAlbumTitle(track.album)
+                                    ? () => MediaRouter.openForTrack(
+                                        context,
+                                        track,
+                                        forceSingle:
+                                            AlbumResolver.isSingleReleaseTitle(
+                                              track.album,
+                                            ),
+                                        useShellTab: true,
+                                      )
+                                    : null)
+                              : (track.album.isNotEmpty &&
+                                        track.album != 'Single'
+                                    ? () => MediaRouter.openRelease(
+                                        context,
+                                        albumTitle: '${track.album}',
+                                        artistName: '${track.artist ?? ''}',
+                                        coverUrl: track.coverUrl as String?,
+                                        useShellTab: true,
+                                      )
+                                    : null),
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -2461,315 +2242,62 @@ const _genres = [
   _Genre('Jazz', Icons.piano_rounded, Color(0xFFB8860B)),
 ];
 
-class _DiscoveryShelf extends StatelessWidget {
-  const _DiscoveryShelf(this.title, this.entries);
-
-  final String title;
-  final List<({
-    String name,
-    String subtitle,
-    Widget art,
-    VoidCallback open,
-  })> entries;
-
-  @override
-  Widget build(BuildContext context) {
-    final width = math.min(MediaQuery.sizeOf(context).width * .405, 210.0);
-    final labelHeight = MediaQuery.textScalerOf(context).scale(15) * 2.6;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _SecHeader(title: title),
-          _Shelf(
-            height: width + labelHeight + 10,
-            itemExtent: width + AlbumPlaylistCards.gap,
-            count: entries.length,
-            builder: (context, index) {
-              final entry = entries[index];
-              return SpringPress(
-                onTap: entry.open,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(9),
-                      child: SizedBox.square(
-                        dimension: width,
-                        child: entry.art,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      entry.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: 'SF Pro',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        letterSpacing: -0.23,
-                        height: 1.25,
-                        color: Colors.white,
-                      ),
-                    ),
-                    Text(
-                      entry.subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: 'SF Pro',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w400,
-                        letterSpacing: -0.23,
-                        height: 1.25,
-                        color: Color(0xFF8E8E93),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-      ],
-    );
-  }
-}
-
-class _ArtistShelfArt extends StatelessWidget {
-  const _ArtistShelfArt(this.images, {this.background});
-
-  final List<String> images;
-  final Color? background;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, size) => ColoredBox(
-      color: background ?? Colors.transparent,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          for (final (i, image) in images.take(3).indexed)
-            Positioned(
-              left: size.maxWidth * [.07, .58, .38][i],
-              top: size.maxWidth * [.06, .47, .67][i],
-              width: size.maxWidth * [.58, .34, .26][i],
-              height: size.maxWidth * [.58, .34, .26][i],
-              child: _Img(image, circular: true, cacheWidth: 360),
-            ),
-        ],
-      ),
-    ),
-  );
-}
-
 class _ShelfArtwork extends StatelessWidget {
-  const _ShelfArtwork(this.color, this.icon, {this.station = false});
+  const _ShelfArtwork(this.color, this.icon);
 
   final Color color;
   final IconData icon;
-  final bool station;
 
   @override
   Widget build(BuildContext context) {
-    final motif = switch (icon) {
-      Icons.bolt_rounded when station => 'workout',
-      Icons.bolt_rounded => 'energy',
-      Icons.auto_awesome_outlined => 'spark',
-      Icons.spa_outlined => 'relax',
-      Icons.heart_broken_outlined => 'heartbreak',
-      Icons.favorite_border => 'love',
-      Icons.center_focus_strong_rounded => 'focus',
-      Icons.water_outlined => 'blue',
-      Icons.explore_outlined when station => 'discovery',
-      _ when station => 'personal',
-      _ => '',
-    };
-
     return ColoredBox(
       color: color,
-      child: CustomPaint(
-        painter: _ShelfMotif(motif),
-        child: motif.isEmpty
-            ? FractionallySizedBox(
-                widthFactor: .65,
-                heightFactor: .65,
-                child: FittedBox(child: Icon(icon, color: Colors.white70)),
-              )
-            : const SizedBox.expand(),
+      child: FractionallySizedBox(
+        widthFactor: .65,
+        heightFactor: .65,
+        child: FittedBox(child: Icon(icon, color: Colors.white70)),
       ),
     );
   }
 }
 
-class _ShelfMotif extends CustomPainter {
-  const _ShelfMotif(this.motif);
-
-  final String motif;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final side = size.shortestSide;
-    canvas.save();
-    canvas.translate((size.width - side) / 2, (size.height - side) * .26);
-    canvas.scale(side / 100);
-
-    final ink = Paint()
-      ..color = const Color(0xBFFFFFFF)
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..strokeWidth = 1.7;
-    const center = Offset(50, 50);
-
-    switch (motif) {
-      case 'workout':
-        final ribbon = Path()
-          ..moveTo(-14, 13)
-          ..cubicTo(20, -17, 62, 70, 112, 24)
-          ..lineTo(111, 66)
-          ..cubicTo(70, 88, 28, 29, -15, 65)
-          ..close();
-        canvas.drawPath(
-          ribbon,
-          Paint()
-            ..shader = const LinearGradient(
-              colors: [Color(0xFFAA2027), Color(0xFFF49236), Color(0xFFAD2932)],
-            ).createShader(const Rect.fromLTWH(0, 0, 100, 100)),
-        );
-
-      case 'energy':
-        canvas.drawPath(
-          Path()
-            ..moveTo(61, 10)
-            ..lineTo(21, 55)
-            ..lineTo(46, 55)
-            ..lineTo(34, 89)
-            ..lineTo(81, 42)
-            ..lineTo(55, 42)
-            ..close(),
-          ink,
-        );
-
-      case 'spark':
-        canvas.drawPath(
-          Path()
-            ..moveTo(50, 9)
-            ..quadraticBezierTo(56, 40, 90, 50)
-            ..quadraticBezierTo(57, 59, 50, 91)
-            ..quadraticBezierTo(42, 60, 10, 50)
-            ..quadraticBezierTo(43, 40, 50, 9)
-            ..close(),
-          ink,
-        );
-
-      case 'relax':
-        for (final (y, w, h) in [
-          (22.0, 38.0, 14.0),
-          (47.0, 59.0, 24.0),
-          (75.0, 78.0, 28.0),
-        ]) {
-          canvas.drawOval(
-            Rect.fromCenter(center: Offset(50, y), width: w, height: h),
-            ink,
-          );
-        }
-
-      case 'love':
-      case 'heartbreak':
-        final heart = Path()
-          ..moveTo(50, 84)
-          ..cubicTo(36, 70, 11, 53, 11, 33)
-          ..cubicTo(11, 12, 35, 10, 50, 28)
-          ..cubicTo(65, 10, 89, 12, 89, 33)
-          ..cubicTo(89, 53, 64, 70, 50, 84);
-        if (motif == 'love') {
-          canvas.drawPath(heart, ink);
-        } else {
-          for (final contour in heart.computeMetrics()) {
-            for (double start = 0; start < contour.length; start += 12) {
-              canvas.drawPath(
-                contour.extractPath(start, math.min(start + 7, contour.length)),
-                ink,
-              );
-            }
-          }
-        }
-
-      case 'focus':
-        for (final radius in [15.0, 28.0, 40.0]) {
-          canvas.drawCircle(center, radius, ink);
-        }
-
-      case 'blue':
-        ink.color = const Color(0xFF7BDAFF);
-        final spiral = Path();
-        for (var i = 0; i <= 170; i++) {
-          final t = i / 170;
-          final angle = t * math.pi * 9 - math.pi / 2;
-          final x = 50 + (39 - 31 * t) * math.cos(angle);
-          final y = 20 + 65 * t + (10 - 8 * t) * math.sin(angle);
-          if (i == 0) {
-            spiral.moveTo(x, y);
-          } else {
-            spiral.lineTo(x, y);
-          }
-        }
-        canvas.drawPath(spiral, ink);
-
-      case 'personal':
-      case 'discovery':
-        final discovery = motif == 'discovery';
-        final colors = discovery
-            ? const [
-                Color(0xFF3B257E),
-                Color(0xFF624CBD),
-                Color(0xFF2D8B9E),
-                Color(0xFF45B995),
-              ]
-            : const [
-                Color(0xFFD42360),
-                Color(0xFFFF527F),
-                Color(0xFFFA7556),
-                Color(0xFFFFA65B),
-              ];
-        for (final (i, color) in colors.indexed) {
-          final inset = i * 12.0;
-          final ribbon = discovery
-              ? (Path()
-                  ..moveTo(23 + inset, -4)
-                  ..quadraticBezierTo(57 + inset, 24, 88, 49)
-                  ..quadraticBezierTo(59 + inset, 76, 23 + inset, 104)
-                  ..lineTo(0, 100)
-                  ..lineTo(0, 0)
-                  ..close())
-              : (Path()
-                  ..moveTo(0, inset)
-                  ..lineTo(92 - inset, 48)
-                  ..lineTo(0, 100 - inset)
-                  ..lineTo(21 - inset * .45, 48)
-                  ..close());
-          canvas.drawPath(ribbon, Paint()..color = color);
-        }
-    }
-
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_ShelfMotif oldDelegate) => oldDelegate.motif != motif;
-}
-
-const _moodCards = [
-  _Genre('Energy', Icons.bolt_rounded, Color(0xFF1DB737)),
-  _Genre('Feel Good', Icons.auto_awesome_outlined, Color(0xFFFFB000)),
-  _Genre('Relax', Icons.spa_outlined, Color(0xFF32B4F0)),
-  _Genre('Heartbreak', Icons.heart_broken_outlined, Color(0xFFF43A23)),
-  _Genre('Focus', Icons.center_focus_strong_rounded, Color(0xFFFF9000)),
-  _Genre('Love', Icons.favorite_border, Color(0xFFF849A4)),
-  _Genre('Feeling Blue', Icons.water_outlined, Color(0xFF2D3EAE)),
-];
-
+const _moods = {
+  'Relax': (
+    tint: Color(0xff34B8FF),
+    query: 'calm acoustic chill',
+    caption: 'Soft sounds for a slower moment.',
+  ),
+  'Focus': (
+    tint: Color(0xffff8b01),
+    query: 'focus instrumental study',
+    caption: 'Instrumentals for deep concentration.',
+  ),
+  'Love': (
+    tint: Color(0xffff52a7),
+    query: 'romantic love',
+    caption: 'Love songs for every kind of romance.',
+  ),
+  'Energy': (
+    tint: Color(0xff1dbb36),
+    query: 'energy workout upbeat',
+    caption: 'High energy for your next workout.',
+  ),
+  'Heartbreak': (
+    tint: Color(0xfff63a23),
+    query: 'heartbreak sad breakup',
+    caption: 'Songs to keep you company.',
+  ),
+  'Feeling Blue': (
+    tint: Color(0xff283fbb),
+    query: 'sad melancholic',
+    caption: 'Reflective tracks for quieter days.',
+  ),
+  'Feel Good': (
+    tint: Color(0xffffb200),
+    query: 'happy feel good upbeat',
+    caption: 'An upbeat mix to lift your mood.',
+  ),
+};
 Color _browseHue(Color c, double deg, {double l = 0}) {
   final h = HSLColor.fromColor(c);
   return h
@@ -2837,6 +2365,7 @@ class _BrowsePosterArt extends StatelessWidget {
                     ]),
                     child: CachedNetworkImage(
                       imageUrl: cover,
+                      memCacheWidth: 360,
                       fit: BoxFit.cover,
                       alignment: Alignment.topCenter,
                       fadeInDuration: const Duration(milliseconds: 260),
@@ -3287,7 +2816,6 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Track> _secondFavoriteArtistTracks = [];
 
   List<Track> _chartTracks = [];
-  List<({String name, String subs, String image})> _chartArtists = [];
   List<Track> _newReleases = [];
   List<Track> _homeVideos = [];
   List<ReleaseSummary> _homeAlbums = [];
@@ -3316,6 +2844,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _onHistoryChanged,
     );
     SuggestLessService.instance.addListener(_onSuggestLessChanged);
+    LibraryStore.instance.addListener(_libraryChanged);
     _loadAllHomeData();
   }
 
@@ -3339,6 +2868,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _onCountryChanged() {
+    _request++;
     if (mounted) {
       setState(() {
         _timeOfDayTracks = [];
@@ -3347,7 +2877,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _secondFavoriteArtistTracks = [];
         _newReleases = [];
         _chartTracks = [];
-        _chartArtists = [];
+        _portraits.clear();
         _homeAlbums = [];
         _homeSingles = [];
         _homeVideos = [];
@@ -3490,6 +3020,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _onHistoryChanged,
     );
     SuggestLessService.instance.removeListener(_onSuggestLessChanged);
+    LibraryStore.instance.removeListener(_libraryChanged);
     super.dispose();
   }
 
@@ -3718,150 +3249,17 @@ class _HomeScreenState extends State<HomeScreen> {
                     )
                   : combinedChartTracks;
 
-              final personalizedArtists =
-                  <({String image, String name, String subs})>[];
-              final seenArtists = <String>{};
-              final prefs = UserPreferencesService.instance.currentPrefs;
-
-              String resolveArtistImg(String artistName) {
-                final target = artistName.trim().toLowerCase();
-                for (final a in chartData.artists) {
-                  if (a.name.trim().toLowerCase() == target &&
-                      a.image.isNotEmpty) {
-                    return a.image;
-                  }
-                }
-                for (final fa in prefs.favoriteArtists) {
-                  if (fa.name.trim().toLowerCase() == target &&
-                      fa.image.isNotEmpty) {
-                    return fa.image;
-                  }
-                }
-                final cached = ArtistService.getCachedAvatar(artistName);
-                if (cached != null && cached.isNotEmpty) {
-                  return cached;
-                }
-                return '';
+              if (!mounted) return;
+              // Charts can supply a missing photo, never a recommendation seed.
+              for (final a in chartData.artists) {
+                if (a.image.isNotEmpty)
+                  _portraits[a.name.trim().toLowerCase()] = a.image;
               }
-
-              // 1. User favorite artists (already have high-res photo)
-              for (final fa in prefs.favoriteArtists) {
-                final split = MediaNormalizer.splitArtistNames(fa.name);
-                for (final name in split) {
-                  final lower = name.trim().toLowerCase();
-                  if (lower.isNotEmpty && seenArtists.add(lower)) {
-                    personalizedArtists.add((
-                      name: name,
-                      subs: 'Favorite Artist',
-                      image: resolveArtistImg(name).isNotEmpty
-                          ? resolveArtistImg(name)
-                          : fa.image,
-                    ));
-                  }
-                }
-              }
-
-              // 2. From user's actual listening history (proven affinity)
-              final topHistory = ListeningHistoryService.instance.getTopArtists(
-                limit: 10,
-              );
-              for (final h in topHistory) {
-                final split = MediaNormalizer.splitArtistNames(h.name);
-                for (final name in split) {
-                  final lower = name.trim().toLowerCase();
-                  if (name.isNotEmpty &&
-                      lower != 'unknown artist' &&
-                      seenArtists.add(lower)) {
-                    personalizedArtists.add((
-                      name: name,
-                      subs: '${h.plays} plays • Top Artist',
-                      image: resolveArtistImg(name),
-                    ));
-                  }
-                }
-              }
-
-              // 3. Related & language/genre/region artists fetched live from InnerTube
-              final innerTubeArtists = await RecommendationEngine.instance
-                  .getPersonalizedArtists(limit: 10);
-              for (final a in innerTubeArtists) {
-                final lower = a.name.trim().toLowerCase();
-                if (lower.isNotEmpty && seenArtists.add(lower)) {
-                  personalizedArtists.add((
-                    name: a.name,
-                    subs: a.subs,
-                    image: a.image.isNotEmpty
-                        ? a.image
-                        : resolveArtistImg(a.name),
-                  ));
-                }
-              }
-
-              // 4. Regional chart artists (only as cold-start discovery fill-in when no personalization)
-              final hasTaste =
-                  userLangs.isNotEmpty ||
-                  userArtists.isNotEmpty ||
-                  userGenres.isNotEmpty;
-              if (!hasTaste && personalizedArtists.length < 5) {
-                for (final a in chartData.artists) {
-                  final split = MediaNormalizer.splitArtistNames(a.name);
-                  for (final name in split) {
-                    final lower = name.trim().toLowerCase();
-                    if (lower.isNotEmpty && seenArtists.add(lower)) {
-                      personalizedArtists.add((
-                        name: name,
-                        subs: a.subs.isNotEmpty
-                            ? a.subs
-                            : 'Top Artist • ${country.name}',
-                        image: a.image.isNotEmpty
-                            ? a.image
-                            : resolveArtistImg(name),
-                      ));
-                    }
-                    if (personalizedArtists.length >= 10) break;
-                  }
-                  if (personalizedArtists.length >= 10) break;
-                }
-              }
-
-              // Pre-resolve missing authentic artist avatars in background and update UI as they arrive
-              for (final a in personalizedArtists) {
-                if (a.image.isEmpty) {
-                  ArtistService.resolveArtistAvatar(a.name).then((url) {
-                    if (mounted && url.isNotEmpty) {
-                      setState(() {
-                        final idx = _chartArtists.indexWhere(
-                          (x) => x.name.toLowerCase() == a.name.toLowerCase(),
-                        );
-                        if (idx != -1) {
-                          final old = _chartArtists[idx];
-                          _chartArtists[idx] = (
-                            name: old.name,
-                            subs: old.subs,
-                            image: url,
-                          );
-                        }
-                      });
-                    }
-                  });
-                }
-              }
-
-              // Ensure artists with resolved images appear first
-              personalizedArtists.sort((a, b) {
-                if (a.image.isNotEmpty && b.image.isEmpty) return -1;
-                if (a.image.isEmpty && b.image.isNotEmpty) return 1;
-                return 0;
-              });
-
               setState(() {
                 if (rankedChartTracks.isNotEmpty) {
                   _chartTracks = _allowAudio(
                     rankedChartTracks,
                   ).take(16).toList();
-                }
-                if (personalizedArtists.isNotEmpty) {
-                  _chartArtists = personalizedArtists;
                 }
                 _loading = false;
               });
@@ -3978,88 +3376,147 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (_) {}
   }
 
-  void _playMix(String mixType) {
-    HapticFeedback.mediumImpact();
-    final userGenres = _effectiveGenres;
-    final primaryLang = _effectivePrimaryLanguage;
-    final primaryGenre = userGenres.isNotEmpty ? userGenres.first : '';
-    final country = CountryService.instance.currentCountry;
-    final langPrefix = primaryLang.isNotEmpty
-        ? '$primaryLang '
-        : '${country.name} ';
+  final _portraits = <String, String>{};
+  HomeTaste? _taste;
+  Object? _inputs;
+  int _request = 0;
+  void _libraryChanged() {
+    if (mounted)
+      setState(() {
+        _taste = null;
+      });
+  }
 
-    switch (mixType) {
-      case 'supermix':
-        final pool = _allowAudio({
-          ..._favoriteArtistTracks,
-          ..._secondFavoriteArtistTracks,
-          ..._quickPicks,
-          ..._recentHistory,
-        });
-        if (pool.isNotEmpty) {
-          pool.shuffle();
-          play(pool, 0);
-        } else {
-          InnerTubeService.instance
-              .search(
-                '$langPrefix${primaryGenre.isNotEmpty ? "$primaryGenre " : ""}top hits supermix',
-              )
-              .then((tracks) {
-                final filtered = SuggestLessService.instance.filterTracks(
-                  tracks,
-                );
-                if (filtered.isNotEmpty) play(filtered, 0);
-              });
-        }
-        break;
+  HomeTaste _personal() {
+    final history = ListeningHistoryService.instance;
+    final prefs = UserPreferencesService.instance.currentPrefs;
+    final library = LibraryStore.instance;
+    final inputs = (
+      _recentHistory,
+      _quickPicks,
+      _newReleases,
+      _favoriteArtistTracks,
+      _secondFavoriteArtistTracks,
+      _timeOfDayTracks,
+      prefs,
+      history.historyNotifier.value,
+    );
+    if (_inputs == inputs && _taste != null) return _taste!;
+    _inputs = inputs;
+    return _taste = HomeTaste(
+      recent: history.getRecentTracks(limit: 60),
+      liked: library.likedTracks.where(_isAudioTrack).toList(),
+      candidates: [
+        ..._quickPicks,
+        ..._favoriteArtistTracks,
+        ..._secondFavoriteArtistTracks,
+        ..._timeOfDayTracks,
+      ],
+      releases: _newReleases,
+      preferredArtists: [
+        for (final a in prefs.favoriteArtists) a.name,
+        for (final a in library.followedArtists) a.name,
+      ],
+      topArtists: history.getTopArtists(limit: 15),
+      languages: [...prefs.languages, ...history.qualifiedListenedLanguages],
+      genres: prefs.genres,
+      sessions: history.getLocalSessions(),
+      suppressed: SuggestLessService.instance.isSuppressed,
+    );
+  }
 
-      case 'discover':
-        final q = primaryLang.isNotEmpty
-            ? '$primaryLang ${primaryGenre.isNotEmpty ? primaryGenre : "indie"} fresh discoveries'
-            : '${langPrefix}fresh discoveries indie tracks';
-        InnerTubeService.instance.search(q).then((tracks) {
-          final filtered = SuggestLessService.instance.filterTracks(tracks);
-          if (filtered.isNotEmpty) play(filtered, 0);
-        });
-        break;
+  void _openCollection(String key) {
+    final item = homeCollections[key]!;
+    _open(
+      item.kind == AppleEditorialKind.album
+          ? AlbumScreen(
+              albumTitle: item.title,
+              artistName: item.subtitle,
+              coverUrl: item.artworkUrl,
+            )
+          : EditorialPlaylistScreen(playlist: item),
+    );
+  }
 
-      case 'chill':
-        final q = primaryLang.isNotEmpty
-            ? '$primaryLang chill acoustic melodies $primaryGenre'
-            : '${langPrefix}chill acoustic melodies';
-        InnerTubeService.instance.search(q).then((tracks) {
-          final filtered = SuggestLessService.instance.filterTracks(tracks);
-          if (filtered.isNotEmpty) play(filtered, 0);
-        });
-        break;
+  Widget _editorial(String title) => _sec(
+    'catalog-$title',
+    _DiscoveryShelf(title, [
+      for (final id in homeShelves[title]!)
+        (
+          name: homeCollections[id]!.title,
+          subtitle: homeCollections[id]!.subtitle,
+          art: _CatalogueArt(id),
+          open: () => _openCollection(id),
+        ),
+    ]),
+  );
 
-      case 'energy':
-        final q = primaryLang.isNotEmpty
-            ? '$primaryLang workout high energy hits $primaryGenre'
-            : '${langPrefix}workout high energy dance hits';
-        InnerTubeService.instance.search(q).then((tracks) {
-          final filtered = SuggestLessService.instance.filterTracks(tracks);
-          if (filtered.isNotEmpty) play(filtered, 0);
-        });
-        break;
+  Future<void> _station({
+    required String query,
+    List<String> artists = const [],
+    List<Track> local = const [],
+  }) async {
+    final token = ++_request;
+    if (local.isNotEmpty) {
+      play(local, 0);
+      return;
     }
+    final player = context.read<PlayerState>();
+    final before = player.currentTrack?.id;
+    HapticFeedback.lightImpact();
+    try {
+      final results = await InnerTubeService.instance
+          .search(query)
+          .timeout(const Duration(seconds: 12));
+      if (!mounted || token != _request || before != player.currentTrack?.id)
+        return;
+      final allowed = _personal().clean(results);
+      final pool = artists.isEmpty
+          ? allowed
+          : allowed
+                .where(
+                  (t) => t.artistNames.any(
+                    (a) =>
+                        artists.any((n) => n.toLowerCase() == a.toLowerCase()),
+                  ),
+                )
+                .toList();
+      if (pool.isNotEmpty) {
+        play(pool, 0);
+        return;
+      }
+    } catch (_) {
+      if (!mounted || token != _request) return;
+    }
+    if (mounted)
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No tracks available for this station right now.'),
+        ),
+      );
   }
 
   // Sections are keyed on refresh only, so tapping a mood pill no longer rebuilds/resets every carousel.
   int get _seed => _refresh * 13;
 
   Widget _sec(String key, Widget child) => SliverToBoxAdapter(
-        key: ValueKey('$_seed-$key'),
-        child: Padding(
-          padding: const EdgeInsets.only(top: 28),
-          child: child,
+    key: ValueKey('$_seed-$key'),
+    child: Padding(
+      padding: EdgeInsets.only(
+        top: rootPageUnit(
+          context,
+          key == 'recent' || key == 'releases' ? 24 : 18,
         ),
-      );
+      ),
+      child: child,
+    ),
+  );
 
   void _open(Widget screen) =>
       Navigator.push(context, ZenPageRoute(builder: (_) => screen));
 
   void play(List<Track> list, int i) {
+    _request++;
     if (list.isEmpty) return;
     HapticFeedback.lightImpact();
     final startIdx = i.clamp(0, list.length - 1);
@@ -4125,7 +3582,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final releaseWidth = classicCards
         ? AlbumPlaylistCards.square(MediaQuery.sizeOf(context).width)
         : cw;
-    final releaseExtent = releaseWidth + (classicCards ? AlbumPlaylistCards.gap : gap);
+    final releaseExtent =
+        releaseWidth + (classicCards ? AlbumPlaylistCards.gap : gap);
     final shelfGap = classicCards ? AlbumPlaylistCards.gap : gap;
     final artistSize = rootPageUnit(context, 134);
     final artistExt = artistSize + shelfGap;
@@ -4146,36 +3604,76 @@ class _HomeScreenState extends State<HomeScreen> {
     final audioRediscover = _rediscover.where(_isAudioTrack).toList();
     final audioQuickPicks = _quickPicks.where(_isAudioTrack).toList();
     final audioChartTracks = _chartTracks.where(_isAudioTrack).toList();
-    final audioNewReleases = _newReleases.where(_isAudioTrack).toList();
 
     final listenAgain = audioHistory.take(12).toList();
     final watchAgain = _watchAgainVideos.take(12).toList();
     final videoRediscover = _rediscoverVideos.take(12).toList();
 
-    final quick = audioQuickPicks.isNotEmpty
-        ? audioQuickPicks.take(12).toList()
-        : audioChartTracks.take(12).toList();
+    final quick = audioQuickPicks.take(12).toList();
     final charts = audioChartTracks.isNotEmpty
         ? audioChartTracks.take(12).toList()
         : const <Track>[];
-    final fresh = audioNewReleases.isNotEmpty
-        ? audioNewReleases.take(9).toList()
-        : const <Track>[];
-
-    // Genuine albums & singles come from `_homeAlbums` / `_homeSingles` (never extracted from raw tracks).
-
-    final picks = <_HeroItem>[];
-    final featured = _chartArtists
-        .where((artist) => artist.image.isNotEmpty)
-        .take(3)
-        .toList();
+    final taste = _personal();
+    final prefs = UserPreferencesService.instance.currentPrefs;
+    final displayName =
+        context
+            .select<AuthState?, String?>((a) => a?.user?.displayName)
+            ?.trim() ??
+        '';
+    final firstName = (displayName.isEmpty ? prefs.displayName : displayName)
+        .trim()
+        .split(RegExp(r'\s+'))
+        .first;
+    final stationName =
+        firstName.isEmpty ||
+            firstName.contains('@') ||
+            firstName.toLowerCase() == 'guest'
+        ? 'Your Station'
+        : "$firstName’s Station";
+    final images = {
+      ..._portraits,
+      for (final a in LibraryStore.instance.followedArtists)
+        if (a.cover.isNotEmpty) a.name.toLowerCase(): a.cover,
+      for (final a in prefs.favoriteArtists)
+        if (a.image.isNotEmpty) a.name.toLowerCase(): a.image,
+    };
+    _Portrait portrait(String n) => (
+      name: n,
+      image: images[n.toLowerCase()] ?? ArtistService.getCachedAvatar(n) ?? '',
+    );
+    final artistCards = taste.artists.take(10).map(portrait).toList();
+    final artistStations = <_HeroItem>[];
+    for (final lead in artistCards) {
+      final group = taste.neighbours(lead.name);
+      final groupTracks = taste.forArtists(group);
+      final hasLead = groupTracks.any(
+        (t) => t.artistNames.any(
+          (a) => a.toLowerCase() == lead.name.toLowerCase(),
+        ),
+      );
+      artistStations.add(
+        _HeroItem(
+          _HeroKind.artist,
+          'Featuring ${lead.name}',
+          group.length == 1
+              ? "${lead.name} Station"
+              : '${lead.name} & Similar Artists',
+          () => _station(
+            query: '${lead.name} songs',
+            artists: group,
+            local: hasLead ? groupTracks : const [],
+          ),
+          people: group.map(portrait).toList(),
+        ),
+      );
+    }
+    final picks = <_HeroItem>[], mixes = <_HeroItem>[];
     final seen = <String>{};
-
-    void addReleases(Iterable<Track> tracks, String tag, int limit) {
-      var added = 0;
-      for (final track in tracks) {
-        if (added >= limit) break;
-        if (!_isAudioTrack(track) || !seen.add(track.id)) continue;
+    void release(Iterable<Track> pool, String tag) {
+      for (final track in pool) {
+        if (track.coverUrl.isEmpty ||
+            !seen.add(HomeTaste.signature(track.title, track.artist)))
+          continue;
         picks.add(
           _HeroItem(
             _HeroKind.release,
@@ -4184,133 +3682,213 @@ class _HomeScreenState extends State<HomeScreen> {
             () => MediaRouter.openForTrack(
               context,
               track,
-              forceSingle: !AlbumResolver.isValidAlbumTitle(track.album) ||
+              forceSingle:
+                  !AlbumResolver.isValidAlbumTitle(track.album) ||
                   AlbumResolver.isSingleReleaseTitle(track.album),
               useShellTab: true,
             ),
+            art: track.coverUrl,
             subtitle: MediaNormalizer.formatArtists(track.artist),
-            images: [track.coverUrl],
-            track: track,
           ),
         );
-        added++;
+        return;
       }
+    }
+
+    void startMix(List<Track> pool) {
+      final next = List<Track>.of(pool)..shuffle();
+      play(next, 0);
     }
 
     final personal = _HeroItem(
       _HeroKind.station,
-      'Made for you',
-      'Your Station',
-      () => _playMix('supermix'),
-      accent: const Color(0xFFD92054),
+      'Made for You',
+      stationName,
+      () => startMix(taste.mix),
     );
-    final discovery = _HeroItem(
-      _HeroKind.station,
-      'Made for you',
-      'Discovery Station',
-      () => _playMix('discover'),
-      stationIcon: Icons.explore_outlined,
-      accent: const Color(0xFF302364),
+    final favorites = _HeroItem(
+      _HeroKind.favorites,
+      'Made By You',
+      'Favourite Songs',
+      () => play(taste.favourites, 0),
+      tint: const Color(0xff9e9e9e),
+      subtitle: 'All the songs that made you reach for the star.',
     );
+    final newMusic = _HeroItem(
+      _HeroKind.mix,
+      'Made for You',
+      'New\nMusic',
+      () => play(taste.fresh, 0),
+      art: 'new',
+      subtitle: taste.fresh
+          .expand((t) => t.artistNames)
+          .toSet()
+          .take(5)
+          .join(', '),
+    );
+    void moodRadio(String name) {
+      final spec = _moods[name]!;
+      _station(
+        query: '${taste.language} ${spec.query} songs',
+        local: taste.forMood(name),
+      );
+    }
 
-    picks.add(
-      _HeroItem(
-        _HeroKind.station,
-        'Mood for you',
-        'Workout Mix',
-        () => _playMix('energy'),
-        subtitle: 'High-energy songs',
-        stationIcon: Icons.bolt_rounded,
-        accent: const Color(0xFFC43D24),
-      ),
-    );
-    picks.add(personal);
-    addReleases(fresh, 'New release', 1);
-
-    if (featured.isNotEmpty) {
-      final artist = featured.first;
+    release(taste.fresh, 'New Release');
+    release(taste.history, 'Listen Again');
+    if (taste.mix.isNotEmpty) picks.add(personal);
+    if (taste.favourites.isNotEmpty) picks.add(favorites);
+    if (artistStations.isNotEmpty) picks.add(artistStations.first);
+    if (taste.mood case final name?) {
+      final spec = _moods[name]!;
       picks.add(
         _HeroItem(
-          _HeroKind.artist,
-          'Featured artist',
-          artist.name,
-          () => _open(
-            ArtistScreen(artistName: artist.name, imageUrl: artist.image),
-          ),
-          subtitle: 'Explore songs and releases',
-          images: [artist.image],
+          _HeroKind.mood,
+          'Mood for You',
+          name,
+          () => moodRadio(name),
+          art: name.toLowerCase().replaceAll(' ', ''),
+          tint: spec.tint,
+          subtitle: spec.caption,
+        ),
+      );
+    }
+    release(taste.fresh, 'New Release');
+    if (taste.fresh.length >= 2) {
+      picks.add(newMusic);
+      mixes.add(newMusic);
+    }
+    if (taste.tamil)
+      picks.add(
+        _HeroItem(
+          _HeroKind.playlist,
+          'Picked for You',
+          'Ultimate Tamil',
+          () => _openCollection('ultimatetamil'),
+          art: 'ultimatetamil',
+          subtitle: 'Tamil hits and favourites from across the charts.',
+        ),
+      );
+    if (artistStations.length > 1) picks.add(artistStations[1]);
+    if (picks.isEmpty && taste.discovery.isNotEmpty)
+      release(taste.discovery, 'Picked for You');
+    if (taste.discovery.isNotEmpty) {
+      mixes.add(
+        _HeroItem(
+          _HeroKind.mix,
+          'Made for You',
+          'Discovery\nMix',
+          () => startMix(taste.discovery),
+          subtitle: taste.discovery
+              .expand((t) => t.artistNames)
+              .toSet()
+              .take(4)
+              .join(', '),
+        ),
+      );
+    }
+    if (taste.favourites.isNotEmpty) mixes.add(favorites);
+    final stations = <_ShelfEntry>[
+      if (taste.mix.isNotEmpty)
+        (
+          name: stationName,
+          subtitle: 'Radio Station',
+          art: const _LivingArt('station'),
+          open: personal.onTap,
+        ),
+      if (taste.discovery.isNotEmpty)
+        (
+          name: 'Discovery Station',
+          subtitle: 'Radio Station',
+          art: const _CatalogueArt('discoverystation'),
+          open: () => startMix(taste.discovery),
+        ),
+      for (final a in artistStations)
+        (
+          name: a.title,
+          subtitle: 'Radio Station',
+          art: _ArtistDiscs(a.people),
+          open: a.onTap,
+        ),
+    ];
+    final moods = <_ShelfEntry>[
+      for (final name in _moods.keys)
+        (
+          name: name,
+          subtitle: 'Radio Station',
+          art: _CatalogueArt(name.toLowerCase().replaceAll(' ', '')),
+          open: () => moodRadio(name),
+        ),
+    ];
+    Widget suggestions(
+      String key,
+      String heading,
+      List<Track> songs, {
+      String? overline,
+    }) {
+      return _sec(
+        key,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _SecHeader(
+              title: heading,
+              overline: overline,
+              onMore: () =>
+                  _openSection(title: heading, entries: _trackEntries(songs)),
+            ),
+            _Shelf(
+              height: releaseWidth + labels,
+              itemExtent: releaseExtent,
+              classicCards: classicCards,
+              count: songs.length,
+              builder: (c, i) {
+                final t = songs[i];
+                return _CoverCard(
+                  classicArtwork: classicCards,
+                  url: t.coverUrl,
+                  title: t.title,
+                  subtitle: t.artist,
+                  artists: t.resolvedArtists,
+                  current: player.currentTrack?.id == t.id,
+                  playing: player.isPlaying,
+                  onTap: () => play(songs, i),
+                );
+              },
+            ),
+          ],
         ),
       );
     }
 
-    if (featured.length >= 2) {
-      final names =
-          featured.map((artist) => artist.name.trim().toLowerCase()).toSet();
-      final ids = <String>{};
-      final stationTracks = [...quick, ...charts, ...fresh].where((track) {
-        return _isAudioTrack(track) &&
-            track.artistNames
-                .any((name) => names.contains(name.trim().toLowerCase())) &&
-            ids.add(track.id);
-      }).toList();
-
-      if (stationTracks.isNotEmpty) {
-        picks.add(
-          _HeroItem(
-            _HeroKind.collage,
-            'Artist mix',
-            featured.map((artist) => artist.name).join(' · '),
-            () => play(stationTracks, 0),
-            images: featured.map((artist) => artist.image).toList(),
-            accent: const Color(0xFFAEDDD9),
-          ),
-        );
-      }
-    }
-
-    picks.add(discovery);
-
-    if (fresh.length > 1) {
-      picks.add(
-        _HeroItem(
-          _HeroKind.release,
-          'Made for you',
-          'New Release Mix',
-          () => play(fresh, 0),
-          subtitle: 'Recent releases picked for you',
-          images: [fresh.first.coverUrl],
-        ),
-      );
-    }
-
-    addReleases(audioHistory, 'Jump back in', 1);
-    addReleases(quick, 'Made for you', 1);
-    addReleases(charts, 'Trending in ${country.name}', 1);
-
-    // Artwork pool for category tiles
-    final artPool = <String>[];
-    for (final t in [
-      ..._chartTracks,
-      ..._newReleases,
-      ..._quickPicks,
-      ..._recentHistory,
-      ..._timeOfDayTracks,
-    ]) {
-      if (t.coverUrl.isNotEmpty && !artPool.contains(t.coverUrl)) {
-        artPool.add(t.coverUrl);
-      }
-    }
-
-    List<String> covs(Iterable<Track> ts) {
-      final out = <String>[];
-      for (final t in ts) {
-        if (t.coverUrl.isNotEmpty && !out.contains(t.coverUrl)) {
-          out.add(t.coverUrl);
-        }
-        if (out.length == 4) break;
-      }
-      return out.isEmpty ? artPool.take(4).toList() : out;
-    }
+    List<Track> related(String lead) => taste
+        .forArtists(taste.neighbours(lead))
+        .where(
+          (t) =>
+              !t.artistNames.any((a) => a.toLowerCase() == lead.toLowerCase()),
+        )
+        .toList();
+    final fans = artistCards.isEmpty
+        ? <Track>[]
+        : related(artistCards.first.name);
+    final fans2 = artistCards.length < 2
+        ? <Track>[]
+        : related(artistCards[1].name);
+    final source = taste.history.firstOrNull;
+    final sourceGenre = source == null
+        ? ''
+        : SmartQueueEngine.detectGenre(source);
+    final similar = source == null
+        ? <Track>[]
+        : taste.mix
+              .where(
+                (t) =>
+                    t.id != source.id &&
+                    (t.artistNames.any(source.artistNames.contains) ||
+                        (sourceGenre.isNotEmpty &&
+                            SmartQueueEngine.detectGenre(t) == sourceGenre)),
+              )
+              .toList();
 
     void playGenre(_Genre g) {
       HapticFeedback.selectionClick();
@@ -4327,900 +3905,838 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    final artistCount = math.min(_chartArtists.length, 10);
-    final homeHeaderTop = brandedRootHeaderTop(context);
-    final homeHeaderHeight = rootPageUnit(context, 32);
+    final artistCount = artistCards.length;
+    final homeHeaderTop =
+        brandedRootHeaderTop(context) + rootPageUnit(context, 7);
+    final homeHeaderHeight = rootPageUnit(context, 34);
     final homeHeaderExtent =
         homeHeaderTop + homeHeaderHeight + rootPageUnit(context, 6);
 
     return Scaffold(
       backgroundColor: Colors.black,
-      body:
-          _loading &&
-              _quickPicks.isEmpty &&
-              _chartTracks.isEmpty &&
-              _recentHistory.isEmpty
-          ? Stack(
-              children: [
-                const Center(
-                  child: CupertinoActivityIndicator(
-                    color: Colors.white70,
-                    radius: 14,
-                  ),
-                ),
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: DynamicIslandHeader(
-                    title: 'Home',
-                    brandedRoot: true,
-                    showRootMenu: true,
-                    showBack: false,
-                    isDockPage: true,
-                    height: homeHeaderHeight,
-                    topPadding: homeHeaderTop,
-                    horizontalMargin: rootPageUnit(context, 17),
-                    scrollController: _homeScrollController,
-                    showProfile: true,
-                  ),
-                ),
-              ],
-            )
-          : Stack(
-              children: [
-                RefreshIndicator(
-                  edgeOffset: homeHeaderExtent,
-                  displacement: 20.0,
-                  color: AppColors.crimson,
-                  backgroundColor: const Color(0xFF1C1C1E),
-                  triggerMode: RefreshIndicatorTriggerMode.anywhere,
-                  onRefresh: () async {
-                    HapticFeedback.lightImpact();
-                    await _loadAllHomeData(refresh: true);
-                    if (mounted) setState(() => _refresh++);
-                  },
-                  child: CustomScrollView(
-                    controller: _homeScrollController,
-                    physics: const ClampingScrollPhysics(
-                      parent: AlwaysScrollableScrollPhysics(),
-                    ),
-                    // ignore: deprecated_member_use
-                    cacheExtent: 420,
-                    slivers: [
-                      SliverToBoxAdapter(
-                        child: SizedBox(height: homeHeaderExtent),
-                      ),
+      body: Stack(
+        children: [
+          RefreshIndicator(
+            edgeOffset: homeHeaderExtent,
+            displacement: 20.0,
+            color: AppColors.crimson,
+            backgroundColor: const Color(0xFF1C1C1E),
+            triggerMode: RefreshIndicatorTriggerMode.anywhere,
+            onRefresh: () async {
+              HapticFeedback.lightImpact();
+              await _loadAllHomeData(refresh: true);
+              if (mounted) setState(() => _refresh++);
+            },
+            child: CustomScrollView(
+              controller: _homeScrollController,
+              physics: const ClampingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              // ignore: deprecated_member_use
+              cacheExtent: 320,
+              slivers: [
+                SliverToBoxAdapter(child: SizedBox(height: homeHeaderExtent)),
 
-                      // In-App Update Banner
-                      SliverToBoxAdapter(
-                        child: ValueListenableBuilder<UpdateInfo?>(
-                          valueListenable:
-                              UpdateService.instance.availableUpdateNotifier,
-                          builder: (context, update, _) {
-                            if (update == null || !update.hasUpdate) {
-                              return const SizedBox.shrink();
-                            }
-                            return Padding(
-                              padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 10,
-                                ),
+                if (_loading && picks.isEmpty)
+                  const SliverToBoxAdapter(
+                    child: SizedBox(
+                      height: 2,
+                      child: LinearProgressIndicator(
+                        minHeight: 2,
+                        backgroundColor: Colors.black,
+                        color: Colors.white30,
+                      ),
+                    ),
+                  ),
+                // In-App Update Banner
+                SliverToBoxAdapter(
+                  child: ValueListenableBuilder<UpdateInfo?>(
+                    valueListenable:
+                        UpdateService.instance.availableUpdateNotifier,
+                    builder: (context, update, _) {
+                      if (update == null || !update.hasUpdate) {
+                        return const SizedBox.shrink();
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface2,
+                            borderRadius: BorderRadius.circular(_kCardR),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 34,
+                                height: 34,
                                 decoration: BoxDecoration(
-                                  color: AppColors.surface2,
-                                  borderRadius: BorderRadius.circular(_kCardR),
+                                  color: AppColors.crimson.withValues(
+                                    alpha: 0.18,
+                                  ),
+                                  borderRadius: BorderRadius.circular(8),
                                 ),
-                                child: Row(
+                                child: const Icon(
+                                  Icons.system_update_rounded,
+                                  color: AppColors.crimson,
+                                  size: 18,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Container(
-                                      width: 34,
-                                      height: 34,
-                                      decoration: BoxDecoration(
-                                        color: AppColors.crimson.withValues(
-                                          alpha: 0.18,
-                                        ),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: const Icon(
-                                        Icons.system_update_rounded,
-                                        color: AppColors.crimson,
-                                        size: 18,
+                                    Text(
+                                      'Zenify v${update.latestVersion} Available',
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: Colors.white,
                                       ),
                                     ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            'Zenify v${update.latestVersion} Available',
-                                            style: const TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w700,
-                                              color: Colors.white,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            'Tap to view release notes & update',
-                                            style: TextStyle(
-                                              fontSize: 11.5,
-                                              color: Colors.white.withValues(
-                                                alpha: 0.6,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    SpringPress(
-                                      scale: 0.92,
-                                      onTap: () {
-                                        HapticFeedback.lightImpact();
-                                        UpdateService.instance.showUpdateSheet(
-                                          context,
-                                          update,
-                                        );
-                                      },
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 6,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.crimson,
-                                          borderRadius: BorderRadius.circular(
-                                            6,
-                                          ),
-                                        ),
-                                        child: const Text(
-                                          'UPDATE',
-                                          style: TextStyle(
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w900,
-                                            color: Colors.white,
-                                            letterSpacing: 0.8,
-                                          ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Tap to view release notes & update',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: Colors.white.withValues(
+                                          alpha: 0.6,
                                         ),
                                       ),
                                     ),
                                   ],
+                                ),
+                              ),
+                              SpringPress(
+                                scale: 0.92,
+                                onTap: () {
+                                  HapticFeedback.lightImpact();
+                                  UpdateService.instance.showUpdateSheet(
+                                    context,
+                                    update,
+                                  );
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.crimson,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: const Text(
+                                    'UPDATE',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w900,
+                                      color: Colors.white,
+                                      letterSpacing: 0.8,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+
+                if (picks.isNotEmpty)
+                  SliverToBoxAdapter(
+                    child: _Hero(key: ValueKey('hero-$_refresh'), items: picks),
+                  ),
+                if (listenAgain.isNotEmpty)
+                  suggestions('recent', 'Recently Played', listenAgain),
+
+                // Quick picks
+                if (quick.isNotEmpty)
+                  _sec(
+                    'quick',
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _SecHeader(
+                          title: 'Quick picks',
+                          onMore: () => _openSection(
+                            title: 'Quick picks',
+                            entries: _trackEntries(quick),
+                          ),
+                        ),
+                        _Shelf(
+                          height: releaseWidth + labels,
+                          itemExtent: releaseExtent,
+                          classicCards: classicCards,
+                          count: quick.length,
+                          builder: (c, i) {
+                            final t = quick[i];
+                            final cur = player.currentTrack?.id == t.id;
+                            return _CoverCard(
+                              classicArtwork: classicCards,
+                              url: t.coverUrl,
+                              title: t.title,
+                              subtitle: t.artist,
+                              artists: t.resolvedArtists,
+                              current: cur,
+                              playing: cur && player.isPlaying,
+                              onTap: () => play(quick, i),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+
+                // Time-of-day
+                if (_timeOfDayTracks.isNotEmpty)
+                  _sec(
+                    'time-of-day',
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _SecHeader(
+                          title: _timeOfDayGreeting.isNotEmpty
+                              ? _timeOfDayGreeting
+                              : _timeOfDayMoodLabel,
+                          onMore: () => Navigator.push(
+                            context,
+                            ZenPageRoute(
+                              builder: (_) => CategoryScreen(
+                                title: _timeOfDayMoodLabel,
+                                initialTracks: _timeOfDayTracks,
+                              ),
+                            ),
+                          ),
+                        ),
+                        _Shelf(
+                          height: releaseWidth + labels,
+                          itemExtent: releaseExtent,
+                          classicCards: classicCards,
+                          count: _timeOfDayTracks.length,
+                          builder: (c, i) {
+                            final t = _timeOfDayTracks[i];
+                            final cur = player.currentTrack?.id == t.id;
+                            return _CoverCard(
+                              classicArtwork: classicCards,
+                              url: t.coverUrl,
+                              title: t.title,
+                              subtitle: t.artist,
+                              artists: t.resolvedArtists,
+                              current: cur,
+                              playing: cur && player.isPlaying,
+                              onTap: () => play(_timeOfDayTracks, i),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+
+                _editorial('Tamil Music'),
+
+                // Artists
+                if (artistCards.isNotEmpty)
+                  _sec(
+                    'artists',
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _SecHeader(
+                          title: 'Top Artists for You',
+                          onMore: () => _openSection(
+                            title: 'Top Artists for You',
+                            entries: [
+                              for (final a in artistCards.take(10))
+                                _ListEntry(
+                                  title: a.name,
+                                  subtitle: 'Artist',
+                                  cover: a.image.isNotEmpty
+                                      ? a.image
+                                      : (ArtistService.getCachedAvatar(
+                                              a.name,
+                                            ) ??
+                                            ''),
+                                  circular: true,
+                                  closeOnTap: true,
+                                  onTap: () => _open(
+                                    ArtistScreen(
+                                      artistName: a.name,
+                                      imageUrl: a.image.isNotEmpty
+                                          ? a.image
+                                          : ArtistService.getCachedAvatar(
+                                              a.name,
+                                            ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        _Shelf(
+                          height: artistSize + artistLabels,
+                          itemExtent: artistExt,
+                          classicCards: classicCards,
+                          count: artistCount,
+                          builder: (c, i) {
+                            final a = artistCards[i];
+                            return _ArtistCircle(
+                              name: a.name,
+                              image: a.image,
+                              onTap: () => _open(
+                                ArtistScreen(
+                                  artistName: a.name,
+                                  imageUrl: a.image,
                                 ),
                               ),
                             );
                           },
                         ),
-                      ),
-
-                      // HERO (Apple Music top-picks carousel) + mood pills
-                      SliverToBoxAdapter(
-                        child: Column(
-                          children: [
-                            ListenableBuilder(
-                              listenable: LibraryStore.instance,
-                              builder: (context, _) {
-                                final favorites = LibraryStore
-                                    .instance
-                                    .likedTracks
-                                    .where(_isAudioTrack)
-                                    .toList();
-                                return _Hero(
-                                  key: ValueKey('hero-$_refresh'),
-                                  items: [
-                                    picks.first,
-                                    if (favorites.isNotEmpty)
-                                      _HeroItem(
-                                        _HeroKind.favorites,
-                                        'Made by you',
-                                        'Favourite Songs',
-                                        () => play(favorites, 0),
-                                        accent: const Color(0xFFB8A5B1),
-                                      ),
-                                    ...picks.skip(1),
-                                  ],
-                                );
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      // New releases — near the top, using the existing release feed
-                      if (fresh.isNotEmpty)
-                        _sec(
-                          'new',
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _SecHeader(
-                                title: 'New releases',
-                                onMore: () => _openSection(
-                                  title: 'New releases',
-                                  entries: _trackEntries(fresh),
-                                ),
-                              ),
-                              _Shelf(
-                                height: releaseWidth + labels,
-                                itemExtent: releaseExtent,
-                                classicCards: classicCards,
-                                count: fresh.length,
-                                builder: (c, i) {
-                                  final t = fresh[i];
-                                  final cur = player.currentTrack?.id == t.id;
-                                  return _CoverCard(
-                                    classicArtwork: classicCards,
-                                    url: t.coverUrl,
-                                    title: t.title,
-                                    subtitle: t.artist,
-                                    artists: t.resolvedArtists,
-                                    current: cur,
-                                    playing: cur && player.isPlaying,
-                                    onTap: () => play(fresh, i),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-
-                      // 3. Listen again (audio only)
-                      if (listenAgain.isNotEmpty)
-                        _sec(
-                          'again',
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _SecHeader(
-                                title: 'Listen again',
-                                onMore: () => _openSection(
-                                  title: 'Listen again',
-                                  entries: _trackEntries(listenAgain),
-                                ),
-                              ),
-                              _Shelf(
-                                height: releaseWidth + labels,
-                                itemExtent: releaseExtent,
-                                classicCards: classicCards,
-                                count: listenAgain.length,
-                                leadId: listenAgain.firstOrNull?.id,
-                                builder: (c, i) {
-                                  final t = listenAgain[i];
-                                  final cur = player.currentTrack?.id == t.id;
-                                  return _CoverCard(
-                                    classicArtwork: classicCards,
-                                    url: t.coverUrl,
-                                    title: t.title,
-                                    subtitle: t.artist,
-                                    artists: t.resolvedArtists,
-                                    current: cur,
-                                    playing: cur && player.isPlaying,
-                                    onTap: () => play(listenAgain, i),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-
-                      // 2. Time-of-day
-                      if (_timeOfDayTracks.isNotEmpty)
-                        _sec(
-                          'time-of-day',
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _SecHeader(
-                                title: _timeOfDayGreeting.isNotEmpty
-                                    ? _timeOfDayGreeting
-                                    : _timeOfDayMoodLabel,
-                                onMore: () => Navigator.push(
-                                  context,
-                                  ZenPageRoute(
-                                    builder: (_) => CategoryScreen(
-                                      title: _timeOfDayMoodLabel,
-                                      initialTracks: _timeOfDayTracks,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              _Shelf(
-                                height: releaseWidth + labels,
-                                itemExtent: releaseExtent,
-                                classicCards: classicCards,
-                                count: _timeOfDayTracks.length,
-                                builder: (c, i) {
-                                  final t = _timeOfDayTracks[i];
-                                  final cur = player.currentTrack?.id == t.id;
-                                  return _CoverCard(
-                                    classicArtwork: classicCards,
-                                    url: t.coverUrl,
-                                    title: t.title,
-                                    subtitle: t.artist,
-                                    artists: t.resolvedArtists,
-                                    current: cur,
-                                    playing: cur && player.isPlaying,
-                                    onTap: () => play(_timeOfDayTracks, i),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-
-                      // 4. Quick picks
-                      if (quick.isNotEmpty)
-                        _sec(
-                          'quick',
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _SecHeader(
-                                title: 'Quick picks',
-                                onMore: () => _openSection(
-                                  title: 'Quick picks',
-                                  entries: _trackEntries(quick),
-                                ),
-                              ),
-                              _Shelf(
-                                height: releaseWidth + labels,
-                                itemExtent: releaseExtent,
-                                classicCards: classicCards,
-                                count: quick.length,
-                                builder: (c, i) {
-                                  final t = quick[i];
-                                  final cur = player.currentTrack?.id == t.id;
-                                  return _CoverCard(
-                                    classicArtwork: classicCards,
-                                    url: t.coverUrl,
-                                    title: t.title,
-                                    subtitle: t.artist,
-                                    artists: t.resolvedArtists,
-                                    current: cur,
-                                    playing: cur && player.isPlaying,
-                                    onTap: () => play(quick, i),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-
-                      _sec(
-                        'station-shelf',
-                        _DiscoveryShelf('Stations for You', [
-                          for (final item in [personal, discovery])
-                            (
-                              name: item.title,
-                              subtitle: 'Radio Station',
-                              art: _ShelfArtwork(
-                                item.accent,
-                                item.stationIcon,
-                                station: true,
-                              ),
-                              open: item.onTap,
-                            ),
-                          for (final item
-                              in picks.where((item) => item.kind == _HeroKind.collage))
-                            (
-                              name: item.title,
-                              subtitle: 'Artist Mix',
-                              art: _ArtistShelfArt(
-                                item.images,
-                                background: const Color(0xFF513341),
-                              ),
-                              open: item.onTap,
-                            ),
-                        ]),
-                      ),
-                      _sec(
-                        'moods',
-                        _DiscoveryShelf('Find Your Mood', [
-                          for (final mood in _moodCards)
-                            (
-                              name: mood.name,
-                              subtitle: 'Mood',
-                              art: _ShelfArtwork(mood.color, mood.icon),
-                              open: () => playGenre(mood),
-                            ),
-                        ]),
-                      ),
-                      // 5. Artists
-                      if (_chartArtists.isNotEmpty)
-                        _sec(
-                          'artists',
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _SecHeader(
-                                title: 'Top Artists for You',
-                                onMore: () => _openSection(
-                                  title: 'Top Artists for You',
-                                  entries: [
-                                    for (final a in _chartArtists.take(10))
-                                      _ListEntry(
-                                        title: a.name,
-                                        subtitle: 'Artist',
-                                        cover: a.image.isNotEmpty
-                                            ? a.image
-                                            : (ArtistService.getCachedAvatar(
-                                                    a.name,
-                                                  ) ??
-                                                  ''),
-                                        circular: true,
-                                        closeOnTap: true,
-                                        onTap: () => _open(
-                                          ArtistScreen(
-                                            artistName: a.name,
-                                            imageUrl: a.image.isNotEmpty
-                                                ? a.image
-                                                : ArtistService.getCachedAvatar(
-                                                    a.name,
-                                                  ),
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              _Shelf(
-                                height: artistSize + artistLabels,
-                                itemExtent: artistExt,
-                                classicCards: classicCards,
-                                count: artistCount,
-                                builder: (c, i) {
-                                  final a = _chartArtists[i];
-                                  return _ArtistCircle(
-                                    name: a.name,
-                                    image: a.image,
-                                    onTap: () => _open(
-                                      ArtistScreen(
-                                        artistName: a.name,
-                                        imageUrl: a.image,
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-
-                      // 7. Your top artist
-                      if (_favoriteArtist != null &&
-                          _favoriteArtistTracks.isNotEmpty)
-                        _sec(
-                          'similar',
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _SecHeader(
-                                title: _favoriteArtist!,
-                                onMore: () => _openSection(
-                                  title: _favoriteArtist!,
-                                  entries: _trackEntries(_favoriteArtistTracks),
-                                ),
-                              ),
-                              _Shelf(
-                                height: releaseWidth + labels,
-                                itemExtent: releaseExtent,
-                                classicCards: classicCards,
-                                count: _favoriteArtistTracks.length,
-                                builder: (c, i) {
-                                  final t = _favoriteArtistTracks[i];
-                                  final cur = player.currentTrack?.id == t.id;
-                                  return _CoverCard(
-                                    classicArtwork: classicCards,
-                                    url: t.coverUrl,
-                                    title: t.title,
-                                    subtitle: t.artist,
-                                    artists: t.resolvedArtists,
-                                    current: cur,
-                                    playing: cur && player.isPlaying,
-                                    onTap: () => play(_favoriteArtistTracks, i),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-
-                      // 12. Albums for you (genuine AlbumItem releases only — never raw songs)
-                      if (_homeAlbums.isNotEmpty)
-                        _sec(
-                          'albums',
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _SecHeader(
-                                title: 'Albums for you',
-                                onMore: () => _openSection(
-                                  title: 'Albums for you',
-                                  entries: [
-                                    for (final alb in _homeAlbums)
-                                      _ListEntry(
-                                        title: MediaNormalizer.cleanAlbumTitle(
-                                          alb.title,
-                                        ),
-                                        subtitle:
-                                            'Album${alb.artist.isNotEmpty ? ' • ${MediaNormalizer.formatArtists(alb.artist)}' : ''}',
-                                        cover: alb.coverUrl,
-                                        closeOnTap: true,
-                                        onTap: () => MediaRouter.openSummary(
-                                          context,
-                                          alb,
-                                          useShellTab: true,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              _Shelf(
-                                height: releaseWidth + labels,
-                                itemExtent: releaseExtent,
-                                classicCards: classicCards,
-                                count: _homeAlbums.length,
-                                builder: (c, i) {
-                                  final alb = _homeAlbums[i];
-                                  return _CoverCard(
-                                    classicArtwork: classicCards,
-                                    url: alb.coverUrl,
-                                    title: MediaNormalizer.cleanAlbumTitle(
-                                      alb.title,
-                                    ),
-                                    subtitle: MediaNormalizer.formatArtists(
-                                      alb.artist,
-                                    ),
-                                    artists: ArtistRef.splitFromName(
-                                      alb.artist,
-                                    ),
-                                    onTap: () => MediaRouter.openSummary(
-                                      context,
-                                      alb,
-                                      useShellTab: true,
-                                    ),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-
-                      // 13. Singles & EPs (opens Singles page, never auto-redirects to album)
-                      if (_homeSingles.isNotEmpty)
-                        _sec(
-                          'singles',
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _SecHeader(
-                                title: 'Singles',
-                                onMore: () => _openSection(
-                                  title: 'Singles',
-                                  entries: [
-                                    for (final sgl in _homeSingles)
-                                      _ListEntry(
-                                        title: MediaNormalizer.cleanTitle(
-                                          sgl.title,
-                                        ),
-                                        subtitle:
-                                            'Single${sgl.artist.isNotEmpty ? ' • ${MediaNormalizer.formatArtists(sgl.artist)}' : ''}',
-                                        cover: sgl.coverUrl,
-                                        closeOnTap: true,
-                                        onTap: () => MediaRouter.openSummary(
-                                          context,
-                                          sgl,
-                                          useShellTab: true,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              _Shelf(
-                                height: releaseWidth + labels,
-                                itemExtent: releaseExtent,
-                                classicCards: classicCards,
-                                count: _homeSingles.length,
-                                builder: (c, i) {
-                                  final sgl = _homeSingles[i];
-                                  return _CoverCard(
-                                    classicArtwork: classicCards,
-                                    url: sgl.coverUrl,
-                                    title: MediaNormalizer.cleanTitle(
-                                      sgl.title,
-                                    ),
-                                    subtitle: MediaNormalizer.formatArtists(
-                                      sgl.artist,
-                                    ),
-                                    artists: ArtistRef.splitFromName(
-                                      sgl.artist,
-                                    ),
-                                    onTap: () => MediaRouter.openSummary(
-                                      context,
-                                      sgl,
-                                      useShellTab: true,
-                                    ),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-
-                      // 11. Top Hits
-                      if (charts.isNotEmpty)
-                        _sec(
-                          'charts',
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _SecHeader(
-                                title: 'Top Hits in ${country.name}',
-                                onMore: () => _openSection(
-                                  title: 'Top Hits in ${country.name}',
-                                  entries: _trackEntries(charts),
-                                ),
-                              ),
-                              _Shelf(
-                                height: releaseWidth + labels,
-                                itemExtent: releaseExtent,
-                                classicCards: classicCards,
-                                count: charts.length,
-                                builder: (c, i) {
-                                  final t = charts[i];
-                                  final cur = player.currentTrack?.id == t.id;
-                                  return _CoverCard(
-                                    classicArtwork: classicCards,
-                                    url: t.coverUrl,
-                                    title: t.title,
-                                    subtitle: t.artist,
-                                    artists: t.resolvedArtists,
-                                    current: cur,
-                                    playing: cur && player.isPlaying,
-                                    onTap: () => play(charts, i),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-
-                      _sec(
-                        'genres',
-                        _DiscoveryShelf('Explore Genres', [
-                          for (final index in [0, 1, 8, 9, 10, 11])
-                            (
-                              name: _genres[index].name,
-                              subtitle: 'Genre',
-                              art: _ShelfArtwork(
-                                _genres[index].color,
-                                _genres[index].icon,
-                              ),
-                              open: () => playGenre(_genres[index]),
-                            ),
-                        ]),
-                      ),
-
-                      // 9. Rediscover favorites (strictly audio songs in square cards)
-                      if (audioRediscover.isNotEmpty)
-                        _sec(
-                          'rediscover',
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _SecHeader(
-                                title: 'Rediscover your favorites',
-                                onMore: () => _openSection(
-                                  title: 'Rediscover your favorites',
-                                  entries: _trackEntries(audioRediscover),
-                                ),
-                              ),
-                              _Shelf(
-                                height: releaseWidth + labels,
-                                itemExtent: releaseExtent,
-                                classicCards: classicCards,
-                                count: audioRediscover.length,
-                                leadId: audioRediscover.firstOrNull?.id,
-                                builder: (c, i) {
-                                  final t = audioRediscover[i];
-                                  final cur = player.currentTrack?.id == t.id;
-                                  return _CoverCard(
-                                    classicArtwork: classicCards,
-                                    url: t.coverUrl,
-                                    title: t.title,
-                                    subtitle: t.artist,
-                                    artists: t.resolvedArtists,
-                                    current: cur,
-                                    playing: cur && player.isPlaying,
-                                    onTap: () => play(audioRediscover, i),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-
-                      // 8. Second favorite artist
-                      if (_secondFavoriteArtist != null &&
-                          _secondFavoriteArtistTracks.isNotEmpty)
-                        _sec(
-                          'similar-second',
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _SecHeader(
-                                title: _secondFavoriteArtist!,
-                                onMore: () => _openSection(
-                                  title: _secondFavoriteArtist!,
-                                  entries: _trackEntries(
-                                    _secondFavoriteArtistTracks,
-                                  ),
-                                ),
-                              ),
-                              _Shelf(
-                                height: releaseWidth + labels,
-                                itemExtent: releaseExtent,
-                                classicCards: classicCards,
-                                count: _secondFavoriteArtistTracks.length,
-                                builder: (c, i) {
-                                  final t = _secondFavoriteArtistTracks[i];
-                                  final cur = player.currentTrack?.id == t.id;
-                                  return _CoverCard(
-                                    classicArtwork: classicCards,
-                                    url: t.coverUrl,
-                                    title: t.title,
-                                    subtitle: t.artist,
-                                    artists: t.resolvedArtists,
-                                    current: cur,
-                                    playing: cur && player.isPlaying,
-                                    onTap: () =>
-                                        play(_secondFavoriteArtistTracks, i),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-
-                      // Dedicated Music Videos Shelf
-                      if (_homeVideos.isNotEmpty)
-                        _sec(
-                          'music-videos',
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _SecHeader(
-                                title: 'Music Videos',
-                                onMore: () => _openSection(
-                                  title: 'Music Videos',
-                                  overline: 'Official Releases',
-                                  entries: _trackEntries(_homeVideos),
-                                ),
-                              ),
-                              _Shelf(
-                                height: videoH,
-                                itemExtent: videoExt,
-                                classicCards: classicCards,
-                                count: _homeVideos.length,
-                                builder: (c, i) {
-                                  final t = _homeVideos[i];
-                                  final cur = player.currentTrack?.id == t.id;
-                                  return _HomeVideoCard(
-                                    track: t,
-                                    current: cur,
-                                    playing: cur && player.isPlaying,
-                                    onTap: () => play(_homeVideos, i),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-
-                      // Dedicated "Watch again" (Music videos from listening history)
-                      if (watchAgain.isNotEmpty)
-                        _sec(
-                          'watch-again',
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _SecHeader(
-                                title: 'Watch again',
-                                overline: 'Recent Music Videos',
-                                onMore: () => _openSection(
-                                  title: 'Watch again',
-                                  overline: 'Recent Music Videos',
-                                  entries: _trackEntries(watchAgain),
-                                ),
-                              ),
-                              _Shelf(
-                                height: videoH,
-                                itemExtent: videoExt,
-                                classicCards: classicCards,
-                                count: watchAgain.length,
-                                leadId: watchAgain.firstOrNull?.id,
-                                builder: (c, i) {
-                                  final t = watchAgain[i];
-                                  final cur = player.currentTrack?.id == t.id;
-                                  return _HomeVideoCard(
-                                    track: t,
-                                    current: cur,
-                                    playing: cur && player.isPlaying,
-                                    onTap: () => play(watchAgain, i),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-
-                      // Dedicated "Rediscover music videos" (video classics from history in 16:9 cards)
-                      if (videoRediscover.isNotEmpty)
-                        _sec(
-                          'rediscover-videos',
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _SecHeader(
-                                title: 'Rediscover music videos',
-                                overline: 'Visual Classics',
-                                onMore: () => _openSection(
-                                  title: 'Rediscover music videos',
-                                  overline: 'Visual Classics',
-                                  entries: _trackEntries(videoRediscover),
-                                ),
-                              ),
-                              _Shelf(
-                                height: videoH,
-                                itemExtent: videoExt,
-                                classicCards: classicCards,
-                                count: videoRediscover.length,
-                                leadId: videoRediscover.firstOrNull?.id,
-                                builder: (c, i) {
-                                  final t = videoRediscover[i];
-                                  final cur = player.currentTrack?.id == t.id;
-                                  return _HomeVideoCard(
-                                    track: t,
-                                    current: cur,
-                                    playing: cur && player.isPlaying,
-                                    onTap: () => play(videoRediscover, i),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-
-                      // Clearance for floating mini player + persistent dock
-                      SliverToBoxAdapter(
-                        child: SizedBox(
-                          height: 180 + MediaQuery.paddingOf(context).bottom,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
+
+                if (fans.isNotEmpty)
+                  suggestions(
+                    'fans',
+                    '${artistCards.first.name} Fans Like',
+                    fans,
+                  ),
+                if (taste.fresh.isNotEmpty)
+                  suggestions('releases', 'New Releases for You', taste.fresh),
+
+                _editorial('Pop'),
+
+                // Albums for you (genuine AlbumItem releases only — never raw songs)
+                if (_homeAlbums.isNotEmpty)
+                  _sec(
+                    'albums',
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _SecHeader(
+                          title: 'Albums for you',
+                          onMore: () => _openSection(
+                            title: 'Albums for you',
+                            entries: [
+                              for (final alb in _homeAlbums)
+                                _ListEntry(
+                                  title: MediaNormalizer.cleanAlbumTitle(
+                                    alb.title,
+                                  ),
+                                  subtitle:
+                                      'Album${alb.artist.isNotEmpty ? ' • ${MediaNormalizer.formatArtists(alb.artist)}' : ''}',
+                                  cover: alb.coverUrl,
+                                  closeOnTap: true,
+                                  onTap: () => MediaRouter.openSummary(
+                                    context,
+                                    alb,
+                                    useShellTab: true,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        _Shelf(
+                          height: releaseWidth + labels,
+                          itemExtent: releaseExtent,
+                          classicCards: classicCards,
+                          count: _homeAlbums.length,
+                          builder: (c, i) {
+                            final alb = _homeAlbums[i];
+                            return _CoverCard(
+                              classicArtwork: classicCards,
+                              url: alb.coverUrl,
+                              title: MediaNormalizer.cleanAlbumTitle(alb.title),
+                              subtitle: MediaNormalizer.formatArtists(
+                                alb.artist,
+                              ),
+                              artists: ArtistRef.splitFromName(alb.artist),
+                              onTap: () => MediaRouter.openSummary(
+                                context,
+                                alb,
+                                useShellTab: true,
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+
+                _sec('moods', _DiscoveryShelf('Find Your Mood', moods)),
+                if (mixes.isNotEmpty)
+                  _sec(
+                    'mixes',
+                    _Hero(items: mixes, heading: 'Playlists Made for You'),
+                  ),
+
+                _editorial('Malayalam Music'),
+
+                // Top Hits
+                if (charts.isNotEmpty)
+                  _sec(
+                    'charts',
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _SecHeader(
+                          title: 'Top Hits in ${country.name}',
+                          onMore: () => _openSection(
+                            title: 'Top Hits in ${country.name}',
+                            entries: _trackEntries(charts),
+                          ),
+                        ),
+                        _Shelf(
+                          height: releaseWidth + labels,
+                          itemExtent: releaseExtent,
+                          classicCards: classicCards,
+                          count: charts.length,
+                          builder: (c, i) {
+                            final t = charts[i];
+                            final cur = player.currentTrack?.id == t.id;
+                            return _CoverCard(
+                              classicArtwork: classicCards,
+                              url: t.coverUrl,
+                              title: t.title,
+                              subtitle: t.artist,
+                              artists: t.resolvedArtists,
+                              current: cur,
+                              playing: cur && player.isPlaying,
+                              onTap: () => play(charts, i),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+
+                if (similar.isNotEmpty && source != null)
+                  suggestions(
+                    'more-like',
+                    source.title,
+                    similar,
+                    overline: 'More Like',
+                  ),
+
+                _editorial('Telugu Music'),
+
+                // Your top artist
+                if (_favoriteArtist != null && _favoriteArtistTracks.isNotEmpty)
+                  _sec(
+                    'similar',
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _SecHeader(
+                          title: _favoriteArtist!,
+                          onMore: () => _openSection(
+                            title: _favoriteArtist!,
+                            entries: _trackEntries(_favoriteArtistTracks),
+                          ),
+                        ),
+                        _Shelf(
+                          height: releaseWidth + labels,
+                          itemExtent: releaseExtent,
+                          classicCards: classicCards,
+                          count: _favoriteArtistTracks.length,
+                          builder: (c, i) {
+                            final t = _favoriteArtistTracks[i];
+                            final cur = player.currentTrack?.id == t.id;
+                            return _CoverCard(
+                              classicArtwork: classicCards,
+                              url: t.coverUrl,
+                              title: t.title,
+                              subtitle: t.artist,
+                              artists: t.resolvedArtists,
+                              current: cur,
+                              playing: cur && player.isPlaying,
+                              onTap: () => play(_favoriteArtistTracks, i),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+
+                // Singles & EPs (opens Singles page, never auto-redirects to album)
+                if (_homeSingles.isNotEmpty)
+                  _sec(
+                    'singles',
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _SecHeader(
+                          title: 'Singles',
+                          onMore: () => _openSection(
+                            title: 'Singles',
+                            entries: [
+                              for (final sgl in _homeSingles)
+                                _ListEntry(
+                                  title: MediaNormalizer.cleanTitle(sgl.title),
+                                  subtitle:
+                                      'Single${sgl.artist.isNotEmpty ? ' • ${MediaNormalizer.formatArtists(sgl.artist)}' : ''}',
+                                  cover: sgl.coverUrl,
+                                  closeOnTap: true,
+                                  onTap: () => MediaRouter.openSummary(
+                                    context,
+                                    sgl,
+                                    useShellTab: true,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        _Shelf(
+                          height: releaseWidth + labels,
+                          itemExtent: releaseExtent,
+                          classicCards: classicCards,
+                          count: _homeSingles.length,
+                          builder: (c, i) {
+                            final sgl = _homeSingles[i];
+                            return _CoverCard(
+                              classicArtwork: classicCards,
+                              url: sgl.coverUrl,
+                              title: MediaNormalizer.cleanTitle(sgl.title),
+                              subtitle: MediaNormalizer.formatArtists(
+                                sgl.artist,
+                              ),
+                              artists: ArtistRef.splitFromName(sgl.artist),
+                              onTap: () => MediaRouter.openSummary(
+                                context,
+                                sgl,
+                                useShellTab: true,
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+
+                _editorial('Alternative'),
+
+                if (stations.isNotEmpty)
+                  _sec(
+                    'stations',
+                    _DiscoveryShelf('Stations for You', stations),
+                  ),
+
+                // Rediscover favorites (strictly audio songs in square cards)
+                if (audioRediscover.isNotEmpty)
+                  _sec(
+                    'rediscover',
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _SecHeader(
+                          title: 'Rediscover your favorites',
+                          onMore: () => _openSection(
+                            title: 'Rediscover your favorites',
+                            entries: _trackEntries(audioRediscover),
+                          ),
+                        ),
+                        _Shelf(
+                          height: releaseWidth + labels,
+                          itemExtent: releaseExtent,
+                          classicCards: classicCards,
+                          count: audioRediscover.length,
+                          leadId: audioRediscover.firstOrNull?.id,
+                          builder: (c, i) {
+                            final t = audioRediscover[i];
+                            final cur = player.currentTrack?.id == t.id;
+                            return _CoverCard(
+                              classicArtwork: classicCards,
+                              url: t.coverUrl,
+                              title: t.title,
+                              subtitle: t.artist,
+                              artists: t.resolvedArtists,
+                              current: cur,
+                              playing: cur && player.isPlaying,
+                              onTap: () => play(audioRediscover, i),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+
+                _editorial('Dance'),
+
+                // Dedicated Music Videos Shelf
+                if (_homeVideos.isNotEmpty)
+                  _sec(
+                    'music-videos',
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _SecHeader(
+                          title: 'Music Videos',
+                          onMore: () => _openSection(
+                            title: 'Music Videos',
+                            overline: 'Official Releases',
+                            entries: _trackEntries(_homeVideos),
+                          ),
+                        ),
+                        _Shelf(
+                          height: videoH,
+                          itemExtent: videoExt,
+                          classicCards: classicCards,
+                          count: _homeVideos.length,
+                          builder: (c, i) {
+                            final t = _homeVideos[i];
+                            final cur = player.currentTrack?.id == t.id;
+                            return _HomeVideoCard(
+                              track: t,
+                              current: cur,
+                              playing: cur && player.isPlaying,
+                              onTap: () => play(_homeVideos, i),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+
+                // Dedicated "Watch again" (Music videos from listening history)
+                if (watchAgain.isNotEmpty)
+                  _sec(
+                    'watch-again',
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _SecHeader(
+                          title: 'Watch again',
+                          overline: 'Recent Music Videos',
+                          onMore: () => _openSection(
+                            title: 'Watch again',
+                            overline: 'Recent Music Videos',
+                            entries: _trackEntries(watchAgain),
+                          ),
+                        ),
+                        _Shelf(
+                          height: videoH,
+                          itemExtent: videoExt,
+                          classicCards: classicCards,
+                          count: watchAgain.length,
+                          leadId: watchAgain.firstOrNull?.id,
+                          builder: (c, i) {
+                            final t = watchAgain[i];
+                            final cur = player.currentTrack?.id == t.id;
+                            return _HomeVideoCard(
+                              track: t,
+                              current: cur,
+                              playing: cur && player.isPlaying,
+                              onTap: () => play(watchAgain, i),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+
+                _editorial('2010s'),
+
+                if (fans2.isNotEmpty)
+                  suggestions(
+                    'fans2',
+                    '${artistCards[1].name} Fans Like',
+                    fans2,
+                  ),
+
+                _sec(
+                  'genres',
+                  _DiscoveryShelf('Explore Genres', [
+                    for (final index in [0, 1, 8, 9, 10, 11])
+                      (
+                        name: _genres[index].name,
+                        subtitle: 'Genre',
+                        art: _ShelfArtwork(
+                          _genres[index].color,
+                          _genres[index].icon,
+                        ),
+                        open: () => playGenre(_genres[index]),
+                      ),
+                  ]),
                 ),
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: DynamicIslandHeader(
-                    title: 'Home',
-                    brandedRoot: true,
-                    showRootMenu: true,
-                    height: homeHeaderHeight,
-                    topPadding: homeHeaderTop,
-                    horizontalMargin: rootPageUnit(context, 17),
-                    showBack: false,
-                    isDockPage: true,
-                    scrollController: _homeScrollController,
-                    showProfile: true,
+
+                _editorial('Regional Indian'),
+
+                // Second favorite artist
+                if (_secondFavoriteArtist != null &&
+                    _secondFavoriteArtistTracks.isNotEmpty)
+                  _sec(
+                    'similar-second',
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _SecHeader(
+                          title: _secondFavoriteArtist!,
+                          onMore: () => _openSection(
+                            title: _secondFavoriteArtist!,
+                            entries: _trackEntries(_secondFavoriteArtistTracks),
+                          ),
+                        ),
+                        _Shelf(
+                          height: releaseWidth + labels,
+                          itemExtent: releaseExtent,
+                          classicCards: classicCards,
+                          count: _secondFavoriteArtistTracks.length,
+                          builder: (c, i) {
+                            final t = _secondFavoriteArtistTracks[i];
+                            final cur = player.currentTrack?.id == t.id;
+                            return _CoverCard(
+                              classicArtwork: classicCards,
+                              url: t.coverUrl,
+                              title: t.title,
+                              subtitle: t.artist,
+                              artists: t.resolvedArtists,
+                              current: cur,
+                              playing: cur && player.isPlaying,
+                              onTap: () => play(_secondFavoriteArtistTracks, i),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+
+                if (taste.history.isNotEmpty)
+                  _sec(
+                    'replay',
+                    _Hero(
+                      heading: 'Replay: Your Top Music',
+                      items: [
+                        _HeroItem(
+                          _HeroKind.replay,
+                          'Replay ${DateTime.now().year}',
+                          "Replay’${DateTime.now().year % 100}",
+                          () => _open(const InsightsScreen()),
+                          subtitle:
+                              'Revisit your most played music and artists.',
+                        ),
+                        _HeroItem(
+                          _HeroKind.mix,
+                          'Made for You',
+                          'On\nRepeat',
+                          () => startMix(taste.history),
+                          art: 'new',
+                          subtitle: taste.history
+                              .expand((t) => t.artistNames)
+                              .toSet()
+                              .take(4)
+                              .join(', '),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                // Dedicated "Rediscover music videos" (video classics from history in 16:9 cards)
+                if (videoRediscover.isNotEmpty)
+                  _sec(
+                    'rediscover-videos',
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _SecHeader(
+                          title: 'Rediscover music videos',
+                          overline: 'Visual Classics',
+                          onMore: () => _openSection(
+                            title: 'Rediscover music videos',
+                            overline: 'Visual Classics',
+                            entries: _trackEntries(videoRediscover),
+                          ),
+                        ),
+                        _Shelf(
+                          height: videoH,
+                          itemExtent: videoExt,
+                          classicCards: classicCards,
+                          count: videoRediscover.length,
+                          leadId: videoRediscover.firstOrNull?.id,
+                          builder: (c, i) {
+                            final t = videoRediscover[i];
+                            final cur = player.currentTrack?.id == t.id;
+                            return _HomeVideoCard(
+                              track: t,
+                              current: cur,
+                              playing: cur && player.isPlaying,
+                              onTap: () => play(videoRediscover, i),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+
+                // Clearance for floating mini player + persistent dock
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: 180 + MediaQuery.paddingOf(context).bottom,
                   ),
                 ),
               ],
             ),
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: DynamicIslandHeader(
+              title: 'Home',
+              leading: AnimatedBuilder(
+                animation: _homeScrollController,
+                child: GestureDetector(
+                  onTap: () {
+                    if (_homeScrollController.hasClients)
+                      _homeScrollController.animateTo(
+                        0,
+                        duration: const Duration(milliseconds: 380),
+                        curve: Curves.easeOutCubic,
+                      );
+                  },
+                  child: Text(
+                    'Home',
+                    style: TextStyle(
+                      fontSize: rootPageUnit(context, 29),
+                      height: 1.1,
+                      fontFamily: 'SF Pro Display',
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                      letterSpacing: -.65,
+                    ),
+                  ),
+                ),
+                builder: (_, child) {
+                  final offset = _homeScrollController.hasClients
+                      ? _homeScrollController.offset
+                      : 0.0;
+                  return Opacity(
+                    opacity: (1 - offset / homeHeaderHeight).clamp(0.0, 1.0),
+                    child: Transform.translate(
+                      offset: Offset(0, -offset),
+                      child: child,
+                    ),
+                  );
+                },
+              ),
+              brandedRoot: true,
+              showRootMenu: true,
+              height: homeHeaderHeight,
+              topPadding: homeHeaderTop,
+              horizontalMargin: rootPageUnit(context, 17),
+              showBack: false,
+              isDockPage: true,
+              scrollController: _homeScrollController,
+              showProfile: true,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

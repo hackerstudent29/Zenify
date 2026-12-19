@@ -16,7 +16,7 @@ import 'player_artwork_backdrop.dart';
 /// Artwork service and player background facade.
 /// Both small textures are cached from the same cover before the foreground bake.
 
-const int _kBakePx = 480;
+const int _kBakePx = 320;
 
 // smoothstep-ish alpha ramp used for every feather mask
 const List<Color> _kRamp = [
@@ -90,8 +90,8 @@ class BleedArtworkService {
   BleedArtworkService._();
   static final BleedArtworkService instance = BleedArtworkService._();
 
-  static const int _maxEntries = 4;
-  static const int _maxMeshEntries = 24;
+  static const int _maxEntries = 2;
+  static const int _maxMeshEntries = 2;
 
   void clearCache() {
     _cache.clear();
@@ -311,7 +311,7 @@ class BleedArtworkService {
         return null;
       }
       try {
-        return await _decode(provider);
+        return await _decode(ResizeImage(provider, width: 240));
       } catch (_) {
         return null;
       }

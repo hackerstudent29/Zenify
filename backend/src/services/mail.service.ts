@@ -67,6 +67,16 @@ export class MailService {
         return response.data;
       } catch (err: any) {
         console.error('[Mail] Brevo API error details:', err.response?.data || err.message);
+        if (config.SMTP_USER && config.SMTP_PASS) {
+          console.log(`[Mail] Falling back to Nodemailer SMTP for ${payload.to}`);
+          const activeTransporter = await this.getTransporter();
+          return await activeTransporter.sendMail({
+            from: `"Zenify" <${config.SMTP_USER}>`,
+            to: payload.to,
+            subject: payload.subject,
+            html: payload.html,
+          });
+        }
         throw err;
       }
     } else {
@@ -99,7 +109,7 @@ export class MailService {
     margin: 0;
     padding: 0;
     background-color: #0a0a0f;
-    font-family: 'Inter', -apple-system, sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'SF Pro', 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   }
   @media only screen and (max-width: 600px) {
     .container {
@@ -117,7 +127,7 @@ export class MailService {
   }
 </style>
 </head>
-<body style="background-color: #0a0a0f; color: #e2e8f0; font-family: 'Inter', -apple-system, sans-serif; margin: 0; padding: 0;">
+<body style="background-color: #0a0a0f; color: #e2e8f0; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'SF Pro', 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; margin: 0; padding: 0;">
   <div style="background-color: #0a0a0f; padding: 40px 0; width: 100%;">
     <table class="container" width="600" cellpadding="0" cellspacing="0" align="center" style="max-width: 600px; margin: 0 auto; background-color: #0a0a0f;">
       <!-- Header with Logo -->

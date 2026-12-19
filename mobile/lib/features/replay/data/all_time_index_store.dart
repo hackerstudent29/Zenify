@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../domain/all_time_index.dart';
 import '../domain/listen_event.dart';
+import '../../../services/listen_journal.dart';
 
 /// Manages persistence, incremental updates, and full reconstruction of [AllTimeIndex].
 class AllTimeIndexStore extends ChangeNotifier {
@@ -13,20 +14,25 @@ class AllTimeIndexStore extends ChangeNotifier {
 
   AllTimeIndex? _index;
   File? _file;
-  bool _initialized = false;
+  Future<void>? _initializing;
+  final _mutations = SerialTasks();
+
+  @visibleForTesting
+  factory AllTimeIndexStore.forTest() => AllTimeIndexStore._();
 
   AllTimeIndex get index => _index ??= AllTimeIndex();
 
-  Future<void> init({File? storageFile}) async {
-    if (_initialized) return;
-    _initialized = true;
+  Future<void> init({File? storageFile}) =>
+      _initializing ??= _load(storageFile);
+  Future<void> _load(File? storageFile) async {
     try {
       if (storageFile != null) {
         _file = storageFile;
       } else {
         try {
-          final docDir = await getApplicationDocumentsDirectory()
-              .timeout(const Duration(milliseconds: 300));
+          final docDir = await getApplicationDocumentsDirectory().timeout(
+            const Duration(milliseconds: 300),
+          );
           _file = File('${docDir.path}/all_time_index.json');
         } catch (_) {
           _file = File('all_time_index.json');
@@ -46,22 +52,28 @@ class AllTimeIndexStore extends ChangeNotifier {
   }
 
   /// Incrementally updates the index with an incoming event and persists asynchronously.
-  Future<void> recordEvent(ListenEvent event) async {
-    await init();
-    final modified = index.apply(event);
-    if (modified) {
-      notifyListeners();
-      await _persist();
-    }
-  }
+  Future<void> recordEvent(ListenEvent event) => recordEvents([event]);
 
-  /// Full rebuild of the lifetime index from an event stream.
-  Future<void> rebuildFromStream(Stream<ListenEvent> eventStream) async {
-    await init();
-    _index = await AllTimeIndex.rebuildFrom(eventStream);
-    notifyListeners();
-    await _persist();
-  }
+  Future<void> recordEvents(Iterable<ListenEvent> events) =>
+      _mutations.run(() async {
+        await init();
+        var modified = false;
+        for (final e in events) {
+          if (index.apply(e)) modified = true;
+        }
+        if (modified) {
+          notifyListeners();
+          await _persist();
+        }
+      });
+
+  Future<void> rebuildFromStream(Stream<ListenEvent> eventStream) =>
+      _mutations.run(() async {
+        await init();
+        _index = await AllTimeIndex.rebuildFrom(eventStream);
+        notifyListeners();
+        await _persist();
+      });
 
   Future<void> _persist() async {
     if (_file == null) {
@@ -71,9 +83,6 @@ class AllTimeIndexStore extends ChangeNotifier {
     try {
       final tempFile = File('${_file!.path}.tmp');
       await tempFile.writeAsString(jsonEncode(index.toJson()), flush: true);
-      if (await _file!.exists()) {
-        await _file!.delete();
-      }
       await tempFile.rename(_file!.path);
     } catch (e) {
       debugPrint('[AllTimeIndexStore] Error persisting index: $e');

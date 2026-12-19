@@ -13,10 +13,22 @@ abstract class AtlasMusicSource {
   Future<String?> artistImage(String artist);
 
   /// Fetch country charts with country context (gl: countryIso).
-  Future<AtlasCountryCharts> getCountryCharts(String countryIso);
+  Future<AtlasCountryCharts> getCountryCharts(
+    String countryIso, {
+    String? countryName,
+  });
 
   /// Fetch country new releases with country context.
-  Future<List<AtlasSong>> getCountryNewReleases(String countryIso);
+  Future<List<AtlasSong>> getCountryNewReleases(
+    String countryIso, {
+    String? countryName,
+  });
+
+  /// Fetch country albums with country context.
+  Future<List<AtlasCountryAlbum>> getCountryAlbums(
+    String countryIso, {
+    String? countryName,
+  }) async => const [];
 
   /// Fetch or resolve city playlist with verification.
   Future<AtlasCityPlaylist> getCityPlaylist(AtlasCity city);
@@ -42,15 +54,25 @@ class NullAtlasMusicSource implements AtlasMusicSource {
   Future<String?> artistImage(String artist) async => null;
 
   @override
-  Future<AtlasCountryCharts> getCountryCharts(String countryIso) async =>
-      const AtlasCountryCharts(
-        tracks: <AtlasSong>[],
-        artists: <AtlasChartArtist>[],
-      );
+  Future<AtlasCountryCharts> getCountryCharts(
+    String countryIso, {
+    String? countryName,
+  }) async => const AtlasCountryCharts(
+    tracks: <AtlasSong>[],
+    artists: <AtlasChartArtist>[],
+  );
 
   @override
-  Future<List<AtlasSong>> getCountryNewReleases(String countryIso) async =>
-      const [];
+  Future<List<AtlasSong>> getCountryNewReleases(
+    String countryIso, {
+    String? countryName,
+  }) async => const [];
+
+  @override
+  Future<List<AtlasCountryAlbum>> getCountryAlbums(
+    String countryIso, {
+    String? countryName,
+  }) async => const [];
 
   @override
   Future<AtlasCityPlaylist> getCityPlaylist(AtlasCity city) async =>

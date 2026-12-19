@@ -1,7 +1,5 @@
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,8 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../design_system/apple/apple_kit.dart' hide ArtworkPalette;
 import '../../design_system/widgets/dynamic_island_header.dart';
-import '../../design_system/widgets/monogram_avatar.dart';
-import '../../design_system/widgets/pressable_scale.dart';
+import '../../design_system/widgets/zen_dropdown.dart';
 import '../../models/track.dart';
 import '../../services/dock_visibility.dart';
 import '../../services/lyrics_service.dart';
@@ -438,539 +435,53 @@ class StoryOptionsSheet {
     int? albumTrackCount,
     PlaylistStoryContent? playlistContent,
   }) {
-    HapticFeedback.mediumImpact();
-
-    return DockVisibility.runModal(
-      () => showModalBottomSheet<void>(
-        context: context,
-        useRootNavigator: true,
-        backgroundColor: Colors.transparent,
-        barrierColor: Colors.black.withValues(alpha: 0.50),
-        isScrollControlled: true,
-        enableDrag: true,
-        builder: (ctx) {
-          final safeBottom = MediaQuery.paddingOf(ctx).bottom;
-
-          final hasLyrics = lyrics != null && lyrics.lines.isNotEmpty;
-          final hasAlbum = track.album.isNotEmpty &&
-              track.album != 'Single' &&
-              !track.album.startsWith('UC');
-          final hasArtist = track.artist.isNotEmpty &&
-              track.artist != 'Unknown Artist' &&
-              !track.artist.startsWith('UC');
-
-          return BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 32, sigmaY: 32),
-            child: Container(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(ctx).height * 0.85,
-              ),
-              decoration: BoxDecoration(
-                color: const Color(0xC71C1C1E), // Frosted liquid charcoal
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(34)),
-                border: Border(
-                  top: BorderSide(
-                    color: Colors.white.withValues(alpha: 0.12),
-                    width: 0.6,
-                  ),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.50),
-                    blurRadius: 36,
-                    offset: const Offset(0, -6),
-                  ),
-                ],
-              ),
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(16, 10, 16, math.max(16, safeBottom + 8)),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Grabber
-                      Center(
-                        child: Container(
-                          width: 36,
-                          height: 4.5,
-                          margin: const EdgeInsets.only(bottom: 12),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.22),
-                            borderRadius: BorderRadius.circular(2.5),
-                          ),
-                        ),
-                      ),
-
-                      // Header: Squircle Cover + Title + Subtitle
-                      Row(
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              width: 48,
-                              height: 48,
-                              color: const Color(0xFF2C2C2E),
-                              child: track.coverUrl.isNotEmpty
-                                  ? CachedNetworkImage(
-                                      imageUrl: track.coverUrl,
-                                      fit: BoxFit.cover,
-                                      errorWidget: (_, _, _) => MonogramAvatar(name: track.title, size: 48),
-                                    )
-                                  : MonogramAvatar(name: track.title, size: 48),
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Add to Story',
-                                  style: const TextStyle(
-                                    fontFamily: 'SF Pro Display',
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: -0.3,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${track.title} • ${track.displayArtists}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontFamily: 'SF Pro',
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w500,
-                                    color: Colors.white.withValues(alpha: 0.65),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          const ZenifyStoryBrand(iconSize: 14),
-                        ],
-                      ),
-
-                      const SizedBox(height: 16),
-
-                      // ── Quick Social Destinations ──
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        physics: const BouncingScrollPhysics(),
-                        child: Row(
-                          children: [
-                            _QuickSocialDestination(
-                              label: 'Instagram',
-                              gradient: const LinearGradient(
-                                begin: Alignment.bottomLeft,
-                                end: Alignment.topRight,
-                                colors: [Color(0xFFF58529), Color(0xFFDD2A7B), Color(0xFF8134AF)],
-                              ),
-                              child: Center(
-                                child: Container(
-                                  width: 18,
-                                  height: 18,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(5),
-                                    border: Border.all(color: Colors.white, width: 1.8),
-                                  ),
-                                  child: Center(
-                                    child: Container(
-                                      width: 5,
-                                      height: 5,
-                                      decoration: const BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              onTap: () {
-                                final nav = Navigator.of(context, rootNavigator: true);
-                                Navigator.pop(ctx);
-                                nav.push(
-                                  CupertinoPageRoute(
-                                    builder: (_) => StoryPreviewScreen(
-                                      content: SongStoryContent(track: track),
-                                      initialShareTarget: StoryShareTarget.instagram,
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                            const SizedBox(width: 10),
-                            _QuickSocialDestination(
-                              label: 'WhatsApp',
-                              color: const Color(0xFF25D366),
-                              child: const Icon(CupertinoIcons.chat_bubble_fill, color: Colors.white, size: 20),
-                              onTap: () {
-                                final nav = Navigator.of(context, rootNavigator: true);
-                                Navigator.pop(ctx);
-                                nav.push(
-                                  CupertinoPageRoute(
-                                    builder: (_) => StoryPreviewScreen(
-                                      content: SongStoryContent(track: track),
-                                      initialShareTarget: StoryShareTarget.whatsapp,
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                            const SizedBox(width: 10),
-                            _QuickSocialDestination(
-                              label: 'Facebook',
-                              color: const Color(0xFF1877F2),
-                              child: const Icon(CupertinoIcons.share, color: Colors.white, size: 20),
-                              onTap: () {
-                                final nav = Navigator.of(context, rootNavigator: true);
-                                Navigator.pop(ctx);
-                                nav.push(
-                                  CupertinoPageRoute(
-                                    builder: (_) => StoryPreviewScreen(
-                                      content: SongStoryContent(track: track),
-                                      initialShareTarget: StoryShareTarget.facebook,
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                            const SizedBox(width: 10),
-                            _QuickSocialDestination(
-                              label: 'Snapchat',
-                              color: const Color(0xFFFFFC00),
-                              child: const Icon(CupertinoIcons.paperplane_fill, color: Colors.black, size: 18),
-                              onTap: () {
-                                final nav = Navigator.of(context, rootNavigator: true);
-                                Navigator.pop(ctx);
-                                nav.push(
-                                  CupertinoPageRoute(
-                                    builder: (_) => StoryPreviewScreen(
-                                      content: SongStoryContent(track: track),
-                                      initialShareTarget: StoryShareTarget.snapchat,
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                            const SizedBox(width: 10),
-                            _QuickSocialDestination(
-                              label: 'Copy Link',
-                              color: const Color(0xFF2C2C2E),
-                              border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-                              child: const Icon(CupertinoIcons.link, color: Colors.white, size: 18),
-                              onTap: () {
-                                final url = 'https://zenify.app/track/${Uri.encodeComponent(track.id.isNotEmpty ? track.id : track.title)}';
-                                Clipboard.setData(ClipboardData(text: url));
-                                HapticFeedback.lightImpact();
-                                Navigator.pop(ctx);
-                                IslandNotifier.instance.show(
-                                  IslandNotification(
-                                    id: 'copy_link_${DateTime.now().millisecondsSinceEpoch}',
-                                    title: 'Copied Link',
-                                    body: track.title,
-                                    leading: const Icon(CupertinoIcons.link, color: Color(0xFFE11D48), size: 18),
-                                  ),
-                                );
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      const SizedBox(height: 16),
-
-                      // Option 1: Share Song Story
-                      _StoryOptionTile(
-                        icon: CupertinoIcons.music_note,
-                        title: 'Share Song',
-                        subtitle: 'Poster, liquid glass, and editorial song cards',
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          Navigator.of(context, rootNavigator: true).push(
-                            CupertinoPageRoute(
-                              builder: (_) => StoryPreviewScreen(
-                                content: SongStoryContent(track: track),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-
-                      const SizedBox(height: 8),
-
-                      // Option 2: Share Lyrics Story (if lyrics present)
-                      if (hasLyrics) ...[
-                        _StoryOptionTile(
-                          icon: CupertinoIcons.quote_bubble_fill,
-                          title: 'Share Lyrics',
-                          subtitle: 'Select up to 3 lines with dynamic artwork typography',
-                          onTap: () {
-                            Navigator.pop(ctx);
-                            Navigator.of(context, rootNavigator: true).push(
-                              CupertinoPageRoute(
-                                builder: (_) => LyricsSelectionScreen(
-                                  track: track,
-                                  lyrics: lyrics,
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-
-                      // Option 3: Share Artist Story (if artist is valid)
-                      if (hasArtist) ...[
-                        _StoryOptionTile(
-                          icon: CupertinoIcons.person_crop_circle,
-                          title: 'Share Artist',
-                          subtitle: track.artist,
-                          onTap: () {
-                            Navigator.pop(ctx);
-                            Navigator.of(context, rootNavigator: true).push(
-                              CupertinoPageRoute(
-                                builder: (_) => StoryPreviewScreen(
-                                  content: ArtistStoryContent(
-                                    artistName: track.artist,
-                                    coverUrl: track.coverUrl,
-                                    audience: artistAudience,
-                                    topTracks: artistTopTracks.isNotEmpty
-                                        ? artistTopTracks
-                                        : [track],
-                                    albumCovers: artistAlbumCovers,
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-
-                      // Option 4: Share Album Story (if album is valid)
-                      if (hasAlbum) ...[
-                        _StoryOptionTile(
-                          icon: CupertinoIcons.music_albums,
-                          title: 'Share Album',
-                          subtitle: track.album,
-                          onTap: () {
-                            Navigator.pop(ctx);
-                            Navigator.of(context, rootNavigator: true).push(
-                              CupertinoPageRoute(
-                                builder: (_) => StoryPreviewScreen(
-                                  content: AlbumStoryContent(
-                                    albumTitle: track.album,
-                                    artistName: track.artist,
-                                    coverUrl: track.coverUrl,
-                                    year: albumYear,
-                                    trackCount: albumTrackCount,
-                                    tracks: albumTracks.isNotEmpty ? albumTracks : [track],
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-
-                      // Option 5: Share Playlist Story (if playlist context passed)
-                      if (playlistContent != null) ...[
-                        _StoryOptionTile(
-                          icon: CupertinoIcons.square_grid_2x2,
-                          title: 'Share Playlist',
-                          subtitle: playlistContent.playlistTitle,
-                          onTap: () {
-                            Navigator.pop(ctx);
-                            Navigator.of(context, rootNavigator: true).push(
-                              CupertinoPageRoute(
-                                builder: (_) => StoryPreviewScreen(
-                                  content: playlistContent,
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-
-                      // Option 6: Quick Copy Link
-                      _StoryOptionTile(
-                        icon: CupertinoIcons.link,
-                        title: 'Copy Song Link',
-                        subtitle: 'https://zenify.app/track/...',
-                        onTap: () {
-                          final url = 'https://zenify.app/track/${Uri.encodeComponent(track.id.isNotEmpty ? track.id : track.title)}';
-                          Clipboard.setData(ClipboardData(text: url));
-                          HapticFeedback.lightImpact();
-                          Navigator.pop(ctx);
-                          IslandNotifier.instance.show(
-                            IslandNotification(
-                              id: 'copy_link_${DateTime.now().millisecondsSinceEpoch}',
-                              title: 'Copied Link',
-                              body: track.title,
-                              leading: const Icon(CupertinoIcons.link, color: Color(0xFFE11D48), size: 18),
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
+    void open(Widget page) {
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).push(CupertinoPageRoute(builder: (_) => page));
+    }
+    final hasAlbum = track.album.isNotEmpty && track.album != 'Single' && !track.album.startsWith('UC');
+    final hasArtist = track.artist.isNotEmpty && track.artist != 'Unknown Artist' && !track.artist.startsWith('UC');
+    return ZenDropdown.show<void>(
+      context: context, title: track.title, subtitle: track.artist, coverUrl: track.coverUrl,
+      isVideoCover: track.isVideo,
+      items: [
+        ZenDropdownItem(title: 'Share Song', icon: CupertinoIcons.music_note,
+          onTap: () => open(StoryPreviewScreen(content: SongStoryContent(track: track)))),
+        if (lyrics != null && lyrics.lines.isNotEmpty)
+          ZenDropdownItem(title: 'Share Lyrics', icon: CupertinoIcons.quote_bubble,
+            onTap: () => open(LyricsSelectionScreen(track: track, lyrics: lyrics))),
+        if (hasArtist)
+          ZenDropdownItem(title: 'Share Artist', subtitle: track.artist, icon: CupertinoIcons.person_crop_circle,
+            onTap: () => open(StoryPreviewScreen(content: ArtistStoryContent(
+              artistName: track.artist, coverUrl: track.coverUrl, audience: artistAudience,
+              topTracks: artistTopTracks.isNotEmpty ? artistTopTracks : [track], albumCovers: artistAlbumCovers)))),
+        if (hasAlbum)
+          ZenDropdownItem(title: 'Share Album', subtitle: track.album, icon: CupertinoIcons.music_albums,
+            onTap: () => open(StoryPreviewScreen(content: AlbumStoryContent(
+              albumTitle: track.album, artistName: track.artist, coverUrl: track.coverUrl,
+              year: albumYear, trackCount: albumTrackCount, tracks: albumTracks.isNotEmpty ? albumTracks : [track])))),
+        if (playlistContent != null)
+          ZenDropdownItem(title: 'Share Playlist', subtitle: playlistContent.playlistTitle,
+            icon: CupertinoIcons.square_grid_2x2, onTap: () => open(StoryPreviewScreen(content: playlistContent))),
+        for (final target in const [
+          ('Instagram', CupertinoIcons.camera, StoryShareTarget.instagram),
+          ('WhatsApp', CupertinoIcons.chat_bubble, StoryShareTarget.whatsapp),
+          ('Facebook', CupertinoIcons.share, StoryShareTarget.facebook),
+          ('Snapchat', CupertinoIcons.paperplane, StoryShareTarget.snapchat),
+        ])
+          ZenDropdownItem(title: target.$1, icon: target.$2,
+            onTap: () => open(StoryPreviewScreen(content: SongStoryContent(track: track), initialShareTarget: target.$3))),
+        ZenDropdownItem(title: 'Copy Song Link', icon: CupertinoIcons.link, onTap: () {
+          final url = 'https://zenify.app/track/${Uri.encodeComponent(track.id.isNotEmpty ? track.id : track.title)}';
+          Clipboard.setData(ClipboardData(text: url));
+          IslandNotifier.instance.show(IslandNotification(
+            id: 'copy_link_${DateTime.now().millisecondsSinceEpoch}', title: 'Copied Link', body: track.title,
+            leading: const Icon(CupertinoIcons.link, color: Color(0xFFE11D48), size: 18)));
+        }),
+      ],
     );
   }
 }
-
-class _StoryOptionTile extends StatelessWidget {
-  const _StoryOptionTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return PressableScale(
-      onTap: () {
-        HapticFeedback.lightImpact();
-        onTap();
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.07),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.08),
-            width: 0.8,
-          ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: const Color(0xFFE11D48).withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(icon, color: const Color(0xFFE11D48), size: 19),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontFamily: 'SF Pro Display',
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.2,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: 'SF Pro',
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
-                      color: Colors.white.withValues(alpha: 0.60),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const Icon(CupertinoIcons.chevron_right, size: 15, color: Colors.white38),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _QuickSocialDestination extends StatelessWidget {
-  const _QuickSocialDestination({
-    required this.label,
-    required this.child,
-    required this.onTap,
-    this.color,
-    this.gradient,
-    this.border,
-  });
-
-  final String label;
-  final Widget child;
-  final VoidCallback onTap;
-  final Color? color;
-  final Gradient? gradient;
-  final BoxBorder? border;
-
-  @override
-  Widget build(BuildContext context) {
-    return PressableScale(
-      onTap: () {
-        HapticFeedback.lightImpact();
-        onTap();
-      },
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: color,
-              gradient: gradient,
-              borderRadius: BorderRadius.circular(14),
-              border: border,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.25),
-                  blurRadius: 8,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            child: Center(child: child),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            style: TextStyle(
-              fontFamily: 'SF Pro',
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
-              color: Colors.white.withValues(alpha: 0.70),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 
 /// Full-screen Story Preview & Template Selection Screen.
 /// • swipe through up to 30 designs per category, each at its own ratio
@@ -1214,81 +725,25 @@ class _StoryPreviewScreenState extends State<StoryPreviewScreen> {
       ('Messages', CupertinoIcons.text_bubble_fill, StoryLinkTarget.sms),
       ('Email', CupertinoIcons.mail_solid, StoryLinkTarget.email),
     ];
-    await DockVisibility.runModal(
-      () => showModalBottomSheet<void>(
-        context: context,
-        useRootNavigator: true,
-        backgroundColor: Colors.transparent,
-        barrierColor: Colors.black.withValues(alpha: 0.5),
-        builder: (ctx) => BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-        child: Container(
-          decoration: BoxDecoration(
-            color: const Color(0xD91C1C1E),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-            border: Border(top: BorderSide(color: Colors.white.withValues(alpha: 0.12), width: 0.6)),
-          ),
-          padding: EdgeInsets.fromLTRB(16, 14, 16, math.max(16, MediaQuery.paddingOf(ctx).bottom + 8)),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(child: Container(width: 36, height: 4.5, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(3)))),
-              const SizedBox(height: 14),
-              const Text('Share link', style: TextStyle(fontFamily: 'SF Pro Display', fontSize: 18, fontWeight: FontWeight.w700, color: Colors.white)),
-              const SizedBox(height: 2),
-              Text(widget.content.shareUrl, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'SF Pro', fontSize: 12.5, color: Colors.white.withValues(alpha: 0.55))),
-              const SizedBox(height: 12),
-              Flexible(
-                child: GridView.count(
-                  shrinkWrap: true,
-                  crossAxisCount: 3,
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 8,
-                  childAspectRatio: 1.45,
-                  physics: const NeverScrollableScrollPhysics(),
-                  children: [
-                    for (final it in items)
-                      GestureDetector(
-                        onTap: () async {
-                          HapticFeedback.lightImpact();
-                          Navigator.pop(ctx);
-                          final ok = await StorySharingService.shareLink(it.$3, text: widget.content.shareText, url: widget.content.shareUrl);
-                          if (!ok && mounted) appleToast(context, 'Could not open ${it.$1}');
-                        },
-                        child: Container(
-                          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(16)),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(it.$2, color: Colors.white, size: 22),
-                              const SizedBox(height: 6),
-                              Text(it.$1, style: const TextStyle(fontFamily: 'SF Pro', fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white)),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
+    await ZenDropdown.show<void>(context: context, title: 'Share Link', items: [
+      for (final it in items)
+        ZenDropdownItem(title: it.$1, icon: it.$2, onTap: () async {
+          final ok = await StorySharingService.shareLink(it.$3, text: widget.content.shareText, url: widget.content.shareUrl);
+          if (!ok && mounted) appleToast(context, 'Could not open ${it.$1}');
+        }),
+    ]);
   }
 
   List<ShareDestination> _destinations() => [
-        ShareDestination(label: 'Story', icon: Icons.camera_alt_rounded, colors: const [Color(0xFF833AB4), Color(0xFFFD1D1D), Color(0xFFFCB045)], onTap: () => _share(StoryShareTarget.instagram)),
-        ShareDestination(label: 'Instagram', icon: Icons.photo_camera_back_rounded, colors: const [Color(0xFFF58529), Color(0xFFDD2A7B)], onTap: () => _share(StoryShareTarget.instagramPost)),
-        ShareDestination(label: 'WhatsApp', icon: Icons.chat_rounded, colors: const [Color(0xFF2EE66F), Color(0xFF128C7E)], onTap: () => _share(StoryShareTarget.whatsapp)),
-        ShareDestination(label: 'X', icon: Icons.close_rounded, textGlyph: 'X', colors: const [Color(0xFF2B2B2E), Color(0xFF000000)], onTap: () => _share(StoryShareTarget.twitter)),
-        ShareDestination(label: 'Snapchat', icon: Icons.emoji_emotions_rounded, colors: const [Color(0xFFFFFC00), Color(0xFFFFD60A)], glyph: Colors.black, onTap: () => _share(StoryShareTarget.snapchat)),
-        ShareDestination(label: 'Facebook', icon: Icons.facebook_rounded, colors: const [Color(0xFF2B8CFF), Color(0xFF1877F2)], onTap: () => _share(StoryShareTarget.facebook)),
-        ShareDestination(label: 'Telegram', icon: Icons.send_rounded, colors: const [Color(0xFF37AEE2), Color(0xFF1E96C8)], onTap: () => _share(StoryShareTarget.telegram)),
-        ShareDestination(label: 'Messenger', icon: Icons.bolt_rounded, colors: const [Color(0xFF00B2FF), Color(0xFF006AFF)], onTap: () => _share(StoryShareTarget.messenger)),
-        ShareDestination(label: 'Threads', icon: Icons.alternate_email_rounded, colors: const [Color(0xFF3A3A3C), Color(0xFF111111)], onTap: () => _share(StoryShareTarget.threads)),
+        ShareDestination(label: 'Story', icon: CupertinoIcons.camera, colors: const [Color(0xFF833AB4), Color(0xFFFD1D1D), Color(0xFFFCB045)], onTap: () => _share(StoryShareTarget.instagram)),
+        ShareDestination(label: 'Instagram', icon: CupertinoIcons.camera_fill, colors: const [Color(0xFFF58529), Color(0xFFDD2A7B)], onTap: () => _share(StoryShareTarget.instagramPost)),
+        ShareDestination(label: 'WhatsApp', icon: CupertinoIcons.chat_bubble, colors: const [Color(0xFF2EE66F), Color(0xFF128C7E)], onTap: () => _share(StoryShareTarget.whatsapp)),
+        ShareDestination(label: 'X', icon: CupertinoIcons.xmark, textGlyph: 'X', colors: const [Color(0xFF2B2B2E), Color(0xFF000000)], onTap: () => _share(StoryShareTarget.twitter)),
+        ShareDestination(label: 'Snapchat', icon: CupertinoIcons.smiley, colors: const [Color(0xFFFFFC00), Color(0xFFFFD60A)], glyph: Colors.black, onTap: () => _share(StoryShareTarget.snapchat)),
+        ShareDestination(label: 'Facebook', icon: CupertinoIcons.share, colors: const [Color(0xFF2B8CFF), Color(0xFF1877F2)], onTap: () => _share(StoryShareTarget.facebook)),
+        ShareDestination(label: 'Telegram', icon: CupertinoIcons.paperplane, colors: const [Color(0xFF37AEE2), Color(0xFF1E96C8)], onTap: () => _share(StoryShareTarget.telegram)),
+        ShareDestination(label: 'Messenger', icon: CupertinoIcons.bolt, colors: const [Color(0xFF00B2FF), Color(0xFF006AFF)], onTap: () => _share(StoryShareTarget.messenger)),
+        ShareDestination(label: 'Threads', icon: CupertinoIcons.at, colors: const [Color(0xFF3A3A3C), Color(0xFF111111)], onTap: () => _share(StoryShareTarget.threads)),
         ShareDestination(label: 'Share link', icon: CupertinoIcons.link_circle_fill, colors: const [Color(0xFF5E5CE6), Color(0xFF3634A3)], onTap: _openLinkSheet),
         ShareDestination(label: 'Save', icon: CupertinoIcons.arrow_down_to_line, colors: const [Color(0xFF4A4A4F), Color(0xFF2C2C2E)], onTap: _saveToGallery),
         ShareDestination(label: 'Files', icon: CupertinoIcons.folder_fill, colors: const [Color(0xFF4A4A4F), Color(0xFF2C2C2E)], onTap: _saveToFiles),

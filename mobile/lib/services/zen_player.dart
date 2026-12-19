@@ -439,7 +439,10 @@ class AudioPlayer implements FxEngine {
   }
 
   @override
-  Stream<List<double>> get spectrum => _spectrumCh
+  Stream<List<double>> get spectrum => _sharedSpectrum;
+
+  // Keep one native subscription until the last Dart listener detaches.
+  static final Stream<List<double>> _sharedSpectrum = _spectrumCh
       .receiveBroadcastStream()
       .map((e) => (e as List).map((x) => (x as num).toDouble()).toList());
 }

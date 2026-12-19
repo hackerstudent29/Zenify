@@ -131,10 +131,40 @@ class DownloadService extends ChangeNotifier {
   Directory? _downloadsDir;
   final Map<String, DownloadedSong> _items = {};
   final Map<String, double> _downloadingProgress = {};
+  final Map<String, Track> _activeTracks = {};
+  final Map<String, HttpClient> _activeClients = {};
+  final Set<String> _cancelledIds = {};
+  bool _bulkCancelled = false;
   bool _initialized = false;
 
   bool get isInitialized => _initialized;
   int get downloadedCount => _items.length;
+  List<({Track track, double progress})> get activeDownloads => [
+    for (final e in _downloadingProgress.entries)
+      if (_activeTracks[e.key] != null)
+        (track: _activeTracks[e.key]!, progress: e.value),
+  ];
+
+  void cancelDownload(String trackId) {
+    _cancelledIds.add(trackId);
+    final client = _activeClients.remove(trackId);
+    if (client != null) {
+      try {
+        client.close(force: true);
+      } catch (_) {}
+    }
+    _activeTracks.remove(trackId);
+    _downloadingProgress.remove(trackId);
+    notifyListeners();
+  }
+
+  void cancelAllDownloads() {
+    _bulkCancelled = true;
+    final ids = _downloadingProgress.keys.toList();
+    for (final id in ids) {
+      cancelDownload(id);
+    }
+  }
   List<DownloadedSong> get downloadedSongs =>
       _items.values.toList()
         ..sort((a, b) => b.downloadedAt.compareTo(a.downloadedAt));
@@ -610,7 +640,7 @@ class DownloadService extends ChangeNotifier {
 
             await writeLock.synchronized(() async {
               await raf!.setPosition(task.start);
-              await raf.writeFrom(chunkBytes!);
+              await raf!.writeFrom(chunkBytes!);
             });
 
             receivedBytes += chunkBytes.length;
@@ -640,17 +670,22 @@ class DownloadService extends ChangeNotifier {
   }
 
   Future<Uint8List> _readRange(HttpClientResponse response, int expected) async {
-    final bytes = BytesBuilder(copy: false);
+    if (expected <= 0 || expected > _kChunkSize) {
+      throw const FormatException('Invalid media range size');
+    }
+    final bytes = Uint8List(expected);
+    var offset = 0;
     await for (final chunk in response) {
-      if (bytes.length + chunk.length > expected) {
+      if (offset + chunk.length > expected) {
         throw const FormatException('Media range exceeded its declared size');
       }
-      bytes.add(chunk);
+      bytes.setRange(offset, offset + chunk.length, chunk);
+      offset += chunk.length;
     }
-    if (bytes.length != expected) {
+    if (offset != expected) {
       throw const FormatException('Media range ended early');
     }
-    return bytes.takeBytes();
+    return bytes;
   }
 
   /// Downloads a single track or music video at jet speed:
@@ -674,6 +709,8 @@ class DownloadService extends ChangeNotifier {
     if (_downloadsDir == null) return false;
     if (isDownloaded(track.id) || isDownloading(track.id)) return true;
 
+    _cancelledIds.remove(track.id);
+    _activeTracks[track.id] = track;
     _downloadingProgress[track.id] = 0.05;
     notifyListeners();
 
@@ -708,6 +745,7 @@ class DownloadService extends ChangeNotifier {
       httpClient = HttpClient()
         ..connectionTimeout = const Duration(seconds: 12)
         ..idleTimeout = const Duration(seconds: 20);
+      _activeClients[track.id] = httpClient;
 
       if (wifiOnly) {
         networkMonitor = Timer.periodic(const Duration(seconds: 1), (_) async {
@@ -820,7 +858,7 @@ class DownloadService extends ChangeNotifier {
               trackId: track.id,
             );
             await _streamToFile(
-              client: httpClient,
+              client: httpClient!,
               url: audioUrl,
               headers: headers,
               targetFile: audioFile,
@@ -1008,8 +1046,12 @@ class DownloadService extends ChangeNotifier {
         audioPath = audioFile.path;
       }
 
+      _activeClients.remove(track.id);
       httpClient.close();
       httpClient = null;
+      if (_cancelledIds.contains(track.id)) {
+        throw StateError('Download cancelled');
+      }
 
       _downloadingProgress[track.id] = 0.88;
       notifyListeners();
@@ -1056,6 +1098,7 @@ class DownloadService extends ChangeNotifier {
         rethrow;
       }
 
+      _activeTracks.remove(track.id);
       _downloadingProgress.remove(track.id);
       notifyListeners();
 
@@ -1076,16 +1119,20 @@ class DownloadService extends ChangeNotifier {
       if (await videoFile.exists()) await videoFile.delete();
       if (await coverFile.exists()) await coverFile.delete();
       if (await lyricsFile.exists()) await lyricsFile.delete();
+      _activeClients.remove(track.id);
+      _activeTracks.remove(track.id);
       _downloadingProgress.remove(track.id);
       notifyListeners();
       return false;
     } finally {
+      _activeClients.remove(track.id);
       networkMonitor?.cancel();
     }
   }
 
   /// Bulk download all tracks in an album, playlist, or queue.
   Future<int> downloadBulk(List<Track> tracks) async {
+    _bulkCancelled = false;
     if (SettingsState.instance.downloadWifiOnly) {
       final isWifi = await ZenPlayer.instance.isWifiConnected();
       if (!isWifi) {
@@ -1097,6 +1144,7 @@ class DownloadService extends ChangeNotifier {
     }
     var successCount = 0;
     for (final track in tracks) {
+      if (_bulkCancelled) break;
       if (!isDownloaded(track.id)) {
         final ok = await downloadTrack(track);
         if (ok) successCount++;

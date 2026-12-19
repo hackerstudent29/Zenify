@@ -425,11 +425,16 @@ class _ShellScreenState extends State<ShellScreen>
   }
 
   void _openInActiveTab(Widget page) {
-    // Pop any root modals/dialogs stacked above ShellScreen so the active tab is visible.
+    // Pop any active root modals/dialogs stacked above ShellScreen on the next
+    // frame so we never double-pop a route that is already mid-pop.
     final rootRoute = ModalRoute.of(context);
     final rootNav = Navigator.of(context, rootNavigator: true);
     if (rootRoute != null && !rootRoute.isCurrent) {
-      rootNav.popUntil((r) => r == rootRoute || r.isFirst);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !rootRoute.isCurrent) {
+          rootNav.popUntil((r) => r == rootRoute || r.isFirst);
+        }
+      });
     }
     DockVisibility.reset();
     final player = _playerShellKey.currentState;
@@ -448,8 +453,12 @@ class _ShellScreenState extends State<ShellScreen>
         pageType: artistHandoff ? ZenPageType.fade : null,
       ),
     );
-    if (player != null && player.isOpen)
+    if (player != null && player.isOpen) {
       player.closeSheet(artistHandoff: artistHandoff);
+    } else {
+      if (_artistHandoff && mounted) setState(() => _artistHandoff = false);
+      PlayerShell.isPlayerOpenNotifier.value = false;
+    }
   }
 
   void _select(int index) {
@@ -919,7 +928,7 @@ class _AnimatedTabStack extends StatefulWidget {
 
 class _AnimatedTabStackState extends State<_AnimatedTabStack>
     with SingleTickerProviderStateMixin {
-  bool _searchMounted = false;
+  final _visited = <int>{};
   late final AnimationController _controller;
   late int _activeIndex;
   int? _outgoingIndex;
@@ -929,7 +938,7 @@ class _AnimatedTabStackState extends State<_AnimatedTabStack>
   void initState() {
     super.initState();
     _activeIndex = widget.index;
-    if (_activeIndex == 4) _searchMounted = true;
+    _visited.add(_activeIndex);
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 260),
@@ -945,7 +954,7 @@ class _AnimatedTabStackState extends State<_AnimatedTabStack>
   void didUpdateWidget(covariant _AnimatedTabStack oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.index != _activeIndex) {
-      if (widget.index == 4) _searchMounted = true;
+      _visited.add(widget.index);
       final reduce = SettingsState.instance.reduceMotion ||
           MediaQuery.disableAnimationsOf(context);
       _direction = widget.index > _activeIndex ? 1 : -1;
@@ -967,7 +976,12 @@ class _AnimatedTabStackState extends State<_AnimatedTabStack>
     super.dispose();
   }
 
-  Widget _buildTab(int i) {
+  Widget _buildTab(int i) => KeyedSubtree(
+    key: ValueKey<int>(i),
+    child: _tabBody(i),
+  );
+
+  Widget _tabBody(int i) {
     final isActive = i == _activeIndex;
     final isOutgoing = i == _outgoingIndex;
     final visible = isActive || isOutgoing;
@@ -979,7 +993,7 @@ class _AnimatedTabStackState extends State<_AnimatedTabStack>
           isActive: isActive,
           child: TickerMode(
             enabled: visible,
-            child: i == 4 && !_searchMounted
+            child: !_visited.contains(i)
                 ? const SizedBox.shrink()
                 : widget.children[i],
           ),
@@ -1049,7 +1063,7 @@ class _AnimatedTabStackState extends State<_AnimatedTabStack>
       fit: StackFit.expand,
       children: [
         for (var i = 0; i < count; i++)
-          if (i != _activeIndex && i != _outgoingIndex) _buildTab(i),
+          if (_visited.contains(i) && i != _activeIndex && i != _outgoingIndex) _buildTab(i),
         if (_outgoingIndex != null &&
             _outgoingIndex! >= 0 &&
             _outgoingIndex! < count)

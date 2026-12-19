@@ -10,8 +10,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_sficon/flutter_sficon.dart';
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
-import 'package:sensors_plus/sensors_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
@@ -19,10 +17,8 @@ import '../../design_system/widgets/album_playlist_cards.dart';
 import '../../design_system/tokens/app_colors.dart';
 import '../../design_system/widgets/equalizer_bars.dart';
 import '../../design_system/widgets/apple_glass.dart';
-import '../../design_system/widgets/media_action_surface.dart';
 import '../../design_system/widgets/zen_dropdown.dart';
 import '../../design_system/zen.dart';
-import '../../features/story_sharing/story_sharing.dart';
 import '../../models/playback_context.dart';
 import '../../models/track.dart';
 import '../../services/album_resolver.dart';
@@ -35,6 +31,7 @@ import '../../services/settings_service.dart';
 import '../../services/zen_player.dart' show AudioPlayer;
 import '../../utils/media_normalizer.dart';
 import 'album_screen.dart';
+import 'artist_surface.dart';
 import 'release_page_motion.dart';
 
 /* ------------------------------------------------------------------ */
@@ -358,9 +355,9 @@ class ArtistSectionHeader extends StatelessWidget {
     final row = Padding(
       padding: EdgeInsets.fromLTRB(
         _artistUnit(context, 17),
-        _artistUnit(context, 25),
+        _artistUnit(context, 23),
         _artistUnit(context, 17),
-        _artistUnit(context, 6),
+        _artistUnit(context, 9),
       ),
       child: Row(
         children: [
@@ -371,21 +368,31 @@ class ArtistSectionHeader extends StatelessWidget {
                 Flexible(
                   child: Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: Colors.white,
-                      fontSize: 22,
+                      fontFamily: 'SF Pro Display',
+                      fontSize: _artistUnit(context, 18.25),
                       fontWeight: FontWeight.w700,
-                      letterSpacing: -0.26,
+                      shadows: [
+                        Shadow(
+                          color: Colors.white,
+                          offset: Offset(_artistUnit(context, .34), 0),
+                        ),
+                      ],
+                      letterSpacing: _artistUnit(context, -.2),
                     ),
                   ),
                 ),
                 if (onSeeAll != null)
                   Padding(
-                    padding: EdgeInsets.only(left: _artistUnit(context, 4)),
-                    child: SFIcon(
-                      SFIcons.sf_chevron_right,
-                      fontSize: _artistUnit(context, 14),
-                      color: Colors.white.withValues(alpha: .75),
+                    padding: EdgeInsets.only(left: _artistUnit(context, 3)),
+                    child: Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      size: _artistUnit(context, 16),
+                      shadows: const [
+                        Shadow(color: Colors.white, offset: Offset(.55, 0)),
+                      ],
+                      color: Colors.white,
                     ),
                   ),
               ],
@@ -427,6 +434,29 @@ class _HeroGlassCircle extends StatelessWidget {
     final reduce = MediaQuery.disableAnimationsOf(context);
     final d = _artistUnit(context, diameter);
     final glyph = _artistUnit(context, iconSize);
+    final foreground = filledWhite
+        ? const Color(0xff3e393a)
+        : iconColor ?? Colors.white;
+    final color = enabled ? foreground : foreground.withValues(alpha: .55);
+    final Widget symbol;
+    if (icon == CupertinoIcons.info_circle) {
+      symbol = SFIcon(
+        SFIcons.sf_info,
+        key: ValueKey(icon),
+        fontSize: _artistUnit(context, 15),
+        color: color,
+      );
+    } else if (icon.fontFamilyFallback?.firstOrNull == 'sf2') {
+      symbol = SFIcon(icon, key: ValueKey(icon), fontSize: glyph, color: color);
+    } else {
+      symbol = Icon(icon, key: ValueKey(icon), size: glyph, color: color);
+    }
+    final content = Center(
+      child: AnimatedSwitcher(
+        duration: reduce ? Duration.zero : const Duration(milliseconds: 180),
+        child: symbol,
+      ),
+    );
     return Semantics(
       button: true,
       label: label,
@@ -442,107 +472,52 @@ class _HeroGlassCircle extends StatelessWidget {
               height: d,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
+                color: filledWhite
+                    ? Colors.white.withValues(alpha: enabled ? 1 : .48)
+                    : null,
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.18),
-                    blurRadius: 14,
-                    offset: const Offset(0, 4),
+                    color: Colors.black.withValues(
+                      alpha: diameter < 30 ? .04 : .11,
+                    ),
+                    blurRadius: _artistUnit(context, 3.5),
+                    offset: Offset(0, _artistUnit(context, 1.5)),
                   ),
                 ],
               ),
-              child: RepaintBoundary(
-                child: ClipOval(
-                  child: BackdropFilter(
-                    filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: filledWhite
-                            ? (enabled
-                                  ? Colors.white
-                                  : Colors.white.withValues(alpha: 0.45))
-                            : Colors.white.withValues(alpha: 0.22),
-                      ),
-                      child: Center(
-                        child: AnimatedSwitcher(
-                          duration: reduce
-                              ? Duration.zero
-                              : const Duration(milliseconds: 180),
-                          child: icon == CupertinoIcons.info_circle
-                              ? Text(
-                                  'i',
-                                  key: ValueKey(icon),
-                                  style: TextStyle(
-                                    fontFamily: 'serif',
-                                    fontSize: glyph + _artistUnit(context, 2),
-                                    height: 1,
-                                    fontWeight: FontWeight.w700,
-                                    color: iconColor ?? Colors.white,
-                                  ),
-                                )
-                              : Builder(
-                                  builder: (_) {
-                                    final baseColor = filledWhite
-                                        ? const Color(0xFF111113)
-                                        : (iconColor ?? Colors.white);
-                                    final c = enabled
-                                        ? baseColor
-                                        : baseColor.withValues(alpha: 0.45);
-                                    if (icon == CupertinoIcons.add) {
-                                      final len = glyph * 0.72;
-                                      final thick = _artistUnit(context, 2.3);
-                                      return SizedBox.square(
-                                        key: ValueKey(icon),
-                                        dimension: len,
-                                        child: Stack(
-                                          alignment: Alignment.center,
-                                          children: [
-                                            Container(
-                                              width: len,
-                                              height: thick,
-                                              decoration: BoxDecoration(
-                                                color: c,
-                                                borderRadius:
-                                                    BorderRadius.circular(2),
-                                              ),
-                                            ),
-                                            Container(
-                                              width: thick,
-                                              height: len,
-                                              decoration: BoxDecoration(
-                                                color: c,
-                                                borderRadius:
-                                                    BorderRadius.circular(2),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                    }
-                                    if (icon.fontFamilyFallback?.firstOrNull ==
-                                        'sf2') {
-                                      return SFIcon(
-                                        icon,
-                                        key: ValueKey(icon),
-                                        fontSize: glyph,
-                                        color: c,
-                                      );
-                                    }
-                                    return Icon(
-                                      icon == CupertinoIcons.check_mark
-                                          ? Icons.check_rounded
-                                          : icon,
-                                      key: ValueKey(icon),
-                                      size: glyph,
-                                      color: c,
-                                    );
-                                  },
-                                ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+              child: filledWhite ? content : ArtistGlass(child: content),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ArtistNavButton extends StatelessWidget {
+  const _ArtistNavButton(this.icon, this.label, this.tap);
+  final IconData icon;
+  final String label;
+  final VoidCallback tap;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = _artistUnit(context, 32);
+    return Semantics(
+      button: true,
+      label: label,
+      child: _Press(
+        onTap: tap,
+        child: SizedBox.square(
+          dimension: d,
+          child: AppleGlass(
+            borderRadius: BorderRadius.circular(d / 2),
+            shadow: false,
+            child: Center(
+              child: Icon(
+                icon,
+                size: _artistUnit(context, 17),
+                color: LiquidGlassController.instance.headerForeground,
               ),
             ),
           ),
@@ -575,7 +550,7 @@ class _FollowCircle extends StatelessWidget {
   Widget build(BuildContext context) => _HeroGlassCircle(
     icon: following ? SFIcons.sf_star_fill : SFIcons.sf_star,
     label: following ? 'Remove favourite artist' : 'Favourite artist',
-    iconSize: 20,
+    iconSize: 15.5,
     iconColor: following ? const Color(0xFFE11D48) : Colors.white,
     onTap: onTap,
   );
@@ -590,7 +565,7 @@ class _PlayPill extends StatelessWidget {
     icon: SFIcons.sf_play_fill,
     label: 'Play artist',
     diameter: 61,
-    iconSize: 28,
+    iconSize: 30,
     filledWhite: true,
     enabled: enabled,
     onTap: onTap,
@@ -612,7 +587,10 @@ class _Cover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final classic = albumPlaylistArtwork && !circular && AlbumPlaylistCards.classic(context);
+    final classic =
+        albumPlaylistArtwork &&
+        !circular &&
+        AlbumPlaylistCards.classic(context);
     final cover = _Img(
       url,
       circular: circular,
@@ -633,7 +611,7 @@ class _Cover extends StatelessWidget {
             aspectRatio: 1,
             child: classic ? AlbumPlaylistCards.outline(cover) : cover,
           ),
-          SizedBox(height: _artistUnit(context, circular ? 6 : 3.5)),
+          SizedBox(height: _artistUnit(context, circular ? 6 : 5.5)),
           Text(
             title,
             maxLines: circular ? 2 : 1,
@@ -641,9 +619,10 @@ class _Cover extends StatelessWidget {
             textAlign: align,
             style: TextStyle(
               color: Colors.white,
-              fontSize: circular ? _artistUnit(context, 12) : 14,
+              fontSize: _artistUnit(context, circular ? 12 : 11.3),
+              fontFamily: circular ? null : 'SF Pro',
               height: 1.2,
-              fontWeight: FontWeight.w400,
+              fontWeight: circular ? FontWeight.w400 : FontWeight.w500,
               letterSpacing: circular ? -.1 : -0.15,
             ),
           ),
@@ -652,9 +631,10 @@ class _Cover extends StatelessWidget {
               subtitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Color(0xB8FFFFFF),
-                fontSize: 14,
+              style: TextStyle(
+                fontFamily: 'SF Pro',
+                color: const Color(0xE6FFFFFF),
+                fontSize: _artistUnit(context, 11.2),
                 fontWeight: FontWeight.w400,
                 letterSpacing: -0.15,
                 height: 1.2,
@@ -682,8 +662,11 @@ class _Shelf extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final classic = albumPlaylistArtwork && !people && AlbumPlaylistCards.classic(context);
-    final margin = classic ? AlbumPlaylistCards.gutter : _artistUnit(context, 17);
+    final classic =
+        albumPlaylistArtwork && !people && AlbumPlaylistCards.classic(context);
+    final margin = classic
+        ? AlbumPlaylistCards.gutter
+        : _artistUnit(context, 17);
     final gap = classic ? AlbumPlaylistCards.gap : _artistUnit(context, 10);
     final width = classic
         ? AlbumPlaylistCards.square(MediaQuery.sizeOf(context).width)
@@ -693,7 +676,10 @@ class _Shelf extends StatelessWidget {
         ? _artistTextRoom(context, 12, 2)
         : _artistTextRoom(context, 12.5, 1) + _artistTextRoom(context, 11.5, 1);
     return SizedBox(
-      height: width + labels + _artistUnit(context, 18),
+      height:
+          width +
+          labels +
+          _artistUnit(context, people || !albumPlaylistArtwork ? 18 : 7),
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.only(
@@ -790,7 +776,11 @@ class ArtistVideoCard extends StatelessWidget {
 }
 
 class ArtistVideoShelf extends StatelessWidget {
-  const ArtistVideoShelf({super.key, required this.count, required this.builder});
+  const ArtistVideoShelf({
+    super.key,
+    required this.count,
+    required this.builder,
+  });
   final int count;
   final Widget Function(int) builder;
 
@@ -837,11 +827,12 @@ class _SongRow extends StatelessWidget {
     required this.current,
     required this.playing,
     required this.onTap,
+    this.showDivider = true,
     this.leftPad = 17,
     this.rightPad = 8,
   });
   final Track track;
-  final bool current, playing;
+  final bool current, playing, showDivider;
   final VoidCallback onTap;
   final double leftPad, rightPad;
 
@@ -909,7 +900,7 @@ class _SongRow extends StatelessWidget {
                           style: TextStyle(
                             fontFamily: 'SF Pro',
                             color: current ? _kRose : Colors.white,
-                            fontSize: 16,
+                            fontSize: _artistUnit(context, 13.8),
                             fontWeight: FontWeight.w400,
                             letterSpacing: -0.32,
                             height: 1.25,
@@ -925,10 +916,10 @@ class _SongRow extends StatelessWidget {
                             metadata,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: 'SF Pro',
-                              color: Color(0xB8FFFFFF),
-                              fontSize: 14,
+                              color: const Color(0xDDFFFFFF),
+                              fontSize: _artistUnit(context, 11.6),
                               fontWeight: FontWeight.w400,
                               letterSpacing: -0.15,
                               height: 1.25,
@@ -954,7 +945,7 @@ class _SongRow extends StatelessWidget {
                           ),
                           child: Icon(
                             CupertinoIcons.ellipsis_vertical,
-                            color: Colors.white.withValues(alpha: .78),
+                            color: Colors.white.withValues(alpha: .92),
                             size: _artistUnit(context, 16),
                           ),
                         ),
@@ -964,15 +955,16 @@ class _SongRow extends StatelessWidget {
                 ],
               ),
             ),
-            Positioned(
-              left: left + coverSize + gap,
-              right: right,
-              bottom: 0,
-              child: Container(
-                height: 0.5,
-                color: Colors.white.withValues(alpha: .12),
+            if (showDivider)
+              Positioned(
+                left: left + coverSize + gap,
+                right: right,
+                bottom: 0,
+                child: Container(
+                  height: 0.5,
+                  color: Colors.white.withValues(alpha: .23),
+                ),
               ),
-            ),
           ],
         ),
       ),
@@ -999,6 +991,7 @@ class _TopSongsStack extends StatelessWidget {
       for (var i = 0; i < songs.length; i++)
         _SongRow(
           track: songs[i],
+          showDivider: i + 1 < songs.length,
           current: curId == songs[i].id,
           playing: curId == songs[i].id && isPlaying,
           leftPad: 17,
@@ -1007,6 +1000,180 @@ class _TopSongsStack extends StatelessWidget {
         ),
     ],
   );
+}
+
+/// A short, vertical selection from the existing catalogue. No network calls.
+class ArtistTopAlbums extends StatelessWidget {
+  const ArtistTopAlbums({
+    super.key,
+    required this.albums,
+    required this.songs,
+    required this.onOpen,
+  });
+
+  final List<ArtistReleaseItem> albums;
+  final List<Track> songs;
+  final ValueChanged<ArtistReleaseItem> onOpen;
+
+  // Use the order of the artist's top songs, falling back to catalogue order.
+  // Keep the original objects so each row opens the correct release.
+  List<({ArtistReleaseItem album, String title, String detail})> _selection() {
+    final byId = <String, ArtistReleaseItem>{};
+    final byTitle = <String, ArtistReleaseItem>{};
+    final titles = <ArtistReleaseItem, String>{};
+    for (final album in albums) {
+      if (album.type.toLowerCase() != 'album' ||
+          AlbumResolver.isSingleReleaseTitle(album.title)) {
+        continue;
+      }
+      final title = MediaNormalizer.cleanAlbumTitle(album.title);
+      final key = title.toLowerCase();
+      if (key.isEmpty || key == 'single') continue;
+      final id = album.browseId?.trim() ?? '';
+      if (id.isNotEmpty) byId.putIfAbsent(id, () => album);
+      byTitle.putIfAbsent(key, () => album);
+      titles[album] = title;
+    }
+    final picks = <({ArtistReleaseItem album, String title, String detail})>[];
+    final usedTitles = <String>{};
+    final usedIds = <String>{};
+    void add(ArtistReleaseItem album, [Track? song]) {
+      final title = titles[album]!;
+      final id = album.browseId?.trim() ?? '';
+      if (usedTitles.contains(title.toLowerCase()) ||
+          (id.isNotEmpty && usedIds.contains(id))) {
+        return;
+      }
+      usedTitles.add(title.toLowerCase());
+      if (id.isNotEmpty) usedIds.add(id);
+      final year = MediaNormalizer.cleanYear(album.year) ?? '';
+      final track = song?.compactTitle.trim() ?? '';
+      final detail = [
+        if (year.isNotEmpty) year,
+        if (track.isNotEmpty) 'Includes “$track”',
+      ].join(' · ');
+      picks.add((
+        album: album,
+        title: title,
+        detail: detail.isEmpty ? 'Album' : detail,
+      ));
+    }
+
+    for (final song in songs) {
+      if (song.isVideo) continue;
+      final album =
+          byId[song.albumBrowseId?.trim()] ??
+          byTitle[MediaNormalizer.cleanAlbumTitle(song.album).toLowerCase()];
+      if (album != null) add(album, song);
+      if (picks.length == 3) return picks;
+    }
+    for (final album in byTitle.values) {
+      add(album);
+      if (picks.length == 3) break;
+    }
+    return picks;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = _selection();
+    if (rows.isEmpty) return const SizedBox.shrink();
+    double u(double value) => _artistUnit(context, value);
+    return Column(
+      children: [
+        SizedBox(height: u(3)),
+        const ArtistSectionHeader('Top Albums'),
+        SizedBox(height: u(1.5)),
+        for (final (i, row) in rows.indexed)
+          Semantics(
+            button: true,
+            child: _Press(
+              scale: .985,
+              onTap: () => onOpen(row.album),
+              child: Padding(
+                padding: EdgeInsets.only(left: u(17), right: u(6)),
+                child: Stack(
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.symmetric(vertical: u(7)),
+                      child: Row(
+                        children: [
+                          SizedBox.square(
+                            dimension: u(86),
+                            child: _Img(
+                              row.album.coverUrl,
+                              radius: u(4),
+                              targetSize: 320,
+                            ),
+                          ),
+                          SizedBox(width: u(11)),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  row.title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: 'SF Pro',
+                                    fontSize: u(12.8),
+                                    height: 1.24,
+                                    fontWeight: FontWeight.w400,
+                                    letterSpacing: -.2,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                Text(
+                                  row.detail,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: 'SF Pro',
+                                    fontSize: u(11.2),
+                                    height: 1.35,
+                                    fontWeight: FontWeight.w400,
+                                    letterSpacing: -.12,
+                                    color: const Color(0xf2ffffff),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          SizedBox(width: u(5)),
+                          Icon(
+                            Icons.arrow_forward_ios_rounded,
+                            size: u(16),
+                            color: Colors.white,
+                            shadows: const [
+                              Shadow(
+                                color: Colors.white,
+                                offset: Offset(.55, 0),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (i + 1 < rows.length)
+                      Positioned(
+                        left: u(97),
+                        right: u(20),
+                        bottom: 0,
+                        child: const ColoredBox(
+                          color: Color(0x44ffffff),
+                          child: SizedBox(height: .5),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        SizedBox(height: u(3)),
+      ],
+    );
+  }
 }
 
 /// The featured release is a lightly tinted card, not a dark toolbar lens.
@@ -1030,15 +1197,9 @@ class _LatestRelease extends StatelessWidget {
       _artistUnit(context, 17),
       0,
     ),
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: .065),
-        borderRadius: BorderRadius.circular(_artistUnit(context, 20)),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: .14),
-          width: .75,
-        ),
-      ),
+    child: ArtistGlass(
+      card: true,
+      radius: _artistUnit(context, 20),
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: _artistUnit(context, 11),
@@ -1071,20 +1232,20 @@ class _LatestRelease extends StatelessWidget {
                               release.year,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12,
+                              style: TextStyle(
+                                fontSize: _artistUnit(context, 9.7),
                                 fontWeight: FontWeight.w400,
                                 height: 1.2,
-                                color: Color(0xB8FFFFFF),
+                                color: const Color(0xEEFFFFFF),
                               ),
                             ),
                           Text(
                             release.title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: Colors.white,
-                              fontSize: 16,
+                              fontSize: _artistUnit(context, 13.2),
                               height: 1.24,
                               fontWeight: FontWeight.w600,
                               letterSpacing: -0.25,
@@ -1094,11 +1255,11 @@ class _LatestRelease extends StatelessWidget {
                             release.type,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 14,
+                            style: TextStyle(
+                              fontSize: _artistUnit(context, 11.3),
                               fontWeight: FontWeight.w400,
                               height: 1.25,
-                              color: Color(0xB8FFFFFF),
+                              color: const Color(0xEEFFFFFF),
                             ),
                           ),
                         ],
@@ -1119,7 +1280,7 @@ class _LatestRelease extends StatelessWidget {
                       : 'Add release to library',
                   onTap: onToggleSaved,
                   diameter: 28,
-                  iconSize: 20,
+                  iconSize: 16,
                 ),
               ),
             ),
@@ -1273,6 +1434,7 @@ class _AboutCardState extends State<_AboutCard> {
                 child: widget.imageUrl.isNotEmpty
                     ? CachedNetworkImage(
                         imageUrl: widget.imageUrl,
+                        memCacheWidth: 640,
                         fit: BoxFit.cover,
                         width: double.infinity,
                         height: double.infinity,
@@ -1419,6 +1581,12 @@ class _Release {
     this.year = '',
     this.type = 'Album',
   });
+  factory _Release.album(ArtistReleaseItem item) => _Release(
+    item.title,
+    item.coverUrl,
+    browseId: item.browseId,
+    year: item.year,
+  );
   final String title, cover;
   final String? browseId;
   final String year;
@@ -1572,8 +1740,6 @@ class _ArtistScreenState extends State<ArtistScreen>
     vsync: this,
     duration: const Duration(seconds: 24),
   );
-  final ValueNotifier<Offset> _tilt = ValueNotifier(Offset.zero);
-  StreamSubscription<AccelerometerEvent>? _accel;
   Color _tint = const Color(0xFF3A3A3C);
   String? _coverKey;
   bool _animatedCover = false;
@@ -1725,9 +1891,7 @@ class _ArtistScreenState extends State<ArtistScreen>
   }
 
   Future<void> _initHeroVideo(String url) async {
-    if (!mounted ||
-        !_canShowMotion ||
-        _heroVideo != null) {
+    if (!mounted || !_canShowMotion || _heroVideo != null) {
       return;
     }
     final controller = VideoPlayerController.networkUrl(
@@ -1762,9 +1926,7 @@ class _ArtistScreenState extends State<ArtistScreen>
     WidgetsBinding.instance.removeObserver(this);
     LibraryStore.instance.removeListener(_onLibrary);
     _sc.removeListener(_onScroll);
-    _accel?.cancel();
     _live.dispose();
-    _tilt.dispose();
     _heroVideo?.dispose();
     _sc.dispose();
     _bioTransition.dispose();
@@ -1802,7 +1964,6 @@ class _ArtistScreenState extends State<ArtistScreen>
     // Still portraits remain still; scrolling is the sole motion driver.
     _live.stop();
     _stopTilt();
-    _tilt.value = Offset.zero;
     if (!_canShowMotion) {
       final controller = _heroVideo;
       if (controller != null) {
@@ -1828,7 +1989,8 @@ class _ArtistScreenState extends State<ArtistScreen>
     } else if (_heroVideo == null && !_motionLookupInFlight) {
       final service = MotionArtworkService.instance;
       final seeds = service.artistSeeds(widget.artistName, _tracks);
-      if (!_motionLookupStarted || (!_motionLookupUsedSeeds && seeds.isNotEmpty)) {
+      if (!_motionLookupStarted ||
+          (!_motionLookupUsedSeeds && seeds.isNotEmpty)) {
         unawaited(_loadHeroMotion(seeds));
       }
     }
@@ -1844,74 +2006,49 @@ class _ArtistScreenState extends State<ArtistScreen>
   }
 
   void _stopTilt() {
-    _accel?.cancel();
-    _accel = null;
   }
 
   Future<ui.Image?> _loadImage(ImageProvider provider) async {
     try {
       final stream = provider.resolve(ImageConfiguration.empty);
       final done = Completer<ui.Image>();
-      late ImageStreamListener l;
-      l = ImageStreamListener(
+      final l = ImageStreamListener(
         (info, _) {
           if (!done.isCompleted) done.complete(info.image.clone());
-          stream.removeListener(l);
+          info.dispose();
         },
         onError: (e, _) {
           if (!done.isCompleted) done.completeError(e);
-          stream.removeListener(l);
         },
       );
-      stream.addListener(l);
-      return await done.future.timeout(const Duration(seconds: 10));
+      try {
+        stream.addListener(l);
+        return await done.future.timeout(const Duration(seconds: 10));
+      } finally {
+        stream.removeListener(l);
+      }
     } catch (_) {
       return null;
     }
   }
 
-  /// Averages the image into one colour for the hero tint.
   Future<void> _extractTint(String url) async {
+    final image = await _loadImage(
+      ResizeImage(CachedNetworkImageProvider(url), width: 32, height: 32),
+    );
+    if (image == null) return;
     try {
-      final img = await _loadImage(
-        ResizeImage(CachedNetworkImageProvider(url), width: 16, height: 16),
+      final pixels = await image.toByteData(
+        format: ui.ImageByteFormat.rawStraightRgba,
       );
-      if (img == null) return;
-      final bd = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
-      img.dispose();
-      if (bd == null) return;
-      double r = 0, g = 0, b = 0, w = 0;
-      for (var i = 0; i + 3 < bd.lengthInBytes; i += 4) {
-        final pr = bd.getUint8(i).toDouble(),
-            pg = bd.getUint8(i + 1).toDouble(),
-            pb = bd.getUint8(i + 2).toDouble();
-        final mx = math.max(pr, math.max(pg, pb)),
-            mn = math.min(pr, math.min(pg, pb));
-        final sat = mx == 0 ? 0.0 : (mx - mn) / mx;
-        final row = (i ~/ 4) ~/ 16;
-        final col = (i ~/ 4) % 16;
-        final lowerWeight = row >= 10 ? 2.4 : (row >= 6 ? 1.1 : .35);
-        final sideWeight = col < 4 || col >= 12 ? 1.35 : 1.0;
-        // Reject near-white clothing/highlights and near-black shadow pixels.
-        // Keep neutral artwork neutral rather than forcing saturation.
-        final light = (mx + mn) / 510.0;
-        final usable = light > .84 || light < .12 ? .18 : 1.0;
-        final weight = (.35 + sat * 1.5) * lowerWeight * sideWeight * usable;
-        r += pr * weight;
-        g += pg * weight;
-        b += pb * weight;
-        w += weight;
-      }
-      if (w == 0) return;
-      final hsl = HSLColor.fromColor(
-        Color.fromARGB(255, (r / w).round(), (g / w).round(), (b / w).round()),
-      );
-      final tuned = hsl
-          .withSaturation(hsl.saturation.clamp(0.0, 0.66).toDouble())
-          .withLightness(hsl.lightness.clamp(0.25, 0.42).toDouble())
-          .toColor();
-      if (mounted && _coverKey == url) setState(() => _tint = tuned);
-    } catch (_) {}
+      if (pixels == null || !mounted || _coverKey != url) return;
+      final color = artistBackdropTint(pixels, image.width, image.height);
+      if (color != _tint) setState(() => _tint = color);
+    } catch (_) {
+      // Retain the current backing colour if the codec has no pixel data.
+    } finally {
+      image.dispose();
+    }
   }
 
   /// If the image is already an animated GIF / WebP, skip the fake drift.
@@ -1925,7 +2062,12 @@ class _ArtistScreenState extends State<ArtistScreen>
     var animated = false;
     try {
       final file = await DefaultCacheManager().getSingleFile(url);
-      final codec = await ui.instantiateImageCodec(await file.readAsBytes());
+      if (!mounted || _coverKey != url) return;
+      final buffer = await ui.ImmutableBuffer.fromFilePath(file.path);
+      final codec = await ui.instantiateImageCodecFromBuffer(
+        buffer,
+        targetWidth: 1,
+      );
       animated = codec.frameCount > 1;
       codec.dispose();
     } catch (_) {}
@@ -2103,52 +2245,22 @@ class _ArtistScreenState extends State<ArtistScreen>
     );
   }
 
-  void _share(String name) {
-    HapticFeedback.selectionClick();
-    Clipboard.setData(
-      ClipboardData(
-        text: 'https://zenify.app/artist/${Uri.encodeComponent(name)}',
-      ),
-    );
-    IslandNotifier.instance.show(
-      IslandNotification(
-        id: 'copy_artist_${DateTime.now().millisecondsSinceEpoch}',
-        title: 'Copied',
-        body: name,
-        leading: const Icon(
-          CupertinoIcons.link,
-          color: Color(0xFFE11D48),
-          size: 18,
-        ),
-      ),
-    );
-  }
-
   /// Full navigation destinations, not modal sheets: the existing AppShell
   /// mini-player, dock and notification island stay alive.
-  void _showAllSongs(List<Track> list, String name) {
+  void _showAllSongs(
+    List<Track> list,
+    String name, {
+    ({String browseId, String? params})? endpoint,
+  }) {
     if (list.isEmpty) return;
     HapticFeedback.selectionClick();
     Navigator.of(context).push(
       ZenPageRoute(
-        builder: (_) => _ArtistSectionPage(
-          title: 'Top Songs',
-          slivers: [
-            SliverList.builder(
-              itemCount: list.length,
-              itemBuilder: (ctx, i) =>
-                  Selector<PlayerState, ({String? id, bool playing})>(
-                    selector: (_, p) =>
-                        (id: p.currentTrack?.id, playing: p.isPlaying),
-                    builder: (_, p, _) => _SongRow(
-                      track: list[i],
-                      current: p.id == list[i].id,
-                      playing: p.id == list[i].id && p.playing,
-                      onTap: () => _play(list, i),
-                    ),
-                  ),
-            ),
-          ],
+        builder: (_) => _PaginatedSongsPage(
+          initial: list,
+          artistName: name,
+          endpoint: endpoint,
+          onPlay: (tracks, index) => _play(tracks, index),
         ),
       ),
     );
@@ -2159,140 +2271,23 @@ class _ArtistScreenState extends State<ArtistScreen>
     required String subtitle,
     required List<_ArtistSheetEntry> entries,
     bool albumPlaylistArtwork = true,
+    ({String browseId, String? params})? endpoint,
+    Future<({List<_ArtistSheetEntry> items, String? continuation})> Function(
+      String? continuation,
+    )?
+        loadPage,
   }) {
     if (entries.isEmpty) return;
     HapticFeedback.selectionClick();
-    final people = entries.every((e) => e.circular);
-    final videos = entries.every((e) => e.isVideo);
     Navigator.of(context).push(
       ZenPageRoute(
-        builder: (context) {
-          final classic = albumPlaylistArtwork && !people && !videos &&
-              AlbumPlaylistCards.classic(context);
-          final viewport = MediaQuery.sizeOf(context).width;
-          final grid = AlbumPlaylistCards.grid(viewport);
-          return _ArtistSectionPage(
-              title: title,
-              slivers: [
-                if (people)
-                  SliverList.builder(
-                    itemCount: entries.length,
-                    itemBuilder: (_, i) {
-                      final e = entries[i];
-                      return _Press(
-                        scale: .98,
-                        onTap: e.onTap,
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: _artistUnit(context, 17),
-                          ),
-                          child: Row(
-                            children: [
-                              SizedBox.square(
-                                dimension: _artistUnit(context, 40),
-                                child: _Img(
-                                  e.coverUrl,
-                                  circular: true,
-                                  targetSize: 160,
-                                ),
-                              ),
-                              SizedBox(width: _artistUnit(context, 10)),
-                              Expanded(
-                                child: Container(
-                                  height: math.max(
-                                    _artistUnit(context, 48),
-                                    _artistTextRoom(context, 14, 1) + 8,
-                                  ),
-                                  alignment: Alignment.centerLeft,
-                                  decoration: const BoxDecoration(
-                                    border: Border(
-                                      bottom: BorderSide(
-                                        color: Colors.white12,
-                                        width: .5,
-                                      ),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    e.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: _artistUnit(context, 14),
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  )
-                else
-                  SliverPadding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: classic ? grid.inset : _artistUnit(context, 17),
-                    ),
-                    sliver: SliverGrid.builder(
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: classic ? grid.columns : 2,
-                        crossAxisSpacing: classic ? AlbumPlaylistCards.gap : _artistUnit(context, 10),
-                        mainAxisSpacing: _artistUnit(context, 14),
-                        mainAxisExtent:
-                            (classic ? grid.width : (viewport - _artistUnit(context, 44)) / 2) *
-                                (videos ? 9 / 16 : 1) +
-                            _artistTextRoom(context, 12.5, 1) +
-                            _artistTextRoom(context, 11.5, 1) +
-                            _artistUnit(context, 18),
-                      ),
-                      itemCount: entries.length,
-                      itemBuilder: (_, i) {
-                        final e = entries[i];
-                        return _Press(
-                          scale: .98,
-                          onTap: e.onTap,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              AspectRatio(
-                                aspectRatio: e.isVideo ? 16 / 9 : 1,
-                                child: _Img(
-                                  e.coverUrl,
-                                  radius: classic ? AlbumPlaylistCards.radius : _artistUnit(context, 4),
-                                  targetSize: e.isVideo ? 720 : 400,
-                                ),
-                              ),
-                              SizedBox(height: _artistUnit(context, 5)),
-                              Text(
-                                e.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: _artistUnit(context, 12.5),
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              if (e.subtitle.isNotEmpty)
-                                Text(
-                                  e.subtitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: _artistUnit(context, 11.5),
-                                    color: Colors.white70,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-              ],
-          );
-        },
+        builder: (_) => _PaginatedEntriesPage(
+          title: title,
+          initial: entries,
+          albumPlaylistArtwork: albumPlaylistArtwork,
+          endpoint: endpoint,
+          loadPage: loadPage,
+        ),
       ),
     );
   }
@@ -2326,38 +2321,9 @@ class _ArtistScreenState extends State<ArtistScreen>
             onTap: () => _play(songs, 0, shuffle: true),
           ),
         ZenDropdownItem(
-          title: following ? 'Remove from Favourites' : 'Favourite',
+          title: following ? 'Unfavourite' : 'Favourite',
           icon: following ? CupertinoIcons.star_fill : CupertinoIcons.star,
           onTap: () => LibraryStore.instance.toggleFollow(name, img),
-        ),
-        ZenDropdownItem(
-          title: 'Add to Story',
-          icon: CupertinoIcons.paperplane_fill,
-          onTap: () {
-            Navigator.of(context, rootNavigator: true).push(
-              CupertinoPageRoute(
-                builder: (_) => StoryPreviewScreen(
-                  content: ArtistStoryContent(
-                    artistName: name,
-                    coverUrl: img,
-                    audience: audience.isNotEmpty ? audience : null,
-                    topTracks: songs,
-                    albumCovers:
-                        _artistProfile?.albums
-                            .map((a) => a.coverUrl)
-                            .where((u) => u.isNotEmpty)
-                            .toList() ??
-                        const [],
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-        ZenDropdownItem(
-          title: 'Copy Artist Link',
-          icon: CupertinoIcons.link,
-          onTap: () => _share(name),
         ),
       ],
     );
@@ -2437,7 +2403,15 @@ class _ArtistScreenState extends State<ArtistScreen>
   String get _statLabel =>
       _monthly.isNotEmpty ? 'Monthly Listeners' : 'Subscribers';
 
-  double _nameSize(String n) => _artistUnit(context, n.length <= 32 ? 28 : 24);
+  TextStyle _artistNameStyle(String name) => TextStyle(
+    fontFamily: 'SF Pro Display',
+    color: Colors.white,
+    fontSize: _artistUnit(context, name.length <= 32 ? 28 : 24),
+    height: 1.09,
+    fontWeight: FontWeight.w700,
+    letterSpacing: _artistUnit(context, -.48),
+    shadows: const [Shadow(color: Color(0x33000000), blurRadius: 9)],
+  );
 
   /* ----------------------------- build ---------------------------- */
   @override
@@ -2474,32 +2448,24 @@ class _ArtistScreenState extends State<ArtistScreen>
               ? _artistProfile!.name
               : 'Artist');
     final namePainter = TextPainter(
-      text: TextSpan(
-        text: name,
-        style: TextStyle(
-          fontSize: _nameSize(name),
-          height: 1.06,
-          fontWeight: FontWeight.w700,
-          letterSpacing: -0.7,
-        ),
-      ),
+      text: TextSpan(text: name, style: _artistNameStyle(name)),
       maxLines: 2,
       textDirection: TextDirection.ltr,
       textScaler: textScaler,
     )..layout(maxWidth: math.max(120.0, width - _artistUnit(context, 40)));
     // Stable geometry: artwork resolution must not move the controls under a finger.
     final playAreaH =
-        _artistUnit(context, 14) +
+        _artistUnit(context, 15) +
         math.max(44.0, _artistUnit(context, 61)) +
-        _artistUnit(context, 14);
+        _artistUnit(context, 17);
     final footerH = namePainter.height + playAreaH;
     namePainter.dispose();
     final heroSpace = math.max(
       MediaQuery.paddingOf(context).top + 110,
-      math.min(width * .885, screenH * .44),
+      math.min(width * .873, screenH * .44),
     );
     final heroH = heroSpace + footerH;
-    final heroImgH = heroH;
+    final heroImgH = heroH + _artistUnit(context, 23);
     _heroH = heroH;
     final following = LibraryStore.instance.isFollowing(name);
     final curTrack = player.currentTrack;
@@ -2540,15 +2506,7 @@ class _ArtistScreenState extends State<ArtistScreen>
               a.type.toLowerCase() == 'album' &&
               !AlbumResolver.isSingleReleaseTitle(a.title),
         )
-        .map(
-          (a) => _Release(
-            a.title,
-            a.coverUrl,
-            browseId: a.browseId,
-            year: a.year,
-            type: 'Album',
-          ),
-        )
+        .map(_Release.album)
         .toList();
     final seenSingleKeys = <String>{};
     final singles = <_Release>[];
@@ -2761,19 +2719,13 @@ class _ArtistScreenState extends State<ArtistScreen>
                                       textAlign: TextAlign.center,
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: name.length <= 32 ? 35 : 28,
-                                        height: 1.06,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: 0.4,
-                                      ),
+                                      style: _artistNameStyle(name),
                                     ),
                                   ],
                                 ),
                               ),
                             ),
-                            SizedBox(height: _artistUnit(context, 14)),
+                            SizedBox(height: _artistUnit(context, 15)),
                             // Shuffle · Play · Follow
                             _Reveal(
                               delay: const Duration(milliseconds: 220),
@@ -2856,7 +2808,7 @@ class _ArtistScreenState extends State<ArtistScreen>
                                 ),
                               ),
                             ),
-                            SizedBox(height: _artistUnit(context, 14)),
+                            SizedBox(height: _artistUnit(context, 17)),
                           ],
                         ),
                       ),
@@ -2917,7 +2869,12 @@ class _ArtistScreenState extends State<ArtistScreen>
                             if (stackSongs.isNotEmpty) ...[
                               ArtistSectionHeader(
                                 'Top Songs',
-                                onSeeAll: () => _showAllSongs(songs, name),
+                                onSeeAll: () => _showAllSongs(
+                                  songs,
+                                  name,
+                                  endpoint:
+                                      _artistProfile?.sectionEndpoints['songs'],
+                                ),
                               ),
                               _TopSongsStack(
                                 songs: stackSongs,
@@ -2945,26 +2902,78 @@ class _ArtistScreenState extends State<ArtistScreen>
                             ],
 
                             if (albums.isNotEmpty) ...[
+                              ArtistTopAlbums(
+                                albums: rawAlbums,
+                                songs: songs,
+                                onOpen: (item) =>
+                                    _openAlbum(_Release.album(item)),
+                              ),
                               ArtistSectionHeader(
                                 'Albums',
-                                onSeeAll: () => _showAllSection(
-                                  title: 'Albums',
-                                  subtitle:
-                                      '$name · ${albums.length} ${albums.length == 1 ? 'album' : 'albums'}',
-                                  entries: [
-                                    for (final a in albums)
-                                      _ArtistSheetEntry(
-                                        title: MediaNormalizer.cleanAlbumTitle(
-                                          a.title,
+                                onSeeAll: () {
+                                  final ep =
+                                      _artistProfile?.sectionEndpoints['albums'];
+                                  _showAllSection(
+                                    title: 'Albums',
+                                    subtitle:
+                                        '$name · ${albums.length} ${albums.length == 1 ? 'album' : 'albums'}',
+                                    endpoint: ep,
+                                    loadPage: ep == null
+                                        ? null
+                                        : (cont) async {
+                                            final page = await ArtistService
+                                                .instance
+                                                .loadSectionReleases(
+                                                  browseId: cont == null
+                                                      ? ep.browseId
+                                                      : null,
+                                                  params: cont == null
+                                                      ? ep.params
+                                                      : null,
+                                                  continuation: cont,
+                                                  defaultType: 'Album',
+                                                );
+                                            return (
+                                              items: [
+                                                for (final r in page.items)
+                                                  _ArtistSheetEntry(
+                                                    title: MediaNormalizer
+                                                        .cleanAlbumTitle(
+                                                          r.title,
+                                                        ),
+                                                    subtitle: r.year.isNotEmpty
+                                                        ? r.year
+                                                        : r.type,
+                                                    coverUrl: r.coverUrl,
+                                                    onTap: () => _openAlbum(
+                                                      _Release(
+                                                        r.title,
+                                                        r.coverUrl,
+                                                        browseId: r.browseId,
+                                                        year: r.year,
+                                                        type: r.type,
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
+                                              continuation: page.continuation,
+                                            );
+                                          },
+                                    entries: [
+                                      for (final a in albums)
+                                        _ArtistSheetEntry(
+                                          title: MediaNormalizer.cleanAlbumTitle(
+                                            a.title,
+                                          ),
+                                          subtitle: a.year.isNotEmpty
+                                              ? a.year
+                                              : 'Album',
+                                          coverUrl: a.cover,
+                                          onTap: () => _openAlbum(a),
                                         ),
-                                        subtitle: a.year.isNotEmpty
-                                            ? a.year
-                                            : 'Album',
-                                        coverUrl: a.cover,
-                                        onTap: () => _openAlbum(a),
-                                      ),
-                                  ],
-                                ),
+                                    ],
+                                  );
+                                },
                               ),
                               _Shelf(
                                 key: const PageStorageKey('artist-albums'),
@@ -2985,27 +2994,73 @@ class _ArtistScreenState extends State<ArtistScreen>
                             if (singles.isNotEmpty) ...[
                               ArtistSectionHeader(
                                 'Singles & EPs',
-                                onSeeAll: () => _showAllSection(
-                                  title: 'Singles & EPs',
-                                  subtitle:
-                                      '$name · ${singles.length} ${singles.length == 1 ? 'release' : 'releases'}',
-                                  entries: [
-                                    for (final s in singles)
-                                      _ArtistSheetEntry(
-                                        title:
-                                            MediaNormalizer.cleanCompactTitle(
-                                              s.title,
-                                            ),
-                                        subtitle: s.year.isNotEmpty
-                                            ? '${s.type} · ${s.year}'
-                                            : (s.tracks.length == 1
-                                                  ? 'Single'
-                                                  : 'EP'),
-                                        coverUrl: s.cover,
-                                        onTap: () => _openAlbum(s),
-                                      ),
-                                  ],
-                                ),
+                                onSeeAll: () {
+                                  final ep = _artistProfile
+                                      ?.sectionEndpoints['singles'];
+                                  _showAllSection(
+                                    title: 'Singles & EPs',
+                                    subtitle:
+                                        '$name · ${singles.length} ${singles.length == 1 ? 'release' : 'releases'}',
+                                    endpoint: ep,
+                                    loadPage: ep == null
+                                        ? null
+                                        : (cont) async {
+                                            final page = await ArtistService
+                                                .instance
+                                                .loadSectionReleases(
+                                                  browseId: cont == null
+                                                      ? ep.browseId
+                                                      : null,
+                                                  params: cont == null
+                                                      ? ep.params
+                                                      : null,
+                                                  continuation: cont,
+                                                  defaultType: 'Single',
+                                                );
+                                            return (
+                                              items: [
+                                                for (final r in page.items)
+                                                  _ArtistSheetEntry(
+                                                    title: MediaNormalizer
+                                                        .cleanCompactTitle(
+                                                          r.title,
+                                                        ),
+                                                    subtitle: r.year.isNotEmpty
+                                                        ? '${r.type} · ${r.year}'
+                                                        : r.type,
+                                                    coverUrl: r.coverUrl,
+                                                    onTap: () => _openAlbum(
+                                                      _Release(
+                                                        r.title,
+                                                        r.coverUrl,
+                                                        browseId: r.browseId,
+                                                        year: r.year,
+                                                        type: r.type,
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
+                                              continuation: page.continuation,
+                                            );
+                                          },
+                                    entries: [
+                                      for (final s in singles)
+                                        _ArtistSheetEntry(
+                                          title:
+                                              MediaNormalizer.cleanCompactTitle(
+                                                s.title,
+                                              ),
+                                          subtitle: s.year.isNotEmpty
+                                              ? '${s.type} · ${s.year}'
+                                              : (s.tracks.length == 1
+                                                    ? 'Single'
+                                                    : 'EP'),
+                                          coverUrl: s.cover,
+                                          onTap: () => _openAlbum(s),
+                                        ),
+                                    ],
+                                  );
+                                },
                               ),
                               _Shelf(
                                 key: const PageStorageKey('artist-singles'),
@@ -3077,31 +3132,79 @@ class _ArtistScreenState extends State<ArtistScreen>
                                 artistPlaylists.isNotEmpty
                                     ? 'Featured On'
                                     : 'Featured Playlists',
-                                onSeeAll: () => _showAllSection(
-                                  title: artistPlaylists.isNotEmpty
-                                      ? 'Featured On'
-                                      : 'Featured Playlists',
-                                  subtitle: 'Playlists featuring $name',
-                                  entries: [
-                                    for (final p in featuredPlaylists)
-                                      _ArtistSheetEntry(
-                                        title: p.title,
-                                        subtitle: p.subtitle ?? 'Playlist',
-                                        coverUrl: p.coverUrl,
-                                        onTap: () => Navigator.push(
-                                          context,
-                                          ZenPageRoute(
-                                            builder: (_) => AlbumScreen(
-                                              albumTitle: p.title,
-                                              artistName: name,
-                                              coverUrl: p.coverUrl,
-                                              browseId: p.browseId,
+                                onSeeAll: () {
+                                  final ep = _artistProfile
+                                      ?.sectionEndpoints['featuredOn'];
+                                  _showAllSection(
+                                    title: artistPlaylists.isNotEmpty
+                                        ? 'Featured On'
+                                        : 'Featured Playlists',
+                                    subtitle: 'Playlists featuring $name',
+                                    endpoint: ep,
+                                    loadPage: ep == null
+                                        ? null
+                                        : (cont) async {
+                                            final page = await ArtistService
+                                                .instance
+                                                .loadSectionPlaylists(
+                                                  browseId: cont == null
+                                                      ? ep.browseId
+                                                      : null,
+                                                  params: cont == null
+                                                      ? ep.params
+                                                      : null,
+                                                  continuation: cont,
+                                                  defaultSubtitle: 'Featured On',
+                                                );
+                                            return (
+                                              items: [
+                                                for (final p in page.items)
+                                                  _ArtistSheetEntry(
+                                                    title: p.title,
+                                                    subtitle:
+                                                        p.subtitle ?? 'Playlist',
+                                                    coverUrl: p.coverUrl,
+                                                    onTap: () => Navigator.push(
+                                                      context,
+                                                      ZenPageRoute(
+                                                        builder: (_) =>
+                                                            AlbumScreen(
+                                                              albumTitle:
+                                                                  p.title,
+                                                              artistName: name,
+                                                              coverUrl:
+                                                                  p.coverUrl,
+                                                              browseId:
+                                                                  p.browseId,
+                                                            ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
+                                              continuation: page.continuation,
+                                            );
+                                          },
+                                    entries: [
+                                      for (final p in featuredPlaylists)
+                                        _ArtistSheetEntry(
+                                          title: p.title,
+                                          subtitle: p.subtitle ?? 'Playlist',
+                                          coverUrl: p.coverUrl,
+                                          onTap: () => Navigator.push(
+                                            context,
+                                            ZenPageRoute(
+                                              builder: (_) => AlbumScreen(
+                                                albumTitle: p.title,
+                                                artistName: name,
+                                                coverUrl: p.coverUrl,
+                                                browseId: p.browseId,
+                                              ),
                                             ),
                                           ),
                                         ),
-                                      ),
-                                  ],
-                                ),
+                                    ],
+                                  );
+                                },
                               ),
                               _Shelf(
                                 key: const PageStorageKey(
@@ -3132,29 +3235,77 @@ class _ArtistScreenState extends State<ArtistScreen>
                             if (artistPlaylists.isNotEmpty) ...[
                               ArtistSectionHeader(
                                 'Artist Playlists',
-                                onSeeAll: () => _showAllSection(
-                                  title: 'Artist Playlists',
-                                  subtitle: '$name · Playlists',
-                                  entries: [
-                                    for (final p in artistPlaylists)
-                                      _ArtistSheetEntry(
-                                        title: p.title,
-                                        subtitle: p.subtitle ?? 'Playlist',
-                                        coverUrl: p.coverUrl,
-                                        onTap: () => Navigator.push(
-                                          context,
-                                          ZenPageRoute(
-                                            builder: (_) => AlbumScreen(
-                                              albumTitle: p.title,
-                                              artistName: name,
-                                              coverUrl: p.coverUrl,
-                                              browseId: p.browseId,
+                                onSeeAll: () {
+                                  final ep = _artistProfile
+                                      ?.sectionEndpoints['playlists'];
+                                  _showAllSection(
+                                    title: 'Artist Playlists',
+                                    subtitle: '$name · Playlists',
+                                    endpoint: ep,
+                                    loadPage: ep == null
+                                        ? null
+                                        : (cont) async {
+                                            final page = await ArtistService
+                                                .instance
+                                                .loadSectionPlaylists(
+                                                  browseId: cont == null
+                                                      ? ep.browseId
+                                                      : null,
+                                                  params: cont == null
+                                                      ? ep.params
+                                                      : null,
+                                                  continuation: cont,
+                                                  defaultSubtitle: 'Playlist',
+                                                );
+                                            return (
+                                              items: [
+                                                for (final p in page.items)
+                                                  _ArtistSheetEntry(
+                                                    title: p.title,
+                                                    subtitle:
+                                                        p.subtitle ?? 'Playlist',
+                                                    coverUrl: p.coverUrl,
+                                                    onTap: () => Navigator.push(
+                                                      context,
+                                                      ZenPageRoute(
+                                                        builder: (_) =>
+                                                            AlbumScreen(
+                                                              albumTitle:
+                                                                  p.title,
+                                                              artistName: name,
+                                                              coverUrl:
+                                                                  p.coverUrl,
+                                                              browseId:
+                                                                  p.browseId,
+                                                            ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
+                                              continuation: page.continuation,
+                                            );
+                                          },
+                                    entries: [
+                                      for (final p in artistPlaylists)
+                                        _ArtistSheetEntry(
+                                          title: p.title,
+                                          subtitle: p.subtitle ?? 'Playlist',
+                                          coverUrl: p.coverUrl,
+                                          onTap: () => Navigator.push(
+                                            context,
+                                            ZenPageRoute(
+                                              builder: (_) => AlbumScreen(
+                                                albumTitle: p.title,
+                                                artistName: name,
+                                                coverUrl: p.coverUrl,
+                                                browseId: p.browseId,
+                                              ),
                                             ),
                                           ),
                                         ),
-                                      ),
-                                  ],
-                                ),
+                                    ],
+                                  );
+                                },
                               ),
                               _Shelf(
                                 key: const PageStorageKey('artist-playlists'),
@@ -3477,6 +3628,7 @@ class _ArtistScreenState extends State<ArtistScreen>
                         backdropMode: backdropMode,
                         scroll: _bioSc,
                         heroHeight: heroH,
+                        heroImageHeight: heroImgH,
                         introOffset: heroSpace,
                         reduceMotion: reduce,
                       ),
@@ -3499,38 +3651,40 @@ class _ArtistScreenState extends State<ArtistScreen>
                   MediaQuery.paddingOf(context).top + 4,
                   _artistUnit(context, 51),
                 ),
-                backIcon: _showBio
-                    ? Icons.close_rounded
-                    : Icons.arrow_back_rounded,
-                backIconSize: _artistUnit(context, 17),
                 scrollBackdropTint: backdropMode == 'black'
                     ? Colors.black
                     : _tint,
                 showProfile: false,
-                onBack: () {
-                  if (_showBio) {
-                    unawaited(_closeArtistInfo());
-                  } else {
-                    Navigator.pop(context);
-                  }
-                },
-                trailingWidth: _artistUnit(context, 74),
+                leading: _ArtistNavButton(
+                  _showBio ? Icons.close_rounded : Icons.arrow_back,
+                  _showBio ? 'Close' : 'Back',
+                  () {
+                    HapticFeedback.lightImpact();
+                    if (_showBio) {
+                      unawaited(_closeArtistInfo());
+                    } else {
+                      Navigator.pop(context);
+                    }
+                  },
+                ),
+                trailingWidth: _artistUnit(context, 32),
                 trailing: _showBio
                     ? null
-                    : MediaHeaderActions(
-                        scroll: _sc,
-                        revealOffset: heroSpace - 40,
-                        diameter: _artistUnit(context, 32),
-                        gap: _artistUnit(context, 10),
-                        glyphSize: _artistUnit(context, 17),
-                        verticalMenu: true,
-                        onShare: () => SharePlus.instance.share(
-                          ShareParams(
-                            text:
-                                '$name on Zenify\nhttps://zenify.app/artist/${Uri.encodeComponent(name)}',
-                          ),
+                    : Builder(
+                        builder: (button) => _ArtistNavButton(
+                          CupertinoIcons.ellipsis_vertical,
+                          'More',
+                          () {
+                            final box =
+                                button.findRenderObject() as RenderBox?;
+                            final anchor = box == null || !box.hasSize
+                                ? null
+                                : box.localToGlobal(
+                                    box.size.center(Offset.zero),
+                                  );
+                            _menu(name, songs, img, anchor: anchor);
+                          },
                         ),
-                        onMoreAt: (anchor) => _menu(name, songs, img, anchor: anchor),
                       ),
               ),
             ),
@@ -3563,9 +3717,13 @@ class _ArtistScreenState extends State<ArtistScreen>
     double heroImgH,
     String banner,
     String avatar,
-    double footerH, {
-    bool fadeToMesh = false,
-  }) {
+    double footerH,
+  ) {
+    final cacheWidth =
+        (MediaQuery.sizeOf(context).width *
+                MediaQuery.devicePixelRatioOf(context))
+            .round()
+            .clamp(480, 1200);
     final quickPreviewUrl =
         (widget.imageUrl != null &&
             widget.imageUrl!.isNotEmpty &&
@@ -3578,6 +3736,7 @@ class _ArtistScreenState extends State<ArtistScreen>
       imageWidget = quickPreviewUrl.isNotEmpty
           ? CachedNetworkImage(
               imageUrl: quickPreviewUrl,
+              memCacheWidth: cacheWidth,
               fit: BoxFit.cover,
               width: double.infinity,
               height: heroImgH,
@@ -3594,6 +3753,7 @@ class _ArtistScreenState extends State<ArtistScreen>
           if (quickPreviewUrl.isNotEmpty)
             CachedNetworkImage(
               imageUrl: quickPreviewUrl,
+              memCacheWidth: cacheWidth,
               fit: BoxFit.cover,
               width: double.infinity,
               height: heroImgH,
@@ -3604,6 +3764,7 @@ class _ArtistScreenState extends State<ArtistScreen>
             ),
           CachedNetworkImage(
             imageUrl: banner,
+            memCacheWidth: cacheWidth,
             fit: BoxFit.cover,
             width: double.infinity,
             height: heroImgH,
@@ -3616,6 +3777,7 @@ class _ArtistScreenState extends State<ArtistScreen>
             errorWidget: (c, u, e) => banner != avatar && avatar.isNotEmpty
                 ? CachedNetworkImage(
                     imageUrl: avatar,
+                    memCacheWidth: cacheWidth,
                     fit: BoxFit.cover,
                     width: double.infinity,
                     height: heroImgH,
@@ -3658,15 +3820,10 @@ class _ArtistScreenState extends State<ArtistScreen>
           )
         : imageWidget;
 
-    return _artistPortraitFinish(
-      imageWidget: heroMedia,
-      base: base,
-      heroH: heroH,
-      footerH: footerH,
-      hasArtwork:
-          banner.isNotEmpty || quickPreviewUrl.isNotEmpty || _heroVideoReady,
-      fadeToMesh: fadeToMesh,
-    );
+    if (banner.isEmpty && quickPreviewUrl.isEmpty && !_heroVideoReady) {
+      return ColoredBox(color: base);
+    }
+    return ArtistPortrait(art: heroMedia, titleTop: heroH - footerH);
   }
 
   /// The reference holds the portrait sharp at first. The image drifts
@@ -3680,242 +3837,64 @@ class _ArtistScreenState extends State<ArtistScreen>
     double footerH, {
     bool fadeToMesh = false,
   }) {
-    final full = _fullArt(
-      base,
-      heroH,
-      heroImgH,
-      banner,
-      avatar,
-      footerH,
-      fadeToMesh: fadeToMesh,
-    );
-
-    const portraitGradient = LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [
-        Colors.white,
-        Colors.white,
-        Color(0x99FFFFFF),
-        Colors.transparent,
-      ],
-      stops: [0.0, 0.50, 0.78, 0.98],
-      tileMode: TileMode.clamp,
-    );
-
+    final full = _fullArt(base, heroH, heroImgH, banner, avatar, footerH);
     return Positioned(
       top: 0,
       left: 0,
       right: 0,
-      height: heroH,
+      height: heroImgH,
       child: ClipRect(
-        child: fadeToMesh
-            ? AnimatedBuilder(
-                animation: _sc,
-                child: RepaintBoundary(child: full),
-                builder: (_, child) {
-                  final offset = _offset;
-                  final positiveOffset = math.max(0.0, offset);
-                  if (positiveOffset >= heroH * .82) {
-                    return const SizedBox.shrink();
-                  }
-                  return ShaderMask(
-                    blendMode: BlendMode.dstIn,
-                    shaderCallback: (bounds) {
-                      final visibleHeight = math.max(
-                        1.0,
-                        bounds.height - positiveOffset,
-                      );
-                      final fadeBounds = Rect.fromLTWH(
-                        bounds.left,
-                        bounds.top,
-                        bounds.width,
-                        visibleHeight,
-                      );
-                      return portraitGradient.createShader(fadeBounds);
-                    },
-                    child: _artistScrollPortrait(
-                      child!,
-                      offset,
-                      heroH,
-                      _reduceMotion,
-                    ),
-                  );
-                },
-              )
-            : ShaderMask(
-                blendMode: BlendMode.dstIn,
-                shaderCallback: (bounds) =>
-                    portraitGradient.createShader(bounds),
-                child: AnimatedBuilder(
-                  animation: _sc,
-                  child: RepaintBoundary(child: full),
-                  builder: (_, child) {
-                    return _artistScrollPortrait(
-                      child!,
-                      _offset,
-                      heroH,
-                      _reduceMotion,
-                    );
-                  },
-                ),
-              ),
-      ),
-    );
-  }
-}
-
-/// Identical lower-image diffusion for the artist and biography pages.
-Widget _artistPortraitFinish({
-  required Widget imageWidget,
-  required Color base,
-  required double heroH,
-  required double footerH,
-  required bool hasArtwork,
-  bool fadeToMesh = false,
-}) {
-  // Two copies of the same cached image use identical geometry. The soft
-  // copy is revealed ONLY across the lower portrait, so the face remains
-  // sharp while the shirt/shoulders diffuse behind the title and controls.
-  // This is a spatial blur mask, not a black opacity gradient.
-  final diffuseStart = ((heroH - footerH - heroH * .16) / heroH)
-      .clamp(.35, .72)
-      .toDouble();
-  final diffuseEnd = ((heroH - footerH + 24) / heroH)
-      .clamp(diffuseStart + .08, .90)
-      .toDouble();
-  return ClipRect(
-    child: Stack(
-      fit: StackFit.expand,
-      children: [
-        RepaintBoundary(child: imageWidget),
-        if (hasArtwork)
-          Positioned.fill(
-            child: ShaderMask(
-              blendMode: BlendMode.dstIn,
-              shaderCallback: (bounds) => LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: const [
-                  Colors.transparent,
-                  Colors.transparent,
-                  Colors.white,
-                  Colors.white,
-                ],
-                stops: [0, diffuseStart, diffuseEnd, 1],
-              ).createShader(bounds),
-              child: RepaintBoundary(
-                child: ImageFiltered(
-                  imageFilter: ui.ImageFilter.blur(
-                    sigmaX: 18,
-                    sigmaY: 18,
-                    tileMode: TileMode.clamp,
-                  ),
-                  child: imageWidget,
-                ),
-              ),
-            ),
-          ),
-        // Start the pigment transition around the name, not on the face.
-        // In solid/black modes the endpoint matches _backdrop; in ArtMesh mode
-        // the outer ShaderMask dissolves the portrait directly into the mesh.
-        if (!fadeToMesh)
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    base.withValues(alpha: 0),
-                    base.withValues(alpha: 0),
-                    base.withValues(alpha: .32),
-                    base.withValues(alpha: .80),
-                    base,
-                  ],
-                  stops: [0, diffuseStart, diffuseEnd, .94, 1],
-                ),
-              ),
-            ),
-          ),
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          height: 58,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [base.withValues(alpha: .38), Colors.transparent],
-              ),
-            ),
+        child: AnimatedBuilder(
+          animation: _sc,
+          child: RepaintBoundary(child: full),
+          builder: (_, child) => ArtistScrollPortrait(
+            offset: _offset,
+            heroHeight: heroH,
+            reduceMotion: _reduceMotion,
+            fadeToMesh: fadeToMesh,
+            child: child!,
           ),
         ),
-      ],
-    ),
-  );
-}
-
-/// Same delayed upper-portrait collapse on both routes.
-Widget _artistScrollPortrait(
-  Widget child,
-  double o,
-  double heroH,
-  bool reduceMotion,
-) {
-  final p = (o / heroH).clamp(0.0, 1.0).toDouble();
-  if (p >= .82) return const SizedBox.shrink();
-  // Delay the whole-portrait blur until the title is approaching
-  // the floating header. Do NOT use easeOutCubic(p) from zero.
-  final blurT = ((p - .31) / .43).clamp(0.0, 1.0).toDouble();
-  final fadeT = ((p - .45) / .37).clamp(0.0, 1.0).toDouble();
-  final rawSigma = reduceMotion ? 0.0 : Curves.easeInOut.transform(blurT) * 28;
-  final sigma = (rawSigma * 2).roundToDouble() / 2;
-  final opacity = 1 - Curves.easeInOut.transform(fadeT);
-  final drift = reduceMotion ? 0.0 : math.max(0.0, o) * .24;
-  final over = math.max(0.0, -o);
-  final scale =
-      1 +
-      (reduceMotion ? 0.0 : (over / (heroH * 2)).clamp(0.0, .18).toDouble());
-  Widget art = child;
-  if (sigma >= 1.0) {
-    art = ImageFiltered(
-      imageFilter: ui.ImageFilter.blur(
-        sigmaX: sigma,
-        sigmaY: sigma,
-        tileMode: TileMode.clamp,
       ),
-      child: art,
     );
   }
-  if (scale != 1) {
-    art = Transform.scale(
-      scale: scale,
-      alignment: Alignment.topCenter,
-      child: art,
-    );
-  }
-  art = Transform.translate(offset: Offset(0, -drift), child: art);
-  return opacity >= .999 ? art : Opacity(opacity: opacity, child: art);
 }
 
 /// Nested pages keep the original AppShell and Dynamic Island.
-typedef _ArtistSectionPage = ArtistSectionPage;
-
 class ArtistSectionPage extends StatefulWidget {
-  const ArtistSectionPage({super.key, required this.title, required this.slivers});
+  const ArtistSectionPage({
+    super.key,
+    required this.title,
+    required this.slivers,
+    this.onEndReached,
+  });
   final String title;
   final List<Widget> slivers;
+  final VoidCallback? onEndReached;
   @override
   State<ArtistSectionPage> createState() => _ArtistSectionPageState();
 }
 
 class _ArtistSectionPageState extends State<ArtistSectionPage> {
   final _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_handleScroll);
+  }
+
+  void _handleScroll() {
+    final cb = widget.onEndReached;
+    if (cb == null || !_scroll.hasClients) return;
+    if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 360) {
+      cb();
+    }
+  }
+
   @override
   void dispose() {
+    _scroll.removeListener(_handleScroll);
     _scroll.dispose();
     super.dispose();
   }
@@ -3987,6 +3966,7 @@ class _ArtistInfoPage extends StatelessWidget {
     required this.backdropMode,
     required this.scroll,
     required this.heroHeight,
+    required this.heroImageHeight,
     required this.introOffset,
     required this.reduceMotion,
   });
@@ -3995,7 +3975,7 @@ class _ArtistInfoPage extends StatelessWidget {
   final _ParsedBio bio;
   final Color tint;
   final ScrollController scroll;
-  final double heroHeight, introOffset;
+  final double heroHeight, heroImageHeight, introOffset;
   final bool reduceMotion;
 
   @override
@@ -4030,39 +4010,27 @@ class _ArtistInfoPage extends StatelessWidget {
               top: 0,
               left: 0,
               right: 0,
-              height: heroHeight,
+              height: heroImageHeight,
               child: IgnorePointer(
                 child: ClipRect(
-                  child: ShaderMask(
-                    blendMode: BlendMode.dstIn,
-                    shaderCallback: (bounds) => const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.white,
-                        Colors.white,
-                        Color(0x99FFFFFF),
-                        Colors.transparent,
-                      ],
-                      stops: [0.0, 0.48, 0.78, 0.98],
-                    ).createShader(bounds),
-                    child: AnimatedBuilder(
-                      animation: scroll,
-                      child: RepaintBoundary(
-                        child: CachedNetworkImage(
-                          imageUrl: image,
-                          fit: BoxFit.cover,
-                          alignment: Alignment.topCenter,
-                          fadeInDuration: Duration.zero,
-                          errorWidget: (_, _, _) => ColoredBox(color: base),
-                        ),
+                  child: AnimatedBuilder(
+                    animation: scroll,
+                    child: RepaintBoundary(
+                      child: CachedNetworkImage(
+                        imageUrl: image,
+                        fit: BoxFit.cover,
+                        alignment: Alignment.topCenter,
+                        fadeInDuration: Duration.zero,
+                        errorWidget: (_, _, _) => ColoredBox(color: base),
                       ),
-                      builder: (_, child) => _artistScrollPortrait(
-                        child!,
-                        scroll.hasClients ? scroll.offset : 0,
-                        heroHeight,
-                        reduceMotion,
-                      ),
+                    ),
+                    builder: (_, child) => ArtistScrollPortrait(
+                      offset: scroll.hasClients ? scroll.offset : 0,
+                      heroHeight: heroHeight,
+                      reduceMotion: reduceMotion,
+                      fadeToMesh: backdropMode == 'art_mesh',
+                      biography: true,
+                      child: child!,
                     ),
                   ),
                 ),
@@ -4198,4 +4166,311 @@ class _BioFact extends StatelessWidget {
       ),
     ],
   );
+}
+
+class _PaginatedSongsPage extends StatefulWidget {
+  const _PaginatedSongsPage({
+    required this.initial,
+    required this.artistName,
+    required this.onPlay,
+    this.endpoint,
+  });
+
+  final List<Track> initial;
+  final String artistName;
+  final ({String browseId, String? params})? endpoint;
+  final void Function(List<Track> tracks, int index) onPlay;
+
+  @override
+  State<_PaginatedSongsPage> createState() => _PaginatedSongsPageState();
+}
+
+class _PaginatedSongsPageState extends State<_PaginatedSongsPage> {
+  late final List<Track> _tracks = [...widget.initial];
+  late final Set<String> _seenIds = {for (final t in widget.initial) t.id};
+  String? _continuation;
+  bool _loading = false;
+  bool _initialLoaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.endpoint != null) {
+      unawaited(_loadMore(initial: true));
+    }
+  }
+
+  Future<void> _loadMore({bool initial = false}) async {
+    if (_loading) return;
+    if (!initial && (_continuation == null || _continuation!.isEmpty)) return;
+    setState(() => _loading = true);
+    try {
+      final res = await ArtistService.instance.loadSectionSongs(
+        browseId: initial ? widget.endpoint?.browseId : null,
+        params: initial ? widget.endpoint?.params : null,
+        continuation: initial ? null : _continuation,
+        artistName: widget.artistName,
+      );
+      if (!mounted) return;
+      setState(() {
+        _initialLoaded = true;
+        _continuation = res.continuation;
+        for (final t in res.items) {
+          if (_seenIds.add(t.id)) {
+            _tracks.add(t);
+          }
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _initialLoaded = true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ArtistSectionPage(
+      title: 'Top Songs',
+      onEndReached: _initialLoaded ? () => unawaited(_loadMore()) : null,
+      slivers: [
+        SliverList.builder(
+          itemCount: _tracks.length,
+          itemBuilder: (ctx, i) =>
+              Selector<PlayerState, ({String? id, bool playing})>(
+                selector: (_, p) =>
+                    (id: p.currentTrack?.id, playing: p.isPlaying),
+                builder: (_, p, _) => _SongRow(
+                  track: _tracks[i],
+                  current: p.id == _tracks[i].id,
+                  playing: p.id == _tracks[i].id && p.playing,
+                  onTap: () => widget.onPlay(_tracks, i),
+                ),
+              ),
+        ),
+        if (_loading)
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 20),
+              child: Center(
+                child: CupertinoActivityIndicator(color: Colors.white70),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _PaginatedEntriesPage extends StatefulWidget {
+  const _PaginatedEntriesPage({
+    required this.title,
+    required this.initial,
+    required this.albumPlaylistArtwork,
+    this.endpoint,
+    this.loadPage,
+  });
+
+  final String title;
+  final List<_ArtistSheetEntry> initial;
+  final bool albumPlaylistArtwork;
+  final ({String browseId, String? params})? endpoint;
+  final Future<({List<_ArtistSheetEntry> items, String? continuation})>
+      Function(String? continuation)? loadPage;
+
+  @override
+  State<_PaginatedEntriesPage> createState() => _PaginatedEntriesPageState();
+}
+
+class _PaginatedEntriesPageState extends State<_PaginatedEntriesPage> {
+  late final List<_ArtistSheetEntry> _entries = [...widget.initial];
+  late final Set<String> _seen = {
+    for (final e in widget.initial) '${e.title.toLowerCase()}|${e.subtitle}',
+  };
+  String? _continuation;
+  bool _loading = false;
+  bool _initialLoaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.endpoint != null && widget.loadPage != null) {
+      unawaited(_loadMore(initial: true));
+    }
+  }
+
+  Future<void> _loadMore({bool initial = false}) async {
+    final loader = widget.loadPage;
+    if (loader == null || _loading) return;
+    if (!initial && (_continuation == null || _continuation!.isEmpty)) return;
+    setState(() => _loading = true);
+    try {
+      final res = await loader(initial ? null : _continuation);
+      if (!mounted) return;
+      setState(() {
+        _initialLoaded = true;
+        _continuation = res.continuation;
+        for (final e in res.items) {
+          final key = '${e.title.toLowerCase()}|${e.subtitle}';
+          if (_seen.add(key)) {
+            _entries.add(e);
+          }
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _initialLoaded = true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final people = _entries.every((e) => e.circular);
+    final videos = _entries.every((e) => e.isVideo);
+    final classic =
+        widget.albumPlaylistArtwork &&
+        !people &&
+        !videos &&
+        AlbumPlaylistCards.classic(context);
+    final viewport = MediaQuery.sizeOf(context).width;
+    final grid = AlbumPlaylistCards.grid(viewport);
+
+    return ArtistSectionPage(
+      title: widget.title,
+      onEndReached: _initialLoaded ? () => unawaited(_loadMore()) : null,
+      slivers: [
+        if (people)
+          SliverList.builder(
+            itemCount: _entries.length,
+            itemBuilder: (_, i) {
+              final e = _entries[i];
+              return _Press(
+                scale: .98,
+                onTap: e.onTap,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: _artistUnit(context, 17),
+                  ),
+                  child: Row(
+                    children: [
+                      SizedBox.square(
+                        dimension: _artistUnit(context, 40),
+                        child: _Img(
+                          e.coverUrl,
+                          circular: true,
+                          targetSize: 160,
+                        ),
+                      ),
+                      SizedBox(width: _artistUnit(context, 10)),
+                      Expanded(
+                        child: Container(
+                          height: math.max(
+                            _artistUnit(context, 48),
+                            _artistTextRoom(context, 14, 1) + 8,
+                          ),
+                          alignment: Alignment.centerLeft,
+                          decoration: const BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(
+                                color: Colors.white12,
+                                width: .5,
+                              ),
+                            ),
+                          ),
+                          child: Text(
+                            e.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: _artistUnit(context, 14),
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          )
+        else
+          SliverPadding(
+            padding: EdgeInsets.symmetric(
+              horizontal: classic ? grid.inset : _artistUnit(context, 17),
+            ),
+            sliver: SliverGrid.builder(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: classic ? grid.columns : 2,
+                crossAxisSpacing:
+                    classic ? AlbumPlaylistCards.gap : _artistUnit(context, 10),
+                mainAxisSpacing: _artistUnit(context, 14),
+                mainAxisExtent:
+                    (classic
+                            ? grid.width
+                            : (viewport - _artistUnit(context, 44)) / 2) *
+                        (videos ? 9 / 16 : 1) +
+                    _artistTextRoom(context, 12.5, 1) +
+                    _artistTextRoom(context, 11.5, 1) +
+                    _artistUnit(context, 18),
+              ),
+              itemCount: _entries.length,
+              itemBuilder: (_, i) {
+                final e = _entries[i];
+                return _Press(
+                  scale: .98,
+                  onTap: e.onTap,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AspectRatio(
+                        aspectRatio: e.isVideo ? 16 / 9 : 1,
+                        child: _Img(
+                          e.coverUrl,
+                          radius: classic
+                              ? AlbumPlaylistCards.radius
+                              : _artistUnit(context, 4),
+                          targetSize: e.isVideo ? 720 : 400,
+                        ),
+                      ),
+                      SizedBox(height: _artistUnit(context, 5)),
+                      Text(
+                        e.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: _artistUnit(context, 12.5),
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                      ),
+                      if (e.subtitle.isNotEmpty)
+                        Text(
+                          e.subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: _artistUnit(context, 11.5),
+                            color: Colors.white70,
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        if (_loading)
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 20),
+              child: Center(
+                child: CupertinoActivityIndicator(color: Colors.white70),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }

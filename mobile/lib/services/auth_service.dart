@@ -53,17 +53,17 @@ class AuthUser {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'email': email,
-        'name': name,
-        'displayName': displayName,
-        'username': username,
-        'avatarUrl': avatarUrl,
-        'role': role,
-        'isGuest': isGuest,
-        'isVerified': isVerified,
-        'preferences': preferences,
-      };
+    'id': id,
+    'email': email,
+    'name': name,
+    'displayName': displayName,
+    'username': username,
+    'avatarUrl': avatarUrl,
+    'role': role,
+    'isGuest': isGuest,
+    'isVerified': isVerified,
+    'preferences': preferences,
+  };
 }
 
 class AuthService {
@@ -80,7 +80,8 @@ class AuthService {
 
   Completer<bool>? _refreshCompleter;
 
-  Future<String?> getAccessToken() async => SecureStorageService.instance.accessToken;
+  Future<String?> getAccessToken() async =>
+      SecureStorageService.instance.accessToken;
 
   // ---------------------------------------------------------------------------
   // Google Sign-In (Real Native Flow)
@@ -97,7 +98,8 @@ class AuthService {
 
       if (idToken == null || idToken.isEmpty) {
         throw Exception(
-            'Failed to retrieve Google ID token. Please verify your network and keystore SHA-1.');
+          'Failed to retrieve Google ID token. Please verify your network and keystore SHA-1.',
+        );
       }
 
       final deviceId = SecureStorageService.instance.deviceId;
@@ -119,8 +121,10 @@ class AuthService {
         throw Exception('Server failed to return valid authentication tokens');
       }
 
-      await SecureStorageService.instance
-          .saveTokens(accessToken: accessToken, refreshToken: refreshToken);
+      await SecureStorageService.instance.saveTokens(
+        accessToken: accessToken,
+        refreshToken: refreshToken,
+      );
       ApiService.setAuthToken(accessToken);
 
       final user = AuthUser.fromJson(data['user'] as Map<String, dynamic>);
@@ -136,17 +140,22 @@ class AuthService {
   // ---------------------------------------------------------------------------
   // Email OTP Request
   // ---------------------------------------------------------------------------
-  Future<({String message, int cooldownSec})> requestEmailOtp(String email) async {
+  Future<({String message, int cooldownSec})> requestEmailOtp(
+    String email,
+  ) async {
     final cleanEmail = email.trim().toLowerCase();
     final payload = {'email': cleanEmail};
 
-    final response = await _postFirstSuccessful('/api/auth/otp/request', payload,
-        fallbackPath: '/api/auth/request-otp');
+    final response = await _postFirstSuccessful(
+      '/api/auth/otp/request',
+      payload,
+      fallbackPath: '/api/auth/request-otp',
+    );
 
     final data = jsonDecode(response.body) as Map<String, dynamic>;
     return (
       message: data['message'] as String? ?? 'Code sent',
-      cooldownSec: (data['cooldownSec'] as num?)?.toInt() ?? 45
+      cooldownSec: (data['cooldownSec'] as num?)?.toInt() ?? 45,
     );
   }
 
@@ -154,7 +163,9 @@ class AuthService {
   // Email OTP Verify
   // ---------------------------------------------------------------------------
   Future<({AuthUser user, bool isNewUser})> verifyEmailOtp(
-      String email, String code) async {
+    String email,
+    String code,
+  ) async {
     final cleanEmail = email.trim().toLowerCase();
     final deviceId = SecureStorageService.instance.deviceId;
 
@@ -168,8 +179,11 @@ class AuthService {
       'appVersion': '1.0.1',
     };
 
-    final response = await _postFirstSuccessful('/api/auth/otp/verify', payload,
-        fallbackPath: '/api/auth/verify-otp');
+    final response = await _postFirstSuccessful(
+      '/api/auth/otp/verify',
+      payload,
+      fallbackPath: '/api/auth/verify-otp',
+    );
 
     final data = jsonDecode(response.body) as Map<String, dynamic>;
 
@@ -180,8 +194,10 @@ class AuthService {
       throw Exception('Server failed to return session tokens');
     }
 
-    await SecureStorageService.instance
-        .saveTokens(accessToken: accessToken, refreshToken: refreshToken);
+    await SecureStorageService.instance.saveTokens(
+      accessToken: accessToken,
+      refreshToken: refreshToken,
+    );
     ApiService.setAuthToken(accessToken);
 
     final user = AuthUser.fromJson(data['user'] as Map<String, dynamic>);
@@ -200,8 +216,10 @@ class AuthService {
     final token = (data['accessToken'] ?? data['token']) as String?;
     if (token != null) {
       ApiService.setAuthToken(token);
-      await SecureStorageService.instance
-          .saveTokens(accessToken: token, refreshToken: token);
+      await SecureStorageService.instance.saveTokens(
+        accessToken: token,
+        refreshToken: token,
+      );
     }
 
     return AuthUser.fromJson(data['user'] as Map<String, dynamic>);
@@ -234,8 +252,10 @@ class AuthService {
         final newRefresh = data['refreshToken'] as String?;
 
         if (newAccess != null && newRefresh != null) {
-          await SecureStorageService.instance
-              .saveTokens(accessToken: newAccess, refreshToken: newRefresh);
+          await SecureStorageService.instance.saveTokens(
+            accessToken: newAccess,
+            refreshToken: newRefresh,
+          );
           ApiService.setAuthToken(newAccess);
           completer.complete(true);
           return true;
@@ -260,7 +280,9 @@ class AuthService {
     try {
       final refresh = SecureStorageService.instance.refreshToken;
       if (refresh != null) {
-        await _postFirstSuccessful('/api/auth/logout', {'refreshToken': refresh});
+        await _postFirstSuccessful('/api/auth/logout', {
+          'refreshToken': refresh,
+        });
       }
       await _googleSignIn.signOut().catchError((_) => null);
     } catch (_) {}
@@ -281,11 +303,9 @@ class AuthService {
         'Content-Type': 'application/json',
         'Authorization': 'Bearer $token',
       };
-      await _postFirstSuccessful(
-        '/api/auth/upgrade',
-        {'guestId': guestId},
-        customHeaders: headers,
-      );
+      await _postFirstSuccessful('/api/auth/upgrade', {
+        'guestId': guestId,
+      }, customHeaders: headers);
     } catch (e) {
       if (kDebugMode) debugPrint('[AuthService] Guest upgrade warning: $e');
     }
@@ -302,7 +322,8 @@ class AuthService {
   }) async {
     final client = http.Client();
     final jsonStr = jsonEncode(body);
-    final headers = customHeaders ??
+    final headers =
+        customHeaders ??
         {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
@@ -313,40 +334,51 @@ class AuthService {
     final paths = [path, ?fallbackPath];
     Exception? lastError;
 
-    for (final base in ApiService.bases) {
-      for (final p in paths) {
-        try {
-          final uri = Uri.parse('$base$p');
-          final response = await client
-              .post(uri, headers: headers, body: jsonStr)
-              .timeout(const Duration(seconds: 12));
+    try {
+      for (final base in ApiService.bases) {
+        for (final p in paths) {
+          try {
+            final uri = Uri.parse('$base$p');
+            final response = await client
+                .post(uri, headers: headers, body: jsonStr)
+                .timeout(const Duration(seconds: 12));
 
-          if (response.statusCode >= 200 && response.statusCode < 300) {
-            return response;
-          }
+            if (response.statusCode >= 200 && response.statusCode < 300) {
+              return response;
+            }
 
-          if (response.statusCode == 400 ||
-              response.statusCode == 401 ||
-              response.statusCode == 403 ||
-              response.statusCode == 429) {
-            // Client/Auth error - throw message from response
-            final errBody = jsonDecode(response.body);
-            final msg = errBody['message'] ?? errBody['error'] ?? 'Authentication failed';
-            throw Exception(msg);
-          }
-        } on Exception catch (e) {
-          lastError = e;
-          if (e.toString().contains('Verification code') ||
-              e.toString().contains('Incorrect') ||
-              e.toString().contains('locked') ||
-              e.toString().contains('wait') ||
-              e.toString().contains('limit')) {
+            // Only fall back to alternate path on 404/405; surface real server/auth errors immediately.
+            if (response.statusCode != 404 && response.statusCode != 405) {
+              String msg = 'Authentication failed (${response.statusCode})';
+              try {
+                final errBody = jsonDecode(response.body);
+                if (errBody is Map) {
+                  final rawMsg = errBody['message'] ?? errBody['error'];
+                  if (rawMsg is String && rawMsg.trim().isNotEmpty) {
+                    msg = rawMsg;
+                  }
+                }
+              } catch (_) {}
+              throw _ServerAuthException(msg);
+            }
+          } on _ServerAuthException {
             rethrow;
+          } on Exception catch (e) {
+            lastError = e;
           }
         }
       }
+    } finally {
+      client.close();
     }
 
     throw lastError ?? Exception('Connection to Zenify network failed');
   }
+}
+
+class _ServerAuthException implements Exception {
+  _ServerAuthException(this.message);
+  final String message;
+  @override
+  String toString() => message;
 }

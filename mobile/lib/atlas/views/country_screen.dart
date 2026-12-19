@@ -1,7 +1,13 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart' show Material, MaterialType;
 
 import '../../design_system/motion/zen_page_route.dart';
+import '../../design_system/widgets/zen_cached_artwork.dart';
+import '../../views/details/album_screen.dart';
+import '../../views/details/artist_screen.dart';
 import '../core/atlas_tokens.dart';
+import '../widgets/atlas_art.dart';
+import '../widgets/atlas_press.dart';
 import '../core/haptics.dart';
 import '../data/atlas_music_source.dart';
 import '../data/atlas_repository.dart';
@@ -21,14 +27,25 @@ class CountryScreen extends StatefulWidget {
 class _CountryScreenState extends State<CountryScreen> {
   late final Future<AtlasCountryCharts> _charts;
   late final Future<List<AtlasSong>> _releases;
+  late final Future<List<AtlasCountryAlbum>> _albums;
 
   @override
   void initState() {
     super.initState();
-    PassportStore.instance.stamp('country_${widget.country.iso}');
-    _charts = AtlasMusicSource.instance.getCountryCharts(widget.country.iso);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) PassportStore.instance.stamp(stampId(widget.country));
+    });
+    _charts = AtlasMusicSource.instance.getCountryCharts(
+      widget.country.iso,
+      countryName: widget.country.name,
+    );
     _releases = AtlasMusicSource.instance.getCountryNewReleases(
       widget.country.iso,
+      countryName: widget.country.name,
+    );
+    _albums = AtlasMusicSource.instance.getCountryAlbums(
+      widget.country.iso,
+      countryName: widget.country.name,
     );
   }
 
@@ -44,10 +61,13 @@ class _CountryScreenState extends State<CountryScreen> {
     final cities = AtlasRepository.instance.citiesInCountry(country.iso);
     return CupertinoPageScaffold(
       backgroundColor: AtlasColors.bg,
-      child: CustomScrollView(
+      child: Material(
+        type: MaterialType.transparency,
+        child: CustomScrollView(
         physics: const BouncingScrollPhysics(),
         slivers: [
           AtlasSliverNav(country.name),
+          AtlasBanner(country),
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
@@ -103,18 +123,23 @@ class _CountryScreenState extends State<CountryScreen> {
             ),
             SliverToBoxAdapter(
               child: AtlasShelf(
-                height: 116,
+                height: 192,
                 count: cities.length,
                 itemBuilder: (context, i) {
                   final c = cities[i];
                   return AtlasTile(
-                    width: 148,
+                    width: 196,
                     onTap: () => Navigator.of(
                       context,
                     ).push(ZenPageRoute(builder: (_) => CityScreen(city: c))),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        AspectRatio(
+                          aspectRatio: 16 / 9,
+                          child: AtlasArt(c, kind: ArtKind.wide, radius: 12),
+                        ),
+                        const SizedBox(height: 8),
                         Text(
                           c.name,
                           maxLines: 1,
@@ -167,9 +192,20 @@ class _CountryScreenState extends State<CountryScreen> {
                         height: 128,
                         gap: 16,
                         count: artists.length,
-                        itemBuilder: (_, i) => AtlasArtistItem(
-                          name: artists[i].name,
-                          imageUrl: artists[i].image,
+                        itemBuilder: (_, i) => AtlasPress(
+                          scale: 0.96,
+                          onTap: () => Navigator.of(context).push(
+                            ZenPageRoute(
+                              builder: (_) => ArtistScreen(
+                                artistName: artists[i].name,
+                                imageUrl: artists[i].image,
+                              ),
+                            ),
+                          ),
+                          child: AtlasArtistItem(
+                            name: artists[i].name,
+                            imageUrl: artists[i].image,
+                          ),
                         ),
                       ),
                     ),
@@ -222,11 +258,81 @@ class _CountryScreenState extends State<CountryScreen> {
               );
             },
           ),
+          FutureBuilder<List<AtlasCountryAlbum>>(
+            future: _albums,
+            builder: (context, snap) {
+              final albums = (snap.data ?? const <AtlasCountryAlbum>[])
+                  .take(12)
+                  .toList();
+              if (albums.isEmpty) {
+                return const SliverToBoxAdapter(child: SizedBox.shrink());
+              }
+              return SliverMainAxisGroup(
+                slivers: [
+                  const SliverToBoxAdapter(
+                    child: AtlasSectionHeader('Albums'),
+                  ),
+                  SliverToBoxAdapter(
+                    child: AtlasShelf(
+                      height: 204,
+                      count: albums.length,
+                      itemBuilder: (context, i) {
+                        final alb = albums[i];
+                        return AtlasTile(
+                          width: 148,
+                          onTap: () => Navigator.of(context).push(
+                            ZenPageRoute(
+                              builder: (_) => AlbumScreen(
+                                albumTitle: alb.title,
+                                artistName: alb.artist,
+                                coverUrl: alb.coverUrl,
+                                browseId: alb.browseId,
+                              ),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: SizedBox(
+                                  width: 128,
+                                  height: 128,
+                                  child: ZenCachedArtwork(
+                                    url: alb.coverUrl,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                alb.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AtlasText.headline.copyWith(fontSize: 13),
+                              ),
+                              Text(
+                                alb.artist,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AtlasText.caption,
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
           SliverToBoxAdapter(
             child: SizedBox(height: 180 + MediaQuery.paddingOf(context).bottom),
           ),
         ],
       ),
+    ),
     );
   }
 }

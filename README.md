@@ -83,8 +83,8 @@ Stream music without ads or a subscription. Follow lyrics word by word, play fil
 | **Offline Tab (Local Phone Media)** | Play songs and videos stored on your Android device via `MediaStore` — **100% isolated** from online lyrics, metadata, autoplay, and history sync, using **zero internet**. |
 | **Studio FX DSP** | Built-in **3-band parametric EQ**, **8D spatial audio** rotation, room reverb, and pitch/speed controls powered natively by AndroidX Media3. |
 | **Room Together** | Host or join live **synchronized listening rooms** with a shareable code, collaborative queues, live **voice chat**, and real-time reactions. |
-| **Sound Atlas** | Interactive **177-country, 76-city** global music discovery globe and regional charts, available in **Profile → Your Music**. |
-| **Replay & Story Sharing** | Liquid Glass **Replay & Insights** with top artists, songs, Video Songs, Match & Quiz, and **16 Story Share templates** for songs and lyrics. |
+| **Sound Atlas** | Interactive **177-country, 76-city** Apple Earth global music discovery globe with regional charts, albums, and **Apple Music for Artists**, available from **Home → ⋯ → Sound Atlas** and **Profile → Your Music**. |
+| **Replay & Match** | Liquid Glass **Replay & Insights** (also directly in **Library → Replay**) with top artists, songs, Video Songs, Match & Quiz. |
 
 ---
 
@@ -146,7 +146,7 @@ Choose **Low** or **Ultra-Low** quality for streaming. To listen without a conne
 
 ### Explore a new scene
 
-Go to **Profile → Your Music → Sound Atlas** and pick a country or city on the globe. Try a regional chart, open an artist you’ve never heard, then share a lyric or a track with a friend.
+Open **Home → ⋯ → Sound Atlas** (or **Profile → Your Music → Sound Atlas**) and pick a country or city on the globe. Try a regional chart, discover albums and new releases, and listen to local artists from 177+ countries.
 
 ### Tune the sound
 
@@ -166,6 +166,12 @@ I build Zenify while I’m in college. If you enjoy listening, **star this repos
 
 ## For developers
 
-This repository contains the [web player](frontend) built with Next.js and TypeScript and the [Fastify API](backend) using Prisma, Redis and WebSockets. The Android app is distributed as [release APKs](https://github.com/hackerstudent29/Zenify/releases).
+This repository contains the [Flutter Android app](mobile), the [Next.js & TypeScript web player](frontend), and the [Fastify API](backend) powered by Prisma, Redis, and WebSockets. Android builds are distributed as [release APKs](https://github.com/hackerstudent29/Zenify/releases).
 
 [Architecture](docs/ARCHITECTURE.md) · [Web dependencies](frontend/package.json) · [API dependencies](backend/package.json) · [Security policy](SECURITY.md) · [MIT license](LICENSE)
+
+---
+
+## Topics & Tags
+
+`music-player` · `music-streaming` · `flutter` · `android` · `apple-music` · `spotify-alternative` · `youtube-music` · `lossless-audio` · `synced-lyrics` · `karaoke-lyrics` · `offline-music-player` · `spatial-audio` · `liquid-glass` · `global-music` · `audio-player` · `nextjs` · `typescript` · `dart` · `ad-free` · `open-source`

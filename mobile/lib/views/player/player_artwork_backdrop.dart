@@ -177,7 +177,7 @@ class PlayerArtworkBackdropPainter extends CustomPainter {
     final orbit = turn(70);
     drawCover(Offset(-.5 * width, .7 * height), orbit, orbit: orbit);
     canvas.drawRect(bounds, Paint()..color = const Color(0x4D000000));
-    canvas.drawRect(bounds, Paint()..color = const Color(0x1AFFFFFF));
+    canvas.drawRect(bounds, Paint()..color = const Color(0x08FFFFFF));
   }
 
   void _paintFallback(Canvas canvas, Rect bounds, ArtMeshLayer layer) {

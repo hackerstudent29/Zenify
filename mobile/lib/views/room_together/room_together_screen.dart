@@ -700,7 +700,7 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
           Text(cur?.title ?? 'Nothing playing', style: AT.title3, maxLines: 2, overflow: TextOverflow.ellipsis),
           Text(cur?.artist ?? 'Waiting for a song', style: AT.subhead, maxLines: 1, overflow: TextOverflow.ellipsis),
           if (cur != null) Row(children: [
-            IconButton(icon: Icon(player.isLoved(cur) ? CupertinoIcons.heart_fill : CupertinoIcons.heart, color: AT.accent, size: 20), tooltip: 'Favourite', onPressed: () => player.toggleFavorite(cur)),
+            IconButton(icon: Icon(player.isLoved(cur) ? CupertinoIcons.star_fill : CupertinoIcons.star, color: AT.accent, size: 20), tooltip: 'Favourite', onPressed: () => player.toggleFavorite(cur)),
             IconButton(icon: const Icon(CupertinoIcons.ellipsis, size: 20, color: AT.label), tooltip: 'Track actions', onPressed: () => _trackActions(t, cur)),
           ]),
         ])),
@@ -722,95 +722,39 @@ class _RoomTogetherScreenState extends State<RoomTogetherScreen> with HideDocksM
     final player = context.read<PlayerState>();
     final canRemove = occurrence != null && t.syncHealth != SyncHealth.disconnected && (t.can(RoomPermission.queueManage) || occurrence.addedByUserId == t.myUserId);
     ZenDropdown.show<void>(context: context, title: track.title, subtitle: track.artist, items: [
-      ZenDropdownItem(title: player.isLoved(track) ? 'Remove favourite' : 'Favourite', icon: CupertinoIcons.heart, onTap: () => player.toggleFavorite(track)),
+      ZenDropdownItem(title: player.isLoved(track) ? 'Remove favourite' : 'Favourite', icon: player.isLoved(track) ? CupertinoIcons.star_fill : CupertinoIcons.star, onTap: () => player.toggleFavorite(track)),
       if (canRemove) ZenDropdownItem(title: 'Remove from queue', icon: CupertinoIcons.trash, isDestructive: true, onTap: () => t.removeFromQueue(occurrence.id)),
     ]);
   }
 
   void _queueManagement(TogetherService t) {
     final canManage = t.can(RoomPermission.queueManage) && t.syncHealth != SyncHealth.disconnected;
-    AppleSheet.show<void>(context, initial: 0.64, builder: (ctx, scroll) => Column(children: [
-      SheetHeader(title: 'Queue Management', onClose: () => Navigator.pop(ctx)),
-      Expanded(child: ListView(controller: scroll, children: [
-        GroupedSection(children: [
-          AppleRow(
-            leading: const IconTile(CupertinoIcons.music_note_list, size: 28, color: AT.blue),
-            title: 'Song requests',
-            subtitle: '${t.pendingRequestCount} pending',
-            chevron: true,
-            onTap: () { Navigator.pop(ctx); showRequestsSheet(context); },
-          ),
-          AppleRow(
-            leading: const IconTile(CupertinoIcons.clock, size: 28, color: AT.surfaceHi),
-            title: 'Song history',
-            subtitle: 'Recently played in this room',
-            chevron: true,
-            onTap: () { Navigator.pop(ctx); _showSongHistory(t); },
-          ),
-          AppleRow(
-            leading: const IconTile(CupertinoIcons.sparkles, size: 28, color: AT.accent),
-            title: 'Group Blend',
-            subtitle: 'Generate shared picks for the room',
-            chevron: true,
-            onTap: () { Navigator.pop(ctx); _openGroupBlend(t); },
-          ),
-          AppleRow(
-            leading: const IconTile(CupertinoIcons.compass, size: 28, color: AT.accent),
-            title: 'Discover music together',
-            chevron: true,
-            onTap: () { Navigator.pop(ctx); showRecommendationsSheet(context); },
-          ),
-          AppleRow(
-            leading: const IconTile(CupertinoIcons.square_stack_3d_up, size: 28, color: AT.green),
-            title: 'Export shared playlist',
-            subtitle: 'Save played tracks as a private playlist',
-            chevron: true,
-            onTap: () {
-              Navigator.pop(ctx);
-              _exportSharedPlaylist(t);
-            },
-          ),
-          if (t.can(RoomPermission.queueManage))
-            AppleRow(
-              leading: const IconTile(CupertinoIcons.slider_horizontal_3, size: 28, color: AT.amber),
-              title: 'Queue rules',
-              chevron: true,
-              onTap: () { Navigator.pop(ctx); showDjSettingsSheet(context); },
-            ),
-          if (canManage)
-            const AppleRow(
-              title: 'Reorder queue',
-              subtitle: 'Use the drag handle beside each upcoming track',
-            ),
-        ]),
-        if (canManage && t.queue.isNotEmpty)
-          GroupedSection(children: [
-            AppleRow(
-              title: 'Clear upcoming songs',
-              destructive: true,
-              onTap: () async {
-                final ok = await showCupertinoDialog<bool>(
-                  context: ctx,
-                  builder: (dCtx) => CupertinoAlertDialog(
-                    title: const Text('Clear upcoming songs?'),
-                    content: const Text('Currently playing track, history, and pending requests stay intact.'),
-                    actions: [
-                      CupertinoDialogAction(onPressed: () => Navigator.pop(dCtx, false), child: const Text('Cancel')),
-                      CupertinoDialogAction(isDestructiveAction: true, onPressed: () => Navigator.pop(dCtx, true), child: const Text('Clear')),
-                    ],
-                  ),
-                );
-                if (ok == true) {
-                  for (final item in List<TogetherQueueItem>.from(t.queue)) {
-                    t.removeFromQueue(item.id);
-                  }
-                  if (ctx.mounted) Navigator.pop(ctx);
-                }
-              },
-            ),
-          ]),
-      ])),
-    ]));
+    ZenDropdown.show<void>(context: context, title: 'Manage Queue', items: [
+      ZenDropdownItem(title: 'Song Requests', icon: CupertinoIcons.music_note_list,
+        subtitle: '${t.pendingRequestCount} pending', onTap: () => showRequestsSheet(context)),
+      ZenDropdownItem(title: 'Song History', icon: CupertinoIcons.clock, onTap: () => _showSongHistory(t)),
+      ZenDropdownItem(title: 'Group Blend', icon: CupertinoIcons.sparkles, onTap: () => _openGroupBlend(t)),
+      ZenDropdownItem(title: 'Discover Music', icon: CupertinoIcons.compass, onTap: () => showRecommendationsSheet(context)),
+      ZenDropdownItem(title: 'Export Playlist', icon: CupertinoIcons.square_stack_3d_up,
+        subtitle: 'Save played tracks privately', onTap: () => _exportSharedPlaylist(t)),
+      if (t.can(RoomPermission.queueManage))
+        ZenDropdownItem(title: 'Queue Rules', icon: CupertinoIcons.slider_horizontal_3, onTap: () => showDjSettingsSheet(context)),
+      if (canManage)
+        const ZenDropdownItem(title: 'Reorder Queue', subtitle: 'Drag upcoming tracks to reorder', icon: CupertinoIcons.line_horizontal_3),
+      if (canManage && t.queue.isNotEmpty)
+        ZenDropdownItem(title: 'Clear Upcoming', icon: CupertinoIcons.trash, isDestructive: true,
+          onTap: () async {
+            final ids = t.queue.map((item) => item.id).toList();
+            final ok = await ZenDropdown.showConfirmSheet(context: context,
+              title: 'Clear Upcoming?', confirmLabel: 'Clear',
+              message: 'The current track, history and pending requests stay intact.');
+            if (ok && mounted && t.can(RoomPermission.queueManage) && t.syncHealth != SyncHealth.disconnected) {
+              for (final id in ids) {
+                t.removeFromQueue(id);
+              }
+            }
+          }),
+    ]);
   }
 
   void _openGroupBlend(TogetherService t) {

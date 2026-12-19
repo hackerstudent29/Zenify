@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show immutable;
+import '../services/artwork_color_service.dart';
 import '../utils/media_normalizer.dart';
 import 'artist_ref.dart';
 
@@ -18,6 +19,7 @@ class Track {
   final bool isVideo;
   final String? albumBrowseId;
   final String? year;
+  final String? artworkBgColor;
 
   Track({
     required this.id,
@@ -34,19 +36,30 @@ class Track {
     bool isVideo = false,
     this.albumBrowseId,
     String? year,
+    this.artworkBgColor,
   }) : language = (language.trim().isNotEmpty
            ? language.toLowerCase().trim()
            : (detectLanguage(title, artist, album) ?? '')),
-       isVideo = isVideo || (source != 'local' && detectIsVideo(title, album, coverUrl: coverUrl)),
-       title = source == 'local' ? title.trim() : (isVideo || detectIsVideo(title, album, coverUrl: coverUrl))
+       isVideo =
+           isVideo ||
+           (source != 'local' &&
+               detectIsVideo(title, album, coverUrl: coverUrl)),
+       title = source == 'local'
+           ? title.trim()
+           : (isVideo || detectIsVideo(title, album, coverUrl: coverUrl))
            ? MediaNormalizer.cleanVideoTitle(title, knownArtists: artist)
            : MediaNormalizer.cleanTitle(title),
-       artist = source == 'local' ? artist.trim() : MediaNormalizer.cleanArtistName(artist),
-       album = source == 'local' ? album.trim() : MediaNormalizer.resolveTrackAlbum(
-         album,
-         rawTitle: title,
-         isVideo: isVideo || detectIsVideo(title, album, coverUrl: coverUrl),
-       ),
+       artist = source == 'local'
+           ? artist.trim()
+           : MediaNormalizer.cleanArtistName(artist),
+       album = source == 'local'
+           ? album.trim()
+           : MediaNormalizer.resolveTrackAlbum(
+               album,
+               rawTitle: title,
+               isVideo:
+                   isVideo || detectIsVideo(title, album, coverUrl: coverUrl),
+             ),
        year = MediaNormalizer.cleanYear(year);
 
   static bool detectIsVideo(
@@ -669,6 +682,14 @@ class Track {
             ? _clean(json['album']['id'] ?? json['album']['browseId'])
             : null);
 
+    final rawBgColor =
+        _clean(json['artworkBgColor']) ??
+        _clean(json['bgColor']) ??
+        (json['artwork'] is Map ? _clean(json['artwork']['bgColor']) : null);
+    if (rawBgColor != null && cover.isNotEmpty) {
+      ArtworkColorService.instance.putMetadataColor(cover, rawBgColor);
+    }
+
     return Track(
       id: id,
       title: title,
@@ -690,6 +711,7 @@ class Track {
       year: MediaNormalizer.cleanYear(
         (json['year'] ?? json['releaseDate'] ?? json['date'])?.toString(),
       ),
+      artworkBgColor: rawBgColor,
     );
   }
 
@@ -709,6 +731,7 @@ class Track {
       if (isVideo) 'isVideo': true,
       if (albumBrowseId != null) 'albumBrowseId': albumBrowseId,
       if (year != null && year!.isNotEmpty) 'year': year,
+      if (artworkBgColor != null) 'artworkBgColor': artworkBgColor,
     };
   }
 

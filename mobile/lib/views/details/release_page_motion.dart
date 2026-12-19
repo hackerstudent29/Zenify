@@ -169,12 +169,10 @@ class ReleaseArtworkPalette {
         if (l < .035 || l > .96) continue;
         neutral += l;
         neutralWeight++;
-        if (h.saturation < .14) continue;
-        // Keep deep reds and other dark chromatic backgrounds. Ignore
-        // white titles and neutral clothing instead of averaging into mud.
+        if (h.saturation < .12) continue;
         final w =
-            math.pow(h.saturation, 1.6).toDouble() *
-            (l < .12 || l > .83 ? .40 : 1.0);
+            math.pow(h.saturation, 1.4).toDouble() *
+            (l < .12 || l > .85 ? .45 : 1.0);
         final k = (h.hue / 15).floor() % 24;
         final rad = h.hue * math.pi / 180;
         weight[k] += w;
@@ -186,7 +184,7 @@ class ReleaseArtworkPalette {
       }
       if (neutralWeight == 0) return const Color(0xFF171719);
       if (chromaWeight / neutralWeight < .055) {
-        final l = (neutral / neutralWeight * .52).clamp(.09, .23).toDouble();
+        final l = (neutral / neutralWeight * .42).clamp(.08, .19).toDouble();
         return HSLColor.fromAHSL(1, 0, 0, l).toColor();
       }
       int best = 0;
@@ -210,11 +208,12 @@ class ReleaseArtworkPalette {
       }
       if (total == 0) return null;
       final hue = (math.atan2(y, x) * 180 / math.pi + 360) % 360;
+      // Preserve the artwork's original dominant hue & saturation, simply dimmed.
       return HSLColor.fromAHSL(
         1,
         hue,
-        (ss / total * 1.12).clamp(0.0, .97).toDouble(),
-        (ll / total * .54).clamp(.115, .28).toDouble(),
+        (ss / total).clamp(0.0, .68).toDouble(),
+        (ll / total * .42).clamp(.08, .19).toDouble(),
       ).toColor();
     } catch (_) {
       return null;

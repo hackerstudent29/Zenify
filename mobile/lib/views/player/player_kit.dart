@@ -9,6 +9,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
+import '../../services/artwork_color_service.dart';
+import '../../services/artwork_memory.dart';
 import '../../design_system/tokens/app_colors.dart';
 import '../../design_system/widgets/apple_glass.dart';
 import '../../design_system/widgets/pressable_scale.dart';
@@ -295,19 +297,41 @@ class CoverImage extends StatelessWidget {
       return Image.file(
         File(path),
         key: ValueKey(path),
+        cacheWidth: ArtworkMemory.coverWidth,
         fit: fit,
         errorBuilder: (_, _, _) => _empty(34),
       );
     }
     final cleanUrl = upgradeArtworkUrl(url);
     if (cleanUrl.isEmpty) return _empty(34);
+    final colorService = ArtworkColorService.instance;
+    final stableKey = ArtworkColorService.stableKey(cleanUrl);
+    Widget placeholderBox() => ValueListenableBuilder<Color?>(
+      valueListenable: colorService.listenableFor(stableKey),
+      builder: (_, resolved, _) =>
+          ColoredBox(color: resolved ?? ArtworkColorService.defaultPlaceholder),
+    );
     return CachedNetworkImage(
       key: ValueKey(cleanUrl),
       imageUrl: cleanUrl,
+      memCacheWidth: ArtworkMemory.coverWidth,
       fit: fit,
       fadeInDuration: Duration.zero,
       fadeOutDuration: Duration.zero,
-      placeholder: (_, _) => Container(color: const Color(0xFF18181B)),
+      placeholder: (_, _) => placeholderBox(),
+      imageBuilder: (_, imageProvider) {
+        if (colorService.get(stableKey) == null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            colorService.resolveFromCachedUrl(stableKey, cleanUrl);
+          });
+        }
+        return Image(
+          image: imageProvider,
+          fit: fit,
+          gaplessPlayback: false,
+          filterQuality: FilterQuality.medium,
+        );
+      },
       errorWidget: (_, _, _) {
         if (cleanUrl.contains('maxresdefault.jpg')) {
           final sdUrl = cleanUrl.replaceAll(
@@ -317,6 +341,7 @@ class CoverImage extends StatelessWidget {
           return CachedNetworkImage(
             key: ValueKey(sdUrl),
             imageUrl: sdUrl,
+            memCacheWidth: ArtworkMemory.coverWidth,
             fit: fit,
             fadeInDuration: Duration.zero,
             placeholder: (_, _) => Container(color: const Color(0xFF18181B)),
@@ -328,6 +353,7 @@ class CoverImage extends StatelessWidget {
               return CachedNetworkImage(
                 key: ValueKey(hqUrl),
                 imageUrl: hqUrl,
+                memCacheWidth: ArtworkMemory.coverWidth,
                 fit: fit,
                 fadeInDuration: Duration.zero,
                 placeholder: (_, _) =>
@@ -386,11 +412,13 @@ class PlateButton extends StatelessWidget {
     this.onTap,
     this.active = false,
     this.size = 42,
+    this.referenceStyle = false,
   });
   final Widget child;
   final VoidCallback? onTap;
   final bool active;
   final double size;
+  final bool referenceStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -404,7 +432,7 @@ class PlateButton extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: active
+          color: active && !referenceStyle
               ? Colors.white.withValues(alpha: 0.14)
               : Colors.transparent,
         ),
@@ -416,7 +444,21 @@ class PlateButton extends StatelessWidget {
           ),
           builder: (_, color, ch) => IconTheme(
             data: IconThemeData(color: color),
-            child: ch!,
+            child: referenceStyle && active
+                ? DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.72),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(3),
+                      child: IconTheme(
+                        data: const IconThemeData(color: Color(0xFF303030)),
+                        child: ch!,
+                      ),
+                    ),
+                  )
+                : ch!,
           ),
           child: child,
         ),
@@ -492,6 +534,9 @@ class _PopLikeButtonState extends State<PopLikeButton>
               widget.liked ? CupertinoIcons.star_fill : CupertinoIcons.star,
               size: widget.iconSize,
               color: widget.liked ? const Color(0xFFE11D48) : Colors.white,
+              shadows: widget.hitSize != null && !widget.liked
+                  ? const [Shadow(color: Colors.white, blurRadius: 0.65)]
+                  : null,
             ),
           ),
         ),
@@ -545,9 +590,11 @@ class PlayerMoreButton extends StatelessWidget {
     void open() {
       final box = context.findRenderObject();
       if (onTapAt case final callback?) {
-        callback(box is RenderBox && box.hasSize
-            ? box.localToGlobal(box.size.center(Offset.zero))
-            : null);
+        callback(
+          box is RenderBox && box.hasSize
+              ? box.localToGlobal(box.size.center(Offset.zero))
+              : null,
+        );
       } else {
         onTap?.call();
       }
@@ -566,7 +613,16 @@ class PlayerMoreButton extends StatelessWidget {
             shape: BoxShape.circle,
             color: Colors.white.withValues(alpha: 0.14),
           ),
-          child: Center(child: Icon(icon, size: iconSize, color: Colors.white)),
+          child: Center(
+            child: Icon(
+              icon,
+              size: iconSize,
+              color: Colors.white,
+              shadows: hitSize != null
+                  ? const [Shadow(color: Colors.white, blurRadius: 0.65)]
+                  : null,
+            ),
+          ),
         ),
       ),
     );

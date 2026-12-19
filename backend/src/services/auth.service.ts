@@ -495,7 +495,7 @@ export class AuthService {
         });
 
         // Store hashed code in database
-        await prisma.otpCode.create({
+        const createdOtp = await prisma.otpCode.create({
             data: {
                 email: emailKey,
                 codeHash,
@@ -513,6 +513,8 @@ export class AuthService {
                 cooldownSec: 45
             };
         } catch (error) {
+            // Do not penalize cooldown or rate limits when email delivery failed
+            await prisma.otpCode.delete({ where: { id: createdOtp.id } }).catch(() => {});
             this.server.log.error(error);
             throw this.server.httpErrors.serviceUnavailable('Failed to send verification email. Please try again later.');
         }

@@ -3190,17 +3190,30 @@ class InnerTubeService {
           final featuredOn = <Map<String, dynamic>>[];
           final podcasts = <Map<String, dynamic>>[];
           final related = <Map<String, dynamic>>[];
+          final sectionEndpoints =
+              <String, ({String browseId, String? params})>{};
 
           final sections = res['sections'] as List? ?? const [];
           for (final sec in sections) {
             if (sec is! Map) continue;
             final title = (sec['title'] ?? '').toString().toLowerCase();
             final items = sec['items'] as List? ?? const [];
+            final moreBrowseId = sec['moreBrowseId']?.toString();
+            final moreParams = sec['moreParams']?.toString();
+            void recordEndpoint(String key) {
+              if (moreBrowseId != null && moreBrowseId.isNotEmpty) {
+                sectionEndpoints.putIfAbsent(
+                  key,
+                  () => (browseId: moreBrowseId, params: moreParams),
+                );
+              }
+            }
 
             if (title.contains('song') ||
                 title.contains('top') ||
                 title.contains('popular') ||
                 title.contains('track')) {
+              recordEndpoint('songs');
               for (final it in items) {
                 if (it is! Map) continue;
                 final id = it['id'] as String?;
@@ -3231,6 +3244,7 @@ class InnerTubeService {
                 );
               }
             } else if (title.contains('video')) {
+              recordEndpoint('videos');
               for (final it in items) {
                 if (it is! Map) continue;
                 final id = it['id'] as String?;
@@ -3286,6 +3300,7 @@ class InnerTubeService {
                 );
               }
             } else if (title.contains('album')) {
+              recordEndpoint('albums');
               for (final it in items) {
                 if (it is! Map) continue;
                 final rawTitle = MediaNormalizer.cleanTitle(
@@ -3311,6 +3326,7 @@ class InnerTubeService {
                 });
               }
             } else if (title.contains('single') || title.contains('ep')) {
+              recordEndpoint('singles');
               for (final it in items) {
                 if (it is! Map) continue;
                 final rawTitle = MediaNormalizer.cleanTitle(
@@ -3329,6 +3345,7 @@ class InnerTubeService {
                 });
               }
             } else if (title.contains('live')) {
+              recordEndpoint('liveReleases');
               for (final it in items) {
                 if (it is! Map) continue;
                 final itemType = (it['type'] ?? '').toString().toLowerCase();
@@ -3377,6 +3394,7 @@ class InnerTubeService {
               }
             } else if (title.contains('appears') ||
                 title.contains('compilation')) {
+              recordEndpoint('appearsOn');
               for (final it in items) {
                 if (it is! Map) continue;
                 final rawTitle = MediaNormalizer.cleanTitle(
@@ -3394,6 +3412,7 @@ class InnerTubeService {
                 });
               }
             } else if (title.contains('featured')) {
+              recordEndpoint('featuredOn');
               for (final it in items) {
                 if (it is! Map) continue;
                 final authorName = it['author'] is Map
@@ -3422,6 +3441,7 @@ class InnerTubeService {
                 });
               }
             } else if (title.contains('playlist')) {
+              recordEndpoint('playlists');
               for (final it in items) {
                 if (it is! Map) continue;
                 final authorName = it['author'] is Map
@@ -3440,6 +3460,7 @@ class InnerTubeService {
             } else if (title.contains('related') ||
                 title.contains('similar') ||
                 title.contains('fans might')) {
+              recordEndpoint('related');
               for (final it in items) {
                 if (it is! Map) continue;
                 related.add({
@@ -3474,6 +3495,7 @@ class InnerTubeService {
             'related': related,
             'videos': videos,
             'sections': sections,
+            'sectionEndpoints': sectionEndpoints,
           };
         }
       } catch (e) {
@@ -3531,9 +3553,11 @@ class InnerTubeService {
       final topSongs = <Track>[];
       final albums = <Map<String, dynamic>>[];
       final singles = <Map<String, dynamic>>[];
+      final featuredOn = <Map<String, dynamic>>[];
       final playlists = <Map<String, dynamic>>[];
       final related = <Map<String, dynamic>>[];
       final videos = <Track>[];
+      final sectionEndpoints = <String, ({String browseId, String? params})>{};
 
       if (sections is List) {
         for (final section in sections) {
@@ -3569,9 +3593,16 @@ class InnerTubeService {
             // Follow shelf "More" / "See All" browse endpoint to get full songs list
             final moreEndpoint =
                 shelf['bottomEndpoint']?['browseEndpoint'] ??
-                shelf['header']?['musicCarouselShelfBasicHeaderRenderer']?['moreContentButton']?['buttonRenderer']?['navigationEndpoint']?['browseEndpoint'];
+                shelf['header']?['musicCarouselShelfBasicHeaderRenderer']?['moreContentButton']?['buttonRenderer']?['navigationEndpoint']?['browseEndpoint'] ??
+                shelf['title']?['runs']?[0]?['navigationEndpoint']?['browseEndpoint'];
             final moreBrowseId = moreEndpoint?['browseId'] as String?;
             final moreParams = moreEndpoint?['params'] as String?;
+            if (moreBrowseId != null && moreBrowseId.isNotEmpty) {
+              sectionEndpoints.putIfAbsent(
+                'songs',
+                () => (browseId: moreBrowseId, params: moreParams),
+              );
+            }
             if (moreBrowseId != null && topSongs.length < 25) {
               try {
                 final moreBody = <String, dynamic>{'browseId': moreBrowseId};
@@ -3622,6 +3653,12 @@ class InnerTubeService {
                 shelf['header']?['musicCarouselShelfBasicHeaderRenderer']?['moreContentButton']?['buttonRenderer']?['navigationEndpoint']?['browseEndpoint'];
             final moreAlbumBrowseId = moreAlbumEndpoint?['browseId'] as String?;
             final moreAlbumParams = moreAlbumEndpoint?['params'] as String?;
+            if (moreAlbumBrowseId != null && moreAlbumBrowseId.isNotEmpty) {
+              sectionEndpoints.putIfAbsent(
+                'albums',
+                () => (browseId: moreAlbumBrowseId, params: moreAlbumParams),
+              );
+            }
             if (moreAlbumBrowseId != null && albums.length < 15) {
               try {
                 final moreBody = <String, dynamic>{
@@ -3664,6 +3701,16 @@ class InnerTubeService {
               } catch (_) {}
             }
           } else if (shelfTitle.contains('video')) {
+            final ep =
+                shelf['bottomEndpoint']?['browseEndpoint'] ??
+                shelf['header']?['musicCarouselShelfBasicHeaderRenderer']?['moreContentButton']?['buttonRenderer']?['navigationEndpoint']?['browseEndpoint'];
+            final epId = ep?['browseId'] as String?;
+            if (epId != null && epId.isNotEmpty) {
+              sectionEndpoints.putIfAbsent(
+                'videos',
+                () => (browseId: epId, params: ep?['params'] as String?),
+              );
+            }
             for (final item in contents) {
               final c = _twoRowCard(item);
               if (c != null) {
@@ -3712,6 +3759,16 @@ class InnerTubeService {
             }
           } else if (shelfTitle.contains('single') ||
               shelfTitle.contains('ep')) {
+            final ep =
+                shelf['bottomEndpoint']?['browseEndpoint'] ??
+                shelf['header']?['musicCarouselShelfBasicHeaderRenderer']?['moreContentButton']?['buttonRenderer']?['navigationEndpoint']?['browseEndpoint'];
+            final epId = ep?['browseId'] as String?;
+            if (epId != null && epId.isNotEmpty) {
+              sectionEndpoints.putIfAbsent(
+                'singles',
+                () => (browseId: epId, params: ep?['params'] as String?),
+              );
+            }
             for (final item in contents) {
               final c = _twoRowCard(item);
               if (c != null) {
@@ -3723,13 +3780,45 @@ class InnerTubeService {
                 });
               }
             }
-          } else if (shelfTitle.contains('featured on') ||
-              shelfTitle.contains('playlist')) {
+          } else if (shelfTitle.contains('featured')) {
+            final ep =
+                shelf['bottomEndpoint']?['browseEndpoint'] ??
+                shelf['header']?['musicCarouselShelfBasicHeaderRenderer']?['moreContentButton']?['buttonRenderer']?['navigationEndpoint']?['browseEndpoint'];
+            final epId = ep?['browseId'] as String?;
+            if (epId != null && epId.isNotEmpty) {
+              sectionEndpoints.putIfAbsent(
+                'featuredOn',
+                () => (browseId: epId, params: ep?['params'] as String?),
+              );
+            }
+            for (final item in contents) {
+              final c = _twoRowCard(item);
+              if (c != null) {
+                featuredOn.add({
+                  'title': c['title'] ?? 'Playlist',
+                  'subtitle': c['subtitle'],
+                  'browseId': c['browseId'],
+                  'coverUrl': c['coverUrl'],
+                });
+              }
+            }
+          } else if (shelfTitle.contains('playlist')) {
+            final ep =
+                shelf['bottomEndpoint']?['browseEndpoint'] ??
+                shelf['header']?['musicCarouselShelfBasicHeaderRenderer']?['moreContentButton']?['buttonRenderer']?['navigationEndpoint']?['browseEndpoint'];
+            final epId = ep?['browseId'] as String?;
+            if (epId != null && epId.isNotEmpty) {
+              sectionEndpoints.putIfAbsent(
+                'playlists',
+                () => (browseId: epId, params: ep?['params'] as String?),
+              );
+            }
             for (final item in contents) {
               final c = _twoRowCard(item);
               if (c != null) {
                 playlists.add({
                   'title': c['title'] ?? 'Playlist',
+                  'subtitle': c['subtitle'],
                   'browseId': c['browseId'],
                   'coverUrl': c['coverUrl'],
                 });
@@ -3738,6 +3827,16 @@ class InnerTubeService {
           } else if (shelfTitle.contains('fans might') ||
               shelfTitle.contains('similar') ||
               shelfTitle.contains('artist')) {
+            final ep =
+                shelf['bottomEndpoint']?['browseEndpoint'] ??
+                shelf['header']?['musicCarouselShelfBasicHeaderRenderer']?['moreContentButton']?['buttonRenderer']?['navigationEndpoint']?['browseEndpoint'];
+            final epId = ep?['browseId'] as String?;
+            if (epId != null && epId.isNotEmpty) {
+              sectionEndpoints.putIfAbsent(
+                'related',
+                () => (browseId: epId, params: ep?['params'] as String?),
+              );
+            }
             for (final item in contents) {
               final c = _twoRowCard(item);
               if (c != null) {
@@ -3771,12 +3870,169 @@ class InnerTubeService {
         'albums': albums,
         'singles': singles,
         'playlists': playlists,
+        'featuredOn': featuredOn,
         'related': related,
         'videos': videos,
+        'sectionEndpoints': sectionEndpoints,
       };
     } catch (e) {
       if (kDebugMode) debugPrint('[InnerTube] getArtistChannel error: $e');
       return null;
+    }
+  }
+
+  /// Fetches a full artist section page or continuation (infinite scroll).
+  Future<({List<Map<String, dynamic>> items, String? continuation})>
+  getArtistSectionPage({
+    String? browseId,
+    String? params,
+    String? continuation,
+  }) async {
+    if (_useNative) {
+      try {
+        final Map<dynamic, dynamic>? res;
+        if (continuation != null && continuation.isNotEmpty) {
+          res = await _nativeChannel
+              .invokeMethod<Map<dynamic, dynamic>>(
+                'getArtistItemsContinuation',
+                {'continuation': continuation},
+              )
+              .timeout(const Duration(seconds: 12), onTimeout: () => null);
+        } else if (browseId != null && browseId.isNotEmpty) {
+          res = await _nativeChannel
+              .invokeMethod<Map<dynamic, dynamic>>('getArtistItems', {
+                'browseId': browseId,
+                'params': params,
+              })
+              .timeout(const Duration(seconds: 12), onTimeout: () => null);
+        } else {
+          res = null;
+        }
+        if (res != null) {
+          final rawItems = res['items'] as List? ?? const [];
+          final items = rawItems
+              .whereType<Map>()
+              .map((m) => Map<String, dynamic>.from(m))
+              .toList(growable: false);
+          final nextToken = res['continuation']?.toString();
+          return (
+            items: items,
+            continuation:
+                (nextToken != null && nextToken.isNotEmpty) ? nextToken : null,
+          );
+        }
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('[InnerTube] Native getArtistSectionPage error: $e');
+        }
+      }
+    }
+
+    // HTTP fallback
+    if ((continuation == null || continuation.isEmpty) &&
+        (browseId == null || browseId.isEmpty)) {
+      return (items: const <Map<String, dynamic>>[], continuation: null);
+    }
+    try {
+      final body = <String, dynamic>{};
+      if (continuation != null && continuation.isNotEmpty) {
+        body['continuation'] = continuation;
+      } else {
+        body['browseId'] = browseId;
+        if (params != null && params.isNotEmpty) body['params'] = params;
+      }
+      final res = await post('browse', body, ttl: _tArtistPage);
+      final out = <Map<String, dynamic>>[];
+      String? nextCont;
+
+      void collectList(List raw) {
+        for (final it in raw) {
+          if (it is! Map) continue;
+          if (it['musicResponsiveListItemRenderer'] != null) {
+            final t = _parseResponsiveListItem(
+              it['musicResponsiveListItemRenderer'],
+            );
+            if (t != null) {
+              out.add({
+                'type': 'song',
+                'track': t,
+                'id': t.id.replaceFirst('yt-', ''),
+                'title': t.title,
+                'thumbnail': t.coverUrl,
+              });
+            }
+          } else if (it['musicTwoRowItemRenderer'] != null) {
+            final c = _twoRowCard(it);
+            if (c != null) {
+              out.add({
+                'type': c['videoId'] != null ? 'video' : 'card',
+                'id': c['videoId'] ?? c['browseId'] ?? c['id'],
+                'browseId': c['browseId'],
+                'title': c['title'],
+                'subtitle': c['subtitle'],
+                'year': c['subtitle'],
+                'thumbnail': c['coverUrl'],
+              });
+            }
+          } else if (it['continuationItemRenderer'] != null) {
+            nextCont ??=
+                it['continuationItemRenderer']?['continuationEndpoint']?['continuationCommand']?['token']
+                    ?.toString();
+          }
+        }
+      }
+
+      final contContents = res['continuationContents'];
+      if (contContents is Map) {
+        final grid = contContents['gridContinuation'];
+        final shelf = contContents['musicPlaylistShelfContinuation'];
+        if (grid is Map) {
+          collectList(grid['items'] as List? ?? const []);
+          nextCont ??=
+              grid['continuations']?[0]?['nextContinuationData']?['continuation']
+                  ?.toString();
+        } else if (shelf is Map) {
+          collectList(shelf['contents'] as List? ?? const []);
+          nextCont ??=
+              shelf['continuations']?[0]?['nextContinuationData']?['continuation']
+                  ?.toString();
+        }
+      } else {
+        final sections =
+            res['contents']?['singleColumnBrowseResultsRenderer']?['tabs']?[0]?['tabRenderer']?['content']?['sectionListRenderer']?['contents'] ??
+            res['contents']?['sectionListRenderer']?['contents'];
+        if (sections is List) {
+          for (final sec in sections) {
+            if (sec is! Map) continue;
+            final grid = sec['gridRenderer'];
+            final shelf =
+                sec['musicShelfRenderer'] ??
+                sec['musicPlaylistShelfRenderer'] ??
+                sec['musicCarouselShelfRenderer'];
+            if (grid is Map) {
+              collectList(grid['items'] as List? ?? const []);
+              nextCont ??=
+                  grid['continuations']?[0]?['nextContinuationData']?['continuation']
+                      ?.toString();
+            } else if (shelf is Map) {
+              collectList(shelf['contents'] as List? ?? const []);
+              nextCont ??=
+                  shelf['continuations']?[0]?['nextContinuationData']?['continuation']
+                      ?.toString();
+            }
+          }
+        }
+      }
+      return (
+        items: out,
+        continuation:
+            (nextCont != null && nextCont!.isNotEmpty) ? nextCont : null,
+      );
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[InnerTube] getArtistSectionPage HTTP error: $e');
+      }
+      return (items: const <Map<String, dynamic>>[], continuation: null);
     }
   }
 
@@ -5534,7 +5790,7 @@ class InnerTubeService {
             })
             .timeout(const Duration(seconds: 8), onTimeout: () => null);
         if (res != null && res.isNotEmpty) {
-          return _buildCleanVideoDetails(
+          return await _buildCleanVideoDetails(
             cleanId: cleanId,
             title: (res['title'] ?? '').toString(),
             author: (res['author'] ?? '').toString(),
@@ -5601,7 +5857,7 @@ class InnerTubeService {
           panel = await _fetchMusicPanelFromWebNext(cleanId);
         }
 
-        return _buildCleanVideoDetails(
+        return await _buildCleanVideoDetails(
           cleanId: cleanId,
           title: title,
           author: author,

@@ -1,50 +1,63 @@
 part of '../lyrics_sheet.dart';
 
-class _Depth {
-  const _Depth(this.o, this.b, this.s);
-  final double o, b, s;
+// Keep rows hit-testable during a follow. The stock driven activity blocks
+// taps for the whole glide, including the slow final part of the motion.
+class _LyricGlide extends DrivenScrollActivity {
+  _LyricGlide(super.delegate, {
+    required super.from, required super.to, required super.duration,
+    required super.curve, required super.vsync,
+  });
 
   @override
-  bool operator ==(Object other) =>
-      other is _Depth && other.o == o && other.b == b && other.s == s;
-  @override
-  int get hashCode => Object.hash(o, b, s);
+  bool get shouldIgnorePointer => false;
 }
 
-// Upcoming lyrics become progressively softer.
-// Values multiply the paragraph's base opacity.
-const _after = [
-  _Depth(.94, 0, 1),
-  _Depth(.74, 0, 1),
-  _Depth(.55, 0, 1),
-  _Depth(.39, 0, 1),
-  _Depth(.27, 0, 1),
-  _Depth(.17, 0, 1),
-];
+class _LyricScrollController extends ScrollController {
+  @override
+  ScrollPosition createScrollPosition(ScrollPhysics physics,
+      ScrollContext context, ScrollPosition? oldPosition) =>
+      _LyricPosition(physics: physics, context: context, oldPosition: oldPosition);
+}
 
-// Completed lyrics retain white glyphs but fade
-// as they move towards and beyond the header.
-const _before = [
-  _Depth(.68, 0, 1),
-  _Depth(.36, 0, 1),
-  _Depth(.17, 0, 1),
-  _Depth(.08, 0, 1),
-];
+class _LyricPosition extends ScrollPositionWithSingleContext {
+  _LyricPosition({required super.physics, required super.context, super.oldPosition});
 
-_Depth _depthFor(
-  int dist,
-  bool current,
-  bool manual,
-  bool unsynced,
-  bool reduce,
-) {
-  if (current || unsynced) return const _Depth(1, 0, 1);
-  if (manual) return const _Depth(1, 0, 1);
-  if (dist == 0) return const _Depth(1, 0, 1);
-  final d = dist > 0
-      ? _after[math.min(dist, _after.length) - 1]
-      : _before[math.min(-dist, _before.length) - 1];
-  return reduce ? _Depth(d.o, 0, 1) : d;
+  @override
+  Future<void> animateTo(double to, {required Duration duration, required Curve curve}) {
+    if (curve is! _TravelCurve || (pixels - to).abs() < physics.toleranceFor(this).distance) {
+      return super.animateTo(to, duration: duration, curve: curve);
+    }
+    final glide = _LyricGlide(this, from: pixels, to: to,
+        duration: duration, curve: curve, vsync: context.vsync);
+    beginActivity(glide);
+    return glide.done;
+  }
+
+  @override
+  ScrollHoldController hold(VoidCallback holdCancelCallback) {
+    // A pointer down alone must not discard the current velocity and row
+    // offsets. A winning drag still replaces the glide through super.drag.
+    if (activity is _LyricGlide) return _LyricTouch(holdCancelCallback);
+    return super.hold(holdCancelCallback);
+  }
+}
+
+class _LyricTouch implements ScrollHoldController {
+  const _LyricTouch(this.onRelease);
+  final VoidCallback onRelease;
+
+  @override
+  void cancel() => onRelease();
+}
+
+// Row opacity multiplies the painter ink. Inactive rows stay legible at
+// the focus position and gradually recede, independently of controls.
+const _upcomingDepth = [1.0, .96, .82, .69, .57, .49, .43, .38];
+const _completedDepth = [1.0, .86, .66, .52, .42];
+
+double _rowDepth(int distance, bool past) {
+  final levels = past ? _completedDepth : _upcomingDepth;
+  return levels[math.min(distance.abs(), levels.length - 1)];
 }
 
 /// Damped curve used for UI reveal and existing dot transitions.
@@ -52,8 +65,9 @@ class _SpringCurve extends Curve {
   _SpringCurve({
     double stiffness = 170,
     double ratio = 0.82,
-    this._settle = 0.85,
-  }) : _sim = SpringSimulation(
+    double settle = 0.85,
+  }) : _settle = settle,
+       _sim = SpringSimulation(
          SpringDescription.withDampingRatio(
            mass: 1,
            stiffness: stiffness,
@@ -69,46 +83,77 @@ class _SpringCurve extends Curve {
   double transformInternal(double t) => t >= 1 ? 1 : _sim.x(t * _settle);
 }
 
-/// Monotone cubic Hermite scroll curve matched to the measured upward lyric
-/// travel (fast middle around 41% at ~180 ms, 82% at ~330 ms, quiet landing).
+/// A time-parametric cubic. Solve X for each frame so the steeper travel
+/// near the first third and the long deceleration are independent of refresh rate.
+/// Control points were fitted to several moving lyric blocks in the recordings.
 class _TravelCurve extends Curve {
-  const _TravelCurve();
+  const _TravelCurve([this.initialSlope = 0.0]);
+  final double initialSlope;
+  static const double _x1 = .459;
+  static const double _x2 = .020;
+  static const double _y2 = 1.0;
+  double get _y1 => initialSlope * _x1;
 
-  static const _times = [0.0, .08, .16, .22, .28, .35, .44, .60, .78, 1.0];
-  static const _values = [0.0, .025, .15, .39, .62, .76, .85, .94, .983, 1.0];
+  static double _axis(double t, double a, double b) {
+    final u = 1.0 - t;
+    return 3 * u * u * t * a + 3 * u * t * t * b + t * t * t;
+  }
 
-  static double _slope(int i) {
-    if (i == 0 || i == _times.length - 1) return 0.0;
-    final left = (_values[i] - _values[i - 1]) / (_times[i] - _times[i - 1]);
-    final right = (_values[i + 1] - _values[i]) / (_times[i + 1] - _times[i]);
-    if (left + right == 0) return 0.0;
-    return 2.0 * left * right / (left + right);
+  static double _rate(double t, double a, double b) {
+    final u = 1.0 - t;
+    return 3 * (u * u * a + 2 * u * t * (b - a) + t * t * (1 - b));
+  }
+
+  static double _solve(double value, double a, double b) {
+    if (value <= 0) return 0;
+    if (value >= 1) return 1;
+    double lo = 0, hi = 1;
+    var u = value;
+    for (var i = 0; i < 12; i++) {
+      final error = _axis(u, a, b) - value;
+      if (error.abs() < .0000001) break;
+      if (error > 0) {
+        hi = u;
+      } else {
+        lo = u;
+      }
+      final derivative = _rate(u, a, b);
+      final next = derivative > 1e-7 ? u - error / derivative : lo;
+      u = next > lo && next < hi ? next : (lo + hi) * .5;
+    }
+    return u;
   }
 
   @override
-  double transformInternal(double t) {
-    final p = t.clamp(0.0, 1.0).toDouble();
-    var i = 0;
-    while (i < _times.length - 2 && p > _times[i + 1]) {
-      i++;
-    }
-    final span = _times[i + 1] - _times[i];
-    final u = (p - _times[i]) / span;
-    final u2 = u * u;
-    final u3 = u2 * u;
-    return (2 * u3 - 3 * u2 + 1) * _values[i] +
-        (u3 - 2 * u2 + u) * span * _slope(i) +
-        (3 * u2 - 2 * u3) * _values[i + 1] +
-        (u3 - u2) * span * _slope(i + 1);
+  double transformInternal(double t) =>
+      _axis(_solve(t, _x1, _x2), _y1, _y2);
+
+  double timeAt(double progress) =>
+      _axis(_solve(progress, _y1, _y2), _x1, _x2);
+
+  double slopeAt(double t) {
+    final u = _solve(t, _x1, _x2);
+    return _rate(u, _y1, _y2) / _rate(u, _x1, _x2);
+  }
+
+  // Phase delays belong to lyric groups. Wrapped rows and backing vocals
+  // move as a single object. Blend the remaining delay out on the slow tail.
+  double phase(double time, int rank, double durationMs) {
+    if (rank <= 0 || time >= 1) return time;
+    const delays = [0.0, 32.0, 54.0, 72.0, 88.0, 101.0, 111.0, 119.0, 125.0];
+    final delay = delays[math.min(rank, delays.length - 1)] / durationMs;
+    final release = 1.0 - _smoothUnit((time - .76) / .24);
+    return _unitClamp(time - delay * release);
   }
 }
 
-const Curve _glideTravel = _TravelCurve();
-final Curve _nativeLyricSpring = _SpringCurve(stiffness: 175, ratio: 1.0, settle: 0.78);
-
 @visibleForTesting
-double lyricsScrollTravelCurveAt(double t) =>
-    _glideTravel.transform(t.clamp(0.0, 1.0).toDouble());
+double lyricsScrollTravelCurveAt(double t, {double initialSlope = 0.0,
+    int rank = 0, double durationMs = 772.0}) {
+  final curve = _TravelCurve(initialSlope.clamp(0.0, 2.1).toDouble());
+  return curve.transform(curve.phase(_unitClamp(t), rank, durationMs));
+}
+
 final Curve _revealSpring = _SpringCurve(
   stiffness: 150,
   ratio: 0.74,
@@ -122,13 +167,6 @@ final Curve _openSpring = _SpringCurve(
   stiffness: 210,
   ratio: 0.78,
   settle: 0.6,
-);
-
-/// Backing vocals / dots closing: critically damped, no bounce.
-final Curve _closeSpring = _SpringCurve(
-  stiffness: 170,
-  ratio: 1.0,
-  settle: 0.55,
 );
 
 double _dotBackOut(double x, [double overshoot = 1.25]) {

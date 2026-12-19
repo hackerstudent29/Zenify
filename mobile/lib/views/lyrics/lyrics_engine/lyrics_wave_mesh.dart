@@ -21,6 +21,9 @@ class _WaveTexture {
                 filterQuality: FilterQuality.medium,
               );
 
+  // Texture coordinates are static. Reuse the arrays across every frame
+  // of the note, including its release. Only offsets and alpha change.
+  late final _WordStrip strip = _WordStrip(rect, ink);
   final Rect rect;
   final ui.Image ink;
   final ui.Image? halo;
@@ -34,6 +37,54 @@ class _WaveTexture {
     halo?.dispose();
   }
 }
+
+class _WordStrip {
+  _WordStrip(Rect bounds, ui.Image image)
+      : count = (bounds.width / 1.65).ceil().clamp(24, 144).toInt() {
+    positions = Float32List((count + 1) * 4);
+    uv = Float32List(positions.length);
+    ink = Int32List((count + 1) * 2);
+    glow = Int32List(ink.length);
+    for (var i = 0; i <= count; i++) {
+      final u = i / count;
+      final j = i * 4;
+      positions[j] = positions[j + 2] = bounds.left + bounds.width * u;
+      uv[j] = uv[j + 2] = u * image.width;
+      uv[j + 3] = image.height.toDouble();
+    }
+  }
+
+  final int count;
+  late final Float32List positions, uv;
+  late final Int32List ink, glow;
+  final Paint paint = Paint()..filterQuality = FilterQuality.medium;
+
+  void draw(Canvas canvas, ui.ImageShader shader, Int32List colors) {
+    final vertices = ui.Vertices.raw(
+      ui.VertexMode.triangleStrip, positions,
+      textureCoordinates: uv, colors: colors,
+    );
+    try {
+      canvas.drawVertices(vertices, BlendMode.modulate, paint..shader = shader);
+    } finally {
+      vertices.dispose();
+    }
+  }
+}
+
+// A nearly linear change in ink brightness, independent of word length
+// once the ramp is about one character wide. Short syllables still finish.
+double _fillFeather(double width) => (width * .65).clamp(6.0, 24.0).toDouble();
+
+// Sustained notes light the sung side of the edge. The peak trails the
+// sweep so the first muted glyph never lights up before its ink arrives.
+const double _haloSigma = 3.6;
+double _lightGain(double progress, double strength) =>
+    (.53 + .30 * strength) *
+    _smoothUnit(progress / .24) *
+    (1 - _smoothUnit((progress - .80) / .20));
+
+double _lightTrail(double width) => (width * .68).clamp(24.0, 52.0).toDouble();
 
 class _WaveCache extends ChangeNotifier {
   final Map<_PhraseWord, _WaveTexture> textures = {};
@@ -63,7 +114,7 @@ class _WaveCache extends ChangeNotifier {
       final r = word.boxes.first.toRect();
       if (r.isEmpty) continue;
       // Transparent padding accommodates the blurred halo and edge sampling.
-      final rect = r.inflate(7.0);
+      final rect = r.inflate(16.0);
       final w = (rect.width * dpr).ceil();
       final h = (rect.height * dpr).ceil();
       if (w <= 0 || h <= 0 || w > 2048 || h > 512) continue;
@@ -78,7 +129,7 @@ class _WaveCache extends ChangeNotifier {
         c.scale(w / rect.width, h / rect.height);
         c.translate(-rect.left, -rect.top);
         c.clipRect(
-          Rect.fromLTRB(r.left - 1.5, rect.top, r.right + 1.5, rect.bottom),
+          Rect.fromLTRB(r.left - 1.5, r.top - 3, r.right + 1.5, r.bottom + 3),
         );
         painter.paint(c, Offset.zero);
         final picture = recorder.endRecording();
@@ -95,8 +146,8 @@ class _WaveCache extends ChangeNotifier {
           Offset.zero,
           Paint()
             ..imageFilter = ImageFilter.blur(
-              sigmaX: 1.8 * dpr,
-              sigmaY: 1.8 * dpr,
+              sigmaX: _haloSigma * dpr,
+              sigmaY: _haloSigma * dpr,
             ),
         );
         final picture2 = recorder2.endRecording();
@@ -155,79 +206,49 @@ void _drawWaveMesh(
   final bounds = texture.rect;
   final rtl = box.direction == TextDirection.rtl;
   final p = _unitClamp(progress);
-  final longNote = _smoothUnit((span - 1.5) / 2.5);
-  final attack = _smoothUnit(age / math.min(.20, span * .32));
-  final release = 1.0 - _smoothUnit((age - span) / releaseSeconds);
-  final gain = word.accent * (1.0 - .32 * longNote);
-  final feather = (r.width * .28).clamp(5.0, 28.0).toDouble();
-  final front = -feather / 2 + p * (r.width + feather);
-  final glowEnvelope =
-      _smoothUnit(p / .10) * (1.0 - _smoothUnit((p - .84) / .16));
-  final glowStrength = .085 * gain * glowEnvelope;
-  final strips = (bounds.width / 2.8).ceil().clamp(18, 48).toInt();
-  final positions = <Offset>[];
-  final uv = <Offset>[];
-  final inkColors = <Color>[];
-  final glowColors = <Color>[];
-  final indices = <int>[];
-  for (var i = 0; i <= strips; i++) {
-    final q = i / strips;
-    final x = bounds.left + bounds.width * q;
-    final ux = _unitClamp((x - r.left) / r.width);
-    final u = rtl ? 1.0 - ux : ux;
-    final readingX = u * r.width;
-    // Retained, monotonic elevation. It reaches the normal completed baseline
-    // at p=1 and never falls back to zero at the end of the word.
-    final rise = attack * _smoothUnit((p - u + .45) / .45);
-    final lift = -retainedLift * rise;
-    final d = (u - p) / (.31 + .07 * longNote);
-    final crest = math.exp(-.5 * d * d);
-    // Only the elastic stretch is temporary; it releases to scale=1.
-    final scaleY = 1.0 + .070 * gain * attack * release * crest;
-    final dist = readingX - front;
-    final lit = 1.0 - _smoothUnit((dist + feather / 2) / feather);
-    final alpha = .20 + .80 * lit;
-    final gd = (dist + feather * .18) / (feather * .62);
-    final glow = glowStrength * math.exp(-.5 * gd * gd);
-    final inkColor = Colors.white.withValues(alpha: _unitClamp(alpha));
-    final glowColor = Colors.white.withValues(alpha: _unitClamp(glow));
-    for (final y in [bounds.top, bounds.bottom]) {
-      positions.add(Offset(x, r.bottom + (y - r.bottom) * scaleY + lift));
-      uv.add(
-        Offset(
-          q * texture.ink.width,
-          y == bounds.top ? 0.0 : texture.ink.height.toDouble(),
-        ),
-      );
-      inkColors.add(inkColor);
-      glowColors.add(glowColor);
-    }
-    if (i < strips) {
-      final a = i * 2;
-      indices.addAll([a, a + 1, a + 2, a + 1, a + 3, a + 2]);
-    }
-  }
-  void draw(ui.ImageShader shader, List<Color> colors) {
-    final vertices = ui.Vertices(
-      ui.VertexMode.triangles,
-      positions,
-      textureCoordinates: uv,
-      colors: colors,
-      indices: indices,
-    );
-    canvas.drawVertices(
-      vertices,
-      BlendMode.modulate,
-      Paint()
-        ..shader = shader
-        ..color = Colors.white
-        ..filterQuality = FilterQuality.medium,
-    );
-  }
+  final strip = texture.strip;
+  final feather = _fillFeather(r.width);
+  final trail = _lightTrail(r.width);
+  final front = p * (r.width + feather) - feather / 2;
+  final attack = _smoothUnit(age / math.min(.18, span * .25));
+  // Finish returning to the retained baseline before a lead can dim.
+  final releaseWindow = math.min(releaseSeconds, span * .19 + .14);
+  final release = 1 - _smoothUnit((age - span - .14 + releaseWindow) / releaseWindow);
+  final strength = _unitClamp(word.accent);
+  final glowGain = _lightGain(p, strength);
+  final liftGain = strength * attack * release;
+  final width = math.max(1.0, r.width);
+  final crestWidth = (width * .28).clamp(14.0, 42.0).toDouble();
 
-  // Both draws use exactly the same geometry, so the halo cannot detach.
-  if (texture.haloShader != null && glowStrength > .002) {
-    draw(texture.haloShader!, glowColors);
+  for (var i = 0; i <= strip.count; i++) {
+    final j = i * 4;
+    final x = strip.positions[j];
+    final reading = rtl ? r.right - x : x - r.left;
+    final dist = reading - front;
+    final u = _unitClamp(reading / width);
+    final rise = attack * _smoothUnit((p - u + .38) / .38);
+    final z = (reading - p * width) / crestWidth;
+    final crest = math.exp(-.5 * z * z) * liftGain;
+    final lift = -retainedLift * rise - 1.15 * crest;
+    final scale = 1.0 + .043 * crest;
+    strip.positions[j + 1] = r.bottom + (bounds.top - r.bottom) * scale + lift;
+    strip.positions[j + 3] = r.bottom + (bounds.bottom - r.bottom) * scale + lift;
+
+    // Only the in-glyph coordinate is clamped. The bloom must fade into
+    // transparent texture padding instead of forming a hard vertical edge.
+    final inkDist = u * width - front;
+    final fill = _unitClamp(.5 - inkDist / feather);
+    final behind = -dist - feather * .5;
+    final light = glowGain * (behind >= 0
+        ? 1 - _smoothUnit(behind / trail)
+        : _smoothUnit(1 + behind / (feather * .75)));
+    final alpha = _kReadyAlpha + (1.0 - _kReadyAlpha) * fill;
+    final k = i * 2;
+    strip.ink[k] = strip.ink[k + 1] = ((255 * alpha).round() << 24) | 0x00ffffff;
+    strip.glow[k] = strip.glow[k + 1] = ((255 * light).round() << 24) | 0x00ffffff;
   }
-  draw(texture.inkShader, inkColors);
+  if (texture.haloShader != null && glowGain > .002) {
+    strip.draw(canvas, texture.haloShader!, strip.glow);
+  }
+  strip.draw(canvas, texture.inkShader, strip.ink);
 }

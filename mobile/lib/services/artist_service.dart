@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/track.dart';
 import '../utils/media_normalizer.dart';
+import 'album_resolver.dart';
 import 'innertube_service.dart';
 import 'user_preferences_service.dart';
 
@@ -81,6 +82,7 @@ class ArtistProfile {
     this.appearsOn = const [],
     this.podcasts = const [],
     this.genre,
+    this.sectionEndpoints = const {},
   });
 
   final String name;
@@ -102,6 +104,7 @@ class ArtistProfile {
   final List<ArtistReleaseItem> appearsOn;
   final List<ArtistPlaylistItem> podcasts;
   final String? genre;
+  final Map<String, ({String browseId, String? params})> sectionEndpoints;
 
   ArtistProfile copyWith({
     String? name,
@@ -123,6 +126,7 @@ class ArtistProfile {
     List<ArtistReleaseItem>? appearsOn,
     List<ArtistPlaylistItem>? podcasts,
     String? genre,
+    Map<String, ({String browseId, String? params})>? sectionEndpoints,
   }) {
     return ArtistProfile(
       name: name ?? this.name,
@@ -144,6 +148,7 @@ class ArtistProfile {
       appearsOn: appearsOn ?? this.appearsOn,
       podcasts: podcasts ?? this.podcasts,
       genre: genre ?? this.genre,
+      sectionEndpoints: sectionEndpoints ?? this.sectionEndpoints,
     );
   }
 }
@@ -325,8 +330,13 @@ class ArtistService {
     });
   }
 
-  static void clearCache({bool keepAvatars = true}) {
+  static void trimProfiles() {
     _cache.clear();
+    _imageCache.clear();
+  }
+
+  static void clearCache({bool keepAvatars = true}) {
+    trimProfiles();
     _inFlight.clear();
     if (!keepAvatars) {
       _avatarCache.clear();
@@ -1036,7 +1046,7 @@ class ArtistService {
       final apple = await fetchAppleMusicHeroBanner(clean)
           .timeout(const Duration(milliseconds: 1800), onTimeout: () => null);
       if (apple != null && apple.isNotEmpty) {
-        _imageCache[clean.toLowerCase()] = apple;
+        _rememberArtwork(_imageCache, clean.toLowerCase(), apple);
         return apple;
       }
     } catch (_) {}
@@ -1045,23 +1055,26 @@ class ArtistService {
         ? profile!.imageUrl
         : profile?.coverUrl;
     if (url != null && url.isNotEmpty) {
-      _imageCache[clean.toLowerCase()] = url;
+      _rememberArtwork(_imageCache, clean.toLowerCase(), url);
       return url;
     }
     return null;
   }
 
   ArtistProfile? getCached(String artistName, {String? browseId}) {
+    ArtistProfile? lookup(String key) {
+      final entry = _cache.remove(key);
+      if (entry == null || !DateTime.now().isBefore(entry.expires)) return null;
+      _cache[key] = entry;
+      return entry.profile;
+    }
+
     if (browseId != null && browseId.isNotEmpty) {
-      final c = _cache[browseId.toLowerCase()];
-      if (c != null && DateTime.now().isBefore(c.expires)) return c.profile;
+      final profile = lookup(browseId.toLowerCase());
+      if (profile != null) return profile;
     }
     final clean = artistName.trim().toLowerCase();
-    if (clean.isNotEmpty) {
-      final c = _cache[clean];
-      if (c != null && DateTime.now().isBefore(c.expires)) return c.profile;
-    }
-    return null;
+    return clean.isEmpty ? null : lookup(clean);
   }
 
   Future<ArtistProfile?> getArtist(
@@ -1099,16 +1112,20 @@ class ArtistService {
     String? browseId,
   }) async {
     void storeCache(ArtistProfile profile, Duration ttl) {
-      final expires = DateTime.now().add(ttl);
-      _cache[cleanName.toLowerCase()] = (profile: profile, expires: expires);
-      if (browseId != null && browseId.isNotEmpty) {
-        _cache[browseId.toLowerCase()] = (profile: profile, expires: expires);
+      final now = DateTime.now();
+      _cache.removeWhere((_, entry) => !now.isBefore(entry.expires));
+      final entry = (profile: profile, expires: now.add(ttl));
+      for (final alias in {
+        cleanName.toLowerCase(),
+        if (browseId != null && browseId.isNotEmpty) browseId.toLowerCase(),
+        if (profile.name.isNotEmpty) profile.name.toLowerCase(),
+      }) {
+        _cache.remove(alias);
+        _cache[alias] = entry;
       }
-      if (profile.name.isNotEmpty) {
-        _cache[profile.name.toLowerCase()] = (
-          profile: profile,
-          expires: expires,
-        );
+      // Bound aliases, including alternate browse IDs. Avatars persist separately.
+      while (_cache.length > 96) {
+        _cache.remove(_cache.keys.first);
       }
     }
 
@@ -1147,6 +1164,7 @@ class ArtistService {
       final podcasts = <ArtistPlaylistItem>[];
       final related = <RelatedArtistItem>[];
       final musicVideos = <Track>[];
+      var sectionEndpoints = <String, ({String browseId, String? params})>{};
 
       String name = cleanName;
       String imageUrl = '';
@@ -1156,6 +1174,14 @@ class ArtistService {
       String? monthlyAudience;
 
       if (ytChannel != null) {
+        final rawEps = ytChannel['sectionEndpoints'];
+        if (rawEps is Map) {
+          sectionEndpoints = {
+            for (final e in rawEps.entries)
+              if (e.value is ({String browseId, String? params}))
+                e.key.toString(): e.value as ({String browseId, String? params}),
+          };
+        }
         name = (ytChannel['name'] as String?)?.isNotEmpty == true
             ? ytChannel['name']
             : cleanName;
@@ -1481,6 +1507,7 @@ class ArtistService {
           appearsOn: appearsOn,
           podcasts: podcasts,
           genre: appleDetails.genre ?? getCachedAppleGenre(name),
+          sectionEndpoints: sectionEndpoints,
         );
 
         storeCache(profile, const Duration(minutes: 15));
@@ -1490,5 +1517,141 @@ class ArtistService {
       if (kDebugMode) debugPrint('[ArtistService] Error loading artist: $e');
     }
     return null;
+  }
+
+  Future<({List<Track> items, String? continuation})> loadSectionSongs({
+    String? browseId,
+    String? params,
+    String? continuation,
+    required String artistName,
+    bool isVideo = false,
+  }) async {
+    final res = await InnerTubeService.instance.getArtistSectionPage(
+      browseId: browseId,
+      params: params,
+      continuation: continuation,
+    );
+    final tracks = <Track>[];
+    for (final it in res.items) {
+      if (it['track'] is Track) {
+        tracks.add(it['track'] as Track);
+        continue;
+      }
+      final id = it['id']?.toString() ?? '';
+      if (id.isEmpty) continue;
+      final rawTitle = (it['title'] ?? (isVideo ? 'Video' : 'Track')).toString();
+      final rawArtists = (it['artists'] as List?)
+          ?.map((a) => a is Map ? a['name'] : a)
+          .toList();
+      var artist = MediaNormalizer.formatArtists(rawArtists);
+      if (artist.isEmpty || artist.toLowerCase() == 'unknown artist') {
+        artist = isVideo
+            ? MediaNormalizer.extractArtistsFromVideoTitle(
+                rawTitle,
+                defaultArtist: artistName,
+              )
+            : artistName;
+      }
+      final albumMap = it['album'];
+      final albName = albumMap is Map
+          ? MediaNormalizer.cleanTitle(albumMap['name']?.toString())
+          : (isVideo ? 'Music Video' : 'Single');
+      final albId = albumMap is Map
+          ? AlbumResolver.sanitizeAlbumBrowseId(albumMap['id']?.toString())
+          : null;
+      tracks.add(
+        Track(
+          id: id.startsWith('yt-') ? id : 'yt-$id',
+          title: isVideo
+              ? MediaNormalizer.cleanVideoTitle(rawTitle, knownArtists: artist)
+              : MediaNormalizer.cleanTitle(rawTitle),
+          artist: artist.isNotEmpty ? artist : artistName,
+          album: albName.isNotEmpty
+              ? albName
+              : (isVideo ? 'Music Video' : 'Single'),
+          albumBrowseId: isVideo ? null : albId,
+          coverUrl: MediaNormalizer.upgradeArtworkUrl(
+            it['thumbnail']?.toString(),
+            videoId: id.replaceFirst('yt-', ''),
+          ),
+          durationSeconds:
+              (it['duration'] as num?)?.toInt() ?? (isVideo ? 240 : 210),
+          source: 'youtube',
+          isVideo: isVideo,
+          year: it['year']?.toString(),
+        ),
+      );
+    }
+    return (items: tracks, continuation: res.continuation);
+  }
+
+  Future<({List<ArtistReleaseItem> items, String? continuation})>
+  loadSectionReleases({
+    String? browseId,
+    String? params,
+    String? continuation,
+    String defaultType = 'Album',
+  }) async {
+    final res = await InnerTubeService.instance.getArtistSectionPage(
+      browseId: browseId,
+      params: params,
+      continuation: continuation,
+    );
+    final items = <ArtistReleaseItem>[];
+    for (final it in res.items) {
+      final rawTitle = MediaNormalizer.cleanTitle(it['title']?.toString());
+      final rawType = (it['albumType'] ?? '').toString().trim();
+      final isSingleFlag =
+          defaultType == 'Single' ||
+          it['isSingle'] == true ||
+          rawType.toLowerCase() == 'single' ||
+          rawTitle.toLowerCase().endsWith('- single');
+      items.add(
+        ArtistReleaseItem(
+          title: rawTitle.isNotEmpty ? rawTitle : defaultType,
+          year: (it['year'] ?? it['subtitle'] ?? '').toString(),
+          type: isSingleFlag
+              ? 'Single'
+              : (rawType.toLowerCase() == 'ep' ? 'EP' : defaultType),
+          coverUrl: MediaNormalizer.upgradeArtworkUrl(
+            it['thumbnail']?.toString(),
+          ),
+          browseId: (it['browseId'] ?? it['id'])?.toString(),
+        ),
+      );
+    }
+    return (items: items, continuation: res.continuation);
+  }
+
+  Future<({List<ArtistPlaylistItem> items, String? continuation})>
+  loadSectionPlaylists({
+    String? browseId,
+    String? params,
+    String? continuation,
+    String defaultSubtitle = 'Playlist',
+  }) async {
+    final res = await InnerTubeService.instance.getArtistSectionPage(
+      browseId: browseId,
+      params: params,
+      continuation: continuation,
+    );
+    final items = <ArtistPlaylistItem>[];
+    for (final it in res.items) {
+      final authorName = it['author'] is Map
+          ? it['author']['name']?.toString()
+          : null;
+      items.add(
+        ArtistPlaylistItem(
+          title: MediaNormalizer.cleanTitle(it['title']?.toString()),
+          coverUrl: MediaNormalizer.upgradeArtworkUrl(
+            it['thumbnail']?.toString(),
+          ),
+          subtitle:
+              it['subtitle']?.toString() ?? authorName ?? defaultSubtitle,
+          browseId: (it['browseId'] ?? it['id'])?.toString(),
+        ),
+      );
+    }
+    return (items: items, continuation: res.continuation);
   }
 }

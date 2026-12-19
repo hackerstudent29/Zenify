@@ -13,7 +13,6 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_sficon/flutter_sficon.dart';
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../design_system/widgets/album_playlist_cards.dart';
 import '../../design_system/widgets/favourite_songs_artwork.dart';
@@ -21,14 +20,12 @@ import '../../data/datasources/catalog_datasource.dart';
 import '../../design_system/tokens/app_typography.dart';
 import '../../design_system/widgets/apple_glass.dart';
 import '../../design_system/widgets/media_action_surface.dart';
-import '../../design_system/widgets/adaptive_menu_backdrop.dart';
 import '../../design_system/widgets/equalizer_bars.dart';
-import '../../design_system/widgets/media_navigation_sheet.dart';
 import '../../design_system/widgets/pressable_scale.dart';
+import '../../design_system/widgets/playlist_sheets.dart';
 import '../../design_system/widgets/zen_dropdown.dart';
 import '../../design_system/widgets/zen_search_field.dart';
 import '../../design_system/zen.dart';
-import '../../features/story_sharing/story_sharing.dart';
 import '../../models/playback_context.dart';
 import '../../models/track.dart';
 import '../../services/album_resolver.dart';
@@ -44,6 +41,7 @@ import '../details/album_screen.dart';
 import '../../services/artist_service.dart';
 import '../details/artist_screen.dart';
 import '../details/release_page_motion.dart';
+import '../insights/insights_screen.dart';
 import '../profile/profile_screen.dart';
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -127,7 +125,8 @@ enum _Cat {
   albums('Albums', Icons.album_rounded),
   artists('Artists', Icons.mic_external_on_rounded),
   playlists('Playlists', Icons.queue_music_rounded),
-  downloaded('Downloaded', CupertinoIcons.arrow_down_circle_fill);
+  downloaded('Downloaded', CupertinoIcons.arrow_down_circle_fill),
+  replay('Replay', CupertinoIcons.sparkles);
 
   const _Cat(this.label, this.icon);
   final String label;
@@ -297,19 +296,6 @@ void _openAlbum(BuildContext c, String title, String artist, String cover) {
   );
 }
 
-Future<String?> _promptName(
-  BuildContext c, {
-  required String title,
-  String initial = '',
-  required String confirm,
-}) => ZenDropdown.showInputSheet(
-  context: c,
-  title: title,
-  initialValue: initial,
-  hintText: 'Playlist Name',
-  confirmLabel: confirm,
-);
-
 Future<bool> _confirm(
   BuildContext c, {
   required String title,
@@ -361,7 +347,7 @@ class _PlaylistCreateButton extends StatelessWidget {
 }
 
 Future<UserPlaylist?> _createPlaylist(BuildContext c, {Track? first}) async {
-  final n = await _promptName(c, title: 'New Playlist', confirm: 'Create');
+  final n = await PlaylistSheets.showCreate(c);
   if (n == null || n.isEmpty || !c.mounted) return null;
   final store = LibraryStore.instance;
   final p = store.createPlaylist(n, first: first);
@@ -371,31 +357,49 @@ Future<UserPlaylist?> _createPlaylist(BuildContext c, {Track? first}) async {
 }
 
 Future<void> _importPlaylist(
-  BuildContext c, {
+  BuildContext context, {
   UserPlaylist? targetPlaylist,
 }) async {
   HapticFeedback.lightImpact();
-  final sample = await AdaptiveMenuBackdrop.capture();
-  if (!c.mounted) return;
+
+  final reduceMotion = MediaQuery.disableAnimationsOf(context);
+
   final imported = await DockVisibility.runModal<UserPlaylist?>(
     () => showModalBottomSheet<UserPlaylist>(
-      context: c,
+      context: context,
       useRootNavigator: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.55),
+      useSafeArea: true,
       isScrollControlled: true,
-      enableDrag: true,
-      builder: (ctx) => AdaptiveMenuBackdrop(sample: sample,
-          child: _ImportLinkBottomSheetContent(targetPlaylist: targetPlaylist)),
+      isDismissible: false,
+      enableDrag: false,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.27),
+      sheetAnimationStyle: AnimationStyle(
+        duration: reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 260),
+        reverseDuration: reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 200),
+      ),
+      builder: (_) => _ImportLinkBottomSheetContent(
+        targetPlaylist: targetPlaylist,
+      ),
     ),
   );
-  if (imported != null && c.mounted && targetPlaylist == null) {
-    _push(c, _PlaylistPage(imported));
+
+  if (imported != null &&
+      context.mounted &&
+      targetPlaylist == null) {
+    _push(context, _PlaylistPage(imported));
   }
 }
 
 class _ImportLinkBottomSheetContent extends StatefulWidget {
-  const _ImportLinkBottomSheetContent({this.targetPlaylist});
+  const _ImportLinkBottomSheetContent({
+    this.targetPlaylist,
+  });
+
   final UserPlaylist? targetPlaylist;
 
   @override
@@ -405,417 +409,1006 @@ class _ImportLinkBottomSheetContent extends StatefulWidget {
 
 class _ImportLinkBottomSheetContentState
     extends State<_ImportLinkBottomSheetContent> {
-  final TextEditingController _ctrl = TextEditingController();
+
+  final _linkController = TextEditingController();
+  final _nameController = TextEditingController();
+  final _linkFocus = FocusNode();
+
+  static const _accent = _rose;
+
+  bool _existing = false;
   bool _loading = false;
-  String? _statusText;
+
+  String? _selectedId;
   String? _error;
-  String? _clipboardCandidate;
-  String _targetMode = 'new';
-  String? _selectedExistingId;
+
+  UserPlaylist? _imported;
+  int _importedCount = 0;
+  int _requestGeneration = 0;
+  bool _autoFocused = false;
+
+  bool get _locked => widget.targetPlaylist != null;
 
   @override
   void initState() {
     super.initState();
-    if (widget.targetPlaylist != null) {
-      _targetMode = 'existing';
-      _selectedExistingId = widget.targetPlaylist!.id;
-    } else {
-      final playlists = LibraryStore.instance.playlists;
-      if (playlists.isNotEmpty) {
-        _selectedExistingId = playlists.first.id;
-      }
-    }
-    _checkClipboard();
+
+    final playlists = LibraryStore.instance.playlists;
+
+    _existing = _locked;
+
+    _selectedId = widget.targetPlaylist?.id ??
+        (playlists.isNotEmpty ? playlists.first.id : null);
+
+    _linkController.addListener(_refresh);
+    _nameController.addListener(_refresh);
   }
 
-  Future<void> _checkClipboard() async {
-    try {
-      final data = await Clipboard.getData(Clipboard.kTextPlain);
-      final text = data?.text?.trim() ?? '';
-      if (text.contains('youtube.com') ||
-          text.contains('youtu.be') ||
-          text.contains('spotify.com') ||
-          text.contains('jiosaavn.com') ||
-          text.contains('apple.com') ||
-          text.startsWith('PL') ||
-          text.startsWith('OLAK') ||
-          text.startsWith('MPREb_')) {
-        if (mounted) {
-          setState(() => _clipboardCandidate = text);
+  void _refresh() {
+    if (mounted && _error != null) {
+      setState(() => _error = null);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_autoFocused) return;
+    _autoFocused = true;
+    final anim = ModalRoute.of(context)?.animation;
+    if (anim == null || anim.status == AnimationStatus.completed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_loading && _imported == null) {
+          _linkFocus.requestFocus();
+        }
+      });
+    } else {
+      void onStatus(AnimationStatus status) {
+        if (status == AnimationStatus.completed) {
+          anim.removeStatusListener(onStatus);
+          if (mounted && !_loading && _imported == null) {
+            _linkFocus.requestFocus();
+          }
         }
       }
-    } catch (_) {}
+      anim.addStatusListener(onStatus);
+    }
   }
 
   @override
   void dispose() {
-    _ctrl.dispose();
+    _requestGeneration++;
+    _linkController.dispose();
+    _nameController.dispose();
+    _linkFocus.dispose();
     super.dispose();
   }
 
+  Duration _duration(BuildContext context, int milliseconds) {
+    return MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : Duration(milliseconds: milliseconds);
+  }
+
+  String? get _platform {
+    final text = _linkController.text.trim().toLowerCase();
+
+    if (text.contains('music.youtube.com')) {
+      return 'YouTube Music';
+    }
+
+    if (text.contains('youtube.com') ||
+        text.contains('youtu.be')) {
+      return 'YouTube';
+    }
+
+    if (text.contains('spotify.com') ||
+        text.startsWith('spotify:')) {
+      return 'Spotify';
+    }
+
+    if (text.contains('music.apple.com')) {
+      return 'Apple Music';
+    }
+
+    if (text.contains('jiosaavn.com')) {
+      return 'JioSaavn';
+    }
+
+    final raw = _linkController.text.trim();
+
+    if (RegExp(r'^(PL|VLPL|RD|VLRD|OLAK|MPREb_|LM|LL)')
+        .hasMatch(raw)) {
+      return 'YouTube Music';
+    }
+
+    return null;
+  }
+
+  bool get _canImport {
+    return !_loading &&
+        _linkController.text.trim().isNotEmpty &&
+        (!_existing || _selectedId != null);
+  }
+
+  Future<void> _paste() async {
+    try {
+      final data = await Clipboard.getData(
+        Clipboard.kTextPlain,
+      );
+
+      if (!mounted || _loading) return;
+
+      final text = data?.text?.trim() ?? '';
+
+      if (text.isEmpty) {
+        setState(() => _error = 'Clipboard is empty.');
+        return;
+      }
+
+      _linkController.text = text;
+      HapticFeedback.selectionClick();
+
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Unable to access clipboard.');
+      }
+    }
+  }
+
+  void _cancel() {
+    _requestGeneration++;
+
+    if (_loading) {
+      setState(() => _loading = false);
+      return;
+    }
+
+    Navigator.of(context, rootNavigator: true).pop(_imported);
+  }
+
   Future<void> _submit() async {
-    if (_loading) return;
-    if (_targetMode == 'existing' &&
-        (_selectedExistingId == null ||
-            LibraryStore.instance.playlistById(_selectedExistingId!) == null)) {
+    if (!_canImport) return;
+
+    final store = LibraryStore.instance;
+
+    if (_existing &&
+        store.playlistById(_selectedId!) == null) {
       setState(() {
         _error = 'Please select an available playlist.';
       });
       return;
     }
-    final text = _ctrl.text.trim();
-    if (text.isEmpty) {
-      setState(
-        () => _error =
-            'Please paste a valid YouTube, Spotify, Apple Music, or JioSaavn link.',
-      );
-      return;
-    }
+
+    FocusScope.of(context).unfocus();
+
+    final generation = ++_requestGeneration;
+    final link = _linkController.text.trim();
+    final customName = _nameController.text.trim();
+    final existing = _existing;
+    final targetId = _selectedId;
 
     setState(() {
       _loading = true;
-      _statusText = 'Fetching playlist & tracks…';
       _error = null;
     });
 
     try {
-      final result = await YouTubeLinkImporter.instance.resolve(text);
-      if (!mounted) return;
+      final result = await YouTubeLinkImporter.instance.resolve(link);
+
+      if (!mounted || generation != _requestGeneration) {
+        return;
+      }
 
       if (result == null || result.tracks.isEmpty) {
         setState(() {
           _loading = false;
-          _statusText = null;
           _error =
-              'Could not fetch tracks. Ensure the link is public or unlisted.';
+              'Could not fetch tracks. Check whether the playlist is public.';
         });
         return;
       }
 
-      final store = LibraryStore.instance;
-      UserPlaylist? targetP;
-      if (_targetMode == 'existing' && _selectedExistingId != null) {
-        store.addTracksToPlaylist(_selectedExistingId!, result.tracks);
-        targetP = store.playlistById(_selectedExistingId!);
+      UserPlaylist? playlist;
+
+      if (existing && targetId != null) {
+        if (store.playlistById(targetId) == null) {
+          setState(() {
+            _loading = false;
+            _error = 'The selected playlist is no longer available.';
+          });
+          return;
+        }
+
+        store.addTracksToPlaylist(targetId, result.tracks);
+        playlist = store.playlistById(targetId);
       } else {
-        targetP = store.importPlaylist(result.title, result.tracks);
+        playlist = store.importPlaylist(
+          customName.isEmpty ? result.title : customName,
+          result.tracks,
+        );
       }
 
       HapticFeedback.mediumImpact();
-      IslandNotifier.instance.show(
-        IslandNotification(
-          id: 'imported_${DateTime.now().millisecondsSinceEpoch}',
-          title: 'Imported ${result.tracks.length} Songs',
-          body: result.title,
-          leading: const Icon(
-            CupertinoIcons.checkmark_alt_circle_fill,
-            color: Color(0xFFE11D48),
-            size: 18,
+
+      setState(() {
+        _imported = playlist;
+        _importedCount = result.tracks.length;
+        _loading = false;
+      });
+
+    } catch (_) {
+      if (!mounted || generation != _requestGeneration) {
+        return;
+      }
+
+      setState(() {
+        _loading = false;
+        _error = 'Unable to import playlist. Please try again.';
+      });
+    }
+  }
+
+  TextStyle _text(
+    Color color,
+    double size, {
+    FontWeight weight = FontWeight.w400,
+  }) {
+    return TextStyle(
+      fontFamily: 'SF Pro',
+      color: color,
+      fontSize: size,
+      fontWeight: weight,
+      letterSpacing: -.2,
+    );
+  }
+
+  Widget _group(Color fg, List<Widget> children) {
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: fg.withValues(alpha: .065),
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(
+          color: fg.withValues(alpha: .08),
+          width: .7,
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: children,
+      ),
+    );
+  }
+
+  Widget _divider(Color fg) {
+    return Divider(
+      height: 1,
+      thickness: .6,
+      color: fg.withValues(alpha: .10),
+      indent: 13,
+    );
+  }
+
+  Widget _label(Color fg, String label) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 9, bottom: 7),
+      child: Text(
+        label,
+        style: _text(fg.withValues(alpha: .60), 12),
+      ),
+    );
+  }
+
+  Widget _press(
+    BuildContext context, {
+    required Widget child,
+    required VoidCallback? onTap,
+  }) {
+    if (onTap == null) return child;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: child,
+    );
+  }
+
+  Widget _choice(
+    BuildContext context,
+    Color fg, {
+    required String label,
+    required bool selected,
+    required VoidCallback? onTap,
+  }) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: _press(
+        context,
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 13,
+            vertical: 11,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: _text(
+                    selected ? _accent : fg,
+                    14,
+                    weight: selected
+                        ? FontWeight.w600
+                        : FontWeight.w400,
+                  ),
+                ),
+              ),
+
+              AnimatedContainer(
+                duration: _duration(context, 240),
+                curve: Curves.easeOutCubic,
+                width: 21,
+                height: 21,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: selected
+                      ? _accent
+                      : Colors.transparent,
+                  border: Border.all(
+                    color: selected
+                        ? _accent
+                        : fg.withValues(alpha: .25),
+                    width: 1.2,
+                  ),
+                ),
+                child: AnimatedScale(
+                  scale: selected ? 1 : 0,
+                  duration: _duration(context, 250),
+                  curve: Curves.easeOutBack,
+                  child: const Icon(
+                    CupertinoIcons.checkmark_alt,
+                    color: Colors.white,
+                    size: 13,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-      );
+      ),
+    );
+  }
 
-      Navigator.of(context, rootNavigator: true).pop(targetP);
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _statusText = null;
-          _error = 'Error resolving link: $e';
-        });
-      }
-    }
+  Widget _pill(
+    BuildContext context,
+    Color fg,
+    String label, {
+    required VoidCallback? onTap,
+    bool primary = false,
+  }) {
+    final enabled = onTap != null;
+
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      child: _press(
+        context,
+        onTap: onTap,
+        child: AnimatedOpacity(
+          opacity: enabled ? 1 : .38,
+          duration: _duration(context, 180),
+          child: Container(
+            height: 46,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: fg.withValues(
+                alpha: primary ? .10 : .075,
+              ),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              label,
+              style: _text(
+                primary ? _accent : fg,
+                15,
+                weight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _linkField(BuildContext context, Color fg) {
+    return _group(fg, [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(13, 4, 7, 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _linkController,
+                focusNode: _linkFocus,
+                keyboardType: TextInputType.text,
+                textInputAction: TextInputAction.done,
+                autocorrect: false,
+                cursorColor: _accent,
+                style: _text(fg, 14),
+                decoration: InputDecoration(
+                  hintText: 'Paste playlist URL',
+                  hintStyle: _text(
+                    fg.withValues(alpha: .43),
+                    14,
+                  ),
+                  border: InputBorder.none,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    vertical: 15,
+                  ),
+                ),
+                onSubmitted: (_) {
+                  if (_canImport) _submit();
+                },
+              ),
+            ),
+
+            const SizedBox(width: 8),
+
+            _press(
+              context,
+              onTap: _paste,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 13,
+                  vertical: 9,
+                ),
+                decoration: BoxDecoration(
+                  color: fg.withValues(alpha: .09),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  'Paste',
+                  style: _text(
+                    _accent,
+                    13,
+                    weight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ]);
+  }
+
+  Widget _platformStatus(
+    BuildContext context,
+    Color fg,
+  ) {
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: _linkController,
+      builder: (context, _, _) {
+        final platform = _platform;
+
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(9, 8, 9, 17),
+          child: AnimatedSwitcher(
+            duration: _duration(context, 180),
+            child: Row(
+              key: ValueKey(platform),
+              children: [
+                if (platform != null) ...[
+                  Container(
+                    width: 6,
+                height: 6,
+                decoration: const BoxDecoration(
+                  color: _accent,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 7),
+            ],
+
+            Expanded(
+              child: Text(
+                platform != null
+                    ? '$platform · Link detected'
+                    : 'YouTube, Spotify, Apple Music or JioSaavn',
+                style: _text(
+                  fg.withValues(alpha: .57),
+                  11.5,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+      },
+    );
+  }
+
+  Future<void> _choosePlaylist(BuildContext context) async {
+    final playlists = LibraryStore.instance.playlists;
+
+    if (playlists.isEmpty) return;
+
+    final selected = await ZenDropdown.showCompact<String>(
+      context: context,
+      anchor: ZenDropdown.anchorOf(context),
+      contentNames: true,
+      selected: _selectedId,
+      options: [
+        for (final p in playlists)
+          (value: p.id, label: p.name),
+      ],
+    );
+
+    if (!mounted || selected == null) return;
+
+    setState(() => _selectedId = selected);
+  }
+
+  Widget _destination(BuildContext context, Color fg) {
+    final playlists = LibraryStore.instance.playlists;
+
+    final selected = _selectedId == null
+        ? null
+        : LibraryStore.instance.playlistById(_selectedId!);
+
+    return _group(fg, [
+      if (!_locked) ...[
+        _choice(
+          context,
+          fg,
+          label: 'New playlist',
+          selected: !_existing,
+          onTap: () {
+            setState(() {
+              _existing = false;
+              _error = null;
+            });
+          },
+        ),
+
+        _divider(fg),
+
+        _choice(
+          context,
+          fg,
+          label: 'Existing playlist',
+          selected: _existing,
+          onTap: playlists.isEmpty
+              ? null
+              : () {
+                  setState(() {
+                    _existing = true;
+                    _selectedId ??= playlists.first.id;
+                    _error = null;
+                  });
+                },
+        ),
+
+        _divider(fg),
+      ],
+
+      AnimatedSize(
+        duration: _duration(context, 280),
+        curve: Curves.easeOutCubic,
+        child: AnimatedSwitcher(
+          duration: _duration(context, 200),
+          child: !_existing
+              ? Padding(
+                  key: const ValueKey('new'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 13,
+                  ),
+                  child: Row(
+                    children: [
+                      Text('Name', style: _text(fg, 14)),
+
+                      const SizedBox(width: 12),
+
+                      Expanded(
+                        child: TextField(
+                          controller: _nameController,
+                          textAlign: TextAlign.end,
+                          cursorColor: _accent,
+                          textCapitalization:
+                              TextCapitalization.words,
+                          style: _text(fg, 14),
+                          decoration: InputDecoration(
+                            hintText: 'Original playlist name',
+                            hintStyle: _text(
+                              fg.withValues(alpha: .45),
+                              13,
+                            ),
+                            border: InputBorder.none,
+                            isDense: true,
+                            contentPadding:
+                                const EdgeInsets.symmetric(
+                              vertical: 16,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : Builder(
+                  key: const ValueKey('existing'),
+                  builder: (anchorContext) => _press(
+                    anchorContext,
+                    onTap: _locked
+                        ? null
+                        : () => _choosePlaylist(anchorContext),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 13,
+                        vertical: 15,
+                      ),
+                      child: Row(
+                        children: [
+                          Text(
+                            'Playlist',
+                            style: _text(fg, 14),
+                          ),
+
+                          const SizedBox(width: 12),
+
+                          Expanded(
+                            child: Text(
+                              selected?.name ??
+                                  'Choose playlist',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.end,
+                              style: _text(
+                                fg.withValues(alpha: .75),
+                                14,
+                              ),
+                            ),
+                          ),
+
+                          if (!_locked) ...[
+                            const SizedBox(width: 8),
+                            Icon(
+                              CupertinoIcons.chevron_down,
+                              size: 12,
+                              color: fg.withValues(alpha: .55),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _progress(Color fg) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 25),
+      child: Column(
+        children: [
+          Text(
+            'Importing playlist…',
+            style: _text(
+              fg,
+              19,
+              weight: FontWeight.w600,
+            ),
+          ),
+
+          const SizedBox(height: 7),
+
+          Text(
+            'Fetching playlist and tracks',
+            style: _text(
+              fg.withValues(alpha: .60),
+              13,
+            ),
+          ),
+
+          const SizedBox(height: 22),
+
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: LinearProgressIndicator(
+              minHeight: 5,
+              backgroundColor: fg.withValues(alpha: .10),
+              valueColor: const AlwaysStoppedAnimation(_accent),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _success(Color fg) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 25),
+      child: Column(
+        children: [
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: .7, end: 1),
+            duration: _duration(context, 380),
+            curve: Curves.easeOutBack,
+            builder: (_, scale, child) => Transform.scale(
+              scale: scale,
+              child: child,
+            ),
+            child: const Icon(
+              CupertinoIcons.checkmark_circle_fill,
+              color: _accent,
+              size: 42,
+            ),
+          ),
+
+          const SizedBox(height: 14),
+
+          Text(
+            'Playlist imported',
+            style: _text(
+              fg,
+              20,
+              weight: FontWeight.w600,
+            ),
+          ),
+
+          const SizedBox(height: 6),
+
+          Text(
+            '${_imported?.name ?? 'Playlist'} · '
+            '$_importedCount tracks fetched',
+            textAlign: TextAlign.center,
+            style: _text(
+              fg.withValues(alpha: .65),
+              13,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final playlists = LibraryStore.instance.playlists;
-    final locked = widget.targetPlaylist != null;
-    final inset = MediaQuery.viewInsetsOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+        child: RepaintBoundary(
+          child: MediaActionSurface(
+            allowAdaptive: false,
+            radius: BorderRadius.circular(29),
+            maxHeight: MediaQuery.sizeOf(context).height * 0.90,
+            child: Builder(
+            builder: (surfaceContext) {
+              final fg = MediaActionSurface.foregroundOf(
+                surfaceContext,
+              );
 
-    return AnimatedPadding(
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOutCubic,
-      padding: EdgeInsets.only(bottom: inset),
-      child: MediaActionSurface(
-        child: Builder(
-          builder: (surfaceContext) {
-            final fg = MediaActionSurface.foregroundOf(surfaceContext);
-
-            String targetLabel = 'New Playlist';
-            if (_targetMode == 'existing') {
-              targetLabel = 'Choose Playlist';
-              for (final playlist in playlists) {
-                if (playlist.id == _selectedExistingId) {
-                  targetLabel = playlist.name;
-                  break;
-                }
-              }
-            }
-            if (locked) {
-              targetLabel = widget.targetPlaylist!.name;
-            }
-
-            return SafeArea(
-              top: false,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(17, 10, 17, 16),
+              return SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(
+                  14, 10, 14, 14,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+
                     Center(
                       child: Container(
                         width: 34,
                         height: 4,
                         decoration: BoxDecoration(
-                          color: fg.withValues(alpha: .25),
-                          borderRadius: BorderRadius.circular(2),
+                          color: fg.withValues(alpha: .28),
+                          borderRadius:
+                              BorderRadius.circular(4),
                         ),
                       ),
                     ),
+
                     const SizedBox(height: 12),
+
                     Row(
                       children: [
                         Expanded(
                           child: Text(
-                            locked ? 'Add from Link' : 'Import Playlist',
-                            style: TextStyle(
-                              fontFamily: 'SF Pro',
-                              fontSize: 18,
-                              fontWeight: FontWeight.w600,
-                              color: fg,
+                            _locked
+                                ? 'Add from Link'
+                                : 'Import Playlist',
+                            style: _text(
+                              fg,
+                              20,
+                              weight: FontWeight.w600,
                             ),
                           ),
                         ),
-                        IconButton(
-                          tooltip: 'Close',
-                          onPressed: () => Navigator.of(context).pop(),
-                          icon: Icon(Icons.close_rounded, size: 20, color: fg),
+
+                        _press(
+                          surfaceContext,
+                          onTap: () {
+                            _requestGeneration++;
+
+                            Navigator.of(
+                              context,
+                              rootNavigator: true,
+                            ).pop(_imported);
+                          },
+                          child: Container(
+                            height: 34,
+                            width: 34,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: fg.withValues(alpha: .08),
+                            ),
+                            child: Icon(
+                              CupertinoIcons.xmark,
+                              color: fg.withValues(alpha: .75),
+                              size: 14,
+                            ),
+                          ),
                         ),
                       ],
                     ),
-                    Text(
-                      'YouTube Music, Spotify, Apple Music or JioSaavn',
-                      style: TextStyle(
-                        fontFamily: 'SF Pro',
-                        fontSize: 12.5,
-                        color: fg.withValues(alpha: .6),
-                      ),
-                    ),
+
                     const SizedBox(height: 14),
-                    TextField(
-                      controller: _ctrl,
-                      autofocus: true,
-                      enabled: !_loading,
-                      keyboardType: TextInputType.url,
-                      textInputAction: TextInputAction.done,
-                      autocorrect: false,
-                      onSubmitted: (_) {
-                        if (!_loading) _submit();
-                      },
-                      style: TextStyle(
-                        fontFamily: 'SF Pro',
-                        fontSize: 15,
-                        color: fg,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'Paste playlist link',
-                        hintStyle: TextStyle(
-                          fontFamily: 'SF Pro',
-                          color: fg.withValues(alpha: .45),
-                        ),
-                        filled: true,
-                        fillColor: fg.withValues(alpha: .09),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(11),
-                          borderSide: BorderSide.none,
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 13,
-                          vertical: 13,
-                        ),
-                        suffixIcon: TextButton(
-                          onPressed: _loading
-                              ? null
-                              : () async {
-                                  final data = await Clipboard.getData(
-                                    Clipboard.kTextPlain,
-                                  );
-                                  if (!mounted || _loading) return;
-                                  final value =
-                                      data?.text?.trim() ??
-                                      _clipboardCandidate ??
-                                      '';
-                                  if (value.isNotEmpty) {
-                                    _ctrl.text = value;
-                                  }
-                                },
-                          child: Text(
-                            'Paste',
-                            style: TextStyle(
-                              fontFamily: 'SF Pro',
-                              color: fg,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
+
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: 1),
+                      duration: _duration(surfaceContext, 220),
+                      curve: Curves.easeOutCubic,
+                      builder: (_, t, child) => Opacity(
+                        opacity: t,
+                        child: Transform.translate(
+                          offset: Offset(0, (1 - t) * 8),
+                          child: child,
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    Builder(
-                      builder: (anchorContext) {
-                        return PressableScale(
-                          scale: .98,
-                          onTap: locked || _loading
-                              ? null
-                              : () async {
-                                  final selection =
-                                      await ZenDropdown.showCompact<String>(
-                                        context: anchorContext,
-                                        anchor: ZenDropdown.anchorOf(
-                                          anchorContext,
-                                        ),
-                                        selected: _targetMode == 'new'
-                                            ? 'new'
-                                            : 'existing:',
-                                        options: [
-                                          const (
-                                            value: 'new',
-                                            label: 'New Playlist',
-                                          ),
-                                          for (final p in playlists)
-                                            (value: 'existing:', label: p.name),
-                                        ],
-                                      );
-                                  if (!mounted || selection == null) return;
-                                  setState(() {
-                                    if (selection == 'new') {
-                                      _targetMode = 'new';
-                                    } else {
-                                      _targetMode = 'existing';
-                                      _selectedExistingId = selection.substring(
-                                        'existing:'.length,
-                                      );
-                                    }
-                                  });
-                                },
-                          child: SizedBox(
-                            height: 44,
-                            child: Row(
-                              children: [
-                                Text(
-                                  'Import into',
-                                  style: TextStyle(
-                                    fontFamily: 'SF Pro',
-                                    fontSize: 15,
-                                    color: fg,
-                                  ),
-                                ),
-                                const SizedBox(width: 15),
-                                Expanded(
-                                  child: Text(
-                                    targetLabel,
-                                    textAlign: TextAlign.end,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontFamily: 'SF Pro',
-                                      fontSize: 14,
-                                      color: fg.withValues(alpha: .7),
-                                    ),
-                                  ),
-                                ),
-                                if (!locked) ...[
-                                  const SizedBox(width: 7),
-                                  Icon(
-                                    CupertinoIcons.chevron_down,
-                                    size: 14,
-                                    color: fg,
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    Divider(
-                      height: 1,
-                      thickness: .5,
-                      color: fg.withValues(alpha: .12),
-                    ),
-                    if (_error != null) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        _error!,
-                        style: const TextStyle(
-                          fontFamily: 'SF Pro',
-                          color: Color(0xFFFF453A),
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 16),
-                    ValueListenableBuilder<TextEditingValue>(
-                      valueListenable: _ctrl,
-                      builder: (_, value, _) {
-                        final enabled =
-                            value.text.trim().isNotEmpty && !_loading;
-                        return PressableScale(
-                          scale: .96,
-                          onTap: enabled ? _submit : null,
-                          child: AnimatedOpacity(
-                            opacity: enabled || _loading ? 1 : .35,
-                            duration: const Duration(milliseconds: 150),
-                            child: Container(
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: fg,
-                                borderRadius: BorderRadius.circular(22),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          RepaintBoundary(
+                            child: AnimatedSize(
+                        duration: _duration(context, 280),
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment.topCenter,
+                        child: AnimatedSwitcher(
+                          duration: _duration(context, 200),
+                          transitionBuilder: (child, animation) {
+                            return FadeTransition(
+                              opacity: animation,
+                              child: SlideTransition(
+                                position: Tween<Offset>(
+                                  begin: const Offset(0, .03),
+                                  end: Offset.zero,
+                                ).animate(animation),
+                                child: child,
                               ),
-                              alignment: Alignment.center,
-                              child: _loading
-                                  ? CupertinoActivityIndicator(
-                                      color: fg.computeLuminance() > .5
-                                          ? Colors.black
-                                          : Colors.white,
+                            );
+                          },
+                          child: _imported != null
+                              ? KeyedSubtree(
+                                  key: const ValueKey('success'),
+                                  child: _success(fg),
+                                )
+                              : _loading
+                                  ? KeyedSubtree(
+                                      key: const ValueKey('loading'),
+                                      child: _progress(fg),
                                     )
-                                  : Text(
-                                      'Import',
-                                      style: TextStyle(
-                                        fontFamily: 'SF Pro',
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w600,
-                                        color: fg.computeLuminance() > .5
-                                            ? Colors.black
-                                            : Colors.white,
-                                      ),
+                                  : Column(
+                                      key: const ValueKey('form'),
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        _label(fg, 'Playlist link'),
+
+                                        _linkField(
+                                          surfaceContext,
+                                          fg,
+                                        ),
+
+                                        _platformStatus(
+                                          surfaceContext,
+                                          fg,
+                                        ),
+
+                                        _label(fg, 'Import to'),
+
+                                        _destination(
+                                          surfaceContext,
+                                          fg,
+                                        ),
+
+                                        if (_error != null)
+                                          Padding(
+                                            padding:
+                                                const EdgeInsets.only(
+                                              top: 12,
+                                              left: 8,
+                                            ),
+                                            child: Text(
+                                              _error!,
+                                              style: _text(
+                                                _accent,
+                                                12,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
                                     ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    if (_loading && _statusText != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 10),
-                        child: Text(
-                          _statusText!,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontFamily: 'SF Pro',
-                            fontSize: 12.5,
-                            color: fg.withValues(alpha: .65),
-                          ),
                         ),
                       ),
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    Row(
+                      children: [
+                        if (_imported == null) ...[
+                          Expanded(
+                            child: _pill(
+                              surfaceContext,
+                              fg,
+                              'Cancel',
+                              onTap: _cancel,
+                            ),
+                          ),
+
+                          const SizedBox(width: 9),
+                        ],
+
+                        Expanded(
+                          flex: 2,
+                          child: ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: _linkController,
+                            builder: (_, _, _) => _pill(
+                              surfaceContext,
+                              fg,
+                              _imported != null
+                                  ? 'Done'
+                                  : _loading
+                                      ? 'Importing…'
+                                      : 'Import',
+                              primary: true,
+                              onTap: _imported != null
+                                  ? () => Navigator.of(
+                                        context,
+                                        rootNavigator: true,
+                                      ).pop(_imported)
+                                  : _canImport
+                                      ? _submit
+                                      : null,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
+        ),
         ),
       ),
     );
@@ -866,7 +1459,7 @@ Future<void> _playlistMenu(
           final someDownloading = tracks.any((t) => dl.isDownloading(t.id));
           if (allDl) {
             return ZenDropdownItem(
-              title: 'Remove Playlist from Downloads',
+              title: 'Remove Downloads',
               subtitle: '${tracks.length} songs stored offline',
               icon: CupertinoIcons.arrow_down_circle_fill,
               isDestructive: true,
@@ -900,8 +1493,7 @@ Future<void> _playlistMenu(
           } else {
             return ZenDropdownItem(
               title: 'Download Playlist',
-              subtitle:
-                  '${tracks.length} songs · Under ~${(tracks.length * 3.8).toStringAsFixed(0)} MB',
+              subtitle: '~${(tracks.length * 3.8).toStringAsFixed(0)} MB',
               icon: CupertinoIcons.arrow_down_circle,
               iconColor: const Color(0xFFE11D48),
               onTap: () {
@@ -951,38 +1543,13 @@ Future<void> _playlistMenu(
         ),
       ],
       ZenDropdownItem(
-        title: 'Add to Story',
-        icon: CupertinoIcons.sparkles,
-        onTap: () {
-          final distinctCovers = tracks
-              .map((t) => t.coverUrl)
-              .where((u) => u.isNotEmpty)
-              .toSet()
-              .toList();
-          Navigator.of(c, rootNavigator: true).push(
-            CupertinoPageRoute(
-              builder: (_) => StoryPreviewScreen(
-                content: PlaylistStoryContent(
-                  playlistTitle: p.name,
-                  covers: distinctCovers,
-                  owner: 'Your Playlist',
-                  tracks: tracks,
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-      ZenDropdownItem(
         title: 'Rename',
         icon: CupertinoIcons.pencil,
         onTap: () async {
           if (!c.mounted) return;
-          final n = await _promptName(
+          final n = await PlaylistSheets.showRename(
             c,
-            title: 'Rename Playlist',
-            initial: p.name,
-            confirm: 'Save',
+            initialName: p.name,
           );
           if (n != null && n.isNotEmpty) store.renamePlaylist(p.id, n);
         },
@@ -1133,11 +1700,13 @@ class _LibraryPageShellState extends State<_LibraryPageShell> {
           final top = MediaQuery.paddingOf(context).top;
           final headerBottom = widget.root
               ? brandedRootHeaderExtent(context)
-              : math.max(54.0, top + 4.0) + rootPageUnit(context, 32) + 6;
+              : math.max(top + 4, releaseUnit(context, 51)) +
+                  releaseUnit(context, 32) +
+                  6;
           return Stack(
             children: [
               Positioned.fill(
-                top: headerBottom,
+                top: widget.headerActions != null ? 0 : headerBottom,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -1174,20 +1743,26 @@ class _LibraryPageShellState extends State<_LibraryPageShell> {
                   brandedRoot: widget.root,
                   topPadding: widget.root
                       ? brandedRootHeaderTop(context)
-                      : null,
+                      : math.max(top + 4, releaseUnit(context, 51)),
                   horizontalMargin: widget.root
                       ? rootPageUnit(context, 17)
-                      : 16,
+                      : releaseUnit(context, 8.5),
                   scrollController: _sc,
                   revealOffset: widget.revealOffset,
                   onBack: () => Navigator.maybePop(context),
                   showProfile: false,
                   onProfileTap: widget.onOpenProfile,
                   trailing: widget.headerActions?.call(_sc) ?? widget.trailing,
-                  trailingWidth: widget.headerActions == null ? null : 79,
-                  height: rootPageUnit(context, 32),
+                  trailingWidth: widget.headerActions == null
+                      ? (widget.trailing != null ? 72.0 : null)
+                      : releaseUnit(context, 32),
+                  height: widget.root
+                      ? rootPageUnit(context, 32)
+                      : releaseUnit(context, 32),
                   backIcon: Icons.arrow_back_rounded,
-                  backIconSize: rootPageUnit(context, 17),
+                  backIconSize: widget.root
+                      ? rootPageUnit(context, 17)
+                      : releaseUnit(context, 17),
                 ),
               ),
             ],
@@ -1255,6 +1830,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
         _push(context, const _PlaylistsPage());
       case _Cat.downloaded:
         _push(context, const _DownloadedPage());
+      case _Cat.replay:
+        _push(context, const InsightsScreen());
     }
   }
 
@@ -1346,6 +1923,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           cover: _Avatar(
             ArtistService.instance.getCachedImage(art.name) ?? art.cover,
             160,
+            artistName: art.name,
           ),
           onTap: () => _openArtist(context, art.name),
         ),
@@ -1490,6 +2068,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       _Cat.albums,
                       _Cat.liked,
                       _Cat.downloaded,
+                      _Cat.replay,
                     ])
                       _CategoryRow(cat: c, onTap: () => _open(c)),
                   ],
@@ -1609,6 +2188,7 @@ class _CategoryRow extends StatelessWidget {
     _Cat.albums => SFIcons.sf_square_stack,
     _Cat.liked => SFIcons.sf_star,
     _Cat.downloaded => SFIcons.sf_arrow_down_circle,
+    _Cat.replay => SFIcons.sf_sparkles,
   };
 
   @override
@@ -1917,16 +2497,6 @@ class _PlaylistPageState extends State<_PlaylistPage> {
           gap: releaseUnit(ctx, 10),
           glyphSize: releaseUnit(ctx, 17),
           verticalMenu: true,
-          onShare: () {
-            SharePlus.instance.share(
-              ShareParams(
-                text: [
-                  p.name,
-                  for (final t in allTracks) '${t.title} — ${t.artist}',
-                ].join('\n'),
-              ),
-            );
-          },
           onMoreAt: (anchor) =>
               _playlistMenu(ctx, p, inDetail: true, anchor: anchor),
         ),
@@ -1935,7 +2505,12 @@ class _PlaylistPageState extends State<_PlaylistPage> {
             child: Padding(
               padding: EdgeInsets.fromLTRB(
                 releaseUnit(ctx, 17),
-                releaseUnit(ctx, 24),
+                math.max(
+                      MediaQuery.paddingOf(ctx).top + 4,
+                      releaseUnit(ctx, 51),
+                    ) +
+                    releaseUnit(ctx, 32) +
+                    releaseUnit(ctx, 14),
                 releaseUnit(ctx, 17),
                 releaseUnit(ctx, 14),
               ),
@@ -2568,7 +3143,11 @@ class _ArtistRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _ListRow(
-    leading: _Avatar(cover, 56),
+    leading: _Avatar(
+      ArtistService.instance.getCachedImage(name) ?? cover,
+      56,
+      artistName: name,
+    ),
     title: name,
     subtitle: sub,
     thumb: 56,
@@ -2815,7 +3394,7 @@ List<Widget> _songSlivers(
                         ),
                         const SizedBox(width: 2),
                         const Icon(
-                          Icons.unfold_more_rounded,
+                          CupertinoIcons.arrow_up_arrow_down,
                           size: 18,
                           color: _rose,
                         ),
@@ -3027,17 +3606,6 @@ class _LikedPageState extends State<_LikedPage> {
     _sc.dispose();
     _q.dispose();
     super.dispose();
-  }
-
-  void _share(List<Track> tracks, String title) {
-    SharePlus.instance.share(
-      ShareParams(
-        text: [
-          title,
-          for (final t in tracks) '${t.title} — ${t.artist}',
-        ].join('\n'),
-      ),
-    );
   }
 
   void _download(List<Track> tracks) {
@@ -3396,7 +3964,7 @@ class _LikedPageState extends State<_LikedPage> {
                   scrollBackdropTint: Colors.black,
                   showProfile: false,
                   onBack: () => Navigator.maybePop(ctx),
-                  trailingWidth: releaseUnit(ctx, 74),
+                  trailingWidth: releaseUnit(ctx, 32),
                   trailing: MediaHeaderActions(
                     scroll: _sc,
                     revealOffset: heroSpace - 44,
@@ -3404,7 +3972,6 @@ class _LikedPageState extends State<_LikedPage> {
                     gap: releaseUnit(ctx, 10),
                     glyphSize: releaseUnit(ctx, 17),
                     verticalMenu: true,
-                    onShare: () => _share(current, title),
                     onMore: () => ZenDropdown.show<void>(
                       context: ctx,
                       title: title,
@@ -3412,15 +3979,9 @@ class _LikedPageState extends State<_LikedPage> {
                       autoFloating: true,
                       subtitle: summary,
                       items: [
-                        if (current.isNotEmpty)
-                          ZenDropdownItem(
-                            title: 'Share',
-                            icon: CupertinoIcons.share,
-                            onTap: () => _share(current, title),
-                          ),
                         ZenDropdownItem(
                           title: 'Sort By',
-                          icon: Icons.unfold_more_rounded,
+                          icon: CupertinoIcons.arrow_up_arrow_down,
                           onTap: () => _sortSheet(
                             ctx,
                             _sort,
@@ -3622,7 +4183,7 @@ class _DownloadedPageState extends State<_DownloadedPage> {
         title: 'Downloaded',
         previous: 'Library',
         trailing: _CircleBtn(
-          Icons.more_vert_rounded,
+          CupertinoIcons.ellipsis_vertical,
           () => _showDownloadedOptions(ctx),
         ),
         slivers: [
@@ -3634,6 +4195,164 @@ class _DownloadedPageState extends State<_DownloadedPage> {
               videosCount: videoDl.length,
             ),
           ),
+          if (dl.activeDownloads.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Downloading',
+                              style: _t(13, w: FontWeight.w600, c: _sub),
+                            ),
+                          ),
+                          if (dl.activeDownloads.length > 1)
+                            PressableScale(
+                              scale: 0.94,
+                              onTap: () {
+                                HapticFeedback.mediumImpact();
+                                dl.cancelAllDownloads();
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _fill,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  'Stop All',
+                                  style: _t(12, w: FontWeight.w600, c: _rose),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    for (final item in dl.activeDownloads)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: SizedBox(
+                                    width: 44,
+                                    height: 44,
+                                    child: _Cover(item.track.coverUrl, radius: 6),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        item.track.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: _t(15, w: FontWeight.w500),
+                                      ),
+                                      Text(
+                                        '${item.track.artist} · ${(item.progress * 100).toInt()}%',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: _t(12.5, c: _sub),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                PressableScale(
+                                  scale: 0.92,
+                                  onTap: () {
+                                    HapticFeedback.mediumImpact();
+                                    dl.cancelDownload(item.track.id);
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: _fill,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(
+                                          CupertinoIcons.stop_fill,
+                                          size: 11,
+                                          color: _rose,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          'Stop',
+                                          style: _t(
+                                            12,
+                                            w: FontWeight.w600,
+                                            c: _rose,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 7),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(999),
+                              child: SizedBox(
+                                height: 4,
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    const ColoredBox(color: Color(0xFF18181B)),
+                                    TweenAnimationBuilder<double>(
+                                      tween: Tween(
+                                        end: item.progress.clamp(0.0, 1.0),
+                                      ),
+                                      duration: const Duration(milliseconds: 260),
+                                      curve: Curves.easeOutCubic,
+                                      builder: (_, val, _) => FractionallySizedBox(
+                                        alignment: Alignment.centerLeft,
+                                        widthFactor: val,
+                                        child: Container(
+                                          decoration: const BoxDecoration(
+                                            gradient: LinearGradient(
+                                              colors: [
+                                                Color(0xFF27272A),
+                                                _rose,
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
           if (!empty)
             ZenSearchSliver(
               controller: _q,
@@ -3708,7 +4427,7 @@ List<Widget> _downloadedSongSlivers(
                       ),
                       const SizedBox(width: 2),
                       const Icon(
-                        Icons.unfold_more_rounded,
+                        CupertinoIcons.arrow_up_arrow_down,
                         size: 18,
                         color: _rose,
                       ),
@@ -4127,24 +4846,15 @@ class _SongRow extends StatelessWidget {
                                         c: active ? _rose : Colors.white,
                                       ),
                                     ),
-                                    GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onTap: () {
-                                        MediaNavigationSheet.show(
-                                          context: context,
-                                          track: track,
-                                        );
-                                      },
-                                      child: Text(
-                                        track.artist,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: _t(
-                                          compact
-                                              ? releaseUnit(context, 11.5)
-                                              : 12.5,
-                                          c: compact ? Colors.white70 : _sub,
-                                        ),
+                                    Text(
+                                      track.artist,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: _t(
+                                        compact
+                                            ? releaseUnit(context, 11.5)
+                                            : 12.5,
+                                        c: compact ? Colors.white70 : _sub,
                                       ),
                                     ),
                                   ],
@@ -4176,7 +4886,7 @@ class _MoreBtn extends StatelessWidget {
     child: const SizedBox(
       width: 44,
       height: 44,
-      child: Icon(Icons.more_vert_rounded, color: _sub, size: 22),
+      child: Icon(CupertinoIcons.ellipsis_vertical, color: _sub, size: 22),
     ),
   );
 }
@@ -4357,31 +5067,74 @@ class _Cover extends StatelessWidget {
   }
 }
 
-class _Avatar extends StatelessWidget {
-  const _Avatar(this.url, this.size);
+class _Avatar extends StatefulWidget {
+  const _Avatar(this.url, this.size, {this.artistName});
   final String url;
   final double size;
+  final String? artistName;
 
   @override
-  Widget build(BuildContext context) => ClipOval(
-    child: Container(
-      width: size,
-      height: size,
-      color: Colors.white.withValues(alpha: 0.08),
-      child: ZenCachedArtwork(
-        url: url,
-        targetSize: (size * 2).toInt(),
-        memCacheWidth: (size * 2).toInt(),
-        isArtistAvatar: true,
-        fit: BoxFit.cover,
-        errorWidget: Icon(
-          Icons.person_rounded,
-          size: size * 0.5,
-          color: Colors.white38,
+  State<_Avatar> createState() => _AvatarState();
+}
+
+class _AvatarState extends State<_Avatar> {
+  String? _resolved;
+
+  @override
+  void initState() {
+    super.initState();
+    _lookup();
+  }
+
+  @override
+  void didUpdateWidget(covariant _Avatar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.artistName != widget.artistName ||
+        oldWidget.url != widget.url) {
+      _resolved = null;
+      _lookup();
+    }
+  }
+
+  void _lookup() {
+    final name = widget.artistName?.trim() ?? '';
+    if (name.isEmpty) return;
+    final cached = ArtistService.instance.getCachedImage(name);
+    if (cached != null && cached.isNotEmpty) {
+      _resolved = cached;
+      return;
+    }
+    ArtistService.instance.resolveArtistImage(name).then((img) {
+      if (!mounted || img == null || img.isEmpty) return;
+      if (_resolved != img) setState(() => _resolved = img);
+    }).catchError((_) {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final displayUrl = (_resolved != null && _resolved!.isNotEmpty)
+        ? _resolved!
+        : widget.url;
+    return ClipOval(
+      child: Container(
+        width: widget.size,
+        height: widget.size,
+        color: Colors.white.withValues(alpha: 0.08),
+        child: ZenCachedArtwork(
+          url: displayUrl,
+          targetSize: (widget.size * 2).toInt(),
+          memCacheWidth: (widget.size * 2).toInt(),
+          isArtistAvatar: true,
+          fit: BoxFit.cover,
+          errorWidget: Icon(
+            Icons.person_rounded,
+            size: widget.size * 0.5,
+            color: Colors.white38,
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// 2×2 collage for playlists with 4+ songs, a single cover for fewer.

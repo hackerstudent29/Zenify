@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,9 +8,11 @@ import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../design_system/tokens/app_colors.dart';
+import '../design_system/widgets/media_action_surface.dart';
 import 'api_service.dart';
 import '../design_system/widgets/zen_menu_route.dart';
 import 'dock_visibility.dart';
+import 'settings_service.dart';
 import 'system_notification_service.dart';
 
 /// Information regarding the latest available app release.
@@ -221,27 +222,33 @@ class UpdateService {
       );
       return;
     }
-    final dockToken = DockVisibility.acquire(
-      hideNav: true,
-      hideMini: true,
+    final reduce = SettingsState.instance.reduceMotion ||
+        MediaQuery.disableAnimationsOf(context);
+    DockVisibility.runModal(
+      () => showModalBottomSheet<void>(
+        context: context,
+        useRootNavigator: true,
+        useSafeArea: true,
+        isScrollControlled: true,
+        isDismissible: !info.isForceUpdate,
+        enableDrag: !info.isForceUpdate,
+        backgroundColor: Colors.transparent,
+        barrierColor: Colors.black.withValues(
+          alpha: info.isForceUpdate ? 0.65 : 0.27,
+        ),
+        sheetAnimationStyle: AnimationStyle(
+          duration: reduce ? Duration.zero : const Duration(milliseconds: 260),
+          reverseDuration:
+              reduce ? Duration.zero : const Duration(milliseconds: 200),
+        ),
+        builder: (sheetContext) {
+          return PopScope(
+            canPop: !info.isForceUpdate,
+            child: _UpdateSheetContent(info: info),
+          );
+        },
+      ),
     );
-    showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      isDismissible: !info.isForceUpdate,
-      enableDrag: !info.isForceUpdate,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: info.isForceUpdate ? 0.85 : 0.50),
-      builder: (sheetContext) {
-        return PopScope(
-          canPop: !info.isForceUpdate,
-          child: _UpdateSheetContent(info: info),
-        );
-      },
-    ).whenComplete(() {
-      DockVisibility.release(dockToken);
-    });
   }
 }
 
@@ -266,395 +273,455 @@ class _UpdateSheetContentState extends State<_UpdateSheetContent> {
   @override
   Widget build(BuildContext context) {
     final info = widget.info;
-    final maxHeight = MediaQuery.of(context).size.height * 0.88;
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.88;
+    final reduce = SettingsState.instance.reduceMotion ||
+        MediaQuery.disableAnimationsOf(context);
 
-    final body = Container(
-      constraints: BoxConstraints(maxHeight: maxHeight),
-      padding: EdgeInsets.fromLTRB(22, 16, 22, MediaQuery.paddingOf(context).bottom + 18),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Grab handle (only if dismissible)
-            if (!info.isForceUpdate && !widget.inMenu)
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4.5,
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.22),
-                    borderRadius: BorderRadius.circular(2.5),
-                  ),
+    Widget buildBody(BuildContext c, Color fg) {
+      final content = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!info.isForceUpdate && !widget.inMenu)
+            Center(
+              child: Container(
+                width: 34,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(
+                  color: fg.withValues(alpha: 0.28),
+                  borderRadius: BorderRadius.circular(4),
                 ),
-              )
-            else
-              const SizedBox(height: 6),
-
-            // Header Row: App Update Icon + Title + Version + Mandatory Pill
-            Row(
-              children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: AppColors.crimson.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.crimson.withValues(alpha: 0.35)),
-                  ),
-                  child: const Icon(Icons.system_update_rounded, color: AppColors.crimson, size: 26),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            info.isForceUpdate ? 'REQUIRED UPDATE' : 'UPDATE AVAILABLE',
-                            style: const TextStyle(
-                              fontFamily: 'SF Pro',
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.white,
-                              letterSpacing: 0.4,
-                            ),
-                          ),
-                          if (info.isForceUpdate) ...[
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: AppColors.crimson.withValues(alpha: 0.22),
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(color: AppColors.crimson.withValues(alpha: 0.6)),
-                              ),
-                              child: const Text(
-                                'MANDATORY',
-                                style: TextStyle(
-                                  fontFamily: 'SF Pro',
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w900,
-                                  color: AppColors.crimson,
-                                  letterSpacing: 0.8,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 3),
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: AppColors.crimson,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              'v${info.latestVersion}',
-                              style: const TextStyle(
-                                fontFamily: 'SF Pro',
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Installed: v${info.currentVersion}',
-                            style: TextStyle(
-                              fontFamily: 'SF Pro',
-                              fontSize: 11.5,
-                              color: Colors.white.withValues(alpha: 0.55),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 12),
-
-            // Date & Time stamp badge
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.05),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.schedule_rounded, size: 13, color: Colors.white.withValues(alpha: 0.65)),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Released ${info.releaseDate} at ${info.releaseTime}',
-                    style: TextStyle(
-                      fontFamily: 'SF Pro',
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                      color: Colors.white.withValues(alpha: 0.75),
-                    ),
+            )
+          else
+            const SizedBox(height: 4),
+
+          Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: AppColors.crimson.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: AppColors.crimson.withValues(alpha: 0.28),
+                    width: 0.7,
                   ),
-                ],
+                ),
+                child: const Icon(
+                  Icons.system_update_rounded,
+                  color: AppColors.crimson,
+                  size: 24,
+                ),
               ),
-            ),
-
-            const SizedBox(height: 16),
-
-            // Scrollable Changelog details
-            Flexible(
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
+              const SizedBox(width: 12),
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // 1. Features
-                    if (info.features.isNotEmpty)
-                      _buildSectionCard(
-                        icon: Icons.auto_awesome_rounded,
-                        title: "WHAT'S NEW",
-                        accentColor: const Color(0xFFFF375F),
-                        items: info.features,
-                      ),
-
-                    // 2. Fixes
-                    if (info.fixes.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      _buildSectionCard(
-                        icon: Icons.build_circle_rounded,
-                        title: 'FIXES & RESOLUTIONS',
-                        accentColor: const Color(0xFF30D158),
-                        items: info.fixes,
-                      ),
-                    ],
-
-                    // 3. Improvements
-                    if (info.improvements.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      _buildSectionCard(
-                        icon: Icons.bolt_rounded,
-                        title: 'PERFORMANCE & ARCHITECTURE',
-                        accentColor: const Color(0xFF0A84FF),
-                        items: info.improvements,
-                      ),
-                    ],
-
-                    // Fallback to plain release notes if lists are empty
-                    if (info.features.isEmpty && info.fixes.isEmpty && info.improvements.isEmpty)
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF141416),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                    Row(
+                      children: [
+                        Text(
+                          info.isForceUpdate
+                              ? 'REQUIRED UPDATE'
+                              : 'UPDATE AVAILABLE',
+                          style: TextStyle(
+                            fontFamily: 'SF Pro',
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: fg,
+                            letterSpacing: 0.2,
+                          ),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              "CHANGES IN THIS RELEASE",
+                        if (info.isForceUpdate) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.crimson.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color:
+                                    AppColors.crimson.withValues(alpha: 0.45),
+                              ),
+                            ),
+                            child: const Text(
+                              'MANDATORY',
                               style: TextStyle(
                                 fontFamily: 'SF Pro',
-                                fontSize: 11,
+                                fontSize: 9,
                                 fontWeight: FontWeight.w800,
                                 color: AppColors.crimson,
                                 letterSpacing: 0.6,
                               ),
                             ),
-                            const SizedBox(height: 8),
-                            Text(
-                              info.releaseNotes,
-                              style: const TextStyle(
-                                fontFamily: 'SF Pro',
-                                fontSize: 12.5,
-                                color: Color(0xFFE4E4E7),
-                                height: 1.5,
-                              ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.crimson.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            'v${info.latestVersion}',
+                            style: const TextStyle(
+                              fontFamily: 'SF Pro',
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.crimson,
                             ),
-                          ],
+                          ),
                         ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            // Bottom Action Controls
-            Row(
-              children: [
-                if (!info.isForceUpdate) ...[
-                  Expanded(
-                    flex: 1,
-                    child: GestureDetector(
-                      onTap: () {
-                        UpdateService.instance.dismissPrompt();
-                        Navigator.of(context).pop();
-                      },
-                      child: Container(
-                        height: 50,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.06),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-                        ),
-                        alignment: Alignment.center,
-                        child: const Text(
-                          'LATER',
+                        const SizedBox(width: 8),
+                        Text(
+                          'Installed: v${info.currentVersion}',
                           style: TextStyle(
                             fontFamily: 'SF Pro',
                             fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFFA1A1AA),
-                            letterSpacing: 1.2,
+                            color: fg.withValues(alpha: 0.58),
                           ),
                         ),
-                      ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                ],
-                Expanded(
-                  flex: info.isForceUpdate ? 1 : 2,
-                  child: GestureDetector(
-                    onTap: _isAutoUpdating ? null : _triggerAutoUpdate,
-                    child: Container(
-                      height: 50,
-                      decoration: BoxDecoration(
-                        color: AppColors.crimson,
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppColors.crimson.withValues(alpha: 0.45),
-                            blurRadius: 18,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      alignment: Alignment.center,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          if (_isAutoUpdating) ...[
-                            const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            const Text(
-                              'STARTING UPDATE...',
-                              style: TextStyle(
-                                fontFamily: 'SF Pro',
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w900,
-                                color: Colors.white,
-                                letterSpacing: 1.2,
-                              ),
-                            ),
-                          ] else ...[
-                            const Icon(Icons.download_rounded, color: Colors.white, size: 20),
-                            const SizedBox(width: 8),
-                            Text(
-                              info.isForceUpdate ? 'UPDATE TO CONTINUE' : 'AUTO UPDATE NOW',
-                              style: const TextStyle(
-                                fontFamily: 'SF Pro',
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w900,
-                                color: Colors.white,
-                                letterSpacing: 1.2,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 12),
+
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: fg.withValues(alpha: 0.065),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: fg.withValues(alpha: 0.07),
+                width: 0.7,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.schedule_rounded,
+                  size: 13,
+                  color: fg.withValues(alpha: 0.65),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  'Released ${info.releaseDate} at ${info.releaseTime}',
+                  style: TextStyle(
+                    fontFamily: 'SF Pro',
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: fg.withValues(alpha: 0.75),
                   ),
                 ),
               ],
             ),
+          ),
 
-            const SizedBox(height: 10),
+          const SizedBox(height: 14),
 
-            GestureDetector(
-              onTap: () {
-                HapticFeedback.selectionClick();
-                UpdateService.instance.launchUpdate(
-                  'https://github.com/hackerstudent29/Zenify',
-                );
-              },
-              child: Container(
-                height: 44,
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.05),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.1),
-                  ),
-                ),
-                alignment: Alignment.center,
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.star_rounded,
-                      color: Color(0xFFFBBF24),
-                      size: 18,
+          Flexible(
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (info.features.isNotEmpty)
+                    _buildSectionCard(
+                      fg: fg,
+                      icon: Icons.auto_awesome_rounded,
+                      title: "WHAT'S NEW",
+                      accentColor: const Color(0xFFFF375F),
+                      items: info.features,
                     ),
-                    SizedBox(width: 8),
-                    Text(
-                      'STAR THE REPO ON GITHUB',
-                      style: TextStyle(
-                        fontFamily: 'SF Pro',
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFFE4E4E7),
-                        letterSpacing: 1.0,
-                      ),
-                    ),
-                    SizedBox(width: 6),
-                    Icon(
-                      Icons.open_in_new_rounded,
-                      color: Color(0xFF71717A),
-                      size: 14,
+                  if (info.fixes.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    _buildSectionCard(
+                      fg: fg,
+                      icon: Icons.build_circle_rounded,
+                      title: 'FIXES & RESOLUTIONS',
+                      accentColor: const Color(0xFF30D158),
+                      items: info.fixes,
                     ),
                   ],
-                ),
+                  if (info.improvements.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    _buildSectionCard(
+                      fg: fg,
+                      icon: Icons.bolt_rounded,
+                      title: 'PERFORMANCE & ARCHITECTURE',
+                      accentColor: const Color(0xFF0A84FF),
+                      items: info.improvements,
+                    ),
+                  ],
+                  if (info.features.isEmpty &&
+                      info.fixes.isEmpty &&
+                      info.improvements.isEmpty)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: fg.withValues(alpha: 0.065),
+                        borderRadius: BorderRadius.circular(15),
+                        border: Border.all(
+                          color: fg.withValues(alpha: 0.07),
+                          width: 0.7,
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'CHANGES IN THIS RELEASE',
+                            style: TextStyle(
+                              fontFamily: 'SF Pro',
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.crimson,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            info.releaseNotes,
+                            style: TextStyle(
+                              fontFamily: 'SF Pro',
+                              fontSize: 12.5,
+                              color: fg.withValues(alpha: 0.85),
+                              height: 1.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
               ),
             ),
-          ],
+          ),
+
+          const SizedBox(height: 16),
+
+          Row(
+            children: [
+              if (!info.isForceUpdate) ...[
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      UpdateService.instance.dismissPrompt();
+                      Navigator.of(c).pop();
+                    },
+                    child: Container(
+                      height: 46,
+                      decoration: BoxDecoration(
+                        color: fg.withValues(alpha: 0.075),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        'Later',
+                        style: TextStyle(
+                          fontFamily: 'SF Pro',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: fg,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 9),
+              ],
+              Expanded(
+                flex: info.isForceUpdate ? 1 : 2,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _isAutoUpdating ? null : _triggerAutoUpdate,
+                  child: Container(
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: fg.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    alignment: Alignment.center,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (_isAutoUpdating) ...[
+                          const SizedBox(
+                            width: 15,
+                            height: 15,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                AppColors.crimson,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          const Text(
+                            'Starting Update…',
+                            style: TextStyle(
+                              fontFamily: 'SF Pro',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.crimson,
+                            ),
+                          ),
+                        ] else ...[
+                          const Icon(
+                            Icons.download_rounded,
+                            color: AppColors.crimson,
+                            size: 18,
+                          ),
+                          const SizedBox(width: 7),
+                          Text(
+                            info.isForceUpdate
+                                ? 'Update to Continue'
+                                : 'Auto Update Now',
+                            style: const TextStyle(
+                              fontFamily: 'SF Pro',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.crimson,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 9),
+
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              UpdateService.instance.launchUpdate(
+                'https://github.com/hackerstudent29/Zenify',
+              );
+            },
+            child: Container(
+              height: 44,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: fg.withValues(alpha: 0.075),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              alignment: Alignment.center,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.star_rounded,
+                    color: Color(0xFFFBBF24),
+                    size: 17,
+                  ),
+                  const SizedBox(width: 7),
+                  Text(
+                    'Star the Repo on GitHub',
+                    style: TextStyle(
+                      fontFamily: 'SF Pro',
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: fg.withValues(alpha: 0.88),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Icon(
+                    Icons.open_in_new_rounded,
+                    color: fg.withValues(alpha: 0.5),
+                    size: 13,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+
+      return Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          12,
+          16,
+          widget.inMenu ? 16 : 16,
         ),
-    );
-    if (widget.inMenu) return SizedBox(width: double.infinity, child: body);
-    return BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-      child: DecoratedBox(
-        decoration: const BoxDecoration(
-          color: Color(0xF21C1C1E),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
-          border: Border(top: BorderSide(color: Color(0x33FFFFFF), width: .6)),
+        child: reduce
+            ? content
+            : TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                builder: (_, t, child) => Opacity(
+                  opacity: t,
+                  child: Transform.translate(
+                    offset: Offset(0, (1 - t) * 8),
+                    child: child,
+                  ),
+                ),
+                child: content,
+              ),
+      );
+    }
+
+    if (widget.inMenu) {
+      return Builder(
+        builder: (c) => SizedBox(
+          width: double.infinity,
+          child: buildBody(c, MediaActionSurface.foregroundOf(c)),
         ),
-        child: body,
+      );
+    }
+
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      child: Align(
+        heightFactor: 1,
+        alignment: Alignment.bottomCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: RepaintBoundary(
+            child: MediaActionSurface(
+              allowAdaptive: false,
+              maxHeight: maxHeight,
+              radius: BorderRadius.circular(29),
+              child: Builder(
+                builder: (c) => buildBody(c, MediaActionSurface.foregroundOf(c)),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
 
   Widget _buildSectionCard({
+    required Color fg,
     required IconData icon,
     required String title,
     required Color accentColor,
@@ -664,9 +731,12 @@ class _UpdateSheetContentState extends State<_UpdateSheetContent> {
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF141416),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        color: fg.withValues(alpha: 0.065),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(
+          color: fg.withValues(alpha: 0.07),
+          width: 0.7,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -680,9 +750,9 @@ class _UpdateSheetContentState extends State<_UpdateSheetContent> {
                 style: TextStyle(
                   fontFamily: 'SF Pro',
                   fontSize: 10.5,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: accentColor,
-                  letterSpacing: 0.8,
+                  letterSpacing: 0.6,
                 ),
               ),
             ],
@@ -706,10 +776,10 @@ class _UpdateSheetContentState extends State<_UpdateSheetContent> {
                   Expanded(
                     child: Text(
                       item,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'SF Pro',
                         fontSize: 12.5,
-                        color: Color(0xFFE4E4E7),
+                        color: fg.withValues(alpha: 0.85),
                         height: 1.45,
                       ),
                     ),

@@ -20,7 +20,7 @@ class AtlasSliverNav extends StatelessWidget {
     leading: const AtlasBackButton(),
     largeTitle: Text(title, style: AtlasText.largeTitle),
     middle: Text(title, style: AtlasText.headline),
-    backgroundColor: AtlasColors.bg.withValues(alpha: 0.88),
+    backgroundColor: const Color(0x00000000),
     border: null,
   );
 }
@@ -127,8 +127,12 @@ class AtlasTile extends StatelessWidget {
       width: width,
       padding: padding,
       decoration: BoxDecoration(
-        color: AtlasColors.surfaceHigh,
+        color: AtlasColors.textPrimary.withValues(alpha: 0.075),
         borderRadius: BorderRadius.circular(radius),
+        border: Border.all(
+          color: AtlasColors.textPrimary.withValues(alpha: 0.09),
+          width: 0.7,
+        ),
       ),
       child: child,
     ),
@@ -146,12 +150,16 @@ class AtlasBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = accent ? AtlasColors.accent : AtlasColors.textSecondary;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
       decoration: BoxDecoration(
-        color: accent
-            ? AtlasColors.accent.withValues(alpha: 0.16)
-            : AtlasColors.fill,
-        borderRadius: BorderRadius.circular(8),
+        color: AtlasColors.textPrimary.withValues(alpha: accent ? 0.14 : 0.08),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: accent
+              ? AtlasColors.accent.withValues(alpha: 0.38)
+              : AtlasColors.textPrimary.withValues(alpha: 0.10),
+          width: 0.7,
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -196,15 +204,22 @@ class AtlasChip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16),
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: selected ? AtlasColors.accent : AtlasColors.surfaceHigh,
-        borderRadius: BorderRadius.circular(18),
+        color: AtlasColors.textPrimary.withValues(alpha: selected ? 0.14 : 0.075),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: selected
+              ? AtlasColors.accent.withValues(alpha: 0.45)
+              : AtlasColors.textPrimary.withValues(alpha: 0.08),
+          width: 0.7,
+        ),
       ),
       child: AnimatedDefaultTextStyle(
         duration: const Duration(milliseconds: 220),
         style: TextStyle(
+          fontFamily: 'SF Pro',
           fontSize: 14,
           fontWeight: FontWeight.w600,
-          color: selected ? AtlasColors.textPrimary : AtlasColors.textSecondary,
+          color: selected ? AtlasColors.accent : AtlasColors.textSecondary,
         ),
         child: Text(label),
       ),
@@ -225,14 +240,18 @@ class AtlasPlayCircle extends StatelessWidget {
     child: Container(
       width: size,
       height: size,
-      decoration: const BoxDecoration(
-        color: AtlasColors.accent,
+      decoration: BoxDecoration(
+        color: AtlasColors.textPrimary.withValues(alpha: 0.14),
         shape: BoxShape.circle,
+        border: Border.all(
+          color: AtlasColors.textPrimary.withValues(alpha: 0.16),
+          width: 0.7,
+        ),
       ),
       child: Icon(
         CupertinoIcons.play_fill,
         size: size * 0.42,
-        color: AtlasColors.textPrimary,
+        color: AtlasColors.accent,
       ),
     ),
   );
@@ -257,10 +276,14 @@ class AtlasPlayRow extends StatelessWidget {
         onTap: enabled ? onTap : null,
         scale: 0.96,
         child: Container(
-          height: 48,
+          height: 46,
           decoration: BoxDecoration(
-            color: AtlasColors.surfaceHigh,
-            borderRadius: BorderRadius.circular(12),
+            color: AtlasColors.textPrimary.withValues(alpha: 0.09),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: AtlasColors.textPrimary.withValues(alpha: 0.07),
+              width: 0.7,
+            ),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,

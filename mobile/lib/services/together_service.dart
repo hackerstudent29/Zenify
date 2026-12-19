@@ -485,7 +485,7 @@ class TogetherService extends ChangeNotifier with TogetherRoomAdmin, TogetherPha
       final resp = await http.post(uri, headers: headers, body: jsonEncode(body)).timeout(const Duration(seconds: 15));
       if (resp.statusCode >= 200 && resp.statusCode < 300) {
         final data = jsonDecode(resp.body) as Map<String, dynamic>;
-        return _handleJoinResponse(data, fallbackCode: cleanCode);
+        return await _handleJoinResponse(data, fallbackCode: cleanCode);
       }
 
       lastRoomError = _extractErrorCode(resp);
@@ -529,7 +529,7 @@ class TogetherService extends ChangeNotifier with TogetherRoomAdmin, TogetherPha
 
       if (resp.statusCode >= 200 && resp.statusCode < 300) {
         final data = jsonDecode(resp.body) as Map<String, dynamic>;
-        return _handleJoinResponse(data);
+        return await _handleJoinResponse(data);
       }
       lastRoomError = _extractErrorCode(resp);
       notifyListeners();

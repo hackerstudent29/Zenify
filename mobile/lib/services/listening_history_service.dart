@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'listen_journal.dart';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -28,15 +29,17 @@ class ListeningHistoryService {
   final List<Map<String, dynamic>> _sessions = [];
 
   final ValueNotifier<int> historyNotifier = ValueNotifier<int>(0);
-  bool _initialized = false;
+  Future<void>? _init;
+  final _writes = SerialTasks();
 
   bool get hasHistory => _history.isNotEmpty || _sessions.isNotEmpty;
 
   List<Track> get recentTracks => List.unmodifiable(_history);
 
-  Future<void> init() async {
-    if (_initialized) return;
-    _initialized = true;
+  Future<void> init() => _init ??= _load();
+
+  Future<void> _load() async {
+    var migrateArtists = false;
     try {
       final prefs = await SharedPreferences.getInstance();
 
@@ -50,9 +53,9 @@ class ListeningHistoryService {
             if (item is Map) {
               try {
                 var t = Track.fromJson(Map<String, dynamic>.from(item));
-                final isVid = t.isVideo ||
-                    Track.detectIsVideo(t.title, t.album,
-                        coverUrl: t.coverUrl);
+                final isVid =
+                    t.isVideo ||
+                    Track.detectIsVideo(t.title, t.album, coverUrl: t.coverUrl);
                 if (isVid && !t.isVideo) {
                   t = t.copyWith(isVideo: true, album: 'Music Video');
                 }
@@ -97,9 +100,7 @@ class ListeningHistoryService {
               }
             }
           });
-          if (needsResave) {
-            _persist();
-          }
+          migrateArtists = needsResave;
         }
       }
 
@@ -178,6 +179,7 @@ class ListeningHistoryService {
         }
       }
 
+      if (migrateArtists) await _persist();
       historyNotifier.value++;
     } catch (e) {
       if (kDebugMode) debugPrint('[ListeningHistoryService] init error: $e');
@@ -224,8 +226,28 @@ class ListeningHistoryService {
   Future<void> recordCompletedListen(Map<String, dynamic> event) async {
     await init();
 
+    if (!_applyListen(event)) return;
+    historyNotifier.value++;
+    await _persist();
+  }
+
+  Future<void> restoreListens(List<Map<String, dynamic>> events) async {
+    await init();
+    final seen = {for (final e in _sessions) e['eventId']};
+    var changed = false;
+    for (final event in events) {
+      if (!seen.add(event['eventId'])) continue;
+      if (_applyListen(event)) changed = true;
+    }
+    if (changed) {
+      historyNotifier.value++;
+      await _persist();
+    }
+  }
+
+  bool _applyListen(Map<String, dynamic> event) {
     final trackId = event['trackId']?.toString() ?? '';
-    if (trackId.isEmpty) return;
+    if (trackId.isEmpty) return false;
 
     final listenedMs = (event['listenedMs'] as num? ?? 0).toInt();
     final trackDurationMs = (event['trackDurationMs'] as num? ?? 0).toInt();
@@ -282,9 +304,7 @@ class ListeningHistoryService {
 
     _trackListenedMs[trackId] = (_trackListenedMs[trackId] ?? 0) + listenedMs;
     _totalListeningMs += listenedMs;
-
-    historyNotifier.value++;
-    _persist();
+    return true;
   }
 
   /// Persists enriched metadata (clean title, true artists, release year) back into
@@ -305,16 +325,23 @@ class ListeningHistoryService {
       final next = byId[cleanId];
       if (next == null) continue;
 
-      final nextArtistValid = next.artist.trim().isNotEmpty &&
+      final nextArtistValid =
+          next.artist.trim().isNotEmpty &&
           next.artist.toLowerCase() != 'unknown artist' &&
           !MediaNormalizer.isDistributorOrLabel(next.artist);
       final nextYearValid = next.year != null && next.year!.isNotEmpty;
-      final useTitle = (next.title.isNotEmpty && next.title != cur.title) ? next.title : cur.title;
+      final useTitle = (next.title.isNotEmpty && next.title != cur.title)
+          ? next.title
+          : cur.title;
       final useArtist = nextArtistValid ? next.artist : cur.artist;
-      final useArtists = nextArtistValid && next.artists.isNotEmpty ? next.artists : cur.artists;
+      final useArtists = nextArtistValid && next.artists.isNotEmpty
+          ? next.artists
+          : cur.artists;
       final useYear = nextYearValid ? next.year : cur.year;
 
-      if (useTitle != cur.title || useArtist != cur.artist || useYear != cur.year) {
+      if (useTitle != cur.title ||
+          useArtist != cur.artist ||
+          useYear != cur.year) {
         _history[i] = cur.copyWith(
           title: useTitle,
           artist: useArtist,
@@ -733,23 +760,27 @@ class ListeningHistoryService {
     return '$y-$m-$day';
   }
 
-  Future<void> _persist() async {
+  Future<void> _persist() => _writes.run(() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final historyJson = jsonEncode(_history.map((t) => t.toJson()).toList());
-      await prefs.setString(_historyKey, historyJson);
+      Future<void> store(String key, Object data) async {
+        final encoded = jsonEncode(data);
+        if (prefs.getString(key) != encoded)
+          await prefs.setString(key, encoded);
+      }
 
-      final artistsJson = jsonEncode(_artistPlays);
-      await prefs.setString(_artistPlaysKey, artistsJson);
-
-      await prefs.setString(_trackPlaysKey, jsonEncode(_trackPlays));
-      await prefs.setString(_trackListenedMsKey, jsonEncode(_trackListenedMs));
-      await prefs.setInt(_totalListeningMsKey, _totalListeningMs);
-      await prefs.setString(_sessionsKey, jsonEncode(_sessions));
+      await store(_historyKey, _history.map((t) => t.toJson()).toList());
+      await store(_artistPlaysKey, _artistPlays);
+      await store(_trackPlaysKey, _trackPlays);
+      await store(_trackListenedMsKey, _trackListenedMs);
+      if (prefs.getInt(_totalListeningMsKey) != _totalListeningMs) {
+        await prefs.setInt(_totalListeningMsKey, _totalListeningMs);
+      }
+      await store(_sessionsKey, _sessions);
     } catch (e) {
       if (kDebugMode) debugPrint('[ListeningHistoryService] persist error: $e');
     }
-  }
+  });
 
   /// Returns the user's primary/dominant listening language (e.g. 'tamil', 'hindi', 'telugu', etc.).
   String get primaryLanguage {
@@ -853,10 +884,12 @@ class ListeningHistoryService {
   /// Returns older audio tracks from history (skipped first 5 recent) to rediscover.
   List<Track> getRediscoverTracks({int limit = 10}) {
     final audioHistory = _history
-        .where((t) =>
-            !t.isVideo &&
-            !Track.detectIsVideo(t.title, t.album) &&
-            t.album.toLowerCase() != 'music video')
+        .where(
+          (t) =>
+              !t.isVideo &&
+              !Track.detectIsVideo(t.title, t.album) &&
+              t.album.toLowerCase() != 'music video',
+        )
         .toList();
     if (audioHistory.length <= 5) return const [];
     return audioHistory.skip(5).take(limit).toList();
@@ -865,10 +898,12 @@ class ListeningHistoryService {
   /// Returns recent audio tracks from history for "Listen again".
   List<Track> getListenAgainTracks({int limit = 12}) {
     return _history
-        .where((t) =>
-            !t.isVideo &&
-            !Track.detectIsVideo(t.title, t.album) &&
-            t.album.toLowerCase() != 'music video')
+        .where(
+          (t) =>
+              !t.isVideo &&
+              !Track.detectIsVideo(t.title, t.album) &&
+              t.album.toLowerCase() != 'music video',
+        )
         .take(limit)
         .toList();
   }
@@ -876,10 +911,12 @@ class ListeningHistoryService {
   /// Returns recently watched music videos for "Watch again".
   List<Track> getWatchAgainVideos({int limit = 12}) {
     return _history
-        .where((t) =>
-            t.isVideo ||
-            Track.detectIsVideo(t.title, t.album) ||
-            t.album.toLowerCase() == 'music video')
+        .where(
+          (t) =>
+              t.isVideo ||
+              Track.detectIsVideo(t.title, t.album) ||
+              t.album.toLowerCase() == 'music video',
+        )
         .map((t) => t.copyWith(isVideo: true))
         .take(limit)
         .toList();
@@ -888,10 +925,12 @@ class ListeningHistoryService {
   /// Returns older music videos to rediscover.
   List<Track> getRediscoverVideos({int limit = 10}) {
     final vids = _history
-        .where((t) =>
-            t.isVideo ||
-            Track.detectIsVideo(t.title, t.album) ||
-            t.album.toLowerCase() == 'music video')
+        .where(
+          (t) =>
+              t.isVideo ||
+              Track.detectIsVideo(t.title, t.album) ||
+              t.album.toLowerCase() == 'music video',
+        )
         .map((t) => t.copyWith(isVideo: true))
         .toList();
     if (vids.length <= 3) return const [];
@@ -939,21 +978,25 @@ class ListeningHistoryService {
 
   /// Clears listening history.
   Future<void> clearHistory() async {
+    await init();
     _history.clear();
     _artistPlays.clear();
     _trackPlays.clear();
     _trackListenedMs.clear();
     _totalListeningMs = 0;
     _sessions.clear();
+    final removal = _writes.run(() async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(_historyKey);
+        await prefs.remove(_artistPlaysKey);
+        await prefs.remove(_trackPlaysKey);
+        await prefs.remove(_trackListenedMsKey);
+        await prefs.remove(_totalListeningMsKey);
+        await prefs.remove(_sessionsKey);
+      } catch (_) {}
+    });
     historyNotifier.value++;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_historyKey);
-      await prefs.remove(_artistPlaysKey);
-      await prefs.remove(_trackPlaysKey);
-      await prefs.remove(_trackListenedMsKey);
-      await prefs.remove(_totalListeningMsKey);
-      await prefs.remove(_sessionsKey);
-    } catch (_) {}
+    await removal;
   }
 }

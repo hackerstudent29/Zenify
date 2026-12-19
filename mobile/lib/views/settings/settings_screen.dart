@@ -6,11 +6,8 @@ import 'package:provider/provider.dart';
 
 import '../../design_system/apple/apple_kit.dart' show appleToast, Avatar;
 import '../../design_system/apple/apple_music_kit.dart';
-import '../../design_system/widgets/pressable_scale.dart';
 import '../../design_system/widgets/sleep_timer_sheet.dart';
 import '../../design_system/widgets/zen_dropdown.dart';
-import '../../design_system/widgets/zen_menu_route.dart';
-import '../../design_system/widgets/media_action_surface.dart';
 import '../../services/auth_state.dart';
 import '../../services/cache_service.dart';
 import '../../services/country_service.dart';
@@ -300,7 +297,7 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
     await ZenDropdown.show(
       context: context,
       anchor: anchor,
-      autoFloating: false,
+      autoFloating: true,
       title: 'Up to Date',
       subtitle: 'Zenify release channel',
       items: [
@@ -331,7 +328,7 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
       ZenDropdown.show(
         context: context,
         anchor: anchor,
-        autoFloating: false,
+        autoFloating: true,
         title: 'Diagnostics',
         subtitle: 'Audio & cache engine',
         items: [
@@ -363,137 +360,6 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
     }
   }
 
-  void _showQualityInfoPopup(
-    BuildContext context,
-    _QualityOption opt, {
-    Offset? anchor,
-    bool isAudio = false,
-    bool isVideo = false,
-  }) {
-    HapticFeedback.lightImpact();
-    final IconData iconData;
-    if (isAudio) {
-      iconData = CupertinoIcons.waveform;
-    } else if (isVideo) {
-      iconData = CupertinoIcons.videocam;
-    } else {
-      iconData = CupertinoIcons.photo;
-    }
-
-    ZenMenuRoute.show<void>(context: context, anchor: anchor, autoFloating: true,
-      builder: (ctx) => _QualityInfoMenu(option: opt, icon: iconData));
-  }
-
-  Widget _buildQualityOptionRow({
-    required BuildContext context,
-    required _QualityOption option,
-    required bool isSelected,
-    bool isAudio = false,
-    bool isVideo = false,
-    required VoidCallback onTap,
-  }) {
-    final fg = MediaActionSurface.foregroundOf(context);
-    return PressableScale(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 24,
-              child: isSelected
-                  ? const Icon(
-                      CupertinoIcons.checkmark_alt,
-                      size: 20,
-                      color: AM.rose,
-                    )
-                  : null,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          option.title,
-                          style: TextStyle(
-                            fontFamily: 'SF Pro',
-                            fontSize: 16,
-                            fontWeight: isSelected
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                            color: isSelected ? AM.rose : fg,
-                          ),
-                        ),
-                      ),
-                      if (option.isRecommended) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 5,
-                            vertical: 1.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AM.rose.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(5),
-                            border: Border.all(
-                              color: AM.rose.withValues(alpha: 0.35),
-                              width: 0.6,
-                            ),
-                          ),
-                          child: const Text(
-                            'RECOMMENDED',
-                            style: TextStyle(
-                              fontFamily: 'SF Pro',
-                              fontSize: 8.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.2,
-                              color: AM.rose,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    option.subtitle,
-                    style: TextStyle(
-                      fontFamily: 'SF Pro',
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w400,
-                      color: fg.withValues(alpha: .65),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Builder(
-              builder: (anchorContext) => IconButton(
-                tooltip: 'About ${option.title}',
-                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-                icon: Icon(CupertinoIcons.info_circle, size: 20,
-                    color: fg.withValues(alpha: .65)),
-                onPressed: () => _showQualityInfoPopup(
-                  context,
-                  option,
-                  anchor: ZenDropdown.anchorOf(anchorContext),
-                  isAudio: isAudio,
-                  isVideo: isVideo,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Future<void> _showQualityPickerSheet({
     required BuildContext context,
     required String title,
@@ -505,32 +371,35 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
     bool isVideo = false,
     required ValueChanged<String> onSelected,
   }) {
-    HapticFeedback.lightImpact();
-    return ZenMenuRoute.show<void>(
+    final icon = isAudio ? CupertinoIcons.waveform
+        : isVideo ? CupertinoIcons.videocam : CupertinoIcons.photo;
+    return ZenDropdown.show<void>(
       context: context,
       anchor: anchor,
-      autoFloating: false,
-      builder: (ctx) => AMSheetFrame(
-        title: title,
-        subtitle: subtitle,
-        heightFactor: .64,
-        body: ListView.separated(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          itemCount: options.length,
-          separatorBuilder: (_, _) => const Divider(height: .5, indent: 20),
-          itemBuilder: (_, i) => _buildQualityOptionRow(
-            context: ctx,
-            option: options[i],
-            isSelected: options[i].code == currentCode,
-            isAudio: isAudio,
-            isVideo: isVideo,
-            onTap: () {
-              Navigator.of(ctx).pop();
-              onSelected(options[i].code);
-            },
+      title: switch (title) {
+        'Video Streaming Quality' => 'Video Quality',
+        'Metered Audio Quality' => 'Metered Audio',
+        'Wi-Fi Audio Quality' => 'Wi-Fi Audio',
+        'Download Audio Quality' => 'Download Audio',
+        'Download Video Quality' => 'Download Video',
+        'Download Artwork Quality' => 'Download Artwork',
+        _ => title,
+      },
+      subtitle: subtitle,
+      items: [
+        for (final option in options)
+          ZenDropdownItem(
+            title: option.title,
+            subtitle: option.badge + (option.isRecommended ? ' · Recommended' : ''),
+            icon: icon,
+            isSelected: option.code == currentCode,
+            onTap: () => onSelected(option.code),
+            onInfo: (ctx) => ZenDropdown.showInfo(
+              ctx, title: option.title, subtitle: option.subtitle,
+              icon: icon, points: option.points,
+            ),
           ),
-        ),
-      ),
+      ],
     );
   }
 
@@ -723,7 +592,7 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
           icon: CupertinoIcons.archivebox,
         ),
         ZenDropdownItem(
-          title: 'Clear Temporary Cache',
+          title: 'Clear Cache',
           subtitle: 'Keeps downloaded songs and playlists safe',
           icon: CupertinoIcons.trash,
           isDestructive: true,
@@ -998,7 +867,7 @@ class _SettingsScreenState extends State<SettingsScreen> with HideDocksMixin {
               onMenuTap: (anchor) => ZenDropdown.show<void>(
                 context: context,
                 anchor: anchor,
-                title: 'Album & Playlist Cards',
+                title: 'Card Style',
                 compact: true,
                 items: [
                   ZenDropdownItem(
@@ -1331,25 +1200,5 @@ class _BackdropModeRow extends StatelessWidget {
         if (value != null && context.mounted && value != selected) onSelect(value);
       },
     );
-  }
-}
-
-class _QualityInfoMenu extends StatelessWidget {
-  const _QualityInfoMenu({required this.option, required this.icon});
-  final _QualityOption option;
-  final IconData icon;
-  @override
-  Widget build(BuildContext context) {
-    final fg = MediaActionSurface.foregroundOf(context);
-    return SingleChildScrollView(padding: const EdgeInsets.all(14), child: Column(
-      mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [Icon(icon, color: fg, size: 22), const SizedBox(width: 12), Expanded(child: Text(option.title,
-          style: TextStyle(fontFamily: 'SF Pro', fontSize: 16, fontWeight: FontWeight.w600, color: fg)))]),
-        Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text('${option.badge}${option.isRecommended ? ' · Recommended' : ''}',
-          style: TextStyle(fontFamily: 'SF Pro', fontSize: 13, color: fg.withValues(alpha: .7)))),
-        for (final point in option.points) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text(point,
-          style: TextStyle(fontFamily: 'SF Pro', fontSize: 14, color: fg))),
-        Align(alignment: Alignment.centerRight, child: TextButton(onPressed: () => Navigator.of(context).pop(), child: Text('Done', style: TextStyle(color: fg)))),
-      ]));
   }
 }

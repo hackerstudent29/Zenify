@@ -18,7 +18,8 @@ class AppTypography {
   /// Universal fallback fonts for Indic, Asian, Arabic, Hebrew and Emoji scripts
   /// to ensure consistent rendering across Android and iOS devices.
   static const List<String> fontFamilyFallback = [
-    'Tamil Sangam MN',
+    'SF Pro',
+    'SF Pro Display',
     'Noto Sans Tamil',
     'Noto Sans Devanagari',
     'Noto Sans Telugu',
@@ -34,7 +35,6 @@ class AppTypography {
     'Noto Sans JP',
     'Noto Sans KR',
     'Nirmala UI',
-    'Tamil Sangam MN',
     'Kohinoor Devanagari',
     'Kohinoor Telugu',
     'Kohinoor Bangla',

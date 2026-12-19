@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../design_system/apple/apple_music_kit.dart';
 import '../../design_system/widgets/zen_dropdown.dart';
+import '../../design_system/widgets/zen_menu_route.dart';
 import '../../models/track.dart';
 import '../../services/auto_crossfade.dart';
 import '../../services/crossfade_controller.dart';
@@ -94,42 +95,34 @@ class _CrossfadeStyleSectionState extends State<CrossfadeStyleSection> {
           for (final style in CrossfadeStyle.values) (value: style.id, label: style.label),
         ],
         selected: settings.crossfadeStyle,
+        iconFor: (id) => CrossfadeStyle.fromId(id).icon,
       );
       if (choice != null && mounted) settings.setCrossfadeStyle(choice);
       return;
     }
-    await showAMSheet<void>(
-      context,
-      (_) => AnimatedBuilder(
+    await ZenMenuRoute.dropdown<void>(
+      context: context, anchor: anchor,
+      builder: (ctx) => AnimatedBuilder(
         animation: settings,
-        builder: (ctx, _) => AMSheetFrame(
-          title: 'Auto Effects',
-          heightFactor: .72,
-          body: ListView(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            children: [
-              if (settings.disabledAutoCrossfadeStyles.isNotEmpty)
-                AMRow(
-                  title: 'Enable All',
-                  titleColor: AM.rose,
-                  onTap: settings.resetAutoCrossfadeStyles,
+        builder: (_, _) => ZenDropdown.actionList(title: 'Auto Effects', groups: [
+          [
+            if (settings.disabledAutoCrossfadeStyles.isNotEmpty)
+              ZenDropdownItem(title: 'Enable All', icon: CupertinoIcons.checkmark_circle,
+                onTap: settings.resetAutoCrossfadeStyles),
+            for (final style in CrossfadeStyle.values)
+              if (style != CrossfadeStyle.auto)
+                ZenDropdownItem(
+                  title: style.label, subtitle: style.blurb, icon: style.icon,
+                  enabled: settings.crossfadeAutoFx || style.group == XfGroup.classic,
+                  isSelected: !settings.disabledAutoCrossfadeStyles.contains(style.id) &&
+                      (settings.crossfadeAutoFx || style.group == XfGroup.classic),
+                  onTap: () => settings.toggleAutoCrossfadeStyle(style.id),
                 ),
-              for (final style in CrossfadeStyle.values)
-                if (style != CrossfadeStyle.auto)
-                  AMSwitchRow(
-                    title: style.label,
-                    subtitle: style.blurb,
-                    value: !settings.disabledAutoCrossfadeStyles.contains(style.id) &&
-                        (settings.crossfadeAutoFx || style.group == XfGroup.classic),
-                    onChanged: !settings.crossfadeAutoFx && style.group != XfGroup.classic
-                        ? null
-                        : (_) => settings.toggleAutoCrossfadeStyle(style.id),
-                  ),
-            ],
-          ),
-        ),
+          ],
+          [ZenDropdownItem(title: 'Done', icon: CupertinoIcons.checkmark,
+            onTap: () => Navigator.of(ctx).pop())],
+        ]),
       ),
-      anchor: anchor,
     );
   }
 

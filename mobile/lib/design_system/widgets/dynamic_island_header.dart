@@ -9,10 +9,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_sficon/flutter_sficon.dart';
 import 'package:provider/provider.dart';
 
+import '../../atlas/views/atlas_screen.dart';
 import '../../services/auth_state.dart';
 import '../../utils/media_normalizer.dart';
 import '../../views/profile/profile_screen.dart';
 import '../../views/settings/settings_screen.dart';
+import '../motion/zen_page_route.dart';
 import 'zen_dropdown.dart';
 import 'apple_glass.dart';
 import 'monogram_avatar.dart';
@@ -74,6 +76,7 @@ class IslandNotification {
           imageUrl: coverUrl,
           width: 26,
           height: 26,
+          memCacheWidth: 84,
           fit: BoxFit.cover,
           errorWidget: (_, _, _) => fallback(),
         ),
@@ -937,11 +940,18 @@ class _DynamicIslandHeaderState extends State<DynamicIslandHeader> {
         scale: .88,
         onTap: () async {
           final nav = Navigator.of(context, rootNavigator: true);
+          final tabNav = Navigator.of(context);
           final option = await ZenDropdown.showCompact<String>(context: buttonContext,
             anchor: ZenDropdown.anchorOf(buttonContext), options: const [
-              (value: 'settings', label: 'Settings'), (value: 'account', label: 'Account'),
+              (value: 'atlas', label: 'Sound Atlas'),
+              (value: 'settings', label: 'Settings'),
+              (value: 'account', label: 'Account'),
             ]);
           if (!mounted || option == null) return;
+          if (option == 'atlas') {
+            tabNav.push(ZenPageRoute<void>(builder: (_) => const AtlasScreen()));
+            return;
+          }
           if (option == 'account' && widget.onProfileTap != null) { widget.onProfileTap!(); return; }
           nav.push(CupertinoPageRoute<void>(
             builder: (_) => option == 'settings' ? const SettingsScreen() : const ProfileScreen()));
@@ -979,6 +989,7 @@ class _DynamicIslandHeaderState extends State<DynamicIslandHeader> {
                   return ClipOval(
                     child: CachedNetworkImage(
                       imageUrl: avatar,
+                      memCacheWidth: 120,
                       fit: BoxFit.cover,
                       placeholder: (_, _) => MonogramAvatar(
                         name: auth.user?.name ?? 'Z',

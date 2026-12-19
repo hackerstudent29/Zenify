@@ -28,6 +28,7 @@ class ScrubberSlider extends StatefulWidget {
   final Color? timeColor;
   final Widget? middleWidget;
   final bool referenceStyle;
+
   /// False for the outgoing visual during a crossfade.
   final bool enabled;
 
@@ -40,14 +41,16 @@ class _ScrubberSliderState extends State<ScrubberSlider> {
   double _dragPositionMs = 0;
 
   bool get _canSeek => widget.enabled && widget.duration > Duration.zero;
-  double get _totalMs => math.max(1.0, widget.duration.inMilliseconds.toDouble());
+  double get _totalMs =>
+      math.max(1.0, widget.duration.inMilliseconds.toDouble());
 
   @override
   void didUpdateWidget(covariant ScrubberSlider oldWidget) {
     super.didUpdateWidget(oldWidget);
     // A replaced track must never receive an in-progress gesture from the old one.
     if (oldWidget.positionNotifier != widget.positionNotifier ||
-        oldWidget.duration != widget.duration || !_canSeek) {
+        oldWidget.duration != widget.duration ||
+        !_canSeek) {
       _isDragging = false;
       _dragPositionMs = 0;
     }
@@ -60,7 +63,8 @@ class _ScrubberSliderState extends State<ScrubberSlider> {
     return '$mins:$secs';
   }
 
-  String _formatRemaining(Duration pos, Duration total) => '-${_formatTime(total - pos)}';
+  String _formatRemaining(Duration pos, Duration total) =>
+      '-${_formatTime(total - pos)}';
 
   double _msAt(double x, double width) =>
       width <= 0 ? 0.0 : (x / width).clamp(0.0, 1.0).toDouble() * _totalMs;
@@ -83,19 +87,33 @@ class _ScrubberSliderState extends State<ScrubberSlider> {
     final timeStyle = AppTypography.timer.copyWith(
       color: widget.timeColor ?? Colors.white.withValues(alpha: 0.55),
       fontSize: reference ? 12.0 : AppTypography.timer.fontSize,
-      fontWeight: reference ? FontWeight.w500 : AppTypography.timer.fontWeight,
+      fontWeight: reference ? FontWeight.w400 : AppTypography.timer.fontWeight,
     );
 
     return ValueListenableBuilder<Duration>(
       valueListenable: widget.positionNotifier,
       builder: (context, position, _) {
-        final currentMs = !hasDuration ? 0.0 :
-            (_isDragging ? _dragPositionMs : position.inMilliseconds.toDouble())
-                .clamp(0.0, _totalMs).toDouble();
-        final progress = hasDuration ? (currentMs / _totalMs).clamp(0.0, 1.0).toDouble() : 0.0;
+        final currentMs = !hasDuration
+            ? 0.0
+            : (_isDragging
+                      ? _dragPositionMs
+                      : position.inMilliseconds.toDouble())
+                  .clamp(0.0, _totalMs)
+                  .toDouble();
+        final progress = hasDuration
+            ? (currentMs / _totalMs).clamp(0.0, 1.0).toDouble()
+            : 0.0;
         final displayed = Duration(milliseconds: currentMs.round());
-        final elapsed = Text(_formatTime(displayed), style: timeStyle, maxLines: 1);
-        final remaining = Text(_formatRemaining(displayed, widget.duration), style: timeStyle, maxLines: 1);
+        final elapsed = Text(
+          _formatTime(displayed),
+          style: timeStyle,
+          maxLines: 1,
+        );
+        final remaining = Text(
+          _formatRemaining(displayed, widget.duration),
+          style: timeStyle,
+          maxLines: 1,
+        );
 
         return Column(
           mainAxisSize: MainAxisSize.min,
@@ -103,7 +121,8 @@ class _ScrubberSliderState extends State<ScrubberSlider> {
             Semantics(
               slider: true,
               label: 'Playback position',
-              value: '${_formatTime(displayed)} of ${_formatTime(widget.duration)}',
+              value:
+                  '${_formatTime(displayed)} of ${_formatTime(widget.duration)}',
               increasedValue: _canSeek
                   ? '${_formatTime(Duration(milliseconds: (displayed.inMilliseconds + 5000).clamp(0, widget.duration.inMilliseconds)))} of ${_formatTime(widget.duration)}'
                   : null,
@@ -115,36 +134,55 @@ class _ScrubberSliderState extends State<ScrubberSlider> {
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final width = constraints.maxWidth;
-                  if (!width.isFinite || width <= 0) return const SizedBox(height: 38);
-                  final trackHeight = _isDragging ? (reference ? 11.0 : 13.0) : (reference ? 7.5 : 10.0);
+                  if (!width.isFinite || width <= 0)
+                    return const SizedBox(height: 38);
+                  final trackHeight = _isDragging
+                      ? (reference ? 11.0 : 13.0)
+                      : (reference ? 7.0 : 10.0);
                   final thumbSize = reference ? 14.0 : 16.0;
                   final thumbX = math.max(0.0, width - thumbSize) * progress;
 
                   return GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     // Tap-up is intentional: a drag never triggers an extra seek on touch-down.
-                    onTapUp: !_canSeek ? null : (details) {
-                      _commit(_msAt(details.localPosition.dx, width));
-                      HapticFeedback.selectionClick();
-                    },
-                    onHorizontalDragStart: !_canSeek ? null : (details) {
-                      setState(() {
-                        _isDragging = true;
-                        _dragPositionMs = _msAt(details.localPosition.dx, width);
-                      });
-                      HapticFeedback.selectionClick();
-                    },
-                    onHorizontalDragUpdate: !_canSeek ? null : (details) {
-                      if (!_isDragging) return;
-                      setState(() => _dragPositionMs = _msAt(details.localPosition.dx, width));
-                    },
-                    onHorizontalDragEnd: !_canSeek ? null : (_) {
-                      if (!_isDragging) return;
-                      final ms = _dragPositionMs;
-                      setState(() => _isDragging = false);
-                      _commit(ms);
-                      HapticFeedback.lightImpact();
-                    },
+                    onTapUp: !_canSeek
+                        ? null
+                        : (details) {
+                            _commit(_msAt(details.localPosition.dx, width));
+                            HapticFeedback.selectionClick();
+                          },
+                    onHorizontalDragStart: !_canSeek
+                        ? null
+                        : (details) {
+                            setState(() {
+                              _isDragging = true;
+                              _dragPositionMs = _msAt(
+                                details.localPosition.dx,
+                                width,
+                              );
+                            });
+                            HapticFeedback.selectionClick();
+                          },
+                    onHorizontalDragUpdate: !_canSeek
+                        ? null
+                        : (details) {
+                            if (!_isDragging) return;
+                            setState(
+                              () => _dragPositionMs = _msAt(
+                                details.localPosition.dx,
+                                width,
+                              ),
+                            );
+                          },
+                    onHorizontalDragEnd: !_canSeek
+                        ? null
+                        : (_) {
+                            if (!_isDragging) return;
+                            final ms = _dragPositionMs;
+                            setState(() => _isDragging = false);
+                            _commit(ms);
+                            HapticFeedback.lightImpact();
+                          },
                     onHorizontalDragCancel: _canSeek ? _cancel : null,
                     child: SizedBox(
                       height: 38,
@@ -170,7 +208,9 @@ class _ScrubberSliderState extends State<ScrubberSlider> {
                                     painter: _ScrubberTrackPainter(
                                       progress: progress,
                                       trackColor: track,
-                                      activeColor: _isDragging ? active.withValues(alpha: 0.95) : active,
+                                      activeColor: _isDragging
+                                          ? active.withValues(alpha: 0.95)
+                                          : active,
                                     ),
                                   ),
                                 ),
@@ -183,11 +223,15 @@ class _ScrubberSliderState extends State<ScrubberSlider> {
                                       decoration: BoxDecoration(
                                         color: active.withValues(alpha: 0.95),
                                         shape: BoxShape.circle,
-                                        boxShadow: [BoxShadow(
-                                          color: Colors.black.withValues(alpha: 0.4),
-                                          blurRadius: 6,
-                                          offset: const Offset(0, 2),
-                                        )],
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Colors.black.withValues(
+                                              alpha: 0.4,
+                                            ),
+                                            blurRadius: 6,
+                                            offset: const Offset(0, 2),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ),
@@ -208,19 +252,40 @@ class _ScrubberSliderState extends State<ScrubberSlider> {
                   builder: (_, constraints) => Stack(
                     alignment: Alignment.center,
                     children: [
-                      Align(alignment: Alignment.centerLeft, child: ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.26),
-                        child: FittedBox(fit: BoxFit.scaleDown, child: elapsed),
-                      )),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: constraints.maxWidth * 0.26,
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: elapsed,
+                          ),
+                        ),
+                      ),
                       if (widget.middleWidget != null)
                         ConstrainedBox(
-                          constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.46),
-                          child: FittedBox(fit: BoxFit.scaleDown, child: widget.middleWidget!),
+                          constraints: BoxConstraints(
+                            maxWidth: constraints.maxWidth * 0.46,
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: widget.middleWidget!,
+                          ),
                         ),
-                      Align(alignment: Alignment.centerRight, child: ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.26),
-                        child: FittedBox(fit: BoxFit.scaleDown, child: remaining),
-                      )),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: constraints.maxWidth * 0.26,
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: remaining,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -230,7 +295,11 @@ class _ScrubberSliderState extends State<ScrubberSlider> {
                 padding: const EdgeInsets.symmetric(horizontal: 2),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [elapsed, if (widget.middleWidget != null) widget.middleWidget!, remaining],
+                  children: [
+                    elapsed,
+                    if (widget.middleWidget != null) widget.middleWidget!,
+                    remaining,
+                  ],
                 ),
               ),
           ],
@@ -256,18 +325,35 @@ class _ScrubberTrackPainter extends CustomPainter {
     if (size.width <= 0 || size.height <= 0) return;
     final radius = Radius.circular(size.height / 2);
     final trackRRect = RRect.fromRectAndRadius(Offset.zero & size, radius);
-    canvas.drawRRect(trackRRect, Paint()..color = trackColor..isAntiAlias = true);
+    canvas.drawRRect(
+      trackRRect,
+      Paint()
+        ..color = trackColor
+        ..isAntiAlias = true,
+    );
     if (progress <= 0) return;
-    final activeWidth = math.min(size.width, math.max(size.width * progress, size.height));
-    final activeRRect = RRect.fromRectAndRadius(Rect.fromLTWH(0, 0, activeWidth, size.height), radius);
+    final activeWidth = math.min(
+      size.width,
+      math.max(size.width * progress, size.height),
+    );
+    final activeRRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(0, 0, activeWidth, size.height),
+      radius,
+    );
     canvas.save();
     canvas.clipRRect(trackRRect);
-    canvas.drawRRect(activeRRect, Paint()..color = activeColor..isAntiAlias = true);
+    canvas.drawRRect(
+      activeRRect,
+      Paint()
+        ..color = activeColor
+        ..isAntiAlias = true,
+    );
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(covariant _ScrubberTrackPainter oldDelegate) =>
-      oldDelegate.progress != progress || oldDelegate.trackColor != trackColor ||
+      oldDelegate.progress != progress ||
+      oldDelegate.trackColor != trackColor ||
       oldDelegate.activeColor != activeColor;
 }

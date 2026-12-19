@@ -20,7 +20,6 @@ import '../../design_system/widgets/media_navigation_sheet.dart';
 import '../../design_system/widgets/zen_dropdown.dart';
 import '../../design_system/widgets/zen_search_field.dart';
 import '../../design_system/zen.dart';
-import '../../features/story_sharing/story_sharing.dart';
 import '../../models/artist_ref.dart';
 import '../../models/playback_context.dart';
 import '../../models/track.dart';
@@ -1145,28 +1144,6 @@ class _AlbumScreenState extends State<AlbumScreen>
     );
   }
 
-  void _share() {
-    HapticFeedback.selectionClick();
-    Clipboard.setData(
-      ClipboardData(text: '$_displayAlbumTitle – $_displayArtistName'),
-    );
-    IslandNotifier.instance.show(
-      IslandNotification(
-        id: 'copy_album_${DateTime.now().millisecondsSinceEpoch}',
-        title: 'Copied',
-        body: IslandNotification.itemTitle(
-          _displayAlbumTitle,
-          fallback: _displayArtistName,
-        ),
-        leading: const Icon(
-          CupertinoIcons.link,
-          color: Color(0xFFE11D48),
-          size: 18,
-        ),
-      ),
-    );
-  }
-
   void _showMore(bool saved, String cover, {Offset? anchor}) {
     HapticFeedback.selectionClick();
     final dl = DownloadService.instance;
@@ -1195,7 +1172,7 @@ class _AlbumScreenState extends State<AlbumScreen>
         ),
         if (allDownloaded)
           ZenDropdownItem(
-            title: 'Remove Album from Downloads',
+            title: 'Remove Downloads',
             subtitle: '${_tracks.length} songs stored offline',
             icon: CupertinoIcons.arrow_down_circle_fill,
             isDestructive: true,
@@ -1230,8 +1207,7 @@ class _AlbumScreenState extends State<AlbumScreen>
         else if (_tracks.isNotEmpty)
           ZenDropdownItem(
             title: 'Download Album',
-            subtitle:
-                '${_tracks.length} songs · Under ~${(_tracks.length * 3.8).toStringAsFixed(0)} MB',
+            subtitle: '~${(_tracks.length * 3.8).toStringAsFixed(0)} MB',
             icon: CupertinoIcons.arrow_down_circle,
             iconColor: const Color(0xFFE11D48),
             onTap: () {
@@ -1274,31 +1250,6 @@ class _AlbumScreenState extends State<AlbumScreen>
           title: 'Go to Artist',
           icon: CupertinoIcons.person_circle,
           onTap: _openArtist,
-        ),
-        ZenDropdownItem(
-          title: 'Add to Story',
-          icon: CupertinoIcons.paperplane_fill,
-          onTap: () {
-            Navigator.of(context, rootNavigator: true).push(
-              CupertinoPageRoute(
-                builder: (_) => StoryPreviewScreen(
-                  content: AlbumStoryContent(
-                    albumTitle: _displayAlbumTitle,
-                    artistName: _displayArtistName,
-                    coverUrl: cover,
-                    year: _releaseYear?.toString(),
-                    trackCount: _tracks.isNotEmpty ? _tracks.length : null,
-                    tracks: _tracks,
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-        ZenDropdownItem(
-          title: 'Copy Album Link',
-          icon: CupertinoIcons.link,
-          onTap: _share,
         ),
       ],
     );
@@ -1400,6 +1351,20 @@ class _AlbumScreenState extends State<AlbumScreen>
     final parts = <String>[_computedAlbumType];
     if (_releaseYear != null && _releaseYear! > 0) parts.add('$_releaseYear');
     return parts.join(' · ');
+  }
+
+  bool _shouldShowTrackArtist(Track track, Set<String> albumArtistSet) {
+    if (_isSingleReleaseView) return false;
+    final raw = track.artist.trim();
+    if (raw.isEmpty || raw.toLowerCase() == 'unknown artist') return false;
+    final trackArtists = track.artistNames
+        .map((a) => a.trim().toLowerCase())
+        .where((a) => a.isNotEmpty)
+        .toList();
+    if (trackArtists.isEmpty) return false;
+    if (albumArtistSet.isEmpty) return true;
+    return trackArtists.length > albumArtistSet.length ||
+        trackArtists.any((a) => !albumArtistSet.contains(a));
   }
 
   /* ----------------------------- build ---------------------------- */
@@ -1946,12 +1911,16 @@ class _AlbumScreenState extends State<AlbumScreen>
                             child: _TrackRow(
                               index: originalIndex,
                               track: track,
-                              showArtist:
-                                  !_isSingleReleaseView &&
-                                  (artists.length > 1 ||
-                                      !track.artist.toLowerCase().contains(
-                                        lower,
-                                      )),
+                              showArtist: _shouldShowTrackArtist(
+                                track,
+                                {
+                                  for (final a in artists)
+                                    if (a.trim().isNotEmpty)
+                                      a.trim().toLowerCase(),
+                                  if (artists.isEmpty && lower.isNotEmpty)
+                                    lower,
+                                },
+                              ),
                               current: activeId == track.id,
                               playing: activeId == track.id && playing,
                               onTap: () => _play(originalIndex),
@@ -2351,7 +2320,7 @@ class _AlbumScreenState extends State<AlbumScreen>
               scrollBackdropTint: _tint,
               showProfile: false,
               onBack: () => Navigator.pop(context),
-              trailingWidth: releaseUnit(context, 74),
+              trailingWidth: releaseUnit(context, 32),
               trailing: MediaHeaderActions(
                 scroll: _sc,
                 revealOffset: heroSpace - 44,
@@ -2442,12 +2411,12 @@ class _AlbumScreenState extends State<AlbumScreen>
     right: 0,
     height: heroH,
     child: IgnorePointer(
-      child: ClipRect(
-        child: ReleaseScrollArt(
-          scroll: _sc,
-          distance: heroH,
-          child: fullBleedMotion
-              ? ShaderMask(
+      child: fullBleedMotion
+          ? ClipRect(
+              child: ReleaseScrollArt(
+                scroll: _sc,
+                distance: heroH,
+                child: ShaderMask(
                   blendMode: BlendMode.dstIn,
                   shaderCallback: (bounds) => const LinearGradient(
                     begin: Alignment.topCenter,
@@ -2456,34 +2425,38 @@ class _AlbumScreenState extends State<AlbumScreen>
                     stops: [0.0, 0.56, 1.0],
                   ).createShader(bounds),
                   child: _cover(url, 0, fullBleed: true),
-                )
-              : Align(
-                  alignment: Alignment.topCenter,
-                  child: Padding(
-                    padding: EdgeInsets.only(top: artTop),
-                    child: SizedBox(
-                      width: insetW,
-                      height: insetH,
-                      child: ReleaseArtworkHalo(
-                        color: _tint,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(
-                            releaseUnit(context, 11),
-                          ),
-                          child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 240),
-                            child: SizedBox.expand(
-                              key: ValueKey(url),
-                              child: _cover(url, 0),
-                            ),
+                ),
+              ),
+            )
+          : ReleaseScrollArt(
+              scroll: _sc,
+              distance: heroH,
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: Padding(
+                  padding: EdgeInsets.only(top: artTop),
+                  child: SizedBox(
+                    width: insetW,
+                    height: insetH,
+                    child: ReleaseArtworkHalo(
+                      color: _tint,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(
+                          releaseUnit(context, 11),
+                        ),
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 240),
+                          child: SizedBox.expand(
+                            key: ValueKey(url),
+                            child: _cover(url, 0),
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
-        ),
-      ),
+              ),
+            ),
     ),
   );
 }
@@ -2586,24 +2559,15 @@ class _TrackRow extends StatelessWidget {
                         ),
                       ),
                       if (showArtist)
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () {
-                            MediaNavigationSheet.show(
-                              context: context,
-                              track: track,
-                            );
-                          },
-                          child: Text(
-                            MediaNormalizer.formatArtists(track.artist),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: 'SF Pro',
-                              color: Colors.white70,
-                              fontSize: releaseUnit(context, 11.5),
-                              fontWeight: FontWeight.w400,
-                            ),
+                        Text(
+                          MediaNormalizer.formatArtists(track.artist),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'SF Pro',
+                            color: Colors.white70,
+                            fontSize: releaseUnit(context, 11.5),
+                            fontWeight: FontWeight.w400,
                           ),
                         ),
                     ],

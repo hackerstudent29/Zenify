@@ -1,13 +1,16 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
 
 import '../../models/artist_ref.dart';
 import '../../models/track.dart';
 import '../../services/album_resolver.dart';
 import '../../services/artist_service.dart';
+import '../../services/dock_visibility.dart';
 import '../../services/library_store.dart';
 import '../../services/media_router.dart';
+import '../../services/settings_service.dart';
 import '../../utils/media_normalizer.dart';
 import '../../views/details/artist_screen.dart';
 import '../../views/device/device_screen.dart';
@@ -160,67 +163,109 @@ class MediaNavigationSheet extends StatefulWidget {
       isLandscape: isLandscape,
       onOpenArtist: (a) {
         Navigator.of(sheetContext).pop();
-        onBeforeNavigate?.call();
-        if (onOpenArtist != null) {
-          onOpenArtist(a);
-          return;
-        }
-        final page = ArtistScreen(
-          artistName: a.name,
-          browseId: a.id.isNotEmpty && !a.id.contains('_') ? a.id : null,
-          imageUrl: a.imageUrl,
-        );
-        if (!ShellNavigationScope.openPage(context, page)) {
-          final nav = callerNav.mounted ? callerNav : rootNav;
-          nav.push(
-            ZenPageRoute(
-              builder: (_) => page,
-            ),
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          onBeforeNavigate?.call();
+          if (onOpenArtist != null) {
+            onOpenArtist(a);
+            return;
+          }
+          if (!context.mounted) return;
+          final page = ArtistScreen(
+            artistName: a.name,
+            browseId: a.id.isNotEmpty && !a.id.contains('_') ? a.id : null,
+            imageUrl: a.imageUrl,
           );
-        }
+          if (!ShellNavigationScope.openPage(context, page)) {
+            final nav = callerNav.mounted ? callerNav : rootNav;
+            nav.push(
+              ZenPageRoute(
+                builder: (_) => page,
+              ),
+            );
+          }
+        });
       },
       onOpenValidatedAlbum: (showAlbum && !isVidTrack)
           ? (validated) {
               Navigator.of(sheetContext).pop();
-              onBeforeNavigate?.call();
-              MediaRouter.openRelease(
-                context,
-                albumTitle: validated.title,
-                artistName: validated.artist,
-                coverUrl: validated.coverUrl,
-                browseId: validated.browseId,
-                initialTracks: validated.tracks,
-                isSingle: false,
-                useShellTab: true,
-              );
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                onBeforeNavigate?.call();
+                if (!context.mounted) return;
+                MediaRouter.openRelease(
+                  context,
+                  albumTitle: validated.title,
+                  artistName: validated.artist,
+                  coverUrl: validated.coverUrl,
+                  browseId: validated.browseId,
+                  initialTracks: validated.tracks,
+                  isSingle: false,
+                  useShellTab: true,
+                );
+              });
             }
           : null,
       onOpenAlbum: effectiveAlbum != null && !isVidTrack
           ? () {
               Navigator.of(sheetContext).pop();
-              onBeforeNavigate?.call();
-              if (onOpenAlbum != null) {
-                onOpenAlbum();
-                return;
-              }
-              MediaRouter.openRelease(
-                context,
-                albumTitle: effectiveAlbum!,
-                artistName: effectiveAlbumArtist,
-                coverUrl: effectiveCover,
-                browseId: effectiveBrowseId,
-                initialTracks: initialTracks ?? (track != null ? [track] : null),
-                isSingle: false,
-                isVideo: false,
-                useShellTab: true,
-              );
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                onBeforeNavigate?.call();
+                if (onOpenAlbum != null) {
+                  onOpenAlbum();
+                  return;
+                }
+                if (!context.mounted) return;
+                MediaRouter.openRelease(
+                  context,
+                  albumTitle: effectiveAlbum!,
+                  artistName: effectiveAlbumArtist,
+                  coverUrl: effectiveCover,
+                  browseId: effectiveBrowseId,
+                  initialTracks:
+                      initialTracks ?? (track != null ? [track] : null),
+                  isSingle: false,
+                  isVideo: false,
+                  useShellTab: true,
+                );
+              });
             }
           : null,
     );
 
-    await ZenMenuRoute.show<void>(context: context, anchor: anchor,
-      autoFloating: anchor != null || landscape,
-      maxHeightFraction: .75, width: 330, builder: buildSheet);
+    if (landscape) {
+      await ZenMenuRoute.show<void>(
+        context: context,
+        anchor: anchor,
+        autoFloating: true,
+        maxHeightFraction: .75,
+        builder: buildSheet,
+      );
+      return;
+    }
+
+    final reduceMotion =
+        SettingsState.instance.reduceMotion ||
+        MediaQuery.disableAnimationsOf(context);
+
+    await DockVisibility.runModal(
+      () => showModalBottomSheet<void>(
+        context: context,
+        useRootNavigator: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        barrierColor: Colors.black.withValues(alpha: 0.27),
+        isScrollControlled: true,
+        enableDrag: true,
+        sheetAnimationStyle: AnimationStyle(
+          duration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 380),
+          reverseDuration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 260),
+        ),
+        builder: buildSheet,
+      ),
+    );
   }
 
   @override
@@ -288,16 +333,63 @@ class _MediaNavigationSheetState extends State<MediaNavigationSheet> {
   Widget build(BuildContext context) {
     final explicit = !widget.isVideo && widget.albumTitle?.trim().isNotEmpty == true && widget.onOpenAlbum != null;
     final validated = !widget.isVideo ? _resolvedParentAlbum : null;
-    return SingleChildScrollView(physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
+    final fg = MediaActionSurface.foregroundOf(context);
+    final content = SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(0, widget.isLandscape ? 4 : 8, 0, widget.isLandscape ? 4 : 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (!widget.isLandscape)
+            Center(
+              child: Container(
+                width: 34,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 8),
+                decoration: BoxDecoration(
+                  color: fg.withValues(alpha: 0.28),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ),
           for (final artist in widget.artists) _buildArtistRow(artist),
-          if (explicit || (validated != null && widget.onOpenValidatedAlbum != null)) const Divider(height: .5, thickness: .5),
-          if (explicit) _buildAlbumRow(title: widget.albumTitle!, coverUrl: widget.albumCoverUrl ?? '', onTap: widget.onOpenAlbum!)
+          if (explicit || (validated != null && widget.onOpenValidatedAlbum != null))
+            Divider(
+              height: 1,
+              thickness: 0.5,
+              indent: 16,
+              endIndent: 16,
+              color: fg.withValues(alpha: 0.09),
+            ),
+          if (explicit)
+            _buildAlbumRow(
+              title: widget.albumTitle!,
+              coverUrl: widget.albumCoverUrl ?? '',
+              onTap: widget.onOpenAlbum!,
+            )
           else if (validated != null && widget.onOpenValidatedAlbum != null)
-            _buildAlbumRow(title: validated.title, coverUrl: validated.coverUrl, onTap: () => widget.onOpenValidatedAlbum!(validated)),
-        ]));
+            _buildAlbumRow(
+              title: validated.title,
+              coverUrl: validated.coverUrl,
+              onTap: () => widget.onOpenValidatedAlbum!(validated),
+            ),
+        ],
+      ),
+    );
+
+    if (widget.isLandscape) return content;
+
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      child: MediaActionSurface(
+        allowAdaptive: false,
+        radius: BorderRadius.circular(29),
+        maxHeight: MediaQuery.sizeOf(context).height * 0.75,
+        child: content,
+      ),
+    );
   }
 
   Widget _buildArtistRow(ArtistRef artist) {
@@ -306,7 +398,7 @@ class _MediaNavigationSheetState extends State<MediaNavigationSheet> {
     final resolved = ArtistRef(id: _browseIds[key] ?? artist.id, name: artist.name, imageUrl: photo);
     final followed = LibraryStore.instance.isFollowing(artist.name);
     final fg = MediaActionSurface.foregroundOf(context);
-    return Padding(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+    return Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(children: [
         Expanded(child: InkWell(onTap: () => widget.onOpenArtist(resolved),
           child: Row(children: [
@@ -319,17 +411,17 @@ class _MediaNavigationSheetState extends State<MediaNavigationSheet> {
           onTap: () { HapticFeedback.selectionClick(); LibraryStore.instance.toggleFollow(artist.name, photo); setState(() {}); },
           child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), color: (followed ? Zen.rose : fg).withValues(alpha: .14)),
-            child: Text(followed ? 'Following' : 'Follow', style: TextStyle(fontFamily: 'SF Pro', fontSize: 12, fontWeight: FontWeight.w600, color: followed ? Zen.rose : fg))),
+            child: Icon(followed ? CupertinoIcons.star_fill : CupertinoIcons.star, semanticLabel: followed ? 'Unfollow' : 'Follow', size: 17, color: followed ? Zen.rose : fg)),
         )),
         const SizedBox(width: 4),
-        InkWell(onTap: () => widget.onOpenArtist(resolved), child: Padding(padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 3), child: Icon(Icons.chevron_right, size: 18, color: fg.withValues(alpha: .6)))),
+        InkWell(onTap: () => widget.onOpenArtist(resolved), child: Padding(padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 3), child: Icon(CupertinoIcons.chevron_forward, size: 18, color: fg.withValues(alpha: .6)))),
       ]));
   }
 
   Widget _art(String title, String url, {bool circular = false}) {
     final fg = MediaActionSurface.foregroundOf(context);
     final fallback = circular ? MonogramAvatar(name: title, size: 48, isCircle: true)
-      : ColoredBox(color: fg.withValues(alpha: .10), child: Icon(Icons.album_outlined, color: fg.withValues(alpha: .6)));
+      : ColoredBox(color: fg.withValues(alpha: .10), child: Icon(CupertinoIcons.music_albums, color: fg.withValues(alpha: .6)));
     return ClipRRect(borderRadius: BorderRadius.circular(circular ? 24 : 6), child: SizedBox(width: 48, height: 48,
       child: url.isEmpty ? fallback : CachedNetworkImage(imageUrl: url, fit: BoxFit.cover,
         memCacheWidth: (48 * MediaQuery.devicePixelRatioOf(context)).ceil(),
@@ -345,8 +437,8 @@ class _MediaNavigationSheetState extends State<MediaNavigationSheet> {
   }
 
   Widget _buildAlbumRow({required String title, required String coverUrl, required VoidCallback onTap}) =>
-      InkWell(onTap: onTap, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), child: Row(children: [
+      InkWell(onTap: onTap, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Row(children: [
         _art(title, coverUrl), const SizedBox(width: 12), Expanded(child: _labels(title, 'Album')),
-        Icon(Icons.chevron_right, size: 18, color: MediaActionSurface.foregroundOf(context).withValues(alpha: .65)),
+        Icon(CupertinoIcons.chevron_forward, size: 18, color: MediaActionSurface.foregroundOf(context).withValues(alpha: .65)),
       ])));
 }

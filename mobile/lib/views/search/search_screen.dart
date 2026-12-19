@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../design_system/widgets/album_playlist_cards.dart';
 import '../../data/datasources/catalog_datasource.dart';
 import '../../design_system/tokens/app_colors.dart';
+import '../../design_system/tokens/app_typography.dart';
 import '../../design_system/widgets/equalizer_bars.dart';
 import '../../design_system/widgets/media_card.dart';
 import '../../design_system/widgets/monogram_avatar.dart';
@@ -28,7 +29,6 @@ import '../../models/artist_ref.dart';
 import '../../models/playback_context.dart';
 import '../../models/track.dart';
 import '../../services/album_resolver.dart';
-import '../../services/artist_service.dart';
 import '../../services/country_service.dart';
 import '../../services/innertube_transport.dart';
 import '../../services/library_store.dart';
@@ -40,11 +40,16 @@ import '../../services/settings_service.dart';
 import '../details/album_screen.dart';
 import '../details/artist_screen.dart';
 import '../details/category_screen.dart';
+import '../insights/insights_screen.dart';
 import '../player/player_shell.dart';
 import '../profile/profile_screen.dart';
+import 'search_category_card.dart';
+import 'search_category_catalog.dart';
 import 'search_data_service.dart';
 import 'search_models.dart';
 import 'search_ranker.dart';
+
+part 'search_header.dart';
 
 // ── Apple-Music style tokens ─────────────────────────────────────────────────
 
@@ -54,6 +59,7 @@ const Color _kRed = Color(0xFFFF453A);
 /// Grey text appended after the typed query, e.g. "anirudh in Zenify".
 const double _kSearchFieldHeight = ZenSearchField.height;
 const double _kResultArt = 56.0;
+const double _kRecentArt = 53.0;
 const double _kResultRow = 75.0;
 const double _kResultTitle = 17.0;
 const double _kResultSubtitle = 13.5;
@@ -81,6 +87,9 @@ TextStyle _displayStyle({
 
 const String _kMetaKey = 'search_recent_meta_v1';
 
+String _recentMetaKey(SearchRecentEntry entry) =>
+    entry.isLegacy ? _norm(entry.label) : entry.key;
+
 class _RecentMeta {
   const _RecentMeta({
     required this.kind,
@@ -91,11 +100,13 @@ class _RecentMeta {
     this.browseId,
     this.id,
     this.durationSeconds,
+    this.isExplicit = false,
   });
   final String kind, title, sub, rawSub, image;
   final String? browseId;
   final String? id;
   final int? durationSeconds;
+  final bool isExplicit;
 
   Map<String, dynamic> toJson() => {
     'k': kind,
@@ -106,6 +117,7 @@ class _RecentMeta {
     'b': browseId,
     if (id != null) 'id': id,
     if (durationSeconds != null) 'd': durationSeconds,
+    if (isExplicit) 'e': true,
   };
 
   factory _RecentMeta.fromJson(Map<String, dynamic> j) => _RecentMeta(
@@ -117,6 +129,7 @@ class _RecentMeta {
     browseId: j['b'] as String?,
     id: j['id'] as String?,
     durationSeconds: j['d'] as int?,
+    isExplicit: j['e'] == true,
   );
 
   static _RecentMeta? from(SearchItem it, String sub, String image) {
@@ -137,7 +150,7 @@ class _RecentMeta {
     };
     final String? id = switch (it) {
       SearchSongItem s => s.id,
-      SearchVideoItem v => v.videoId,
+      SearchVideoItem v => v.videoId ?? v.id,
       _ => null,
     };
     final int? duration = switch (it) {
@@ -154,6 +167,7 @@ class _RecentMeta {
       browseId: browseId,
       id: id,
       durationSeconds: duration,
+      isExplicit: it.isExplicit,
     );
   }
 }
@@ -417,201 +431,6 @@ class _SearchSnapPhysics extends ScrollPhysics {
 
 // ── Category / trending specs ────────────────────────────────────────────────
 
-/// mesh   = animated mesh gradient with floating covers (original cards)
-/// poster = flat colour + duotone photo (Apple Music style)
-/// bars   = olive "Charts" equalizer wall
-/// sing   = spotlight + microphone
-enum _TileKind { mesh, poster, bars, sing }
-
-class _SearchCategorySpec {
-  const _SearchCategorySpec({
-    required this.title,
-    required this.query,
-    required this.colors,
-    required this.icon,
-    this.kind = _TileKind.poster,
-    this.artist,
-  });
-
-  final String title;
-  final String query;
-  final List<Color> colors;
-  final IconData icon;
-  final _TileKind kind;
-  final String? artist;
-}
-
-const List<_SearchCategorySpec> _kSearchCategories = [
-  // ── Apple Music style tiles ──
-  _SearchCategorySpec(
-    title: 'Radio',
-    query: 'Top radio hits',
-    colors: [Color(0xFFFF0A3C), Color(0xFF9B0A24)],
-    icon: CupertinoIcons.dot_radiowaves_left_right,
-    kind: _TileKind.poster,
-    artist: 'The Weeknd',
-  ),
-  _SearchCategorySpec(
-    title: 'Bollywood',
-    query: 'Bollywood hits',
-    colors: [Color(0xFFA77CF0), Color(0xFF5B3A9E)],
-    icon: CupertinoIcons.music_note_2,
-    kind: _TileKind.poster,
-    artist: 'Arijit Singh',
-  ),
-  _SearchCategorySpec(
-    title: 'Tamil',
-    query: 'Tamil songs latest',
-    colors: [Color(0xFF8E5BB5), Color(0xFF4A2A6B)],
-    icon: CupertinoIcons.music_mic,
-    kind: _TileKind.poster,
-    artist: 'Anirudh Ravichander',
-  ),
-  _SearchCategorySpec(
-    title: 'Punjabi',
-    query: 'Punjabi hits',
-    colors: [Color(0xFF8E5BB5), Color(0xFF4A2A6B)],
-    icon: CupertinoIcons.music_note,
-    kind: _TileKind.poster,
-    artist: 'Diljit Dosanjh',
-  ),
-  _SearchCategorySpec(
-    title: 'Pop',
-    query: 'Pop hits',
-    colors: [Color(0xFFFA233B), Color(0xFFA61224)],
-    icon: CupertinoIcons.music_note_2,
-    kind: _TileKind.poster,
-    artist: 'Taylor Swift',
-  ),
-  _SearchCategorySpec(
-    title: 'Telugu',
-    query: 'Telugu hits',
-    colors: [Color(0xFFA77CF0), Color(0xFF5B3A9E)],
-    icon: CupertinoIcons.music_note_list,
-    kind: _TileKind.poster,
-    artist: 'Sid Sriram',
-  ),
-  _SearchCategorySpec(
-    title: 'Charts',
-    query: 'Top charts hits',
-    colors: [Color(0xFF7A7A12), Color(0xFF2E2E06)],
-    icon: CupertinoIcons.chart_bar_alt_fill,
-    kind: _TileKind.bars,
-  ),
-  _SearchCategorySpec(
-    title: 'Sing',
-    query: 'Karaoke sing along hits',
-    colors: [Color(0xFFFF4D5E), Color(0xFFD62A45)],
-    icon: CupertinoIcons.mic_fill,
-    kind: _TileKind.sing,
-  ),
-  _SearchCategorySpec(
-    title: 'Spatial Audio',
-    query: 'Dolby Atmos spatial audio',
-    colors: [Color(0xFFFF0A3C), Color(0xFF9B0A24)],
-    icon: CupertinoIcons.waveform,
-    kind: _TileKind.poster,
-    artist: 'Billie Eilish',
-  ),
-  _SearchCategorySpec(
-    title: 'Indian Independent',
-    query: 'Indian indie music',
-    colors: [Color(0xFF14C8A0), Color(0xFF0A6B58)],
-    icon: CupertinoIcons.guitars,
-    kind: _TileKind.poster,
-    artist: 'Prateek Kuhad',
-  ),
-  _SearchCategorySpec(
-    title: 'DJ Mixes',
-    query: 'DJ mix',
-    colors: [Color(0xFF1FD36B), Color(0xFF0B7A3C)],
-    icon: CupertinoIcons.headphones,
-    kind: _TileKind.poster,
-    artist: 'Calvin Harris',
-  ),
-  _SearchCategorySpec(
-    title: 'Malayalam',
-    query: 'Malayalam hits',
-    colors: [Color(0xFF8E5BB5), Color(0xFF4A2A6B)],
-    icon: CupertinoIcons.music_note_2,
-    kind: _TileKind.poster,
-    artist: 'Vineeth Sreenivasan',
-  ),
-  // ── Original cards ──
-  _SearchCategorySpec(
-    title: 'Hip-Hop',
-    query: 'Hip-Hop rap hits',
-    colors: [Color(0xFFD97706), Color(0xFF78350F)],
-    icon: CupertinoIcons.headphones,
-    kind: _TileKind.poster,
-    artist: 'Kendrick Lamar',
-  ),
-  _SearchCategorySpec(
-    title: 'Tamil Hits',
-    query: 'Anirudh Tamil hits',
-    colors: [Color(0xFF0D9488), Color(0xFF115E59)],
-    icon: CupertinoIcons.sparkles,
-    kind: _TileKind.poster,
-    artist: 'A.R. Rahman',
-  ),
-  _SearchCategorySpec(
-    title: 'Romantic',
-    query: 'Romantic love songs',
-    colors: [Color(0xFFDB2777), Color(0xFF831843)],
-    icon: CupertinoIcons.heart_fill,
-    kind: _TileKind.poster,
-    artist: 'Shreya Ghoshal',
-  ),
-  _SearchCategorySpec(
-    title: 'Chill',
-    query: 'Chill acoustic mix',
-    colors: [Color(0xFF2563EB), Color(0xFF1E3A8A)],
-    icon: CupertinoIcons.moon_stars_fill,
-    kind: _TileKind.poster,
-    artist: 'Lana Del Rey',
-  ),
-  _SearchCategorySpec(
-    title: 'Workout',
-    query: 'High energy workout music',
-    colors: [Color(0xFFE11D48), Color(0xFF881337)],
-    icon: CupertinoIcons.flame_fill,
-    kind: _TileKind.poster,
-    artist: 'Eminem',
-  ),
-  _SearchCategorySpec(
-    title: 'Indie',
-    query: 'Indie alternative',
-    colors: [Color(0xFF7C3AED), Color(0xFF4C1D95)],
-    icon: CupertinoIcons.guitars,
-    kind: _TileKind.poster,
-    artist: 'Arctic Monkeys',
-  ),
-  _SearchCategorySpec(
-    title: 'Lo-Fi Beats',
-    query: 'Lo-fi chillhop beats',
-    colors: [Color(0xFF4F46E5), Color(0xFF312E81)],
-    icon: CupertinoIcons.waveform_path,
-    kind: _TileKind.poster,
-    artist: 'Joji',
-  ),
-  _SearchCategorySpec(
-    title: 'Electronic',
-    query: 'Electronic dance hits',
-    colors: [Color(0xFF0284C7), Color(0xFF0C4A6E)],
-    icon: CupertinoIcons.bolt_fill,
-    kind: _TileKind.poster,
-    artist: 'Daft Punk',
-  ),
-  _SearchCategorySpec(
-    title: '90s Retro',
-    query: '90s classic hits',
-    colors: [Color(0xFFB45309), Color(0xFF713F12)],
-    icon: CupertinoIcons.music_albums_fill,
-    kind: _TileKind.poster,
-    artist: 'Ilaiyaraaja',
-  ),
-];
-
 const List<({SearchFilter filter, String label})> _kResultFilters = [
   (filter: SearchFilter.all, label: 'Top Results'),
   (filter: SearchFilter.artists, label: 'Artists'),
@@ -653,7 +472,7 @@ class _SearchScreenState extends State<SearchScreen>
 
   static final Map<String, SearchItem> _recentItems = {};
   static final Map<String, _RecentMeta> _recentMeta = {};
-  Timer? _saveTimer;
+  static Future<void> _metaWrites = Future<void>.value();
 
   void _stash(String key, SearchItem item) {
     if (key.isEmpty) return;
@@ -662,27 +481,30 @@ class _SearchScreenState extends State<SearchScreen>
     final m = _RecentMeta.from(item, _typeSub(item), _hiResUrl(item));
     if (m != null) {
       _recentMeta[key] = m;
-      _saveMeta();
     }
   }
 
   void _saveMeta() {
-    _saveTimer?.cancel();
-    _saveTimer = Timer(const Duration(milliseconds: 400), () async {
+    final keep = _dataService.recentEntriesNotifier.value
+        .map(_recentMetaKey).toSet();
+    // Write a snapshot in order even when two items are selected quickly.
+    final out = {
+      for (final e in _recentMeta.entries)
+        if (keep.contains(e.key)) e.key: e.value.toJson(),
+    };
+    final payload = jsonEncode(out);
+    _metaWrites = _metaWrites.then((_) async {
       try {
-        final keep = _dataService.recentsNotifier.value.map(_norm).toSet();
-        final out = {
-          for (final e in _recentMeta.entries)
-            if (keep.contains(e.key)) e.key: e.value.toJson(),
-        };
         final p = await SharedPreferences.getInstance();
-        await p.setString(_kMetaKey, jsonEncode(out));
+        await p.setString(_kMetaKey, payload);
       } catch (_) {}
     });
+    if (_recentMeta.length > 200) {
+      _recentMeta.removeWhere((key, _) => !keep.contains(key));
+    }
   }
 
   Future<void> _loadMeta() async {
-    if (_recentMeta.isNotEmpty) return;
     try {
       final p = await SharedPreferences.getInstance();
       final raw = p.getString(_kMetaKey);
@@ -690,7 +512,7 @@ class _SearchScreenState extends State<SearchScreen>
       final map = jsonDecode(raw) as Map<String, dynamic>;
       map.forEach(
         (k, v) =>
-            _recentMeta[k] = _RecentMeta.fromJson(v as Map<String, dynamic>),
+            _recentMeta.putIfAbsent(k, () => _RecentMeta.fromJson(v as Map<String, dynamic>)),
       );
       if (mounted) setState(() {});
     } catch (_) {}
@@ -814,8 +636,6 @@ class _SearchScreenState extends State<SearchScreen>
   String _liveMediaQuery = '';
   bool _liveMediaLoading = false;
   bool _tabActive = false;
-  List<Track>? _coverSource;
-  List<String> _cachedCovers = const [];
   SearchResult? _overviewSource;
   String _overviewQuery = '';
   List<SearchItem> _overviewCache = const [];
@@ -891,11 +711,10 @@ class _SearchScreenState extends State<SearchScreen>
   SearchResult _searchResults = _emptyResult();
   SearchFilter _selectedFilter = SearchFilter.all;
   bool _libraryScope = false;
-  bool _pinLanding = false;
   int _tabDir = 1; // 1 = moving right, -1 = moving left
 
   // Category page
-  _SearchCategorySpec? _activeCategory;
+  SearchCategorySpec? _activeCategory;
   bool _catLoading = false;
   bool _catSongsExpanded = false;
   final List<SearchSongItem> _catSongs = const [];
@@ -946,19 +765,9 @@ class _SearchScreenState extends State<SearchScreen>
     });
   }
 
-  List<String> _landingCovers(List<Track> catalog) {
-    final source = catalog.isNotEmpty ? catalog : CatalogDataSource.allTracks;
-    if (!identical(_coverSource, source)) {
-      _coverSource = source;
-      _cachedCovers = _catalogCovers(source);
-    }
-    return _cachedCovers;
-  }
-
   @override
   void dispose() {
     _suggestTimer?.cancel();
-    _saveTimer?.cancel();
     _textCtrl.removeListener(_onTextChanged);
     _focusNode.removeListener(_onFocusChanged);
     _scrollCtrl.removeListener(_onScroll);
@@ -1022,13 +831,6 @@ class _SearchScreenState extends State<SearchScreen>
   }
 
   void _onScroll() {
-    final landing =
-        _activeCategory == null &&
-        !_isTyping &&
-        _textCtrl.text.trim().isEmpty &&
-        _submittedQuery.isEmpty;
-    final pin = landing && _scrollCtrl.hasClients && _scrollCtrl.offset >= 58;
-    if (pin != _pinLanding && mounted) setState(() => _pinLanding = pin);
     if (_libraryScope || _submittedQuery.isEmpty || !_tabActive) return;
     if (_selectedFilter == SearchFilter.all) return;
     if (_isLoading ||
@@ -1450,7 +1252,15 @@ class _SearchScreenState extends State<SearchScreen>
   /// Tapping the big search bar on the landing page.
   void _activateSearch() {
     HapticFeedback.selectionClick();
-    _scrollTop();
+    final wasLanding = !_isTyping && _submittedQuery.isEmpty &&
+        _textCtrl.text.trim().isEmpty;
+    if (wasLanding) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _isTyping) _scrollTop();
+      });
+    } else {
+      _scrollTop();
+    }
     if (SearchNav.phase.value == SearchPhase.typing) {
       setState(() {});
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1472,13 +1282,23 @@ class _SearchScreenState extends State<SearchScreen>
 
   void _rememberItem(SearchItem item) {
     if (item.title.trim().isEmpty) return;
-    _dataService.addRecent(item.title);
-    _stash(_norm(item.title), item);
+    final candidate = item is SearchSongItem || item is SearchVideoItem
+        ? item.videoId ?? item.id
+        : item.browseId ?? item.id;
+    final identity = candidate.isNotEmpty
+        ? candidate : '${item.title}|${item.subtitle}';
+    final key = SearchRecentEntry.mediaKey(item.type.name, identity);
+    _stash(key, item);
+    unawaited(_dataService.addRecent(item.title, entryKey: key).then((_) {
+      _saveMeta();
+    }));
   }
 
   void _rememberLibraryTrack(Track track) {
-    final key = _norm(track.title);
-    if (key.isEmpty) return;
+    if (track.title.trim().isEmpty) return;
+    final key = SearchRecentEntry.mediaKey(
+      track.isVideo ? 'video' : 'song', track.id.isEmpty ? track.title : track.id,
+    );
     _recentItems.remove(key);
     _recentMeta[key] = _RecentMeta(
       kind: track.isVideo ? 'video' : 'song',
@@ -1489,13 +1309,14 @@ class _SearchScreenState extends State<SearchScreen>
       id: track.id,
       durationSeconds: track.durationSeconds,
     );
-    _dataService.addRecent(track.title);
-    _saveMeta();
+    unawaited(_dataService.addRecent(track.title, entryKey: key).then((_) {
+      _saveMeta();
+    }));
   }
 
   void _openLibraryPlaylist(UserPlaylist playlist) {
     final tracks = LibraryStore.instance.playlistTracks(playlist);
-    final key = _norm(playlist.name);
+    final key = SearchRecentEntry.mediaKey('local_playlist', playlist.id);
     _recentItems.remove(key);
     _recentMeta[key] = _RecentMeta(
       kind: 'local_playlist',
@@ -1505,8 +1326,9 @@ class _SearchScreenState extends State<SearchScreen>
       image: tracks.isEmpty ? '' : tracks.first.coverUrl,
       id: playlist.id,
     );
-    _dataService.addRecent(playlist.name);
-    _saveMeta();
+    unawaited(_dataService.addRecent(playlist.name, entryKey: key).then((_) {
+      _saveMeta();
+    }));
     _dismissKeyboard();
     Navigator.of(context).push(
       ZenPageRoute(
@@ -1547,22 +1369,25 @@ class _SearchScreenState extends State<SearchScreen>
     );
   }
 
-  void _removeRecent(String q) {
-    _dataService.removeRecent(q);
-    _recentItems.remove(_norm(q));
-    _recentMeta.remove(_norm(q));
-    _saveMeta();
+  void _removeRecent(SearchRecentEntry entry) {
+    final key = _recentMetaKey(entry);
+    _recentItems.remove(key);
+    _recentMeta.remove(key);
+    unawaited(_dataService.removeRecentEntry(entry).then((_) {
+      _saveMeta();
+    }));
   }
 
   // ── Category page ──────────────────────────────────────────────────────────
 
-  void _openCategory(_SearchCategorySpec spec) {
-    HapticFeedback.lightImpact();
+  void _openCategory(SearchCategorySpec spec) {
     _dismissKeyboard();
     Navigator.push(
       context,
       ZenPageRoute(
-        builder: (_) => CategoryScreen(
+        builder: (_) => spec.replay ? const InsightsScreen() : CategoryScreen(
+          discoveryKey: spec.slug,
+          discoveryArtwork: spec.captured ? null : spec.artwork,
           title: spec.title,
           query: spec.query,
           colors: spec.colors,
@@ -1825,7 +1650,7 @@ class _SearchScreenState extends State<SearchScreen>
     final barBlock = topPad + 8 + _kSearchFieldHeight + 6;
 
     final double spacer = switch (phase) {
-      _SearchViewPhase.landing => topPad + 10,
+      _SearchViewPhase.landing => topPad + _kLandingTitleTop,
       _SearchViewPhase.category => 0,
       _SearchViewPhase.recents => barBlock + 6,
       _SearchViewPhase.suggestions => barBlock + _kTabsH + 4,
@@ -1872,7 +1697,12 @@ class _SearchScreenState extends State<SearchScreen>
                         ),
                       ),
                     ),
-                  SliverToBoxAdapter(child: SizedBox(height: 180 + bottomPad)),
+                  SliverToBoxAdapter(
+                    child: _SearchBottomClearance(
+                      safeBottom: bottomPad,
+                      keyboardVisible: MediaQuery.viewInsetsOf(context).bottom > 0,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1960,10 +1790,14 @@ class _SearchScreenState extends State<SearchScreen>
                         key: const ValueKey('top_search_bar'),
                         child: _buildTopBar(topPad),
                       )
-                    : (phase == _SearchViewPhase.landing && _pinLanding
+                    : (phase == _SearchViewPhase.landing
                           ? KeyedSubtree(
-                              key: const ValueKey('pinned_landing'),
-                              child: _buildTopBar(topPad, launcher: true),
+                              key: const ValueKey('landing_search_bar'),
+                              child: _LandingSearchOverlay(
+                                controller: _scrollCtrl,
+                                topPad: topPad,
+                                field: _searchField(launcher: true),
+                              ),
                             )
                           : category != null
                           ? KeyedSubtree(
@@ -1990,24 +1824,25 @@ class _SearchScreenState extends State<SearchScreen>
     );
   }
 
-  /// Apple Music style field: ← [ query in Zenify        ✕ ]
-  Widget _buildTopBar(double topPad, {bool launcher = false}) {
-    return Container(
-      color: const Color(0xFF101012),
-      padding: EdgeInsets.fromLTRB(_kEdge, topPad + 8, _kEdge, 6),
-      child: _searchField(launcher: launcher),
-    );
-  }
+  Widget _buildTopBar(double topPad) => _ActiveSearchOverlay(
+    topPad: topPad, field: _searchField(),
+  );
 
   Widget _searchField({bool launcher = false}) {
     if (launcher) {
-      return ZenSearchField.launcher(onActivate: _activateSearch);
+      return ZenSearchField.launcher(
+        onActivate: _activateSearch,
+        discoveryStyle: true,
+        transparent: true,
+      );
     }
     return ZenSearchField(
       controller: _textCtrl,
       focusNode: _focusNode,
       onSubmitted: _submitSearch,
       onBack: _goBack,
+      discoveryStyle: true,
+      transparent: true,
       onClear: () {
         _clearSearch();
         _activateSearch();
@@ -2364,7 +2199,7 @@ class _SearchScreenState extends State<SearchScreen>
         child: const Padding(
           padding: EdgeInsets.all(8),
           child: Icon(
-            Icons.more_vert_rounded,
+            CupertinoIcons.ellipsis_vertical,
             size: 22,
             color: AppColors.textSecondary,
           ),
@@ -2396,16 +2231,17 @@ class _SearchScreenState extends State<SearchScreen>
             }
           },
           child: AppleGlass(
-            borderRadius: BorderRadius.circular(17),
+            borderRadius: BorderRadius.circular(19),
             shadow: false,
+            musicChrome: true,
             child: SizedBox(
-              width: 34,
-              height: 34,
+              width: 38,
+              height: 38,
               child: Center(
                 child: ListenableBuilder(
                   listenable: LiquidGlassController.instance,
                   builder: (_, _) => Icon(
-                    Icons.more_vert_rounded,
+                    CupertinoIcons.ellipsis_vertical,
                     size: 21,
                     color: LiquidGlassController.instance.headerForeground,
                   ),
@@ -2420,7 +2256,7 @@ class _SearchScreenState extends State<SearchScreen>
 
   List<Widget> _phaseSlivers(
     _SearchViewPhase phase,
-    _SearchCategorySpec? category,
+    SearchCategorySpec? category,
     double topPad,
     double barBlock,
   ) {
@@ -2429,27 +2265,25 @@ class _SearchScreenState extends State<SearchScreen>
         return [
           SliverToBoxAdapter(child: _landingHeader()),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(_kEdge, 0, _kEdge, 26),
+            padding: EdgeInsets.symmetric(
+              horizontal: MediaQuery.sizeOf(context).width * 33 / 699,
+            ),
             sliver: SliverGrid(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 12,
-                childAspectRatio: 16 / 9,
+                crossAxisSpacing: MediaQuery.sizeOf(context).width * 19 / 699,
+                mainAxisSpacing: MediaQuery.sizeOf(context).width * 20 / 699,
+                childAspectRatio: 307 / 173,
               ),
               delegate: SliverChildBuilderDelegate((context, i) {
-                final cat = _kSearchCategories[i];
-                return ValueListenableBuilder<List<Track>>(
-                  valueListenable: CatalogDataSource.tracksNotifier,
-                  builder: (_, catalog, _) => _LazyBrowseTile(
-                    key: ValueKey(cat.title),
-                    spec: cat,
-                    index: i,
-                    covers: _landingCovers(catalog),
-                    onTap: () => _openCategory(cat),
-                  ),
+                final cat = searchCategories[i];
+                return DiscoveryCategoryCard(
+                  key: ValueKey(cat.title),
+                  spec: cat,
+                  reduceMotion: _reduceSearchMotion,
+                  onTap: () => _openCategory(cat),
                 );
-              }, childCount: _kSearchCategories.length),
+              }, childCount: searchCategories.length),
             ),
           ),
         ];
@@ -2601,26 +2435,30 @@ class _SearchScreenState extends State<SearchScreen>
   }
 
   Widget _landingHeader() => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(_kEdge, 4, _kEdge, 14),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'Search',
-              style: _displayStyle(fontSize: 32, fontWeight: FontWeight.w700),
-            ),
-            _buildProfileAvatar(context),
-          ],
+      SizedBox(
+        height: _kLandingTitleExtent,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(_kEdge, 0, _kEdge, 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  'Search',
+                  style: AppTypography.displayHero,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              _buildProfileAvatar(context),
+            ],
+          ),
         ),
       ),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: _kEdge),
-        child: _searchField(launcher: true),
-      ),
-      const SizedBox(height: 14),
+      // The single overlaid launcher owns interaction; these slots only
+      // reserve its expanded scroll geometry.
+      const SizedBox(height: _kSearchFieldHeight + _kLandingFieldGap),
     ],
   );
 
@@ -2633,22 +2471,11 @@ class _SearchScreenState extends State<SearchScreen>
       key: key,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ValueListenableBuilder<List<String>>(
-          valueListenable: _dataService.recentsNotifier,
+        ValueListenableBuilder<List<SearchRecentEntry>>(
+          valueListenable: _dataService.recentEntriesNotifier,
           builder: (context, recents, _) {
             if (recents.isEmpty) return const SizedBox.shrink();
-            final seen = <String>{};
-            final visible = recents
-                .where((q) {
-                  final m = _recentMeta[_norm(q)];
-                  return seen.add(
-                    m == null
-                        ? 'q|${_norm(q)}'
-                        : '${m.kind}|${_norm(m.title)}|${_norm(m.sub)}',
-                  );
-                })
-                .take(12)
-                .toList();
+            final visible = recents.take(12).toList();
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -2680,10 +2507,11 @@ class _SearchScreenState extends State<SearchScreen>
             scale: 0.92,
             onTap: () {
               HapticFeedback.lightImpact();
-              _dataService.clearRecents();
               _recentItems.clear();
               _recentMeta.clear();
-              _saveMeta();
+              unawaited(_dataService.clearRecents().then((_) {
+                _saveMeta();
+              }));
             },
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
@@ -2702,8 +2530,9 @@ class _SearchScreenState extends State<SearchScreen>
     );
   }
 
-  Widget _recentRow(String q, int i) {
-    final key = _norm(q);
+  Widget _recentRow(SearchRecentEntry entry, int i) {
+    final q = entry.label;
+    final key = _recentMetaKey(entry);
     final live = _recentItems[key];
     final meta = _recentMeta[key];
     final isArtist = meta?.kind == 'artist' || live is SearchArtistItem;
@@ -2722,20 +2551,20 @@ class _SearchScreenState extends State<SearchScreen>
               ? _Artwork(
                   url: artUrl,
                   title: artTitle,
-                  size: _kResultArt,
-                  width: _kResultArt * 16 / 9,
-                  radius: 4,
+                  size: _kRecentArt,
+                  width: _kRecentArt * 16 / 9,
+                  radius: 5,
                 )
               : _Artwork(
                   url: artUrl,
                   title: artTitle,
-                  size: _kResultArt,
+                  size: _kRecentArt,
                   circle: isArtist,
-                  radius: 4,
+                  radius: 5,
                 ))
         : Container(
-            width: _kResultArt,
-            height: _kResultArt,
+            width: _kRecentArt,
+            height: _kRecentArt,
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.07),
               shape: BoxShape.circle,
@@ -2748,11 +2577,11 @@ class _SearchScreenState extends State<SearchScreen>
           );
 
     return Dismissible(
-      key: ValueKey('recent_$q'),
+      key: ValueKey('recent_${entry.key}'),
       direction: DismissDirection.endToStart,
       onDismissed: (_) {
         HapticFeedback.selectionClick();
-        _removeRecent(q);
+        _removeRecent(entry);
       },
       background: Container(
         color: _kRed,
@@ -2805,21 +2634,33 @@ class _SearchScreenState extends State<SearchScreen>
                       },
                     ),
                     leading,
-                    const SizedBox(width: 11),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            meta?.title ?? (live?.title ?? q),
-                            style: _bodyStyle(
-                              fontSize: _kResultTitle,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textPrimary,
-                              letterSpacing: -0.2,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  meta?.title ?? (live?.title ?? q),
+                                  style: _bodyStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w400,
+                                    color: AppColors.textPrimary,
+                                    letterSpacing: -0.2,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (meta?.isExplicit ?? live?.isExplicit ?? false)
+                                const Padding(
+                                  padding: EdgeInsets.only(left: 4),
+                                  child: Icon(Icons.explicit, size: 12,
+                                      color: Color(0xFF8E8E93)),
+                                ),
+                            ],
                           ),
                           if ((meta != null && meta.sub.isNotEmpty) ||
                               (live != null && _typeSub(live).isNotEmpty)) ...[
@@ -2877,7 +2718,7 @@ class _SearchScreenState extends State<SearchScreen>
                         scale: 0.88,
                         onTap: () {
                           HapticFeedback.selectionClick();
-                          _removeRecent(q);
+                          _removeRecent(entry);
                         },
                         child: const Padding(
                           padding: EdgeInsets.all(8),
@@ -3076,7 +2917,7 @@ class _SearchScreenState extends State<SearchScreen>
   // ═══════════════════════════════════════════════════════════════════════════
 
   Widget _buildCategoryPage(
-    _SearchCategorySpec spec,
+    SearchCategorySpec spec,
     double topPad, {
     Key? key,
   }) {
@@ -3084,7 +2925,7 @@ class _SearchScreenState extends State<SearchScreen>
     final visibleSongs = _catSongsExpanded || songs.length <= 10
         ? songs
         : songs.take(10).toList();
-    final catIndex = _kSearchCategories.indexOf(spec);
+    final catIndex = searchCategories.indexOf(spec);
     final loaded = <String>[
       for (final s in _catSongs)
         if (s.thumbnailUrl.isNotEmpty) s.thumbnailUrl,
@@ -3837,7 +3678,7 @@ class _SongRow extends StatelessWidget {
                 child: const Padding(
                   padding: EdgeInsets.all(8),
                   child: Icon(
-                    Icons.more_vert_rounded,
+                    CupertinoIcons.ellipsis_vertical,
                     size: 22,
                     color: AppColors.textSecondary,
                   ),
@@ -4096,15 +3937,13 @@ class _CategoryArt extends StatefulWidget {
     required this.covers,
     this.areaFrac = 0.82,
     this.topInset = 0,
-    this.animate = true,
   });
 
-  final _SearchCategorySpec spec;
+  final SearchCategorySpec spec;
   final int index;
   final List<String> covers;
   final double areaFrac;
   final double topInset;
-  final bool animate;
 
   @override
   State<_CategoryArt> createState() => _CategoryArtState();
@@ -4131,7 +3970,7 @@ class _CategoryArtState extends State<_CategoryArt>
       vsync: this,
       duration: Duration(seconds: 10 + (widget.index % 3) * 3),
     )..value = (widget.index * 0.17) % 1.0;
-    if (widget.animate) _ctrl.repeat();
+    _ctrl.repeat();
   }
 
   @override
@@ -4253,7 +4092,7 @@ class _CategoryHero extends StatelessWidget {
     required this.onShuffle,
   });
 
-  final _SearchCategorySpec spec;
+  final SearchCategorySpec spec;
   final int index;
   final List<String> covers;
   final double topPad;
@@ -4343,368 +4182,6 @@ class _CategoryHero extends StatelessWidget {
     );
   }
 }
-
-/// Browse grid tile. Dispatches to the original animated mesh card or one of
-/// the Apple Music style poster tiles.
-class _LazyBrowseTile extends StatefulWidget {
-  const _LazyBrowseTile({
-    super.key,
-    required this.spec,
-    required this.index,
-    required this.covers,
-    required this.onTap,
-  });
-  final _SearchCategorySpec spec;
-  final int index;
-  final List<String> covers;
-  final VoidCallback onTap;
-  @override
-  State<_LazyBrowseTile> createState() => _LazyBrowseTileState();
-}
-
-class _LazyBrowseTileState extends State<_LazyBrowseTile> {
-  String? _cover;
-  Timer? _timer;
-  bool _requested = false;
-  bool _active = false;
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _active = DockActiveTabScope.isActiveOf(context);
-    if (!_active) {
-      _timer?.cancel();
-      return;
-    }
-    final artist = widget.spec.artist;
-    if (artist == null || artist.isEmpty || _requested) return;
-    _cover = ArtistService.getCachedAvatar(artist);
-    if (_cover?.isNotEmpty ?? false) {
-      _requested = true;
-      return;
-    }
-    _timer?.cancel();
-    _timer = Timer(
-      Duration(milliseconds: 240 + (widget.index % 6) * 100),
-      () async {
-        if (!mounted || !_active) return;
-        _requested = true;
-        try {
-          final url = await ArtistService.resolveArtistAvatar(artist);
-          if (mounted && url.isNotEmpty) setState(() => _cover = url);
-        } catch (_) {}
-      },
-    );
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => _BrowseCategoryTile(
-    spec: widget.spec,
-    index: widget.index,
-    covers: widget.covers,
-    coverOverride: _cover,
-    onTap: widget.onTap,
-  );
-}
-
-class _BrowseCategoryTile extends StatelessWidget {
-  const _BrowseCategoryTile({
-    required this.spec,
-    required this.index,
-    required this.covers,
-    required this.onTap,
-    this.coverOverride,
-  });
-
-  final _SearchCategorySpec spec;
-  final int index;
-  final List<String> covers;
-  final VoidCallback onTap;
-  final String? coverOverride;
-
-  Widget _title() => Positioned(
-    left: 0,
-    right: 0,
-    bottom: 0,
-    child: Container(
-      padding: const EdgeInsets.fromLTRB(9, 16, 9, 9),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Colors.transparent, Colors.black.withValues(alpha: 0.38)],
-        ),
-      ),
-      child: Text(
-        spec.title,
-        style:
-            _displayStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: Colors.white,
-              letterSpacing: -0.3,
-              height: 1.12,
-            ).copyWith(
-              shadows: [
-                Shadow(
-                  color: Colors.black.withValues(alpha: 0.40),
-                  blurRadius: 8,
-                ),
-              ],
-            ),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-    ),
-  );
-
-  Widget _border(double r) => IgnorePointer(
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(r),
-        border: Border.all(color: Colors.transparent, width: 0),
-      ),
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    const radius = 6.0;
-    if (spec.kind == _TileKind.mesh) {
-      return PressableScale(
-        scale: 0.96,
-        onTap: onTap,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(radius),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              _CategoryArt(
-                spec: spec,
-                index: index,
-                covers: covers,
-                animate: false,
-              ),
-              _border(radius),
-              _title(),
-            ],
-          ),
-        ),
-      );
-    }
-
-    final base = spec.colors[0];
-    final cover = (coverOverride != null && coverOverride!.isNotEmpty)
-        ? coverOverride!
-        : (covers.isEmpty ? '' : covers[(index * 5 + 2) % covers.length]);
-
-    Widget art;
-    switch (spec.kind) {
-      case _TileKind.bars:
-        art = CustomPaint(painter: _BarsPainter(base: base));
-      case _TileKind.sing:
-        art = _SingArt(colors: spec.colors, icon: spec.icon);
-      default:
-        art = Stack(
-          fit: StackFit.expand,
-          children: [
-            if (cover.isNotEmpty)
-              Align(
-                alignment: Alignment.centerRight,
-                child: FractionallySizedBox(
-                  widthFactor: 0.74,
-                  heightFactor: 1,
-                  child: ColorFiltered(
-                    colorFilter: ColorFilter.mode(base, BlendMode.multiply),
-                    child: ColorFiltered(
-                      colorFilter: const ColorFilter.matrix(<double>[
-                        0.50, 0.85, 0.17, 0, 24, //
-                        0.50, 0.85, 0.17, 0, 24,
-                        0.50, 0.85, 0.17, 0, 24,
-                        0, 0, 0, 1, 0,
-                      ]),
-                      child: CachedNetworkImage(
-                        imageUrl: cover,
-                        memCacheWidth: 420,
-                        fit: BoxFit.cover,
-                        alignment: Alignment.topCenter,
-                        fadeInDuration: const Duration(milliseconds: 260),
-                        errorWidget: (_, _, _) => const SizedBox.shrink(),
-                      ),
-                    ),
-                  ),
-                ),
-              )
-            else
-              Align(
-                alignment: const Alignment(0.7, 0),
-                child: Icon(
-                  spec.icon,
-                  size: 54,
-                  color: Colors.white.withValues(alpha: 0.28),
-                ),
-              ),
-            // blend the photo into the flat colour on the left
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  colors: [base, base.withValues(alpha: 0)],
-                  stops: const [0.18, 0.62],
-                ),
-              ),
-            ),
-          ],
-        );
-    }
-
-    return PressableScale(
-      scale: 0.96,
-      onTap: onTap,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(radius),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            ColoredBox(color: base),
-            art,
-            _border(radius),
-            _title(),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// "Charts" tile: wall of olive vertical bars.
-class _BarsPainter extends CustomPainter {
-  _BarsPainter({required this.base});
-
-  final Color base;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [_hue(base, 6, l: 0.10), _hue(base, 0, l: -0.10)],
-        ).createShader(rect),
-    );
-    const n = 46;
-    final w = size.width / n;
-    for (var i = 0; i < n; i++) {
-      final f =
-          0.35 +
-          0.6 * ((math.sin(i * 1.7) + math.sin(i * 0.63 + 1.2)) / 4 + 0.5);
-      final h = size.height * f;
-      final bar = Rect.fromLTWH(i * w + 0.6, size.height - h, w - 1.2, h);
-      canvas.drawRect(
-        bar,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              _hue(base, 8, l: 0.22).withValues(alpha: 0.95),
-              base.withValues(alpha: 0.15),
-            ],
-          ).createShader(bar),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _BarsPainter old) => old.base != base;
-}
-
-/// "Sing" tile: red gradient, spotlight cone, microphone and sparkles.
-class _SingArt extends StatelessWidget {
-  const _SingArt({required this.colors, required this.icon});
-
-  final List<Color> colors;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: colors,
-            ),
-          ),
-        ),
-        CustomPaint(painter: _ConePainter()),
-        Align(
-          alignment: const Alignment(0.0, -0.25),
-          child: Icon(icon, size: 40, color: Colors.white),
-        ),
-        Align(
-          alignment: const Alignment(0.34, -0.55),
-          child: Icon(
-            CupertinoIcons.sparkles,
-            size: 20,
-            color: Colors.white.withValues(alpha: 0.9),
-          ),
-        ),
-        Align(
-          alignment: const Alignment(-0.34, -0.5),
-          child: Icon(
-            CupertinoIcons.star_fill,
-            size: 12,
-            color: Colors.white.withValues(alpha: 0.85),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ConePainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = Path()
-      ..moveTo(size.width * 0.5, 0)
-      ..lineTo(size.width * 0.95, size.height)
-      ..lineTo(size.width * 0.05, size.height)
-      ..close();
-    canvas.drawPath(
-      path,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.white.withValues(alpha: 0.30),
-            Colors.white.withValues(alpha: 0.02),
-          ],
-        ).createShader(Offset.zero & size),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter old) => false;
-}
-
-// ═════════════════════════════════════════════════════════════════════════════
-// Apple Music style tab strip: TOP RESULTS · ARTISTS · ALBUMS · SONGS …
-// Spring-animated underline that slides + stretches between tabs.
-// ═════════════════════════════════════════════════════════════════════════════
 
 class _SearchFilterBar extends StatefulWidget {
   const _SearchFilterBar({

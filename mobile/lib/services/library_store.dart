@@ -12,6 +12,7 @@ import '../models/track.dart';
 import '../utils/media_normalizer.dart';
 import 'api_service.dart';
 import 'artist_service.dart';
+import 'listen_journal.dart';
 
 /* ------------------------------------------------------------------ */
 /*  Storage                                                             */
@@ -30,7 +31,25 @@ class MemoryLibraryStorage implements LibraryStorage {
   Future<void> write(String json) async => _v = json;
 }
 
+String _encodeLibrary(Map<String, dynamic> data) => jsonEncode(data);
+Object? _decodeLibrary(String data) => jsonDecode(data);
+
 class PrefsLibraryStorage implements LibraryStorage {
+  // A switch back to a previous account must wait for its last snapshot.
+  static final _io = SerialTasks();
+
+  Future<void> storeSnapshot(Map<String, dynamic> data, bool large) =>
+      _io.run(() async {
+        try {
+          final value = large
+              ? await compute(_encodeLibrary, data)
+              : _encodeLibrary(data);
+          await _put(value);
+        } catch (_) {
+          if (kDebugMode) debugPrint('[LibraryStore] Snapshot failed');
+        }
+      });
+
   PrefsLibraryStorage({this.userId});
   final String? userId;
 
@@ -40,7 +59,7 @@ class PrefsLibraryStorage implements LibraryStorage {
   String get _keyBackup => '${_keyPrimary}_backup';
 
   @override
-  Future<String?> read() async {
+  Future<String?> read() => _io.run(() async {
     try {
       final p = await SharedPreferences.getInstance();
       await p.reload();
@@ -70,14 +89,17 @@ class PrefsLibraryStorage implements LibraryStorage {
     } catch (_) {
       return null;
     }
-  }
+  });
 
   @override
-  Future<void> write(String json) async {
+  Future<void> write(String json) => _io.run(() => _put(json));
+
+  Future<void> _put(String json) async {
     try {
       final p = await SharedPreferences.getInstance();
-      await p.setString(_keyPrimary, json);
-      if (json.trim().length > 20) {
+      if (p.getString(_keyPrimary) != json)
+        await p.setString(_keyPrimary, json);
+      if (json.trim().length > 20 && p.getString(_keyBackup) != json) {
         await p.setString(_keyBackup, json);
       }
     } catch (_) {}
@@ -186,6 +208,14 @@ class LibraryStore extends ChangeNotifier {
   final List<UserPlaylist> _playlists = [];
   Future<void>? _loading;
   bool _isLoaded = false;
+  int _generation = 0;
+  PrefsLibraryStorage? _pendingStore;
+  void _flushPending() {
+    final destination = _pendingStore;
+    if (destination == null) return;
+    _pendingStore = null;
+    _saveSnapshot(destination);
+  }
 
   bool get isLoaded => _isLoaded;
 
@@ -193,6 +223,8 @@ class LibraryStore extends ChangeNotifier {
   Future<void> switchUser(String? userId) async {
     final cleanId = userId?.trim();
     if (_activeUserId == cleanId && _isLoaded) return;
+    _flushPending();
+    final generation = ++_generation;
     _activeUserId = cleanId;
     if (storage is PrefsLibraryStorage) {
       storage = PrefsLibraryStorage(userId: cleanId);
@@ -209,10 +241,12 @@ class LibraryStore extends ChangeNotifier {
 
     await ensureLoaded();
 
+    if (generation != _generation) return;
     // If authenticated user, fetch and merge backend data
     if (cleanId != null && cleanId.isNotEmpty) {
       try {
         final remote = await ApiService.fetchUserLibrary();
+        if (generation != _generation) return;
         if (remote != null) {
           bool changed = false;
           // 1. Saved albums
@@ -357,6 +391,9 @@ class LibraryStore extends ChangeNotifier {
 
   /// Clears in-memory state on sign-out so another account starts fresh.
   void clearForSignOut() {
+    _flushPending();
+    _generation++;
+    _loading = null;
     _activeUserId = null;
     if (storage is PrefsLibraryStorage) {
       storage = PrefsLibraryStorage(userId: null);
@@ -377,10 +414,14 @@ class LibraryStore extends ChangeNotifier {
   }
 
   Future<void> _load() async {
+    final generation = _generation;
     try {
       final raw = await storage.read();
       if (raw != null && raw.isNotEmpty) {
-        final j = jsonDecode(raw);
+        final j = raw.length >= 128 * 1024
+            ? await compute(_decodeLibrary, raw)
+            : _decodeLibrary(raw);
+        if (generation != _generation) return;
         if (j is Map<String, dynamic>) {
           // 1. Restore tracks cache first so IDs can resolve immediately
           final rawTracks = j['tracks'];
@@ -474,8 +515,10 @@ class LibraryStore extends ChangeNotifier {
       if (kDebugMode)
         debugPrint('[LibraryStore] Error loading library data: $e');
     } finally {
-      _isLoaded = true;
-      notifyListeners();
+      if (generation == _generation) {
+        _isLoaded = true;
+        notifyListeners();
+      }
     }
   }
 
@@ -488,9 +531,19 @@ class LibraryStore extends ChangeNotifier {
         );
       return;
     }
+    final destination = storage;
+    if (destination is PrefsLibraryStorage) {
+      if (_pendingStore == null) scheduleMicrotask(_flushPending);
+      _pendingStore = destination;
+    } else {
+      _saveSnapshot(destination);
+    }
+  }
+
+  void _saveSnapshot(LibraryStorage destination) {
     try {
-      final json = jsonEncode({
-        'liked': _liked,
+      final snapshot = <String, dynamic>{
+        'liked': List<String>.of(_liked),
         'artists': [
           for (final a in _artists) {'name': a.name, 'cover': a.cover},
         ],
@@ -503,16 +556,19 @@ class LibraryStore extends ChangeNotifier {
             {
               'id': p.id,
               'name': p.name,
-              'tracks': p.trackIds,
+              'tracks': List<String>.of(p.trackIds),
               if (p.createdAt != null)
                 'createdAt': p.createdAt!.toIso8601String(),
             },
         ],
-        'tracks': {
-          for (final entry in _seen.entries) entry.key: entry.value.toJson(),
-        },
-      });
-      unawaited(storage.write(json));
+        // Track fields are final. Encode their toJson in the worker too.
+        'tracks': Map<String, Track>.of(_seen),
+      };
+      if (destination is PrefsLibraryStorage) {
+        unawaited(destination.storeSnapshot(snapshot, _seen.length >= 256));
+      } else {
+        unawaited(destination.write(_encodeLibrary(snapshot)));
+      }
     } catch (e) {
       if (kDebugMode)
         debugPrint('[LibraryStore] Error saving library data: $e');
@@ -523,12 +579,14 @@ class LibraryStore extends ChangeNotifier {
   String _key(Track t) => t.id;
 
   List<Track> _resolve(Iterable<String> ids) {
-    final index = <String, Track>{
-      for (final t in CatalogDataSource.allTracks) t.id: t,
-    };
+    Map<String, Track>? fallback;
     final out = <Track>[];
     for (final id in ids) {
-      var t = _seen[id] ?? index[id];
+      var t =
+          _seen[id] ??
+          (fallback ??= {
+            for (final track in CatalogDataSource.allTracks) track.id: track,
+          })[id];
       if (t != null) {
         final isVid =
             t.isVideo ||
@@ -692,7 +750,9 @@ class LibraryStore extends ChangeNotifier {
     final cArtist = artist.trim();
     if (cTitle.isEmpty) return;
     final cleanAlb = MediaNormalizer.cleanAlbumTitle(cTitle).trim();
-    final target = (cleanAlb.isNotEmpty && cleanAlb != 'Single') ? cleanAlb : cTitle;
+    final target = (cleanAlb.isNotEmpty && cleanAlb != 'Single')
+        ? cleanAlb
+        : cTitle;
     final i = _albums.indexWhere(
       (a) =>
           a.title.toLowerCase() == cTitle.toLowerCase() &&

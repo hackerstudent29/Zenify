@@ -77,7 +77,7 @@ class _MediaActionSurfaceState extends State<MediaActionSurface> {
         return ConstrainedBox(
           constraints: BoxConstraints(maxHeight: widget.maxHeight ?? MediaQuery.sizeOf(context).height * .85),
           child: AppleGlass(borderRadius: widget.radius, tint: tint,
-            overrideConfig: cfg, shadow: false,
+            overrideConfig: cfg, shadow: widget.floating,
             child: Theme(
               data: theme.copyWith(colorScheme: scheme,
                 iconTheme: IconThemeData(color: fg),
@@ -94,10 +94,10 @@ class _MediaActionSurfaceState extends State<MediaActionSurface> {
 
 /// Paired share and menu buttons keep their positions as the island expands.
 class MediaHeaderActions extends StatelessWidget {
-  const MediaHeaderActions({super.key, required this.onShare, this.onMore, this.onMoreAt,
+  const MediaHeaderActions({super.key, this.onShare, this.onMore, this.onMoreAt,
     required this.scroll, required this.revealOffset, this.diameter = 36,
     this.gap = 7, this.glyphSize = 17, this.verticalMenu = false}) : assert(onMore != null || onMoreAt != null);
-  final VoidCallback onShare;
+  final VoidCallback? onShare;
   final VoidCallback? onMore;
   final ValueChanged<Offset?>? onMoreAt;
   final ScrollController scroll;
@@ -121,7 +121,6 @@ class MediaHeaderActions extends StatelessWidget {
             )));
       }
       return Row(mainAxisSize: MainAxisSize.min, children: [
-        button(verticalMenu ? Icons.share_rounded : CupertinoIcons.share, 'Share', onShare), SizedBox(width: gap),
         Builder(builder: (anchorContext) => button(
           verticalMenu ? CupertinoIcons.ellipsis_vertical : CupertinoIcons.ellipsis,
           'More',

@@ -1,9 +1,14 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
+import '../../services/artwork_color_service.dart';
+import '../../services/artwork_memory.dart';
+import '../../services/settings_service.dart';
 import '../../utils/media_normalizer.dart';
+import 'zen_artwork.dart';
 
 /// Shared high-speed cached artwork widget with automatic resolution downgrade
 /// (`maxresdefault -> sddefault -> hqdefault -> mqdefault -> default`) and
@@ -21,9 +26,13 @@ class ZenCachedArtwork extends StatefulWidget {
     this.targetSize,
     this.memCacheWidth,
     this.memCacheHeight,
+    this.artworkBgColor,
+    this.radius = 6,
+    this.circular = false,
+    this.showBorder = false,
     this.isArtistAvatar = false,
     this.isBanner = false,
-    this.fadeInDuration = const Duration(milliseconds: 140),
+    this.fadeInDuration = const Duration(milliseconds: 200),
     this.placeholder,
     this.errorWidget,
   });
@@ -37,6 +46,10 @@ class ZenCachedArtwork extends StatefulWidget {
   final int? targetSize;
   final int? memCacheWidth;
   final int? memCacheHeight;
+  final String? artworkBgColor;
+  final double radius;
+  final bool circular;
+  final bool showBorder;
   final bool isArtistAvatar;
   final bool isBanner;
   final Duration fadeInDuration;
@@ -151,6 +164,22 @@ class ZenCachedArtwork extends StatefulWidget {
 class _ZenCachedArtworkState extends State<ZenCachedArtwork> {
   late List<String> _candidates;
   int _idx = 0;
+  int _generation = 0;
+  String? _queuedFallback;
+
+  void _requestColor(String stableKey, String source, {bool local = false}) {
+    final service = ArtworkColorService.instance;
+    if (stableKey.isEmpty || service.get(stableKey) != null) return;
+    final generation = _generation;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || generation != _generation) return;
+      unawaited(
+        local
+            ? service.resolveFromFile(stableKey, source)
+            : service.resolveFromCachedUrl(stableKey, source),
+      );
+    });
+  }
 
   @override
   void initState() {
@@ -171,6 +200,8 @@ class _ZenCachedArtworkState extends State<ZenCachedArtwork> {
   }
 
   void _rebuildCandidates() {
+    _generation++;
+    _queuedFallback = null;
     _candidates = ZenCachedArtwork.buildCandidates(
       widget.url,
       fallbackVideoId: widget.fallbackVideoId,
@@ -184,13 +215,16 @@ class _ZenCachedArtworkState extends State<ZenCachedArtwork> {
   void _advanceOnError(String failedUrl) {
     ZenCachedArtwork.markFailed(failedUrl);
     if (!mounted) return;
-    if (_idx + 1 < _candidates.length) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _idx + 1 < _candidates.length) {
-          setState(() => _idx++);
-        }
-      });
-    }
+    if (_queuedFallback == failedUrl || _idx + 1 >= _candidates.length) return;
+    final generation = _generation;
+    _queuedFallback = failedUrl;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || generation != _generation) return;
+      _queuedFallback = null;
+      if (_candidates[_idx] == failedUrl && _idx + 1 < _candidates.length) {
+        setState(() => _idx++);
+      }
+    });
   }
 
   @override
@@ -204,32 +238,82 @@ class _ZenCachedArtworkState extends State<ZenCachedArtwork> {
       return fallback;
     }
 
+    final width = widget.width;
+    final pixels = width != null && width.isFinite && width > 0
+        ? (width * MediaQuery.devicePixelRatioOf(context)).ceil()
+        : ArtworkMemory.coverWidth;
+    final w = widget.memCacheWidth;
+    final h = widget.memCacheHeight;
+    // Keep explicit width/height requests proportional when limiting a banner.
+    final ratio = w == null || h == null
+        ? 1.0
+        : (ArtworkMemory.coverWidth / (w > h ? w : h)).clamp(0.0, 1.0);
+    final effectiveMemW = h != null && w == null
+        ? null
+        : ((w ?? widget.targetSize ?? pixels) * ratio).round().clamp(
+            1,
+            ArtworkMemory.coverWidth,
+          );
+    final effectiveMemH = h == null
+        ? null
+        : (h * ratio).round().clamp(1, ArtworkMemory.coverWidth);
     final currentUrl = _candidates[_idx];
+    final colorService = ArtworkColorService.instance;
+    final stableKey = ArtworkColorService.stableKey(
+      (widget.url ?? '').trim().isNotEmpty ? widget.url! : currentUrl,
+    );
+    final metadataColor = colorService.parseMetadata(widget.artworkBgColor);
+    if (metadataColor != null && stableKey.isNotEmpty) {
+      colorService.put(stableKey, metadataColor);
+    }
+    final reduceMotion =
+        SettingsState.instance.reduceMotion ||
+        MediaQuery.disableAnimationsOf(context);
+    final effectiveFade = reduceMotion ? Duration.zero : widget.fadeInDuration;
+
+    Widget buildPlaceholder() {
+      if (widget.placeholder != null) return widget.placeholder!;
+      if (metadataColor != null) return ColoredBox(color: metadataColor);
+      return ValueListenableBuilder<Color?>(
+        valueListenable: colorService.listenableFor(stableKey),
+        builder: (_, resolved, _) => ColoredBox(
+          color: resolved ?? ArtworkColorService.defaultPlaceholder,
+        ),
+      );
+    }
+
     if (currentUrl.startsWith('/') || currentUrl.startsWith('file://')) {
       final path = currentUrl.startsWith('file://')
           ? currentUrl.substring(7)
           : currentUrl;
       final file = File(path);
-      if (!file.existsSync()) {
-        if (_idx + 1 < _candidates.length) {
-          _idx++;
-        } else {
-          return fallback;
-        }
-      }
-      return Image.file(
-        file,
-        width: widget.width,
-        height: widget.height,
-        fit: widget.fit,
-        alignment: widget.alignment,
-        cacheWidth: widget.memCacheWidth,
-        cacheHeight: widget.memCacheHeight,
-        errorBuilder: (_, _, _) => fallback,
+      final provider = ResizeImage.resizeIfNeeded(
+        effectiveMemW,
+        effectiveMemH,
+        FileImage(file),
+      );
+      return ValueListenableBuilder<Color?>(
+        valueListenable: colorService.listenableFor(stableKey),
+        builder: (_, resolved, _) => ZenArtwork(
+          key: ValueKey<String>(stableKey),
+          imageProvider: provider,
+          width: widget.width,
+          height: widget.height,
+          fit: widget.fit,
+          alignment: widget.alignment,
+          radius: widget.radius,
+          circular: widget.circular,
+          showBorder: widget.showBorder,
+          fadeDuration: effectiveFade,
+          placeholderColor:
+              metadataColor ??
+              resolved ??
+              ArtworkColorService.defaultPlaceholder,
+          errorFallback: fallback,
+          onFirstFrame: () => _requestColor(stableKey, path, local: true),
+        ),
       );
     }
-
-    final effectiveMemW = widget.memCacheWidth ?? widget.targetSize?.clamp(80, 900);
 
     return CachedNetworkImage(
       key: ValueKey<String>(currentUrl),
@@ -239,14 +323,33 @@ class _ZenCachedArtworkState extends State<ZenCachedArtwork> {
       fit: widget.fit,
       alignment: widget.alignment,
       memCacheWidth: effectiveMemW,
-      memCacheHeight: widget.memCacheHeight,
-      fadeInDuration: widget.fadeInDuration,
-      fadeOutDuration: const Duration(milliseconds: 90),
-      placeholder: widget.placeholder != null ? (_, _) => widget.placeholder! : null,
+      memCacheHeight: effectiveMemH,
+      fadeInDuration: effectiveFade,
+      fadeInCurve: Curves.easeOutCubic,
+      fadeOutDuration: Duration.zero,
+      placeholder: (_, _) => buildPlaceholder(),
+      imageBuilder: (context, imageProvider) {
+        _requestColor(stableKey, currentUrl);
+        // The builder gets the raw provider. Use the same ResizeImage key
+        // as the loader so the visible image reuses its decoded thumbnail.
+        return Image(
+          image: ResizeImage.resizeIfNeeded(
+            effectiveMemW,
+            effectiveMemH,
+            imageProvider,
+          ),
+          width: widget.width,
+          height: widget.height,
+          fit: widget.fit,
+          alignment: widget.alignment,
+          gaplessPlayback: false,
+          filterQuality: FilterQuality.medium,
+        );
+      },
       errorWidget: (_, failedUrl, _) {
         if (_idx + 1 < _candidates.length) {
           _advanceOnError(failedUrl);
-          return widget.placeholder ?? const ColoredBox(color: Color(0xFF1C1C1E));
+          return buildPlaceholder();
         }
         return fallback;
       },

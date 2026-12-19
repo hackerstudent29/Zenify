@@ -94,7 +94,7 @@ class DockAppearanceChoices extends StatelessWidget {
                 _ChoiceRow(
                   title: accent.label,
                   selected: selected == accent,
-                  leading: Icon(Icons.circle, color: accent.color, size: 18),
+                  leading: Icon(CupertinoIcons.circle_fill, color: accent.color, size: 18),
                   onTap: () {
                     lgHaptic(tick: true);
                     controller.setMusicDockAccent(accent);
@@ -207,8 +207,10 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                       if (_section == 0) ...[
                         _heading('Preset'),
                         const _GlassMaterialChoices(),
-                        _heading('Dropdown presentation'),
+                        _heading('Panel presentation'),
                         const _DropdownPresentationChoices(),
+                        _heading('Dropdown glass style'),
+                        const _DropdownMaterialChoices(),
                         if (c.isSolid) ...[
                           _heading('Colour'),
                           _Group(
@@ -266,8 +268,8 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                                 ),
                                 trailing: Icon(
                                   _advanced
-                                      ? Icons.expand_less
-                                      : Icons.expand_more,
+                                      ? CupertinoIcons.chevron_up
+                                      : CupertinoIcons.chevron_down,
                                   color: Colors.white54,
                                 ),
                                 onTap: () =>
@@ -481,7 +483,7 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                         ? () => setState(() => _compactPreview = !_compactPreview)
                         : null,
                     icon: Icon(
-                      _compactPreview ? Icons.unfold_more : Icons.unfold_less,
+                      _compactPreview ? CupertinoIcons.arrow_up_arrow_down : CupertinoIcons.chevron_compact_down,
                       color: Colors.white70,
                       size: 19,
                     ),
@@ -497,8 +499,8 @@ class _LiquidGlassStudioState extends State<LiquidGlassStudio>
                       : null,
                   icon: Icon(
                     _previewExpanded && canExpand
-                        ? Icons.expand_more
-                        : Icons.expand_less,
+                        ? CupertinoIcons.chevron_down
+                        : CupertinoIcons.chevron_up,
                     color: Colors.white70,
                     size: 20,
                   ),
@@ -863,7 +865,7 @@ class _ForegroundPickerRow extends StatelessWidget {
                       ),
                       child: selected
                           ? Icon(
-                              Icons.check,
+                              CupertinoIcons.checkmark,
                               size: 16,
                               color: isLight ? Colors.black : Colors.white,
                             )
@@ -902,12 +904,13 @@ class _DropdownMaterialChoices extends StatelessWidget {
       builder: (_, _) {
         final current = controller.dropdownMaterialId;
         const choices = [
-          ('follow', 'Follow Glass Style', 'Match the main glass material', Icons.auto_awesome_outlined),
-          ('music_frost', 'Music Frost', 'Dark charcoal with a soft blur', Icons.album_outlined),
-          ('silk', 'Silk Glass', 'Clear transmission with a subtle edge', Icons.blur_on_rounded),
-          ('liquid', 'Liquid Glass', 'Clear glass with refraction', Icons.water_drop_outlined),
-          ('soft', 'Soft Glass', 'Balanced blur and contrast', Icons.tonality_rounded),
-          ('frosted', 'Frosted', 'More blur and less visible detail', Icons.ac_unit_rounded),
+          ('light_menu', 'Light Glass', 'Frosted menus with dark labels and a separate media preview', CupertinoIcons.rectangle_stack),
+          ('follow', 'Follow Glass Style', 'Match the main glass material', CupertinoIcons.sparkles),
+          ('music_frost', 'Music Frost', 'Dark charcoal with a soft blur', CupertinoIcons.music_albums),
+          ('silk', 'Silk Glass', 'Clear transmission with a subtle edge', CupertinoIcons.circle_grid_3x3),
+          ('liquid', 'Liquid Glass', 'Clear glass with refraction', CupertinoIcons.drop),
+          ('soft', 'Soft Glass', 'Balanced blur and contrast', CupertinoIcons.circle_lefthalf_fill),
+          ('frosted', 'Frosted', 'More blur and less visible detail', CupertinoIcons.snow),
           ('black', 'Solid', 'Flat colour', CupertinoIcons.square_fill),
         ];
         return _Group(
@@ -920,6 +923,9 @@ class _DropdownMaterialChoices extends StatelessWidget {
                 leading: Icon(icon, color: Colors.white70, size: 18),
                 onTap: () {
                   lgHaptic(tick: true);
+                  if (id == 'light_menu' && controller.adaptiveDropdown) {
+                    controller.setDropdownForeground('auto');
+                  }
                   controller.setDropdownMaterial(id);
                 },
               ),
@@ -953,7 +959,7 @@ class _DropdownPresentationChoices extends StatelessWidget {
             child: const Text('Preview dropdown', style: TextStyle(fontFamily: 'SF Pro')),
           )),
           const Padding(padding: EdgeInsets.fromLTRB(12, 8, 12, 4),
-            child: Text('Auto uses the recommended layout for each action. Forms and specialised controls stay as sheets.',
+            child: Text('Dropdowns open beside the tapped control. These modes apply to larger panels. Forms stay as sheets.',
               style: TextStyle(color: Colors.white54, fontSize: 12, fontFamily: 'SF Pro'))),
         ],
       ),
@@ -983,11 +989,11 @@ class _GlassMaterialChoices extends StatelessWidget {
             ? 'soft'
             : 'liquid';
         const choices = [
-          ('music_frost', 'Music Frost', 'Dark charcoal with a soft blur', Icons.album_outlined),
-          ('silk', 'Silk Glass', 'Clear transmission with a subtle edge', Icons.blur_on_rounded),
-          ('liquid', 'Liquid Glass', 'Clear glass with refraction', Icons.water_drop_outlined),
-          ('soft', 'Soft Glass', 'Balanced blur and contrast', Icons.tonality_rounded),
-          ('frosted', 'Frosted', 'More blur and less visible detail', Icons.ac_unit_rounded),
+          ('music_frost', 'Music Frost', 'Dark charcoal with a soft blur', CupertinoIcons.music_albums),
+          ('silk', 'Silk Glass', 'Clear transmission with a subtle edge', CupertinoIcons.circle_grid_3x3),
+          ('liquid', 'Liquid Glass', 'Clear glass with refraction', CupertinoIcons.drop),
+          ('soft', 'Soft Glass', 'Balanced blur and contrast', CupertinoIcons.circle_lefthalf_fill),
+          ('frosted', 'Frosted', 'More blur and less visible detail', CupertinoIcons.snow),
           ('solid', 'Solid', 'Flat colour', CupertinoIcons.square_fill),
         ];
         return _Group(
@@ -1076,7 +1082,7 @@ class _ChoiceRow extends StatelessWidget {
               style: const TextStyle(color: Colors.white54, fontSize: 12),
             ),
       trailing: selected
-          ? const Icon(Icons.check_rounded, color: kAppleRed, size: 21)
+          ? const Icon(CupertinoIcons.checkmark, color: kAppleRed, size: 21)
           : const SizedBox(width: 21),
       onTap: onTap,
     ),

@@ -99,7 +99,7 @@ class LiquidGlassConfig {
     ..opacity = .59
     ..saturation = 1.12
     ..refraction = 0
-    ..rim = .32
+    ..rim = .12
     ..depth = .10;
 
   bool get isMusicFrost => sameMaterial(LiquidGlassConfig.musicFrost());
@@ -269,7 +269,7 @@ class LiquidGlassController extends ChangeNotifier {
   String dockForegroundId = 'silver';
   String miniPlayerForegroundId = 'auto';
   String headerForegroundId = 'auto';
-  String dropdownForegroundId = 'white';
+  String dropdownForegroundId = 'auto';
   static const dropdownForegroundChoices = <String, (String, Color?)>{
     'adaptive': ('Adaptive', null),
     ...ChromeForegrounds.ids,
@@ -294,7 +294,8 @@ class LiquidGlassController extends ChangeNotifier {
     return cfg;
   }
   String dropdownTintId = 'none';
-  String dropdownMaterialId = 'follow';
+  String? _dropdownOverride;
+  String get dropdownMaterialId => _dropdownOverride ?? 'follow';
 
   static const dropdownMaterialIds = <String>{
     'follow',
@@ -312,7 +313,7 @@ class LiquidGlassController extends ChangeNotifier {
       ChromeForegrounds.ids[miniPlayerForegroundId]?.$2 ?? c.foreground;
   Color get headerForeground =>
       ChromeForegrounds.ids[headerForegroundId]?.$2 ?? c.foreground;
-  LiquidGlassConfig get dropdownConfig => dropdownMaterialId == 'follow'
+  LiquidGlassConfig get dropdownConfig => dropdownMaterialId == 'follow' || dropdownMaterialId == 'light_menu'
       ? c
       : configForPreset(dropdownMaterialId);
   Color get dropdownForeground {
@@ -370,7 +371,7 @@ class LiquidGlassController extends ChangeNotifier {
       }
       final drm = p.getString(_dropdownMaterialKey);
       if (drm != null && dropdownMaterialIds.contains(drm)) {
-        dropdownMaterialId = drm;
+        _dropdownOverride ??= drm;
       }
       final raw = p.getString(_key);
       if (!_edited && raw != null) {
@@ -467,10 +468,10 @@ class LiquidGlassController extends ChangeNotifier {
   }
 
   Future<void> setDropdownMaterial(String id) async {
-    if (!dropdownMaterialIds.contains(id) || dropdownMaterialId == id) {
+    if (!dropdownMaterialIds.contains(id) || _dropdownOverride == id) {
       return;
     }
-    dropdownMaterialId = id;
+    _dropdownOverride = id;
     SettingsState.instance.recordExternalSetting('dropdownMaterialId', id);
     notifyListeners();
     try {
@@ -533,7 +534,7 @@ class LiquidGlassController extends ChangeNotifier {
     }
     if (s['dropdownMaterialId'] is String &&
         dropdownMaterialIds.contains(s['dropdownMaterialId'])) {
-      dropdownMaterialId = s['dropdownMaterialId'] as String;
+      _dropdownOverride = s['dropdownMaterialId'] as String;
       unawaited(
         prefs().then((p) => p.setString(_dropdownMaterialKey, dropdownMaterialId)),
       );
@@ -678,7 +679,7 @@ class LiquidGlassController extends ChangeNotifier {
     unawaited(setDockForeground('silver'));
     unawaited(setMiniPlayerForeground('auto'));
     unawaited(setHeaderForeground('auto'));
-    unawaited(setDropdownForeground('white'));
+    unawaited(setDropdownForeground('auto'));
     unawaited(setDropdownTint('none'));
     unawaited(setDropdownMaterial('follow'));
     unawaited(setMenuPresentation(GlassMenuPresentation.auto));
@@ -724,6 +725,8 @@ abstract final class MusicChromeMetrics {
 class _MusicChromeSurface extends StatelessWidget {
   const _MusicChromeSurface({required this.radius, required this.child});
 
+  static final _chromeBlur = ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18);
+
   final BorderRadius radius;
   final Widget child;
 
@@ -734,7 +737,7 @@ class _MusicChromeSurface extends StatelessWidget {
       decoration: BoxDecoration(
         color: glass ? const Color(0xCC29292C) : const Color(0xFF222224),
         borderRadius: radius,
-        border: Border.all(color: const Color(0x1AFFFFFF), width: .7),
+        border: Border.all(color: const Color(0x0DFFFFFF), width: .6),
       ),
       child: child,
     );
@@ -742,7 +745,7 @@ class _MusicChromeSurface extends StatelessWidget {
       borderRadius: radius,
       child: glass
           ? BackdropFilter(
-              filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              filter: _chromeBlur,
               child: surface,
             )
           : surface,
@@ -780,13 +783,21 @@ class LiquidGlass extends StatefulWidget {
 
 class _LiquidGlassState extends State<LiquidGlass>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _press = AnimationController.unbounded(
-    vsync: this,
-  );
+  AnimationController? _controller;
+  AnimationController get _press => _controller ??= AnimationController.unbounded(vsync:this);
+
+  @override
+  void didUpdateWidget(covariant LiquidGlass oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.interactive && !widget.interactive) {
+      _controller?.stop();
+      _controller?.value = 0;
+    }
+  }
 
   @override
   void dispose() {
-    _press.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
@@ -866,7 +877,10 @@ class _LiquidGlassState extends State<LiquidGlass>
           );
         }
 
-        Widget out = AnimatedBuilder(
+        // Passive glass has no press gesture. Keep its exact paint stack
+        // without a ticker, listener or identity transform around the surface.
+        if (!widget.interactive) return body;
+        final out = AnimatedBuilder(
           animation: _press,
           child: body,
           builder: (_, ch) {
@@ -875,8 +889,7 @@ class _LiquidGlassState extends State<LiquidGlass>
           },
         );
 
-        if (widget.interactive) {
-          out = Listener(
+        return Listener(
             onPointerDown: (_) => _to(1),
             onPointerUp: (_) => _to(0),
             onPointerCancel: (_) => _to(0),
@@ -891,8 +904,6 @@ class _LiquidGlassState extends State<LiquidGlass>
                     child: out,
                   ),
           );
-        }
-        return out;
       },
     );
   }
@@ -902,6 +913,7 @@ class _LiquidGlassState extends State<LiquidGlass>
 /// Flutter, so the colour transform is applied to the backdrop, not the icons.
 class _Backdrop extends StatelessWidget {
   const _Backdrop(this.c);
+  static ({double sigma, double sat, ui.ImageFilter filter})? _last;
   final LiquidGlassConfig c;
 
   @override
@@ -909,6 +921,10 @@ class _Backdrop extends StatelessWidget {
     final sigma = c.blur.clamp(0.0, 28.0).toDouble();
     final sat = c.saturation.clamp(1.0, 2.0).toDouble();
     if (sigma < .1 && (sat - 1).abs() < .01) return const SizedBox.expand();
+    final last = _last;
+    if (last != null && last.sigma == sigma && last.sat == sat) {
+      return BackdropFilter(filter: last.filter, child: const SizedBox.expand());
+    }
     final ui.ImageFilter? blur = sigma >= .1
         ? ui.ImageFilter.blur(
             sigmaX: sigma,
@@ -947,6 +963,7 @@ class _Backdrop extends StatelessWidget {
         : color == null
         ? blur
         : ui.ImageFilter.compose(outer: color, inner: blur);
+    _last = (sigma: sigma, sat: sat, filter: filter);
     return BackdropFilter(filter: filter, child: const SizedBox.expand());
   }
 }

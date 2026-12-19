@@ -1172,14 +1172,42 @@ class LyricsService {
   static String _cap(String s) =>
       s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
-  void _rememberLyrics(String key, LyricsResult result) {
+  final Map<String, String> _lastSourceByTrack = {};
+
+  String? resolvedProviderLabelForTrack(String trackId) {
+    final s = (_lastSourceByTrack[trackId] ?? _memCache[trackId]?.result.source ?? '')
+        .toLowerCase();
+    if (s.isEmpty) return null;
+    if (s.contains('youly')) return 'YouLy+';
+    if (s.contains('lrc_red') || s.contains('lrcred')) return 'LRC.red';
+    if (s.contains('lrclib')) return 'LRCLIB';
+    if (s.contains('simpmusic')) return 'SimpMusic';
+    if (s.contains('ytmusic') || s.contains('youtube_music')) return 'YouTube Music';
+    if (s.contains('subtitle') || s.contains('yt_sub')) return 'YouTube Subtitles';
+    if (s.contains('offline')) return 'Offline';
+    return null;
+  }
+
+  void _rememberLyrics(String key, LyricsResult result, {Duration ttl = _memCacheTtl}) {
     final now = DateTime.now();
     _memCache.removeWhere((_, entry) => !now.isBefore(entry.expires));
     _memCache.remove(key);
-    _memCache[key] = (result: result, expires: now.add(_memCacheTtl));
-    while (_memCache.length > 32) {
+    _memCache[key] = (result: result, expires: now.add(ttl));
+    if (result.source.isNotEmpty) {
+      _lastSourceByTrack[key] = result.source;
+    }
+    trimMemory();
+  }
+
+  void trimMemory({int keep = 8}) {
+    while (_memCache.length > keep) {
       _memCache.remove(_memCache.keys.first);
     }
+  }
+
+  void clearMemoryCache() {
+    _memCache.clear();
+    _translationMemCache.clear();
   }
 
   /// Completely clears all in-memory and on-disk cached lyrics so tracks re-resolve
@@ -1541,7 +1569,13 @@ class LyricsService {
           _memCache.remove(cacheKey);
         } else {
           final mem = memEntry.result;
+          final effectivePref = SettingsState.instance
+              .effectiveLyricsProviderForTrack(track.id);
+          final sourceOk =
+              effectivePref == 'auto' ||
+              _sourceMatchesProvider(mem.source, effectivePref);
           if (mem.synced &&
+              sourceOk &&
               (!strictLang ||
                   lang.isEmpty ||
                   mem.rawLrc == null ||
@@ -1578,23 +1612,31 @@ class LyricsService {
                   rawLrc == null ||
                   isLanguageCompatible(rawLrc, lang);
               if (isCompat) {
-                final credits = (json['credits'] as List?)
-                        ?.map((e) => e.toString().trim())
-                        .where((e) => e.isNotEmpty)
-                        .toList() ??
-                    const <String>[];
-                final result = LyricsResult(
-                  lines: lines,
-                  synced: true,
-                  source: json['source'] ?? 'offline_cache',
-                  rawLrc: rawLrc,
-                  credits: credits,
-                );
-                _rememberLyrics(cacheKey, result);
-                if (kDebugMode) {
-                  debugPrint('[LyricsFlow] DISK_CACHE_HIT key=$cacheKey source=${result.source}');
+                final effectivePref = SettingsState.instance
+                    .effectiveLyricsProviderForTrack(track.id);
+                final cachedSource = (json['source'] ?? 'offline_cache').toString();
+                final sourceOk =
+                    effectivePref == 'auto' ||
+                    _sourceMatchesProvider(cachedSource, effectivePref);
+                if (sourceOk) {
+                  final credits = (json['credits'] as List?)
+                          ?.map((e) => e.toString().trim())
+                          .where((e) => e.isNotEmpty)
+                          .toList() ??
+                      const <String>[];
+                  final result = LyricsResult(
+                    lines: lines,
+                    synced: true,
+                    source: cachedSource,
+                    rawLrc: rawLrc,
+                    credits: credits,
+                  );
+                  _rememberLyrics(cacheKey, result);
+                  if (kDebugMode) {
+                    debugPrint('[LyricsFlow] DISK_CACHE_HIT key=$cacheKey source=${result.source}');
+                  }
+                  return result;
                 }
-                return result;
               }
             }
           }
@@ -1675,7 +1717,7 @@ class LyricsService {
         result.lines.map((line) => line['text'] ?? '').join('\n'), lang,
       )) return;
       candidates.add(result);
-      final pref = SettingsState.instance.preferredLyricsProvider;
+      final pref = SettingsState.instance.effectiveLyricsProviderForTrack(track.id);
       final best = LyricsResolution.best(candidates, language: lang, preferredProvider: pref);
       if (best != null && best.synced && !identical(visible, best)) {
         visible = best;
@@ -1705,7 +1747,7 @@ class LyricsService {
     final best = LyricsResolution.best(
       candidates,
       language: lang,
-      preferredProvider: SettingsState.instance.preferredLyricsProvider,
+      preferredProvider: SettingsState.instance.effectiveLyricsProviderForTrack(track.id),
     );
     if (best == null) {
       _rejectedTimestamps[cacheKey] = DateTime.now().millisecondsSinceEpoch;
@@ -1714,6 +1756,21 @@ class LyricsService {
     return best.synced
         ? _saveAndReturn(cacheKey, best.lines, true, best.source, rawLrc: best.rawLrc, artist: cleanA, title: cleanT, credits: best.credits)
         : _returnPlainMemoryOnly(cacheKey, best.lines, best.source, credits: best.credits);
+  }
+
+  static bool _sourceMatchesProvider(String source, String providerId) {
+    final s = source.toLowerCase();
+    final p = providerId.toLowerCase();
+    if (s == p) return true;
+    return switch (p) {
+      'youlyplus' => s.contains('youly'),
+      'lrc_red' => s.contains('lrc_red') || s.contains('lrcred'),
+      'lrclib' => s.contains('lrclib'),
+      'simpmusic' => s.contains('simpmusic'),
+      'youtube' => s == 'youtube' || s.contains('yt_music'),
+      'youtube_subtitle' => s.contains('subtitle'),
+      _ => s.contains(p),
+    };
   }
 
   static LyricsResult? _textCandidate(String? raw, String source) {
@@ -2747,10 +2804,7 @@ class LyricsService {
       credits: credits,
     );
     // In-memory cache only; do NOT lock disk into plain lyrics permanently!
-    _memCache[cacheKey] = (
-      result: result,
-      expires: DateTime.now().add(const Duration(minutes: 5)),
-    );
+    _rememberLyrics(cacheKey, result, ttl: const Duration(minutes: 5));
     return result;
   }
 }

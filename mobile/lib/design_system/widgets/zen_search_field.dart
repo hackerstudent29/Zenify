@@ -14,12 +14,16 @@ class ZenSearchField extends StatefulWidget {
     this.onSubmitted,
     this.onClear,
     this.onBack,
+    this.discoveryStyle = false,
+    this.transparent = false,
   }) : onActivate = null;
 
   const ZenSearchField.launcher({
     super.key,
     required VoidCallback this.onActivate,
     this.placeholder = defaultPlaceholder,
+    this.discoveryStyle = false,
+    this.transparent = false,
   }) : controller = null,
        focusNode = null,
        autofocus = false,
@@ -40,6 +44,9 @@ class ZenSearchField extends StatefulWidget {
   final VoidCallback? onClear;
   final VoidCallback? onBack;
   final VoidCallback? onActivate;
+  /// Opt-in presentation for the discovery tab only.
+  final bool discoveryStyle;
+  final bool transparent;
 
   @override
   State<ZenSearchField> createState() => _ZenSearchFieldState();
@@ -50,7 +57,9 @@ class _ZenSearchFieldState extends State<ZenSearchField> {
 
   FocusNode get _focus => widget.focusNode ?? (_ownedFocus ??= FocusNode());
 
-  static const _hintColor = Color(0xFF8E8E93);
+  Color get _hintColor => widget.discoveryStyle
+      ? const Color(0xFFB9B9BF)
+      : const Color(0xFF8E8E93);
 
   static const _textStyle = TextStyle(
     fontFamily: 'SF Pro',
@@ -75,13 +84,16 @@ class _ZenSearchFieldState extends State<ZenSearchField> {
     final field = Container(
       height: ZenSearchField.height,
       decoration: BoxDecoration(
-        color: const Color(0xFF242426),
+        color: widget.transparent ? Colors.transparent : const Color(0xFF242426),
         borderRadius: BorderRadius.circular(11),
       ),
       child: Material(
         type: MaterialType.transparency,
         child: Row(
           children: [
+            if (launcher && widget.discoveryStyle)
+              const SizedBox(width: 15)
+            else
             SizedBox(
               width: 46,
               height: 46,
@@ -149,7 +161,7 @@ class _ZenSearchFieldState extends State<ZenSearchField> {
                     child: IconButton(
                       padding: EdgeInsets.zero,
                       tooltip: 'Clear search',
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.close_rounded,
                         size: 22,
                         color: _hintColor,
@@ -175,10 +187,14 @@ class _ZenSearchFieldState extends State<ZenSearchField> {
     );
 
     return launcher
-        ? GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: activate,
-            child: field,
+        ? Semantics(
+            button: true,
+            label: 'Search music',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: activate,
+              child: field,
+            ),
           )
         : field;
   }

@@ -1,7 +1,9 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart' show ColorFilter, Material, MaterialType;
 
 import '../core/atlas_tokens.dart';
-import '../core/haptics.dart';
+import '../widgets/atlas_art.dart';
+
 import '../data/atlas_repository.dart';
 import '../models/atlas_models.dart';
 import '../services/passport_store.dart';
@@ -9,75 +11,66 @@ import '../widgets/atlas_components.dart';
 import '../widgets/atlas_press.dart';
 
 class PassportScreen extends StatelessWidget {
-  const PassportScreen({super.key, required this.data, required this.onSelect});
+  const PassportScreen({
+    super.key,
+    required this.data,
+    required this.onSelect,
+    this.onCountry,
+  });
   final AtlasData data;
   final ValueChanged<AtlasCity> onSelect;
+  final ValueChanged<AtlasCountry>? onCountry;
+
+  static const _grayscale = ColorFilter.matrix(<double>[
+    0.2126, 0.7152, 0.0722, 0, 0,
+    0.2126, 0.7152, 0.0722, 0, 0,
+    0.2126, 0.7152, 0.0722, 0, 0,
+    0, 0, 0, 1, 0,
+  ]);
 
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
       backgroundColor: AtlasColors.bg,
-      child: AnimatedBuilder(
-        animation: PassportStore.instance,
-        builder: (context, _) {
-          final countries = <String>{};
-          final cities = <AtlasCity>[];
-          var journeys = 0;
-          for (final id in PassportStore.instance.ids) {
-            if (id.startsWith('country_')) {
-              countries.add(id.replaceFirst('country_', '').toUpperCase());
-            } else if (id.startsWith('journey_')) {
-              journeys++;
-            } else {
-              final c = data.cityById(id);
-              if (c != null) {
-                cities.add(c);
-                countries.add(c.iso);
-              }
-            }
-          }
-          final continents = <String>{
-            for (final c in cities)
-              if (data.countryByIso(c.iso) != null)
-                data.countryByIso(c.iso)!.continent,
-          };
-          final has = cities.isNotEmpty || countries.isNotEmpty;
+      child: Material(
+        type: MaterialType.transparency,
+        child: AnimatedBuilder(
+          animation: PassportStore.instance,
+          builder: (context, _) {
+            final stamps = atlasStamps(data);
+            final unlockedKeys = <String>{
+              for (final s in stamps)
+                s is AtlasCity
+                    ? s.id
+                    : 'country_${countryKey(s as AtlasCountry)}',
+            };
+            final allPlaces = <Object>[
+              ...stamps,
+              for (final c in data.countries)
+                if (!unlockedKeys.contains('country_${countryKey(c)}')) c,
+              for (final c in data.cities)
+                if (!unlockedKeys.contains(c.id)) c,
+            ];
+            final cities = stamps.whereType<AtlasCity>().toList();
+            final countries = <String>{
+              for (final c in cities) c.iso,
+              for (final c in stamps.whereType<AtlasCountry>())
+                countryKey(c).toUpperCase(),
+            };
+            final journeys = PassportStore.instance.ids
+                .where((id) => id.startsWith('journey_'))
+                .length;
+            final continents = <String>{
+              for (final c in stamps.whereType<AtlasCountry>()) c.continent,
+              for (final c in cities)
+                if (data.countryByIso(c.iso) != null)
+                  data.countryByIso(c.iso)!.continent,
+            };
 
-          return CustomScrollView(
-            physics: const BouncingScrollPhysics(),
-            slivers: [
-              const AtlasSliverNav('Sound Passport'),
-              if (!has)
-                const SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 40),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            CupertinoIcons.globe,
-                            size: 54,
-                            color: AtlasColors.textTertiary,
-                          ),
-                          SizedBox(height: 16),
-                          Text(
-                            'Your Musical Passport',
-                            style: AtlasText.title3,
-                          ),
-                          SizedBox(height: 6),
-                          Text(
-                            'Explore countries and play cities on the globe to collect stamps and unlock achievements.',
-                            textAlign: TextAlign.center,
-                            style: AtlasText.sub,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                )
-              else ...[
+            return CustomScrollView(
+              physics: const BouncingScrollPhysics(),
+              slivers: [
+                const AtlasSliverNav('Sound Passport'),
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
@@ -93,10 +86,38 @@ class PassportScreen extends StatelessWidget {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          _Stat(cities.length, 'Cities'),
-                          _Stat(countries.length, 'Countries'),
-                          _Stat(continents.length, 'Continents'),
-                          _Stat(journeys, 'Journeys'),
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: _Stat(
+                                cities.length,
+                                'Cities',
+                                total: data.cities.length,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: _Stat(
+                                countries.length,
+                                'Countries',
+                                total: data.countries.length,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: _Stat(continents.length, 'Continents'),
+                            ),
+                          ),
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: _Stat(journeys, 'Journeys'),
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -129,13 +150,15 @@ class PassportScreen extends StatelessWidget {
                     ),
                   ]),
                 ),
-                const SliverToBoxAdapter(
-                  child: AtlasSectionHeader('Collected Stamps'),
+                SliverToBoxAdapter(
+                  child: AtlasSectionHeader(
+                    'All Stamps (${stamps.length}/${allPlaces.length})',
+                  ),
                 ),
                 SliverPadding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   sliver: SliverGrid.builder(
-                    itemCount: cities.length,
+                    itemCount: allPlaces.length,
                     gridDelegate:
                         const SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 3,
@@ -143,60 +166,76 @@ class PassportScreen extends StatelessWidget {
                           crossAxisSpacing: 12,
                           childAspectRatio: 0.92,
                         ),
-                    itemBuilder: (_, i) => AtlasPress(
-                      scale: 0.94,
-                      onTap: () {
-                        H.tap();
-                        onSelect(cities[i]);
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: AtlasColors.surfaceHigh,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                    itemBuilder: (_, i) {
+                      final place = allPlaces[i];
+                      final key = place is AtlasCity
+                          ? place.id
+                          : 'country_${countryKey(place as AtlasCountry)}';
+                      final unlocked = unlockedKeys.contains(key);
+                      final name = place is AtlasCity
+                          ? place.name
+                          : (place as AtlasCountry).name;
+                      Widget art = AtlasArt(place, kind: ArtKind.stamps);
+                      if (!unlocked) {
+                        art = Stack(
+                          fit: StackFit.expand,
                           children: [
-                            Text(
-                              cities[i].flag,
-                              style: const TextStyle(fontSize: 30),
+                            ColorFiltered(
+                              colorFilter: _grayscale,
+                              child: Opacity(opacity: 0.25, child: art),
                             ),
-                            const SizedBox(height: 6),
-                            Text(
-                              cities[i].name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: AtlasText.headline.copyWith(fontSize: 14),
-                            ),
-                            Text(
-                              cities[i].country,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: AtlasText.caption,
+                            Positioned(
+                              top: 6,
+                              right: 6,
+                              child: Container(
+                                padding: const EdgeInsets.all(4),
+                                decoration: BoxDecoration(
+                                  color: const Color(0x99000000),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: const Icon(
+                                  CupertinoIcons.lock_fill,
+                                  size: 11,
+                                  color: Color(0xB3FFFFFF),
+                                ),
+                              ),
                             ),
                           ],
+                        );
+                      }
+                      return Semantics(
+                        label: unlocked ? name : '$name (Locked)',
+                        button: true,
+                        child: AtlasPress(
+                          scale: 0.94,
+                          onTap: () {
+                            if (place is AtlasCity) {
+                              onSelect(place);
+                            } else {
+                              onCountry?.call(place as AtlasCountry);
+                            }
+                          },
+                          child: art,
                         ),
-                      ),
-                    ),
+                      );
+                    },
                   ),
                 ),
+                const SliverToBoxAdapter(child: SizedBox(height: 140)),
               ],
-              const SliverToBoxAdapter(child: SizedBox(height: 140)),
-            ],
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat(this.value, this.label);
+  const _Stat(this.value, this.label, {this.total});
   final int value;
   final String label;
+  final int? total;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -206,8 +245,8 @@ class _Stat extends StatelessWidget {
         duration: const Duration(milliseconds: 700),
         curve: Curves.easeOutCubic,
         builder: (_, v, _) => Text(
-          '${v.round()}',
-          style: AtlasText.number.copyWith(fontSize: 28),
+          total != null ? '${v.round()}/$total' : '${v.round()}',
+          style: AtlasText.number.copyWith(fontSize: total != null ? 22 : 28),
         ),
       ),
       const SizedBox(height: 2),

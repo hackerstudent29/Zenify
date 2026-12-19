@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +10,7 @@ import 'package:mobile/models/track.dart';
 import 'package:mobile/services/player_state.dart';
 import 'package:mobile/services/queue_state.dart';
 import 'package:mobile/views/lyrics/lyrics_sheet.dart';
+import 'package:mobile/views/player/player_panel_button.dart';
 import 'package:mobile/views/player/player_shell.dart';
 
 class _TestPlayerState extends PlayerState {
@@ -63,7 +66,76 @@ Future<void> _pumpFor(WidgetTester tester, Duration total) async {
   }
 }
 
+Finder _lyricsButton({bool active = false}) => find.byWidgetPredicate(
+  (w) => w is PlayerPanelButton &&
+      w.icon == PlayerPanelIcon.lyrics && w.active == active,
+);
+
+Finder _queueButton({bool active = false}) => find.byWidgetPredicate(
+  (w) => w is PlayerPanelButton &&
+      w.icon == PlayerPanelIcon.queue && w.active == active,
+);
+
 void main() {
+  testWidgets('panel tiles invert the glyph without moving the target', (tester) async {
+    for (final icon in PlayerPanelIcon.values) {
+      Widget build(bool active) => MaterialApp(
+        home: Center(
+          child: PlayerPanelButton(icon: icon, active: active, onTap: () {}),
+        ),
+      );
+      final button = find.byType(PlayerPanelButton);
+      final glyph = find.descendant(of: button, matching: find.byType(CustomPaint));
+      // Inspect the actual alpha mask over transparency. A grey foreground
+      // on a white tile would fail the cut-out assertions.
+      Future<List<int>> sample() async {
+        final paint = tester.widget<CustomPaint>(glyph).painter!;
+        final result = await tester.runAsync(() async {
+          final recorder = ui.PictureRecorder();
+          final canvas = ui.Canvas(recorder)..scale(4);
+          paint.paint(canvas, const Size.square(24));
+          final picture = recorder.endRecording();
+          final image = await picture.toImage(96, 96);
+          try {
+            final bytes = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+            int alpha(int x, int y) => bytes.getUint8((96 * y + x) * 4 + 3);
+            return [
+              alpha(48, 9), // tile above the glyph
+              icon == PlayerPanelIcon.lyrics ? alpha(17, 41) : alpha(19, 26),
+              alpha(38, 41), // first quotation mark
+            ];
+          } finally {
+            image.dispose();
+            picture.dispose();
+          }
+        });
+        return result!;
+      }
+
+      await tester.pumpWidget(build(false));
+      await tester.pumpAndSettle();
+      final before = tester.getRect(button);
+      expect(before.size, const Size.square(44));
+      expect(tester.getSize(glyph), const Size.square(24));
+      final plain = await sample();
+      expect(plain[0], 0);
+      expect(plain[1], greaterThan(100));
+      await tester.pumpWidget(build(true));
+      await tester.pump(const Duration(milliseconds: 75));
+      final mid = await sample();
+      await tester.pumpAndSettle();
+      final selected = await sample();
+      expect(mid[0], inExclusiveRange(0, selected[0]));
+      expect(selected[0], inInclusiveRange(140, 150));
+      expect(selected[1], 0);
+      if (icon == PlayerPanelIcon.lyrics) expect(selected[2], greaterThan(100));
+      expect(tester.getRect(button), before);
+      await tester.pumpWidget(build(false));
+      await tester.pumpAndSettle();
+      expect(await sample(), plain);
+    }
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
@@ -129,13 +201,13 @@ void main() {
         find.textContaining(track.artistNames.first),
         findsAtLeastNWidgets(1),
       );
-      expect(find.byIcon(CupertinoIcons.quote_bubble), findsOneWidget);
+      expect(_lyricsButton(), findsOneWidget);
       expect(find.byIcon(CupertinoIcons.slider_horizontal_3), findsOneWidget);
-      expect(find.byIcon(CupertinoIcons.list_bullet), findsOneWidget);
+      expect(_queueButton(), findsOneWidget);
 
       // Tap Lyrics button -> artwork glides smoothly from center to top header
       await tester.tap(
-        find.byIcon(CupertinoIcons.quote_bubble),
+        _lyricsButton(),
         warnIfMissed: false,
       );
       await _pumpFor(tester, const Duration(milliseconds: 140));
@@ -158,7 +230,7 @@ void main() {
 
       // Re-open Lyrics for chrome hide checks
       await tester.tap(
-        find.byIcon(CupertinoIcons.quote_bubble),
+        _lyricsButton(),
         warnIfMissed: false,
       );
       await _pumpFor(tester, const Duration(milliseconds: 650));
@@ -175,8 +247,8 @@ void main() {
       expect(find.byIcon(CupertinoIcons.backward_fill), findsOneWidget);
       expect(find.byIcon(CupertinoIcons.forward_fill), findsAtLeastNWidgets(1));
       expect(find.byIcon(CupertinoIcons.slider_horizontal_3), findsOneWidget);
-      expect(find.byIcon(CupertinoIcons.quote_bubble_fill), findsOneWidget);
-      expect(find.byIcon(CupertinoIcons.list_bullet), findsOneWidget);
+      expect(_lyricsButton(active: true), findsOneWidget);
+      expect(_queueButton(), findsOneWidget);
 
       // Drag lyrics up from its upper region (clear of bottom controls) after initial grace window -> bottom controls hide cleanly
       await _pumpFor(tester, const Duration(milliseconds: 950));
@@ -190,14 +262,14 @@ void main() {
       await _pumpFor(tester, const Duration(milliseconds: 400));
 
       final lyricsIconRender = tester.renderObject(
-        find.byIcon(CupertinoIcons.quote_bubble_fill),
+        _lyricsButton(active: true),
       );
       expect(
         lyricsIconRender.paintBounds.isEmpty ||
             tester
                 .widgetList<IgnorePointer>(
                   find.ancestor(
-                    of: find.byIcon(CupertinoIcons.quote_bubble_fill),
+                    of: _lyricsButton(active: true),
                     matching: find.byType(IgnorePointer),
                   ),
                 )
@@ -217,7 +289,7 @@ void main() {
         tester
             .widgetList<IgnorePointer>(
               find.ancestor(
-                of: find.byIcon(CupertinoIcons.quote_bubble_fill),
+                of: _lyricsButton(active: true),
                 matching: find.byType(IgnorePointer),
               ),
             )
@@ -428,16 +500,16 @@ void main() {
       expect(find.byIcon(CupertinoIcons.slider_horizontal_3), findsNothing);
 
       final lyricsCenterBefore = tester.getCenter(
-        find.byIcon(CupertinoIcons.quote_bubble),
+        _lyricsButton(),
       );
       final queueCenterBefore = tester.getCenter(
-        find.byIcon(CupertinoIcons.list_bullet),
+        _queueButton(),
       );
       expect(lyricsCenterBefore.dx, lessThan(queueCenterBefore.dx));
 
       // Tapping Lyrics opens lyrics panel and moves Lyrics button to the full right side
       await tester.tap(
-        find.byIcon(CupertinoIcons.quote_bubble),
+        _lyricsButton(),
         warnIfMissed: false,
       );
       await _pumpFor(tester, const Duration(milliseconds: 650));
@@ -447,7 +519,7 @@ void main() {
         findsOneWidget,
       );
       final lyricsCenterAfter = tester.getCenter(
-        find.byIcon(CupertinoIcons.quote_bubble_fill),
+        _lyricsButton(active: true),
       );
       expect(lyricsCenterAfter.dx, greaterThan(queueCenterBefore.dx));
 
@@ -528,14 +600,14 @@ void main() {
       // Rotate to landscape and let the spring morph settle.
       tester.view.physicalSize = const Size(844, 390);
       await _pumpFor(tester, const Duration(milliseconds: 800));
-      expect(find.byIcon(CupertinoIcons.quote_bubble), findsOneWidget);
-      expect(find.byIcon(CupertinoIcons.list_bullet), findsOneWidget);
+      expect(_lyricsButton(), findsOneWidget);
+      expect(_queueButton(), findsOneWidget);
 
       // Rotate back to portrait cleanly without blanking controls.
       tester.view.physicalSize = const Size(412, 915);
       await _pumpFor(tester, const Duration(milliseconds: 800));
-      expect(find.byIcon(CupertinoIcons.quote_bubble), findsOneWidget);
-      expect(find.byIcon(CupertinoIcons.list_bullet), findsOneWidget);
+      expect(_lyricsButton(), findsOneWidget);
+      expect(_queueButton(), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 16));
@@ -882,9 +954,9 @@ void main() {
       await _pumpFor(tester, const Duration(milliseconds: 550));
 
       // Open Lyrics panel
-      await tester.tap(find.byIcon(CupertinoIcons.quote_bubble));
+      await tester.tap(_lyricsButton());
       await _pumpFor(tester, const Duration(milliseconds: 600));
-      expect(find.byIcon(CupertinoIcons.quote_bubble_fill), findsOneWidget);
+      expect(_lyricsButton(active: true), findsOneWidget);
 
       // 1. Upper lyrics above the bottom controls remain clickable
       await tester.tap(find.byKey(const ValueKey('upper_portrait_lyric')));
@@ -893,7 +965,7 @@ void main() {
 
       // 2. Taps on empty gaps in the bottom controls area MUST NOT click background lyrics
       final lyricsBtnCenter = tester.getCenter(
-        find.byIcon(CupertinoIcons.quote_bubble_fill),
+        _lyricsButton(active: true),
       );
       final sliderRect = tester.getRect(
         find
@@ -919,12 +991,14 @@ void main() {
       expect(bottomTaps, equals(0));
 
       // 3. Bottom buttons themselves still respond (tap Queue toggle -> switches to Queue)
-      await tester.tap(find.byIcon(CupertinoIcons.list_bullet));
+      await tester.tap(_queueButton());
       await _pumpFor(tester, const Duration(milliseconds: 350));
-      expect(find.byIcon(CupertinoIcons.quote_bubble), findsOneWidget);
+      expect(_lyricsButton(), findsOneWidget);
+
+      expect(_queueButton(active: true), findsOneWidget);
 
       // Switch back to Lyrics, then scroll up to hide chrome -> bottom lyrics become clickable
-      await tester.tap(find.byIcon(CupertinoIcons.quote_bubble));
+      await tester.tap(_lyricsButton());
       await _pumpFor(tester, const Duration(milliseconds: 1050));
       final lyricsTopLeft = tester.getTopLeft(
         find.byKey(const ValueKey('portrait_shield_lyrics_body')),
@@ -1017,9 +1091,9 @@ void main() {
       await _pumpFor(tester, const Duration(milliseconds: 550));
 
       // Open Lyrics panel in landscape
-      await tester.tap(find.byIcon(CupertinoIcons.quote_bubble));
+      await tester.tap(_lyricsButton());
       await _pumpFor(tester, const Duration(milliseconds: 650));
-      expect(find.byIcon(CupertinoIcons.quote_bubble_fill), findsOneWidget);
+      expect(_lyricsButton(active: true), findsOneWidget);
 
       // Upper lyrics line above the bottom button bar remains clickable
       await tester.tap(find.byKey(const ValueKey('upper_landscape_lyric')));
@@ -1031,16 +1105,16 @@ void main() {
         find.byKey(const ValueKey('landscape_shield_lyrics_body')),
       );
       final activeBtnCenter = tester.getCenter(
-        find.byIcon(CupertinoIcons.quote_bubble_fill),
+        _lyricsButton(active: true),
       );
       await tester.tapAt(Offset(bodyRect.left + 32, activeBtnCenter.dy));
       await tester.pump();
       expect(bottomTaps, equals(0));
 
       // Tapping the active Lyrics button itself still toggles Lyrics closed
-      await tester.tap(find.byIcon(CupertinoIcons.quote_bubble_fill));
+      await tester.tap(_lyricsButton(active: true));
       await _pumpFor(tester, const Duration(milliseconds: 650));
-      expect(find.byIcon(CupertinoIcons.quote_bubble), findsOneWidget);
+      expect(_lyricsButton(), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 16));

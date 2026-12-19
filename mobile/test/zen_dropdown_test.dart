@@ -52,10 +52,21 @@ void main() {
 
     expect(find.text('Starboy'), findsAtLeastNWidgets(1));
     expect(find.textContaining('The Weeknd'), findsOneWidget);
+    expect(find.text('Copy Link'), findsNothing);
+    await tester.ensureVisible(find.text('More Sharing'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('More Sharing'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('Copy Link'), findsOneWidget);
     expect(find.text('Stories'), findsAtLeastNWidgets(1));
     expect(find.text('WhatsApp'), findsOneWidget);
     expect(find.text('Facebook'), findsOneWidget);
+
+    Navigator.of(capturedContext, rootNavigator: true).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('More Sharing'), findsOneWidget);
 
     Navigator.of(capturedContext, rootNavigator: true).pop();
     await tester.pump();

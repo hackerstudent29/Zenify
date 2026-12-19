@@ -40,11 +40,9 @@ dependencies:
   device_preview: ^1.3.1
   cached_network_image: ^4.0.3
   flutter_cache_manager: ^3.4.1
-  flutter_svg: ^2.3.2
   http: ^1.6.0
   crypto: ^3.0.8
   youtube_explode_dart: ^3.1.0
-  audioplayers: ^6.8.1
   shared_preferences: ^2.5.6
   audio_service: ^0.18.19
   google_sign_in: ^6.2.2
@@ -59,10 +57,10 @@ dependencies:
   flutter_webrtc: any
   url_launcher: ^6.3.0
   app_links: ^6.3.0
-  sensors_plus: ^7.1.1
   video_player: ^2.14.1
   gal: ^3.0.1
   flutter_sficon: ^2.0.0
+  visibility_detector: ^0.4.0+2
 
 dev_dependencies:
   flutter_test:
@@ -90,7 +88,30 @@ flutter:
     - shaders/zenify_liquid_lens.frag
 
   assets:
+    # Home scales WebP posters. Only the New page uses these motion clips.
+    - assets/chart_motion/motion/01_global.mp4
+    - assets/chart_motion/motion/02_india.mp4
+    - assets/chart_motion/motion/03_shazam.mp4
+    - assets/chart_motion/motion/04_spatial_audio.mp4
+    - assets/chart_motion/motion/05_most_read_lyrics.mp4
+    - assets/chart_motion/motion/06_sing.mp4
+    - assets/chart_motion/motion/07_fitness.mp4
+    - assets/chart_motion/motion/08_radio_global.mp4
+    - assets/chart_motion/motion/09_radio_pop.mp4
+    - assets/chart_motion/motion/10_radio_hip_hop.mp4
+    - assets/chart_motion/motion/11_radio_rock.mp4
+    - assets/chart_motion/motion/12_radio_alternative.mp4
+    - assets/chart_motion/motion/13_radio_dance.mp4
+    - assets/chart_motion/motion/14_radio_electronic.mp4
+    - assets/chart_motion/motion/15_radio_rnb.mp4
+    - assets/chart_motion/motion/16_radio_country.mp4
+    - assets/chart_motion/motion/17_radio_latin.mp4
+    - assets/chart_motion/motion/18_usa.mp4
+    - assets/chart_motion/motion/19_uk.mp4
+    - assets/chart_motion/motion/20_canada.mp4
+    - assets/chart_motion/posters/
     - assets/images/
+    - assets/search/
     - assets/letters/
     - assets/lrc/
     - assets/mock/

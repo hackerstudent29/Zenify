@@ -125,14 +125,195 @@ class _StationPattern extends CustomPainter {
   @override bool shouldRepaint(covariant _StationPattern oldDelegate) => oldDelegate.ink != ink;
 }
 
+class _RadioFilterBar extends StatefulWidget {
+  const _RadioFilterBar({
+    required this.selectedIndex,
+    required this.onSelected,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+
+  @override
+  State<_RadioFilterBar> createState() => _RadioFilterBarState();
+}
+
+class _RadioFilterBarState extends State<_RadioFilterBar>
+    with SingleTickerProviderStateMixin {
+  final _rowKey = GlobalKey();
+  late final List<GlobalKey> _pillKeys = List.generate(
+    _radioTabs.length,
+    (_) => GlobalKey(),
+  );
+  late final AnimationController _slideCtrl;
+  Rect? _fromRect;
+  Rect? _toRect;
+  Rect? _currentRect;
+
+  int get _activePos {
+    final idx = _radioTabs.indexWhere((t) => t.$1 == widget.selectedIndex);
+    return idx < 0 ? 0 : idx;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _slideCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+    )..addListener(() {
+        if (_fromRect == null || _toRect == null) return;
+        final t = Curves.easeOutCubic.transform(_slideCtrl.value);
+        setState(() {
+          _currentRect = Rect.lerp(_fromRect, _toRect, t);
+        });
+      });
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _measureAndAnimate(snap: true),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _RadioFilterBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selectedIndex != widget.selectedIndex) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _scrollSelectedIntoView();
+        _measureAndAnimate(snap: false);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _slideCtrl.dispose();
+    super.dispose();
+  }
+
+  void _scrollSelectedIntoView() {
+    final ctx = _pillKeys[_activePos].currentContext;
+    if (ctx == null) return;
+    final reduce = SettingsState.instance.reduceMotion ||
+        MediaQuery.disableAnimationsOf(context);
+    Scrollable.ensureVisible(
+      ctx,
+      alignment: 0.35,
+      duration: reduce ? Duration.zero : const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _measureAndAnimate({required bool snap}) {
+    if (!mounted) return;
+    final rowBox = _rowKey.currentContext?.findRenderObject() as RenderBox?;
+    final pillBox =
+        _pillKeys[_activePos].currentContext?.findRenderObject() as RenderBox?;
+    if (rowBox == null ||
+        pillBox == null ||
+        !rowBox.hasSize ||
+        !pillBox.hasSize) {
+      return;
+    }
+    final origin = pillBox.localToGlobal(Offset.zero, ancestor: rowBox);
+    final nextRect = origin & pillBox.size;
+
+    if (snap ||
+        _currentRect == null ||
+        SettingsState.instance.reduceMotion ||
+        MediaQuery.disableAnimationsOf(context)) {
+      setState(() {
+        _fromRect = nextRect;
+        _toRect = nextRect;
+        _currentRect = nextRect;
+      });
+      return;
+    }
+    _fromRect = _currentRect;
+    _toRect = nextRect;
+    _slideCtrl.forward(from: 0.0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final indicator = _currentRect;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          height: 41.5,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Stack(
+              key: _rowKey,
+              children: [
+                Row(
+                  children: List.generate(_radioTabs.length, (i) {
+                    final entry = _radioTabs[i];
+                    final selected = entry.$1 == widget.selectedIndex;
+                    final fallbackUnderline = selected && indicator == null;
+                    return GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        widget.onSelected(entry.$1);
+                      },
+                      child: Container(
+                        key: _pillKeys[i],
+                        height: 41.5,
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(horizontal: 11),
+                        decoration: fallbackUnderline
+                            ? const BoxDecoration(
+                                border: Border(
+                                  bottom: BorderSide(color: _rose, width: 2),
+                                ),
+                              )
+                            : null,
+                        child: AnimatedDefaultTextStyle(
+                          duration: const Duration(milliseconds: 200),
+                          style: TextStyle(
+                            fontFamily: 'SF Pro',
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.2,
+                            color: selected ? _rose : _sub,
+                          ),
+                          child: Text(entry.$2.toUpperCase()),
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+                if (indicator != null)
+                  Positioned(
+                    left: indicator.left,
+                    top: indicator.bottom - 2,
+                    width: indicator.width,
+                    height: 2,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: _rose,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        Container(height: 0.5, color: Colors.white.withValues(alpha: 0.10)),
+      ],
+    );
+  }
+}
+
 extension _EditorialSections on _DeviceScreenState {
-  Widget _editorialTabs() => SizedBox(height: 46, child: ListView.separated(scrollDirection: Axis.horizontal, physics: const BouncingScrollPhysics(), padding: const EdgeInsets.symmetric(horizontal: 17), itemCount: _radioTabs.length, separatorBuilder: (_, _) => const SizedBox(width: 20), itemBuilder: (_, i) {
-    final t = _radioTabs[i]; final selected = _tabIndex == t.$1;
-    return PressableScale(onTap: () => _selectTab(t.$1), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-      AnimatedDefaultTextStyle(duration: const Duration(milliseconds: 180), style: TextStyle(fontFamily: 'SF Pro', fontSize: 15, color: selected ? Colors.white : _sub, fontWeight: selected ? FontWeight.w600 : FontWeight.w400), child: Text(t.$2)),
-      const SizedBox(height: 6), AnimatedContainer(duration: const Duration(milliseconds: 180), height: 2, width: 22, decoration: BoxDecoration(color: selected ? Colors.white : Colors.transparent, borderRadius: BorderRadius.circular(2))),
-    ]));
-  }));
+  Widget _editorialTabs() => _RadioFilterBar(
+    selectedIndex: _tabIndex,
+    onSelected: _selectTab,
+  );
   void _openMix(String title, String key, List<DeviceMediaItem> items) => DeviceScreen.openLocalCollection(context, DeviceCollection(key, title, items));
   List<Widget> _editorialHome(DeviceMediaService svc) {
     if (!svc.hasPermission && svc.permissionChecked) return [SliverToBoxAdapter(child: _DeviceEmptyState(icon: CupertinoIcons.music_note, title: 'Your music, offline', message: 'Allow access to the audio and video files on this device.', actionLabel: 'Allow Access', onAction: () => svc.requestPermissionAndScan(force: true), secondaryLabel: 'Open Settings', onSecondary: svc.openAppSettings))];

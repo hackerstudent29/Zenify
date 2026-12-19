@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+import 'atlas_relief.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -16,6 +18,7 @@ class GlobePainter extends CustomPainter {
     required this.countries,
     required this.isVisited,
     this.isDark = true,
+    this.relief,
     required Listenable repaint,
   }) : super(repaint: repaint);
 
@@ -23,6 +26,42 @@ class GlobePainter extends CustomPainter {
   final List<AtlasCountry> countries;
   final bool Function(String cityId) isVisited;
   final bool isDark;
+  final AtlasRelief? relief;
+  // Unit sphere coordinates remove per-point trig during camera motion.
+  late final _vectors = [
+    for (final country in countries)
+      [for (final ring in country.rings) _unit(ring)],
+  ];
+  static Float32List _unit(Float32List ring) {
+    final out = Float32List(ring.length ~/ 2 * 3);
+    for (int i = 0, k = 0; i < ring.length - 1; i += 2) {
+      final lat = ring[i] * _d2r, lon = ring[i + 1] * _d2r;
+      out[k++] = math.cos(lat) * math.sin(lon);
+      out[k++] = math.sin(lat);
+      out[k++] = math.cos(lat) * math.cos(lon);
+    }
+    return out;
+  }
+
+  final _labels = <String, TextPainter>{};
+  int _labelStep = -1;
+  TextPainter _label(String key, TextSpan span) => _labels.putIfAbsent(
+    key,
+    () =>
+        TextPainter(text: span, textDirection: TextDirection.ltr, maxLines: 1)
+          ..layout(),
+  );
+  void releaseLabels() {
+    for (final item in _labels.values) {
+      item.dispose();
+    }
+    _labels.clear();
+  }
+
+  final _shade = Paint(),
+      _rim = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2;
 
   // Reusable paints
   final Paint _fill = Paint()..isAntiAlias = true;
@@ -59,28 +98,40 @@ class GlobePainter extends CustomPainter {
       _shaderCenter = o;
 
       final glowColor = isDark
-          ? AtlasColors.accent.withValues(alpha: 0.16)
-          : const Color(0x18007AFF);
+          ? const Color(0x2A3B6FD8)
+          : const Color(0x22007AFF);
 
       _glowShader = ui.Gradient.radial(
         o,
-        r * 1.22,
+        r * 1.07,
         [
           const Color(0x00000000),
           const Color(0x00000000),
           glowColor,
           const Color(0x00000000),
         ],
-        const [0.0, 0.78, 0.83, 1.0],
+        const [0.0, 0.88, 0.94, 1.0],
       );
 
       final oceanLight = isDark
-          ? const Color(0xFF24242A)
-          : const Color(0xFFE9E9E7);
+          ? const Color(0xFF0E294D)
+          : const Color(0xFF1A3A63);
       final oceanDeep = isDark
-          ? const Color(0xFF101013)
-          : const Color(0xFFD4D4D0);
+          ? const Color(0xFF040D1E)
+          : const Color(0xFF08172E);
 
+      _shade.shader = ui.Gradient.radial(
+        o + Offset(-r * .29, -r * .35),
+        r * 1.4,
+        const [Color(0x164D7AE0), Color(0x00000000), Color(0xB802050D)],
+        [0, .52, 1],
+      );
+      _rim.shader = ui.Gradient.linear(
+        o - Offset(r * .72, r * .72),
+        o + Offset(r * .7, r * .7),
+        const [Color(0x446095FF), Color(0x1E3A64B8), Color(0x08203866)],
+        [0, .45, 1],
+      );
       _oceanShader = ui.Gradient.radial(
         o + Offset(-r * 0.35, -r * 0.4),
         r * 1.45,
@@ -90,7 +141,7 @@ class GlobePainter extends CustomPainter {
 
     // 2. Outer Atmospheric Glow
     _glow.shader = _glowShader;
-    canvas.drawCircle(o, r * 1.22, _glow);
+    canvas.drawCircle(o, r * 1.06, _glow);
 
     // 3. Ocean Spherical Body
     _fill.shader = _oceanShader;
@@ -109,128 +160,112 @@ class GlobePainter extends CustomPainter {
     final cl0 = math.cos(lat0);
     final zoom = c.zoom;
 
-    // Styling configuration
-    _landFill.color = isDark
-        ? const Color(0xFF2C2C35)
-        : const Color(0xFFFFFFFF);
-    _border.color = isDark
-        ? Color.fromRGBO(
-            255,
-            255,
-            255,
-            (0.16 + 0.12 * (zoom - 1.0)).clamp(0.16, 0.45),
-          )
-        : Color.fromRGBO(
-            0,
-            0,
-            0,
-            (0.12 + 0.10 * (zoom - 1.0)).clamp(0.12, 0.35),
-          );
+    // Styling configuration (Apple Earth rich dark emerald-slate continents)
+    _landFill.color = const Color(0xFF183642);
+    _border.color = Color.fromRGBO(
+      76,
+      152,
+      188,
+      (0.32 + 0.18 * (zoom - 1.0)).clamp(0.32, 0.65),
+    );
     _border.strokeWidth = math.max(0.5, 0.75 * zoom);
 
     final selCountry = c.selectedCountry;
+    final slng = math.sin(lng0), clng = math.cos(lng0);
+    final labelStep = (zoom * 5).round();
+    if (labelStep != _labelStep) {
+      releaseLabels();
+      _labelStep = labelStep;
+    }
+
     _highlightFill.color = AtlasColors.accent.withValues(
-      alpha: isDark ? 0.35 : 0.22,
+      alpha: isDark ? 0.24 : 0.22,
     );
     _highlightBorder
-      ..color = AtlasColors.accent
+      ..color = const Color(0xffc85e74)
       ..strokeWidth = math.max(1.4, 1.8 * zoom);
 
     // 5. Render Country Landmasses & Boundaries
-    for (final country in countries) {
-      final isSel = selCountry != null && selCountry.iso == country.iso;
+    final lands = Path(), selected = Path();
+    for (int k = 0; k < countries.length; k++) {
+      final country = countries[k];
+      final isSel =
+          identical(selCountry, country) ||
+          (c.selectedCity?.iso == country.iso);
 
-      for (final ring in country.rings) {
-        final n = ring.length ~/ 2;
-        if (n < 3) continue;
-
-        // Fast bounding-box front-hemisphere check
-        final midLat = country.lat * _d2r;
-        final midLng = country.lng * _d2r - lng0;
-        final cosCenter =
-            sl0 * math.sin(midLat) + cl0 * math.cos(midLat) * math.cos(midLng);
-        // If country center is deeply on back hemisphere and bbox doesn't span close to horizon, skip
-        if (cosCenter < -0.45 && !isSel) {
-          continue;
-        }
-
-        final path = Path();
-        var started = false;
-        var hasVisiblePoint = false;
-
-        for (var i = 0; i < n; i++) {
-          final lat = ring[i * 2] * _d2r;
-          final dl = ring[i * 2 + 1] * _d2r - lng0;
-          final cd = math.cos(dl);
-          final cosc = sl0 * math.sin(lat) + cl0 * math.cos(lat) * cd;
-
-          if (cosc > 0.02) {
-            hasVisiblePoint = true;
-            final x = o.dx + r * math.cos(lat) * math.sin(dl);
-            final y =
-                o.dy - r * (cl0 * math.sin(lat) - sl0 * math.cos(lat) * cd);
-            if (!started) {
-              path.moveTo(x, y);
-              started = true;
-            } else {
-              path.lineTo(x, y);
-            }
-          } else {
-            // Point is behind the horizon
+      final path = isSel ? selected : lands;
+      for (final ring in _vectors[k]) {
+        bool started = false;
+        for (int j = 0; j < ring.length; j += 3) {
+          final a = ring[j], b = ring[j + 1], z = ring[j + 2];
+          final forward = a * slng + z * clng;
+          if (b * sl0 + forward * cl0 <= 0) {
             started = false;
+            continue;
           }
-        }
-
-        if (hasVisiblePoint) {
-          if (isSel) {
-            canvas.drawPath(path, _highlightFill);
-            canvas.drawPath(path, _highlightBorder);
+          final x = o.dx + r * (a * clng - z * slng),
+              y = o.dy - r * (cl0 * b - sl0 * forward);
+          if (started) {
+            path.lineTo(x, y);
           } else {
-            canvas.drawPath(path, _landFill);
-            canvas.drawPath(path, _border);
+            path.moveTo(x, y);
+            started = true;
           }
         }
       }
     }
+    canvas.drawPath(lands, _landFill);
+    canvas.drawPath(selected, _landFill);
+    canvas.drawPath(lands, _border);
+    canvas.drawPath(selected, _highlightFill);
+    canvas.drawPath(selected, _highlightBorder..strokeWidth = .85 * zoom);
+    if (isDark) canvas.drawCircle(o, r, _shade);
+    // 6. Progressive Country Labels (only where zoomed in >= 1.45)
+    final placedRects = <Rect>[];
+    bool fits(Rect rect) {
+      if (rect.left < 6 ||
+          rect.top < 6 ||
+          rect.right > size.width - 6 ||
+          rect.bottom > size.height - 6) {
+        return false;
+      }
+      for (final r0 in placedRects) {
+        if (r0.overlaps(rect)) return false;
+      }
+      placedRects.add(rect);
+      return true;
+    }
 
-    // 6. Progressive Country Labels (visible when zooming in >= 1.3)
-    if (zoom >= 1.3) {
+    if (zoom >= 1.45) {
       final labelPaint = Paint()..isAntiAlias = true;
       for (final country in countries) {
-        if (!country.hasCharts && zoom < 1.6 && country != selCountry) continue;
+        if (!country.hasCharts && zoom < 1.9 && country != selCountry) continue;
         final p = c.project(country.lat, country.lng);
         if (p == null) continue;
-        if ((p - o).distance > r * 0.88) continue;
+        if ((p - o).distance > r * 0.68) continue;
 
-        final isSel = selCountry == country;
+        final isSel = identical(selCountry, country);
         final textSpan = TextSpan(
           text: country.name.toUpperCase(),
           style: TextStyle(
-            fontSize: (isSel ? 10.5 : 9.0) * math.pow(zoom, 0.25),
+            fontFamily: 'SF Pro',
+            fontSize: (isSel ? 10.5 : 9.0) * math.pow(zoom, 0.18),
             fontWeight: FontWeight.w700,
-            letterSpacing: 1.2,
-            color: isSel
-                ? AtlasColors.accent
-                : (isDark ? const Color(0xB3FFFFFF) : const Color(0xB3000000)),
+            letterSpacing: 1.1,
+            color: isSel ? AtlasColors.accent : const Color(0xCCFFFFFF),
           ),
         );
-        final tp = TextPainter(
-          text: textSpan,
-          textDirection: TextDirection.ltr,
-          maxLines: 1,
-        )..layout();
+        final tp = _label('tp${country.name}:$isSel', textSpan);
 
-        // Subtle dark backdrop pill for label legibility
         final bgRect = Rect.fromCenter(
           center: p,
-          width: tp.width + 8,
-          height: tp.height + 4,
+          width: tp.width + 10,
+          height: tp.height + 5,
         );
-        labelPaint.color = isDark
-            ? const Color(0xCC121214)
-            : const Color(0xE6FFFFFF);
+        if (!isSel && !fits(bgRect)) continue;
+        labelPaint.color = const Color(0xB80E1522);
         canvas.drawRRect(
-          RRect.fromRectAndRadius(bgRect, const Radius.circular(4)),
+          RRect.fromRectAndRadius(bgRect, const Radius.circular(6)),
           labelPaint,
         );
 
@@ -244,30 +279,26 @@ class GlobePainter extends CustomPainter {
     _ring
       ..strokeWidth = 1.0
       ..color = isDark ? const Color(0x22FFFFFF) : const Color(0x22000000);
-    canvas.drawCircle(o, r, _ring);
+    canvas.drawCircle(o, r, isDark ? _rim : _ring);
 
     // 8. City Markers and Progressive Labels
     final zs = math.pow(zoom, 0.35).toDouble();
     final selCity = c.selectedCity;
 
-    for (final city in c.cities) {
+    // Render the selected marker last so adjacent cities never cover its label.
+    for (var index = 0; index <= c.cities.length; index++) {
+      final last = index == c.cities.length;
+      if (last && selCity == null) break;
+      final city = last ? selCity! : c.cities[index];
+      if (!last && identical(city, selCity)) continue;
       final p = c.projectCity(city);
       if (p == null) continue;
 
       final isSel = selCity != null && selCity.id == city.id;
       final visited = isVisited(city.id);
-      final base = (city.tier == 1 ? 4.8 : 3.5) * zs;
-
-      // Pulsing Selection Halo
-      if (isSel) {
-        final t = (c.time % 1.6) / 1.6;
-        final e = Curves.easeOut.transform(t);
-        _ring
-          ..strokeWidth = 1.6
-          ..color = AtlasColors.accent.withValues(alpha: (1 - t) * 0.65);
-        canvas.drawCircle(p, base + 4 + 20 * e, _ring);
-      }
-
+      final base = isSel ? 5.7 : (city.tier == 1 ? 2.55 : 1.85) * zs;
+      if (isSel)
+        canvas.drawCircle(p, base + 7, _fill..color = const Color(0x55ff567a));
       // Visited subtle ring
       if (visited && !isSel) {
         _ring
@@ -277,45 +308,69 @@ class GlobePainter extends CustomPainter {
       }
 
       // Outer contrast ring
-      _fill.color = isDark ? const Color(0xFF121214) : const Color(0xFFFFFFFF);
+      _fill.color = isSel ? const Color(0xffffffff) : const Color(0x33751328);
       canvas.drawCircle(p, base + 1.8, _fill);
 
       // Core Marker Dot
       _fill.color = (isSel || visited)
           ? AtlasColors.accent
-          : (isDark ? const Color(0xFFFFFFFF) : const Color(0xFF1D1D20));
+          : (isDark ? const Color(0xffff819a) : const Color(0xFF1D1D20));
       canvas.drawCircle(p, isSel ? base + 1.0 : base, _fill);
 
-      // Progressive City Labels (zoom >= 1.45 or selected)
-      if (zoom >= 1.45 || isSel) {
-        if (city.tier == 1 || zoom >= 1.7 || isSel) {
+      // Progressive City Labels (only where zoomed in >= 2.2 or selected)
+      if ((zoom >= 2.2 && (p - o).distance <= r * 0.68) || isSel) {
+        final showTier =
+            isSel ||
+            city.tier == 1 ||
+            (city.tier == 2 && zoom >= 3.2) ||
+            zoom >= 4.4;
+        if (showTier) {
           final labelSpan = TextSpan(
             text: city.name,
             style: TextStyle(
-              fontSize: 10.0 * zs,
+              fontFamily: 'SF Pro',
+              fontSize: isSel ? 13 : 10.5 * math.pow(zoom, 0.14),
               fontWeight: isSel ? FontWeight.w800 : FontWeight.w600,
-              color: isSel
-                  ? AtlasColors.accent
-                  : (isDark
-                        ? const Color(0xE6FFFFFF)
-                        : const Color(0xE6000000)),
-              shadows: [
+              color: isSel ? const Color(0xffffffff) : const Color(0xEBFFFFFF),
+              shadows: const [
                 Shadow(
-                  color: isDark
-                      ? const Color(0xCC000000)
-                      : const Color(0xCCFFFFFF),
-                  blurRadius: 4,
+                  color: Color(0xD9050B16),
+                  blurRadius: 5,
                 ),
               ],
             ),
           );
-          final ltp = TextPainter(
-            text: labelSpan,
-            textDirection: TextDirection.ltr,
-            maxLines: 1,
-          )..layout();
+          final ltp = _label('ltp${city.id}:$isSel', labelSpan);
 
-          ltp.paint(canvas, Offset(p.dx + base + 5, p.dy - ltp.height / 2));
+          final x = isSel
+              ? (p.dx + ltp.width + 38 < size.width
+                    ? p.dx + 26
+                    : p.dx - ltp.width - 26)
+              : p.dx + base + 5;
+          final origin = Offset(x, p.dy - ltp.height / 2);
+          final rect = Rect.fromLTWH(
+            x - 4,
+            origin.dy - 2,
+            ltp.width + 8,
+            ltp.height + 4,
+          );
+          if (isSel || fits(rect)) {
+            if (isSel) {
+              canvas.drawRRect(
+                RRect.fromRectAndRadius(
+                  Rect.fromLTWH(
+                    x - 10,
+                    origin.dy - 6,
+                    ltp.width + 20,
+                    ltp.height + 12,
+                  ),
+                  const Radius.circular(10),
+                ),
+                _fill..color = const Color(0xE0141B29),
+              );
+            }
+            ltp.paint(canvas, origin);
+          }
         }
       }
     }
@@ -325,5 +380,6 @@ class GlobePainter extends CustomPainter {
   bool shouldRepaint(GlobePainter old) =>
       old.controller != controller ||
       old.countries != countries ||
-      old.isDark != isDark;
+      old.isDark != isDark ||
+      old.relief != relief;
 }

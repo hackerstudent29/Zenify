@@ -235,20 +235,13 @@ void main() {
         'message': 'ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED',
       });
       await tester.pump(const Duration(milliseconds: 50));
-      await tester.runAsync(() async {
-        for (var i = 0; i < 60; i++) {
-          if (recordedCalls.any(
-            (c) =>
-                c.method == 'play' &&
-                ((c.arguments as Map?)?['url']?.toString() ?? '')
-                    .contains('/api/utils/stream-youtube'),
-          )) {
-            break;
-          }
-          await Future<void>.delayed(const Duration(milliseconds: 100));
-        }
-      });
-      await tester.pump();
+      // Advance the widget test clock through the resolver timeout. Wall
+      // time inside runAsync cannot fire a timer scheduled in FakeAsync.
+      for (var i = 0; i < 60; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await tester.pump(const Duration(milliseconds: 100));
+        if (recordedCalls.any((c) => c.method == 'play')) break;
+      }
 
       final playCalls = recordedCalls.where((c) => c.method == 'play').toList();
       expect(playCalls, isNotEmpty);

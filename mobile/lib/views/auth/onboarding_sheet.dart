@@ -1,48 +1,51 @@
 import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import '../../design_system/apple/apple_kit.dart';
+
+import '../../design_system/apple/apple_kit.dart' show appleToast, Avatar;
+import '../../design_system/apple/apple_music_kit.dart' show AM, AMChip;
 import '../../design_system/apple/apple_tokens.dart';
+import '../../design_system/widgets/media_action_surface.dart';
+import '../../design_system/widgets/pressable_scale.dart';
 import '../../design_system/widgets/zen_dropdown.dart';
+import '../../services/artist_service.dart';
 import '../../services/auth_state.dart';
 import '../../services/country_service.dart';
 import '../../services/dock_visibility.dart';
 import '../../services/innertube_service.dart';
+import '../../services/settings_service.dart';
 import '../../services/user_preferences_service.dart';
 
-/// Clean 4-step Apple Music–styled onboarding bottom sheet built with the
-/// shared Room Together design kit (`AT`, `GroupedSection`, `AppleRow`, `PillButton`).
-///
-/// Sits on the root navigator (Layer 1) and hides both the bottom nav dock and
-/// the miniplayer while active so nothing overlaps or distracts.
+/// Drop-in replacement for mobile/lib/views/auth/onboarding_sheet.dart.
+/// Uses the app's existing glass material, catalog, taste preferences and
+/// playback recommendation data. No new dependency or API key is needed.
 class OnboardingSheet extends StatefulWidget {
+  const OnboardingSheet({super.key, this.onCompleted, this.isEditing = false});
+
   final VoidCallback? onCompleted;
   final bool isEditing;
 
-  const OnboardingSheet({
-    super.key,
-    this.onCompleted,
-    this.isEditing = false,
-  });
-
-  /// Opens [OnboardingSheet] as a Layer-1 bottom sheet on the root navigator.
   static Future<bool?> show(
     BuildContext context, {
     bool isEditing = false,
     VoidCallback? onCompleted,
   }) {
-    HapticFeedback.mediumImpact();
+    AM.impact();
+    final reduce = AM.reduceMotion || MediaQuery.disableAnimationsOf(context);
     return DockVisibility.runModal(
       () => showModalBottomSheet<bool>(
         context: context,
         useRootNavigator: true,
+        useSafeArea: true,
         isScrollControlled: true,
         isDismissible: isEditing,
         enableDrag: isEditing,
         backgroundColor: Colors.transparent,
-        barrierColor: Colors.black.withValues(alpha: 0.72),
+        barrierColor: Colors.black.withValues(alpha: 0.27),
+        sheetAnimationStyle: _motionStyle(reduce),
         builder: (ctx) => OnboardingSheet(
           isEditing: isEditing,
           onCompleted: onCompleted ?? () => Navigator.of(ctx).pop(true),
@@ -55,196 +58,222 @@ class OnboardingSheet extends StatefulWidget {
   State<OnboardingSheet> createState() => _OnboardingSheetState();
 }
 
+AnimationStyle _motionStyle(bool reduce) => AnimationStyle(
+  duration: reduce ? Duration.zero : const Duration(milliseconds: 380),
+  reverseDuration: reduce ? Duration.zero : const Duration(milliseconds: 260),
+);
+
+bool _reduceMotion(BuildContext context) =>
+    AM.reduceMotion || MediaQuery.disableAnimationsOf(context);
+
+Duration _duration(BuildContext context, int ms) =>
+    _reduceMotion(context) ? Duration.zero : Duration(milliseconds: ms);
+
+Color _fg(BuildContext context) => MediaActionSurface.foregroundOf(context);
+
+// Use the canonical app spring, but respect the OS/app motion and haptic settings.
+Widget _press(BuildContext context, {
+  required Widget child,
+  required VoidCallback? onTap,
+  double scale = .97,
+  String? label,
+  bool? selected,
+  bool lightweight = false,
+}) {
+  final plain = lightweight || _reduceMotion(context) || !SettingsState.instance.hapticsEnabled;
+  // PressableScale performs its own haptic; avoid a duplicate haptic when used here.
+  return Semantics(
+    button: true,
+    enabled: onTap != null,
+    selected: selected,
+    label: label,
+    child: onTap == null ? child : plain
+        ? GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: child)
+        : PressableScale(onTap: onTap, scale: scale, child: child),
+  );
+}
+
 class _OnboardingSheetState extends State<OnboardingSheet>
-    with HideDocksMixin, SingleTickerProviderStateMixin {
+    with HideDocksMixin<OnboardingSheet> {
   @override
   bool get hideMiniPlayerWhileActive => true;
 
-  static const int _totalSteps = 4;
+  static const _totalSteps = 4;
+  static const _vibes = {
+    'Lo-fi & Chill', 'Romance', 'Party', 'Workout', 'Focus', 'Sleep',
+  };
 
   int _step = 0;
   bool _forward = true;
   bool _saving = false;
+  int? _age;
+  String? _gender;
 
-  late final TextEditingController _nameController;
-  late final TextEditingController _ageController;
-  late final TextEditingController _artistSearchController;
+  late CountryInfo _country;
+  late final TextEditingController _name;
+  final _search = TextEditingController();
+  final _languages = <String>[];
+  final _genres = <String>[];
+  final _artists = <String, OnboardingArtist>{};
 
-  String? _selectedGender;
-  late CountryInfo _selectedCountry;
-  final List<String> _selectedLanguages = [];
-  final List<String> _selectedGenres = [];
-  final Map<String, OnboardingArtist> _selectedArtists = {};
+  final _artistMeta = <String, OnboardingArtist>{};
+  // IDs stay from InnerTube; the Apple Music image is just the visual.
+  final _applePortraits = <String, String>{};
+  final _portraitQueue = <String>[];
+  final _queuedOrRunning = <String>{};
+  int _runningPortraits = 0;
+  static const _maxConcurrentPortraits = 3;
 
-  // Live artist search + lazy avatar cache so Step 4 paints immediately
-  // without blocking UI and fills real circular portraits smoothly.
-  Timer? _searchDebounce;
-  bool _searchingArtists = false;
-  String _artistQuery = '';
-  List<({String id, String name, String image})> _searchResults = const [];
-  final Map<String, ({String id, String image})> _resolvedArtistMeta = {};
-  final Set<String> _resolvingNames = {};
+  Timer? _debounce;
+  int _searchGeneration = 0;
+  String _query = '';
+  bool _searching = false;
+  bool _searchFailed = false;
+  List<OnboardingArtist> _results = const [];
 
   @override
   void initState() {
     super.initState();
     final saved = UserPreferencesService.instance.current;
-    final authUser = context.read<AuthState>().user;
-
-    final initialName = (saved?.displayName.isNotEmpty == true)
-        ? saved!.displayName
-        : (authUser?.isGuest == false ? authUser?.effectiveName ?? '' : '');
-    _nameController = TextEditingController(text: initialName);
-    _ageController = TextEditingController(
-      text: saved?.age != null ? '${saved!.age}' : '',
+    final auth = context.read<AuthState>().user;
+    _name = TextEditingController(
+      text: saved?.displayName.isNotEmpty == true
+          ? saved!.displayName
+          : (auth?.isGuest == false ? auth?.effectiveName ?? '' : ''),
     );
-    _selectedGender = saved?.gender;
-    _artistSearchController = TextEditingController();
-
-    if (saved != null && saved.countryCode.isNotEmpty) {
-      _selectedCountry = CountryService.supportedCountries.firstWhere(
-        (c) => c.code == saved.countryCode.toUpperCase(),
-        orElse: () => UserPreferencesService.detectRegionSilently(),
-      );
-      _selectedLanguages.addAll(saved.languages);
-      _selectedGenres.addAll(saved.genres);
-      for (final a in saved.favoriteArtists) {
-        _selectedArtists[a.name.toLowerCase()] = a;
-        if (a.image.isNotEmpty) {
-          _resolvedArtistMeta[a.name.toLowerCase()] = (id: a.id, image: a.image);
-        }
+    final savedAge = saved?.age;
+    _age = savedAge != null && savedAge >= 13 && savedAge <= 100
+        ? savedAge : null;
+    _gender = saved?.gender;
+    _country = CountryService.supportedCountries.firstWhere(
+      (c) => c.code == saved?.countryCode.toUpperCase(),
+      orElse: UserPreferencesService.detectRegionSilently,
+    );
+    if (saved != null) {
+      _languages.addAll(saved.languages.where((x) =>
+          UserPreferencesService.verifiedLanguages.any((l) => l.name == x))
+          .toSet().take(6));
+      _genres.addAll(saved.genres.where(
+          UserPreferencesService.verifiedGenres.contains).toSet().take(8));
+      for (final artist in saved.favoriteArtists.take(10)) {
+        _artists[_key(artist.name)] = artist;
+        _artistMeta[_key(artist.name)] = artist;
       }
-    } else {
-      _selectedCountry = UserPreferencesService.detectRegionSilently();
     }
+    _name.addListener(_nameChanged);
+    unawaited(ArtistService.ensureAvatarsLoaded().then((_) {
+      if (!mounted) return;
+      setState(() {});
+    }).catchError((Object _) {}));
+  }
+
+  void _nameChanged() {
+    if (mounted && _step == 0) setState(() {});
   }
 
   @override
   void dispose() {
-    _searchDebounce?.cancel();
-    _nameController.dispose();
-    _ageController.dispose();
-    _artistSearchController.dispose();
+    _searchGeneration++;
+    _debounce?.cancel();
+    _name.removeListener(_nameChanged);
+    _name.dispose();
+    _search.dispose();
+    _portraitQueue.clear();
     super.dispose();
   }
 
-  int? get _parsedAge {
-    final raw = _ageController.text.trim();
-    if (raw.isEmpty) return null;
-    final val = int.tryParse(raw);
-    if (val == null || val < 13 || val > 100) return -1;
-    return val;
-  }
+  String _key(String name) => name.trim().toLowerCase();
 
   bool get _canProceed {
     switch (_step) {
-      case 0:
-        return _parsedAge != -1;
-      case 1:
-        return _selectedLanguages.isNotEmpty;
-      case 2:
-        return _selectedGenres.length >= 2;
-      case 3:
-        return _selectedArtists.length >= 3;
-      default:
-        return false;
+      case 0: return _age != null && _age! >= 13 && _age! <= 100;
+      case 1: return _languages.isNotEmpty;
+      case 2: return _genres.length >= 2;
+      case 3: return _artists.length >= 3;
+      default: return false;
     }
   }
 
-  String get _footerHint {
+  String get _hint {
     switch (_step) {
-      case 0:
-        if (_parsedAge == -1) return 'Enter a valid age (13–100)';
-        return '${_selectedCountry.flag} ${_selectedCountry.name} · Step 1 of 4';
-      case 1:
-        return _selectedLanguages.isEmpty
-            ? 'Pick at least 1 language'
-            : '${_selectedLanguages.length} of 6 selected';
-      case 2:
-        return _selectedGenres.length < 2
-            ? 'Pick ${2 - _selectedGenres.length} more style${2 - _selectedGenres.length == 1 ? '' : 's'}'
-            : '${_selectedGenres.length} styles selected';
-      case 3:
-        return _selectedArtists.length < 3
-            ? 'Pick ${3 - _selectedArtists.length} more artist${3 - _selectedArtists.length == 1 ? '' : 's'}'
-            : '${_selectedArtists.length} artists selected';
-      default:
-        return '';
+      case 0: return _age == null ? 'Select your age to continue' : '';
+      case 1: return '${_languages.length} of 6 selected';
+      case 2: return '${_genres.length} of 8 selected';
+      case 3: return '${_artists.length} of 10 selected';
+      default: return '';
     }
   }
 
-  void _goBack() {
+  void _back() {
     if (_step == 0 || _saving) return;
     FocusScope.of(context).unfocus();
-    HapticFeedback.selectionClick();
-    setState(() {
-      _forward = false;
-      _step--;
-    });
+    setState(() { _forward = false; _step--; });
   }
 
-  Future<void> _goNext() async {
+  Future<void> _next() async {
+    if (_saving || !_canProceed) return;
     FocusScope.of(context).unfocus();
-    if (!_canProceed) {
-      HapticFeedback.heavyImpact();
-      appleToast(context, _footerHint);
-      return;
-    }
-
     if (_step < _totalSteps - 1) {
-      HapticFeedback.selectionClick();
-      setState(() {
-        _forward = true;
-        _step++;
-      });
+      setState(() { _forward = true; _step++; });
       if (_step == 3) {
-        _warmCuratedArtistAvatars();
+        _schedulePortraits(_visibleArtists.map((a) => a.name));
       }
       return;
     }
-
-    await _saveAndFinish();
+    await _save();
   }
 
-  Future<void> _saveAndFinish() async {
-    if (_saving) return;
+  Future<void> _save() async {
+    if (_saving || !_canProceed || _age == null) return;
     setState(() => _saving = true);
-    HapticFeedback.mediumImpact();
-
-    final cleanName = _nameController.text.trim();
-    final validAge = (_parsedAge != null && _parsedAge! > 0) ? _parsedAge : null;
-    final prefs = OnboardingPrefs(
-      displayName: cleanName,
-      age: validAge,
-      gender: _selectedGender,
-      countryCode: _selectedCountry.code,
-      countryName: _selectedCountry.name,
-      languages: List<String>.from(_selectedLanguages),
-      genres: List<String>.from(_selectedGenres),
-      favoriteArtists: _selectedArtists.values.toList(),
-      completed: true,
-    );
-
     try {
+      // Keep the selected canonical IDs/images as resolved so far.
+      // Do not block the final action on network artwork.
+      final name = _name.text.trim();
+      final prefs = OnboardingPrefs(
+        displayName: name,
+        age: _age!,
+        gender: _gender,
+        countryCode: _country.code,
+        countryName: _country.name,
+        languages: List.of(_languages),
+        genres: List.of(_genres),
+        favoriteArtists: _artists.values.map((a) => _withPortrait(a)).toList(),
+        completed: true,
+      );
       await UserPreferencesService.instance.save(prefs);
-      if (mounted && cleanName.isNotEmpty) {
+      if (!mounted) return;
+      if (name.isNotEmpty) {
         final auth = context.read<AuthState>();
         if (auth.user != null &&
-            (cleanName != auth.user!.name ||
-                cleanName != auth.user!.displayName ||
-                cleanName != auth.user!.username)) {
-          unawaited(auth.updateProfile(
-            name: cleanName,
-            displayName: cleanName,
-            username: cleanName,
-          ));
+            (name != auth.user!.name || name != auth.user!.displayName ||
+                name != auth.user!.username)) {
+          unawaited(auth.updateProfile(name: name, displayName: name, username: name));
         }
       }
-    } finally {
-      if (mounted) {
-        setState(() => _saving = false);
-        widget.onCompleted?.call();
-      }
+      setState(() => _saving = false);
+      widget.onCompleted?.call();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      appleToast(context, 'Could not save preferences. Please try again.');
+    }
+  }
+
+  Future<void> _pickAge() async {
+    FocusScope.of(context).unfocus();
+    final value = await showModalBottomSheet<int>(
+      context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: .32),
+      sheetAnimationStyle: _motionStyle(_reduceMotion(context)),
+      builder: (_) => _AgePickerSheet(initialAge: _age),
+    );
+    if (value != null && mounted) {
+      setState(() => _age = value);
     }
   }
 
@@ -253,23 +282,19 @@ class _OnboardingSheetState extends State<OnboardingSheet>
     CountryInfo? picked;
     await ZenDropdown.show<void>(
       context: context,
-      title: 'Music Region',
+      title: 'Music region',
       compact: true,
-      subtitle: 'Regions with verified charts & releases',
       items: [
         for (final c in CountryService.supportedCountries)
           ZenDropdownItem(
             title: '${c.flag}  ${c.name}',
             icon: CupertinoIcons.globe,
-            isSelected: c.code == _selectedCountry.code,
+            isSelected: c.code == _country.code,
             onTap: () => picked = c,
           ),
       ],
     );
-    if (picked != null && mounted) {
-      HapticFeedback.selectionClick();
-      setState(() => _selectedCountry = picked!);
-    }
+    if (picked != null && mounted) setState(() => _country = picked!);
   }
 
   Future<void> _pickGender() async {
@@ -284,774 +309,700 @@ class _OnboardingSheetState extends State<OnboardingSheet>
           ZenDropdownItem(
             title: g,
             icon: CupertinoIcons.person_circle,
-            isSelected: _selectedGender == g,
+            isSelected: _gender == g,
             onTap: () => picked = g,
           ),
       ],
     );
-    if (picked != null && mounted) {
-      HapticFeedback.selectionClick();
-      setState(() => _selectedGender = picked);
+    if (picked != null && mounted) setState(() => _gender = picked);
+  }
+
+  void _toggle(List<String> list, String value, int limit) {
+    if (_saving) return;
+    if (!list.contains(value) && list.length >= limit) {
+      appleToast(context, 'Choose up to $limit.');
+      return;
     }
-  }
-
-  void _toggleLanguage(String name) {
-    HapticFeedback.selectionClick();
     setState(() {
-      if (_selectedLanguages.contains(name)) {
-        _selectedLanguages.remove(name);
-      } else {
-        if (_selectedLanguages.length >= 6) {
-          appleToast(context, 'You can select up to 6 languages');
-          return;
-        }
-        _selectedLanguages.add(name);
-      }
+      if (list.contains(value)) { list.remove(value); } else { list.add(value); }
     });
   }
 
-  void _toggleGenre(String genre) {
-    HapticFeedback.selectionClick();
-    setState(() {
-      if (_selectedGenres.contains(genre)) {
-        _selectedGenres.remove(genre);
-      } else {
-        if (_selectedGenres.length >= 8) {
-          appleToast(context, 'You can select up to 8 styles');
-          return;
-        }
-        _selectedGenres.add(genre);
-      }
-    });
+  OnboardingArtist _withPortrait(OnboardingArtist a) {
+    final k = _key(a.name);
+    final meta = _artistMeta[k];
+    final image = _applePortraits[k] ??
+        ArtistService.getCachedAppleHero(a.name) ??
+        (meta?.image.isNotEmpty == true ? meta!.image : null) ??
+        ArtistService.getCachedAvatar(a.name) ?? a.image;
+    return OnboardingArtist(id: meta?.id ?? a.id, name: a.name, image: image);
+  }
+
+  List<OnboardingArtist> get _visibleArtists {
+    if (_query.length >= 2) return _results.map(_withPortrait).toList();
+    final list = <String, OnboardingArtist>{};
+    for (final name in UserPreferencesService.curatedArtistsForLanguages(_languages)) {
+      final k = _key(name);
+      list[k] = _artistMeta[k] ?? OnboardingArtist(id: name, name: name, image: '');
+    }
+    for (final entry in _artists.entries) { list.putIfAbsent(entry.key, () => entry.value); }
+    return list.values.map(_withPortrait).toList();
   }
 
   void _toggleArtist(OnboardingArtist artist) {
-    HapticFeedback.selectionClick();
-    final key = artist.name.toLowerCase();
-    setState(() {
-      if (_selectedArtists.containsKey(key)) {
-        _selectedArtists.remove(key);
-      } else {
-        if (_selectedArtists.length >= 10) {
-          appleToast(context, 'Maximum 10 favorite artists');
-          return;
-        }
-        _selectedArtists[key] = artist;
-      }
-    });
-  }
-
-  void _onArtistQueryChanged(String value) {
-    _searchDebounce?.cancel();
-    final q = value.trim();
-    setState(() => _artistQuery = q);
-    if (q.length < 2) {
-      setState(() {
-        _searchingArtists = false;
-        _searchResults = const [];
-      });
+    if (_saving) return;
+    final k = _key(artist.name);
+    if (!_artists.containsKey(k) && _artists.length >= 10) {
+      appleToast(context, 'Choose up to 10 artists.');
       return;
     }
-    setState(() => _searchingArtists = true);
-    _searchDebounce = Timer(const Duration(milliseconds: 320), () async {
-      final hits = await InnerTubeService.instance.searchArtists(q, limit: 15);
-      if (!mounted || _artistQuery != q) return;
-      for (final h in hits) {
-        if (h.image.isNotEmpty) {
-          _resolvedArtistMeta[h.name.toLowerCase()] = (id: h.id, image: h.image);
-        }
+    setState(() {
+      if (_artists.containsKey(k)) { _artists.remove(k); }
+      else { _artists[k] = _withPortrait(artist); }
+    });
+    _schedulePortraits([artist.name], priority: true);
+  }
+
+  void _onSearch(String value) {
+    _debounce?.cancel();
+    final query = value.trim();
+    final generation = ++_searchGeneration;
+    setState(() {
+      _query = query;
+      _searching = query.length >= 2;
+      _searchFailed = false;
+      _results = const [];
+    });
+    if (query.length < 2) return;
+    _debounce = Timer(const Duration(milliseconds: 300), () async {
+      try {
+        final hits = await InnerTubeService.instance.searchArtists(query, limit: 15);
+        if (!mounted || generation != _searchGeneration) return;
+        setState(() {
+          _results = [
+            for (final hit in hits)
+              OnboardingArtist(id: hit.id, name: hit.name, image: hit.image),
+          ];
+          for (final a in _results) { _artistMeta[_key(a.name)] = a; }
+          _searching = false;
+        });
+        _schedulePortraits(_results.map((a) => a.name), priority: true);
+      } catch (_) {
+        if (!mounted || generation != _searchGeneration) return;
+        setState(() { _searching = false; _searchFailed = true; });
       }
-      setState(() {
-        _searchingArtists = false;
-        _searchResults = hits;
-      });
     });
   }
 
-  /// Lazily resolves circular InnerTube portraits for curated artist names
-  /// in small batches so scrolling remains buttery smooth.
-  Future<void> _warmCuratedArtistAvatars() async {
-    final names = UserPreferencesService.curatedArtistsForLanguages(_selectedLanguages)
-        .take(12)
-        .toList();
+  /// Bounded, Apple-first portrait loading. No network calls from build().
+  /// Search results can show their existing InnerTube image immediately.
+  void _schedulePortraits(Iterable<String> names, {bool priority = false}) {
+    final additions = <String>[];
     for (final name in names) {
-      if (!mounted) return;
-      final key = name.toLowerCase();
-      if (_resolvedArtistMeta.containsKey(key) || _resolvingNames.contains(key)) {
-        continue;
-      }
-      _resolvingNames.add(key);
-      try {
-        final hit = await InnerTubeService.instance.searchArtist(name);
-        if (!mounted) return;
-        if (hit != null && (hit.thumb?.isNotEmpty == true || hit.browseId != null)) {
-          _resolvedArtistMeta[key] = (
-            id: hit.browseId ?? name,
-            image: hit.thumb ?? '',
-          );
-          if (_selectedArtists.containsKey(key) && (hit.thumb?.isNotEmpty == true)) {
-            _selectedArtists[key] = OnboardingArtist(
-              id: hit.browseId ?? name,
-              name: _selectedArtists[key]!.name,
-              image: hit.thumb!,
-            );
-          }
-          setState(() {});
-        }
-      } catch (_) {
-        // Monogram fallback renders cleanly if network is unavailable.
+      final key = _key(name);
+      if (key.isEmpty) continue;
+      if (_queuedOrRunning.add(key)) {
+        additions.add(name);
+      } else if (priority) {
+        final queued = _portraitQueue.indexWhere((n) => _key(n) == key);
+        if (queued >= 0) additions.add(_portraitQueue.removeAt(queued));
       }
     }
+    if (priority) {
+      _portraitQueue.insertAll(0, additions);
+    } else {
+      _portraitQueue.addAll(additions);
+    }
+    _drainPortraits();
+  }
+
+  void _drainPortraits() {
+    if (!mounted) return;
+    while (_runningPortraits < _maxConcurrentPortraits && _portraitQueue.isNotEmpty) {
+      final name = _portraitQueue.removeAt(0);
+      _runningPortraits++;
+      unawaited(_resolvePortrait(name).whenComplete(() {
+        _runningPortraits--;
+        if (mounted) _drainPortraits();
+      }));
+    }
+  }
+
+  Future<void> _resolvePortrait(String name) async {
+    final key = _key(name);
+    // Keep identity resolution independent from the Apple artwork lookup.
+    Future<void> innerTube() async {
+      try {
+        if (_artistMeta[key]?.id.isNotEmpty == true &&
+            _artistMeta[key]!.id != name) return;
+        final hit = await InnerTubeService.instance.searchArtist(name);
+        if (!mounted || hit == null) return;
+        final previous = _artistMeta[key];
+        setState(() {
+          _artistMeta[key] = OnboardingArtist(
+            id: hit.browseId ?? previous?.id ?? name,
+            name: name,
+            image: hit.thumb ?? previous?.image ?? '',
+          );
+          if (_artists.containsKey(key)) {
+            _artists[key] = _withPortrait(_artists[key]!);
+          }
+        });
+      } catch (_) { /* Keep the available image or monogram. */ }
+    }
+
+    Future<void> apple() async {
+      try {
+        final image = ArtistService.getCachedAppleHero(name) ??
+            await ArtistService.instance.fetchAppleMusicHeroBanner(name)
+                .timeout(const Duration(seconds: 7));
+        if (!mounted || image == null || image.isEmpty) return;
+        setState(() {
+          _applePortraits[key] = image;
+          if (_artists.containsKey(key)) {
+            _artists[key] = _withPortrait(_artists[key]!);
+          }
+        });
+      } catch (_) { /* The InnerTube path supplies the fallback. */ }
+    }
+
+    await Future.wait([innerTube(), apple()]);
   }
 
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final bottomInset = media.viewInsets.bottom;
-    final availableHeight = (media.size.height - bottomInset) * 0.88;
-    final clampedHeight = availableHeight.clamp(380.0, 760.0);
-
     return AnimatedPadding(
-      duration: const Duration(milliseconds: 220),
+      duration: _duration(context, 240),
       curve: Curves.easeOutCubic,
-      padding: EdgeInsets.only(bottom: bottomInset),
-      child: Material(
-        color: Colors.transparent,
-        child: Container(
-          height: clampedHeight,
-          decoration: BoxDecoration(
-            color: AT.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(AT.rXl)),
-            border: Border(
-              top: BorderSide(color: AT.hairline, width: 0.7),
-            ),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              _buildTopHeader(),
-              Expanded(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 240),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  transitionBuilder: (child, animation) {
-                    final offsetTween = Tween<Offset>(
-                      begin: Offset(_forward ? 0.06 : -0.06, 0),
-                      end: Offset.zero,
-                    );
-                    return FadeTransition(
-                      opacity: animation,
-                      child: SlideTransition(
-                        position: offsetTween.animate(animation),
-                        child: child,
-                      ),
-                    );
-                  },
-                  child: KeyedSubtree(
-                    key: ValueKey(_step),
-                    child: _buildCurrentStep(),
-                  ),
-                ),
-              ),
-              _buildBottomBar(),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTopHeader() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-      child: Column(
-        children: [
-          Container(
-            width: 36,
-            height: 4,
-            decoration: BoxDecoration(
-              color: AT.fillStrong,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: Row(
-                  children: List.generate(_totalSteps, (idx) {
-                    final active = idx == _step;
-                    final passed = idx < _step;
-                    return Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.only(right: idx == _totalSteps - 1 ? 0 : 6),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 320),
-                          curve: SpringCurve(),
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: active || passed ? AT.accent : AT.fillStrong,
-                            borderRadius: BorderRadius.circular(AT.rPill),
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
-                ),
-              ),
-              if (widget.isEditing) ...[
-                const SizedBox(width: 12),
-                CircleIconButton(
-                  icon: CupertinoIcons.xmark,
-                  size: 30,
-                  onTap: () => Navigator.of(context).pop(false),
-                ),
-              ],
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCurrentStep() {
-    switch (_step) {
-      case 0:
-        return _buildWelcomeStep();
-      case 1:
-        return _buildLanguagesStep();
-      case 2:
-        return _buildGenresStep();
-      case 3:
-        return _buildArtistsStep();
-      default:
-        return const SizedBox.shrink();
-    }
-  }
-
-  Widget _buildStepIntro(String title, String subtitle) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: AT.title2),
-          const SizedBox(height: 6),
-          Text(
-            subtitle,
-            style: AT.subhead.copyWith(color: AT.label2, height: 1.35),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ── Step 1: Welcome & Supported Region ────────────────────────────────────
-  Widget _buildWelcomeStep() {
-    return ListView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.fromLTRB(4, 4, 4, 20),
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: _buildStepIntro(
-            widget.isEditing ? 'Tune your profile' : 'Welcome to Zenify',
-            'Set your display name and music region. Every song on Home will start from what you choose next.',
-          ),
-        ),
-        GroupedSection(
-          title: 'PROFILE',
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              child: Row(
-                children: [
-                  const Icon(CupertinoIcons.person_fill, size: 18, color: AT.label2),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextField(
-                      controller: _nameController,
-                      textCapitalization: TextCapitalization.words,
-                      style: AT.body,
-                      cursorColor: AT.accent,
-                      decoration: InputDecoration(
-                        border: InputBorder.none,
-                        hintText: 'Your username',
-                        hintStyle: AT.body.copyWith(color: AT.label3),
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              child: Row(
-                children: [
-                  const Icon(CupertinoIcons.calendar, size: 18, color: AT.label2),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextField(
-                      controller: _ageController,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(3),
-                      ],
-                      onChanged: (_) => setState(() {}),
-                      style: AT.body,
-                      cursorColor: AT.accent,
-                      decoration: InputDecoration(
-                        border: InputBorder.none,
-                        hintText: 'Age (optional, 13+)',
-                        hintStyle: AT.body.copyWith(color: AT.label3),
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            AppleRow(
-              leading: const Icon(CupertinoIcons.person_2_fill, size: 18, color: AT.label2),
-              title: 'Gender',
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _selectedGender ?? 'Optional',
-                    style: AT.subhead.copyWith(
-                      color: _selectedGender != null ? AT.label : AT.label3,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  const Icon(
-                    CupertinoIcons.chevron_up_chevron_down,
-                    size: 14,
-                    color: AT.label3,
-                  ),
-                ],
-              ),
-              onTap: _pickGender,
-            ),
-          ],
-        ),
-        GroupedSection(
-          title: 'REGION',
-          footer: 'Auto-detected from your device. Only verified regions with full charts and new releases are listed.',
-          children: [
-            AppleRow(
-              leading: Text(
-                _selectedCountry.flag,
-                style: const TextStyle(fontSize: 22),
-              ),
-              title: 'Music Region',
-              subtitle: _selectedCountry.name,
-              trailing: const Icon(
-                CupertinoIcons.chevron_up_chevron_down,
-                size: 15,
-                color: AT.label3,
-              ),
-              onTap: _pickCountry,
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  // ── Step 2: Verified Languages ────────────────────────────────────────────
-  Widget _buildLanguagesStep() {
-    final sorted = UserPreferencesService.sortedLanguagesForCountry(_selectedCountry.code);
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-      children: [
-        _buildStepIntro(
-          'Pick your languages',
-          'Your region’s languages come first. Only languages we reliably fetch are shown.',
-        ),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: sorted.map((lang) {
-            final selected = _selectedLanguages.contains(lang.name);
-            return SpringPressable(
-              onTap: () => _toggleLanguage(lang.name),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOutCubic,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: selected ? AT.accent : AT.surfaceHi,
-                  borderRadius: BorderRadius.circular(AT.rPill),
-                  border: Border.all(
-                    color: selected ? AT.accent : AT.hairline,
-                    width: 0.8,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (selected) ...[
-                      const Icon(CupertinoIcons.checkmark_alt, size: 15, color: Colors.white),
-                      const SizedBox(width: 6),
-                    ],
-                    Text(
-                      lang.name,
-                      style: AT.callout.copyWith(
-                        color: selected ? Colors.white : AT.label,
-                        fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      lang.nativeLabel,
-                      style: AT.caption.copyWith(
-                        color: selected
-                            ? Colors.white.withValues(alpha: 0.85)
-                            : AT.label3,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-      ],
-    );
-  }
-
-  // ── Step 3: Genres & Vibes ────────────────────────────────────────────────
-  Widget _buildGenresStep() {
-    final sorted = UserPreferencesService.sortedGenresForLanguages(_selectedLanguages);
-    final langSummary = _selectedLanguages.take(2).join(' & ');
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-      children: [
-        _buildStepIntro(
-          'What sounds move you?',
-          'Ordered around ${langSummary.isEmpty ? 'your choices' : langSummary}. Pick 2 or more.',
-        ),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: sorted.map((genre) {
-            final selected = _selectedGenres.contains(genre);
-            return SpringPressable(
-              onTap: () => _toggleGenre(genre),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOutCubic,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-                decoration: BoxDecoration(
-                  color: selected ? AT.accent : AT.surfaceHi,
-                  borderRadius: BorderRadius.circular(AT.rPill),
-                  border: Border.all(
-                    color: selected ? AT.accent : AT.hairline,
-                    width: 0.8,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (selected) ...[
-                      const Icon(CupertinoIcons.checkmark_alt, size: 15, color: Colors.white),
-                      const SizedBox(width: 6),
-                    ],
-                    Text(
-                      genre,
-                      style: AT.callout.copyWith(
-                        color: selected ? Colors.white : AT.label,
-                        fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-      ],
-    );
-  }
-
-  // ── Step 4: Favorite Artists (Curated + Live Search) ──────────────────────
-  Widget _buildArtistsStep() {
-    final curatedNames = UserPreferencesService.curatedArtistsForLanguages(_selectedLanguages);
-
-    final List<OnboardingArtist> visibleArtists;
-    if (_artistQuery.length >= 2) {
-      visibleArtists = _searchResults
-          .map((e) => OnboardingArtist(id: e.id, name: e.name, image: e.image))
-          .toList();
-    } else {
-      visibleArtists = curatedNames.map((name) {
-        final meta = _resolvedArtistMeta[name.toLowerCase()];
-        return OnboardingArtist(
-          id: meta?.id ?? name,
-          name: name,
-          image: meta?.image ?? '',
-        );
-      }).toList();
-    }
-
-    return ListView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-      children: [
-        _buildStepIntro(
-          'Pick 3+ favorite artists',
-          'Start with names from your languages or search any artist below.',
-        ),
-        // Apple-style search bar
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: AT.fill,
-            borderRadius: BorderRadius.circular(AT.rMd),
-          ),
-          child: Row(
-            children: [
-              const Icon(CupertinoIcons.search, size: 18, color: AT.label3),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  controller: _artistSearchController,
-                  onChanged: _onArtistQueryChanged,
-                  style: AT.body,
-                  cursorColor: AT.accent,
-                  decoration: InputDecoration(
-                    border: InputBorder.none,
-                    hintText: 'Search any artist...',
-                    hintStyle: AT.subhead.copyWith(color: AT.label3),
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 11),
-                  ),
-                ),
-              ),
-              if (_artistQuery.isNotEmpty)
-                GestureDetector(
-                  onTap: () {
-                    _artistSearchController.clear();
-                    _onArtistQueryChanged('');
-                  },
-                  child: const Padding(
-                    padding: EdgeInsets.all(4),
-                    child: Icon(CupertinoIcons.xmark_circle_fill, size: 17, color: AT.label3),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        if (_selectedArtists.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 34,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _selectedArtists.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, idx) {
-                final artist = _selectedArtists.values.elementAt(idx);
-                return SpringPressable(
-                  onTap: () => _toggleArtist(artist),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: AT.accent.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(AT.rPill),
-                      border: Border.all(color: AT.accent.withValues(alpha: 0.45), width: 0.8),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          artist.name,
-                          style: AT.caption.copyWith(
-                            color: AT.label,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(width: 5),
-                        const Icon(CupertinoIcons.xmark, size: 12, color: AT.accent),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-        const SizedBox(height: 16),
-        if (_searchingArtists)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 32),
-            child: Center(child: CupertinoActivityIndicator(radius: 12)),
-          )
-        else if (visibleArtists.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 32),
+      padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final available = constraints.maxHeight.isFinite
+              ? constraints.maxHeight : media.size.height;
+          final height = math.min(available, math.min(media.size.height * .88, 730.0));
+          return SafeArea(
+            top: false,
+            minimum: const EdgeInsets.fromLTRB(8, 0, 8, 8),
             child: Center(
-              child: Text(
-                'No matching artists found for "$_artistQuery"',
-                style: AT.subhead.copyWith(color: AT.label3),
-              ),
-            ),
-          )
-        else
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: visibleArtists.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              mainAxisSpacing: 14,
-              crossAxisSpacing: 12,
-              childAspectRatio: 0.78,
-            ),
-            itemBuilder: (context, index) {
-              final artist = visibleArtists[index];
-              final selected = _selectedArtists.containsKey(artist.name.toLowerCase());
-              return SpringPressable(
-                onTap: () => _toggleArtist(artist),
-                child: Column(
-                  children: [
-                    Stack(
-                      clipBehavior: Clip.none,
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: MediaActionSurface(
+                  allowAdaptive: false,
+                  maxHeight: height,
+                  radius: BorderRadius.circular(29),
+                  child: Builder(builder: (glassContext) => SizedBox(
+                    height: height,
+                    child: Column(
                       children: [
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          padding: const EdgeInsets.all(2.5),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: selected ? AT.accent : Colors.transparent,
-                              width: 2.2,
-                            ),
-                          ),
-                          child: artist.image.isNotEmpty
-                              ? ClipOval(
-                                  child: Image.network(
-                                    artist.image,
-                                    width: 74,
-                                    height: 74,
-                                    fit: BoxFit.cover,
-                                    cacheWidth: 160,
-                                    errorBuilder: (_, _, _) => Avatar(
-                                      name: artist.name,
-                                      size: 74,
-                                    ),
-                                  ),
-                                )
-                              : Avatar(
-                                  name: artist.name,
-                                  size: 74,
+                        _header(glassContext),
+                        Expanded(
+                          child: RepaintBoundary(
+                            child: ClipRect(
+                              child: AnimatedSwitcher(
+                                duration: _duration(glassContext, 260),
+                                reverseDuration: _duration(glassContext, 180),
+                                switchInCurve: Curves.easeOutCubic,
+                                switchOutCurve: Curves.easeInCubic,
+                                layoutBuilder: (current, previous) => Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    for (final old in previous) IgnorePointer(child: old),
+                                    if (current != null) current,
+                                  ],
                                 ),
-                        ),
-                        if (selected)
-                          Positioned(
-                            right: 0,
-                            bottom: 0,
-                            child: Container(
-                              width: 22,
-                              height: 22,
-                              decoration: BoxDecoration(
-                                color: AT.accent,
-                                shape: BoxShape.circle,
-                                border: Border.all(color: AT.surface, width: 2),
-                              ),
-                              child: const Icon(
-                                CupertinoIcons.checkmark_alt,
-                                size: 12,
-                                color: Colors.white,
+                                transitionBuilder: (child, animation) {
+                                  final direction = _forward ? 1.0 : -1.0;
+                                  return FadeTransition(
+                                    opacity: animation,
+                                    child: SlideTransition(
+                                      position: Tween(
+                                        begin: Offset(.045 * direction, 0),
+                                        end: Offset.zero,
+                                      ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
+                                      child: child,
+                                    ),
+                                  );
+                                },
+                                child: KeyedSubtree(
+                                  key: ValueKey(_step),
+                                  child: _buildStep(glassContext),
+                                ),
                               ),
                             ),
                           ),
+                        ),
+                        _footer(glassContext),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      artist.name,
-                      maxLines: 2,
-                      textAlign: TextAlign.center,
-                      overflow: TextOverflow.ellipsis,
-                      style: AT.caption.copyWith(
-                        color: selected ? AT.label : AT.label2,
-                        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      ),
-                    ),
-                  ],
+                  )),
                 ),
-              );
-            },
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _header(BuildContext c) {
+    final fg = _fg(c);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 10, 18, 9),
+      child: Column(children: [
+        Container(width: 34, height: 4, decoration: BoxDecoration(
+          color: fg.withValues(alpha: .30), borderRadius: BorderRadius.circular(9),
+        )),
+        const SizedBox(height: 10),
+        Row(children: [
+          SizedBox(width: 44, height: 42, child: _step > 0
+              ? _circleButton(c, CupertinoIcons.chevron_left, 'Back', _saving ? null : _back)
+              : const SizedBox.shrink()),
+          Expanded(child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            for (int i = 0; i < 4; i++)
+              AnimatedContainer(
+                duration: _duration(c, 320), curve: SpringCurve(),
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: i == _step ? 29 : 20, height: 4,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(9),
+                  color: i == _step ? AM.rose : i < _step
+                      ? AM.rose.withValues(alpha: .55) : fg.withValues(alpha: .16),
+                ),
+              ),
+          ])),
+          if (widget.isEditing)
+            _circleButton(c, CupertinoIcons.xmark, 'Close',
+                _saving ? null : () => Navigator.of(context).pop(false))
+          else
+            SizedBox(width: 44, child: Text('${_step + 1}/4',
+              textAlign: TextAlign.end, style: AT.footnote.copyWith(color: fg.withValues(alpha: .65)))),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _circleButton(BuildContext c, IconData icon, String label, VoidCallback? tap) {
+    final fg = _fg(c);
+    return _press(c, label: label, onTap: tap, child: Container(
+      width: 38, height: 38,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [fg.withValues(alpha: 0.115), fg.withValues(alpha: 0.06)],
+        ),
+        border: Border.all(color: fg.withValues(alpha: 0.12), width: 0.7),
+      ),
+      alignment: Alignment.center,
+      child: Icon(icon, color: fg, size: 16),
+    ));
+  }
+
+  Widget _intro(BuildContext c, String title, String subtitle) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(title, style: AT.title1.copyWith(fontSize: 27, color: _fg(c))),
+      const SizedBox(height: 5),
+      Text(subtitle, style: AT.body.copyWith(color: _fg(c).withValues(alpha: .68))),
+      const SizedBox(height: 17),
+    ],
+  );
+
+  Widget _buildStep(BuildContext c) {
+    switch (_step) {
+      case 0: return _profile(c);
+      case 1: return _languageStep(c);
+      case 2: return _genreStep(c);
+      case 3: return _artistStep(c);
+      default: return const SizedBox.shrink();
+    }
+  }
+
+  ListView _list(List<Widget> children) => ListView(
+    padding: const EdgeInsets.fromLTRB(18, 3, 18, 12),
+    physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+    children: children,
+  );
+
+  Widget _label(BuildContext c, String t) => Padding(
+    padding: const EdgeInsets.only(left: 9, bottom: 7),
+    child: Text(t, style: AT.footnote.copyWith(color: _fg(c).withValues(alpha: .64))),
+  );
+
+  Widget _group(BuildContext c, List<Widget> rows) => Container(
+    decoration: BoxDecoration(
+      color: _fg(c).withValues(alpha: 0.065),
+      borderRadius: BorderRadius.circular(15),
+      border: Border.all(color: _fg(c).withValues(alpha: 0.07), width: 0.7),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: Column(children: [
+      for (int i = 0; i < rows.length; i++) ...[
+        if (i > 0) Padding(padding: const EdgeInsets.only(left: 13),
+          child: Divider(height: 1, thickness: .65, color: _fg(c).withValues(alpha: .12))),
+        rows[i],
+      ],
+    ]),
+  );
+
+  Widget _row(BuildContext c, String title, String value, VoidCallback onTap, {
+    bool placeholder = false,
+  }) => _press(c, label: '$title, $value', onTap: onTap, child: ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: 52),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+      child: Row(children: [
+        Text(title, style: AT.body.copyWith(color: _fg(c))),
+        const SizedBox(width: 10),
+        Expanded(child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.end, style: AT.body.copyWith(
+            color: placeholder ? _fg(c).withValues(alpha: .58) : _fg(c).withValues(alpha: .88)))),
+        const SizedBox(width: 8),
+        Icon(CupertinoIcons.chevron_down, size: 13, color: _fg(c).withValues(alpha: .54)),
+      ]),
+    ),
+  ));
+
+  Widget _profile(BuildContext c) => _list([
+    _intro(c, widget.isEditing ? 'Make it yours' : 'Welcome to Zenify',
+        'A few details to personalize your music.'),
+    _label(c, 'About you'),
+    _group(c, [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 13),
+        child: Row(children: [
+          Text('Name', style: AT.body.copyWith(color: _fg(c))),
+          const SizedBox(width: 12),
+          Expanded(child: TextField(
+            controller: _name,
+            textAlign: TextAlign.end,
+            textCapitalization: TextCapitalization.words,
+            maxLength: 50,
+            style: AT.body.copyWith(color: _fg(c)),
+            cursorColor: AM.rose,
+            decoration: InputDecoration(
+              counterText: '', hintText: 'Your name',
+              hintStyle: AT.body.copyWith(color: _fg(c).withValues(alpha: .5)),
+              isDense: true, border: InputBorder.none,
+              contentPadding: const EdgeInsets.symmetric(vertical: 17),
+            ),
+          )),
+        ]),
+      ),
+      _row(c, 'Age', _age == null ? 'Select age' : '$_age years', _pickAge, placeholder: _age == null),
+      _row(c, 'Gender', _gender ?? 'Select', _pickGender, placeholder: _gender == null),
+    ]),
+    const SizedBox(height: 17),
+    _label(c, 'Music region'),
+    _group(c, [_row(c, 'Region', '${_country.flag}  ${_country.name}', _pickCountry)]),
+    const SizedBox(height: 8),
+    Padding(padding: const EdgeInsets.symmetric(horizontal: 9),
+      child: Text('Used to tailor local charts and recommendations.',
+        style: AT.footnote.copyWith(color: _fg(c).withValues(alpha: .62)))),
+  ]);
+
+  Widget _selectionCaption(BuildContext c, String text) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Text(text, style: AT.footnote.copyWith(color: _fg(c).withValues(alpha: .65))),
+  );
+
+  BoxDecoration _choiceDecoration(BuildContext c, bool selected, {double radius = 15}) {
+    final fg = _fg(c);
+    if (radius >= 30) {
+      return BoxDecoration(
+        borderRadius: BorderRadius.circular(30),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            fg.withValues(alpha: selected ? 0.16 : 0.105),
+            fg.withValues(alpha: 0.055),
+          ],
+        ),
+        border: Border.all(
+          color: selected ? AM.rose.withValues(alpha: 0.48) : fg.withValues(alpha: 0.11),
+          width: 0.7,
+        ),
+      );
+    }
+    return BoxDecoration(
+      color: fg.withValues(alpha: selected ? 0.14 : 0.065),
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(
+        color: selected ? AM.rose.withValues(alpha: 0.48) : fg.withValues(alpha: 0.07),
+        width: 0.7,
+      ),
+    );
+  }
+
+  Widget _languageStep(BuildContext c) {
+    final options = UserPreferencesService.sortedLanguagesForCountry(_country.code);
+    return _list([
+      _intro(c, 'Music languages', 'Pick the languages you listen to.'),
+      _selectionCaption(c, 'Choose 1–6 languages'),
+      Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          for (final l in options)
+            AMChip(
+              label: l.name,
+              hint: l.nativeLabel,
+              selected: _languages.contains(l.name),
+              onTap: () => _toggle(_languages, l.name, 6),
+            ),
+        ],
+      ),
+    ]);
+  }
+
+  Widget _genreStep(BuildContext c) {
+    final all = UserPreferencesService.sortedGenresForLanguages(_languages);
+    Widget chips(Iterable<String> choices) => Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      children: [
+        for (final genre in choices)
+          AMChip(
+            label: genre,
+            selected: _genres.contains(genre),
+            onTap: () => _toggle(_genres, genre, 8),
+          ),
+      ],
+    );
+    return _list([
+      _intro(c, 'Genres & vibes', 'Choose the styles you love.'),
+      _selectionCaption(c, 'Choose 2–8 preferences'),
+      _label(c, 'Genres'),
+      chips(all.where((g) => !_vibes.contains(g))),
+      const SizedBox(height: 18),
+      _label(c, 'Vibes'),
+      chips(all.where(_vibes.contains)),
+    ]);
+  }
+
+  Widget _artistStep(BuildContext c) {
+    final visible = _visibleArtists;
+    return CustomScrollView(
+      physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      slivers: [
+        SliverPadding(padding: const EdgeInsets.fromLTRB(18, 3, 18, 10),
+          sliver: SliverToBoxAdapter(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _intro(c, 'Favorite artists', 'Who do you love listening to?'),
+              CupertinoSearchTextField(
+                controller: _search, onChanged: _onSearch,
+                placeholder: 'Search artists',
+                style: AT.body.copyWith(color: _fg(c)),
+                placeholderStyle: AT.body.copyWith(color: _fg(c).withValues(alpha: .55)),
+                backgroundColor: _fg(c).withValues(alpha: .09),
+                borderRadius: BorderRadius.circular(14),
+                itemColor: _fg(c).withValues(alpha: .65),
+                onSuffixTap: () { _search.clear(); _onSearch(''); },
+              ),
+              const SizedBox(height: 13),
+              _selectionCaption(c, 'Choose 3–10 artists'),
+              if (_artists.isNotEmpty && _query.length >= 2)
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (final a in _artists.values)
+                    _press(c, onTap: () => _toggleArtist(a),
+                      label: 'Remove ${a.name}', child: Container(
+                        decoration: _choiceDecoration(c, true, radius: 999),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Text(a.name, style: AT.caption.copyWith(color: _fg(c))),
+                          const SizedBox(width: 5),
+                          const Icon(CupertinoIcons.xmark, size: 12, color: AM.rose),
+                        ]),
+                      )),
+                ]),
+            ],
+          ))),
+        if (_searching)
+          const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(24),
+            child: Center(child: CupertinoActivityIndicator())))
+        else if (_searchFailed || visible.isEmpty)
+          SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.all(22),
+            child: Center(child: Text(_searchFailed
+                ? 'Search unavailable. Try again.' : 'No matching artists.',
+                style: AT.body.copyWith(color: _fg(c).withValues(alpha: .7))))))
+        else
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(15, 2, 15, 18),
+            sliver: SliverGrid(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: MediaQuery.textScalerOf(c).scale(14) > 20 ? 2 : 3,
+                mainAxisSpacing: 11, crossAxisSpacing: 8,
+                mainAxisExtent: MediaQuery.textScalerOf(c).scale(14) > 20 ? 155 : 120,
+              ),
+              delegate: SliverChildBuilderDelegate(
+                (context, i) => _artistTile(context, visible[i]),
+                childCount: visible.length,
+              ),
+            ),
           ),
       ],
     );
   }
 
-  Widget _buildBottomBar() {
-    final isLast = _step == _totalSteps - 1;
-    return Container(
-      decoration: BoxDecoration(
-        color: AT.surface,
-        border: Border(top: BorderSide(color: AT.hairline, width: 0.6)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  Text(
-                    _footerHint,
-                    style: AT.footnote.copyWith(
-                      color: _canProceed ? AT.label2 : AT.accent,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  if (_step > 0) ...[
-                    PillButton(
-                      label: 'Back',
-                      style: PillStyle.glass,
-                      onTap: _saving ? null : _goBack,
-                    ),
-                    const SizedBox(width: 10),
-                  ],
-                  Expanded(
-                    child: PillButton(
-                      key: ValueKey('onboarding_next_$_step'),
-                      label: isLast
-                          ? (widget.isEditing ? 'Save Changes' : 'Start Listening')
-                          : 'Continue',
-                      style: PillStyle.filled,
-                      expand: true,
-                      loading: _saving,
-                      onTap: _canProceed ? _goNext : () {
-                        HapticFeedback.heavyImpact();
-                        appleToast(context, _footerHint);
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ],
+  Widget _artistTile(BuildContext c, OnboardingArtist artist) {
+    final selected = _artists.containsKey(_key(artist.name));
+    final primary = artist.image;
+    final fallbackUrl = _artistMeta[_key(artist.name)]?.image ?? '';
+    Widget monogram() => Avatar(name: artist.name, size: 72);
+    Widget image(String url, {bool fallback = false}) => url.isEmpty ? monogram() :
+        Image.network(url, width: 72, height: 72, fit: BoxFit.cover,
+          cacheWidth: 220, gaplessPlayback: true,
+          frameBuilder: (context, child, frame, synchronous) =>
+              synchronous || frame != null ? child : monogram(),
+          errorBuilder: (_, _, _) => !fallback && fallbackUrl.isNotEmpty &&
+              fallbackUrl != url ? image(fallbackUrl, fallback: true) : monogram(),
+        );
+    return _press(c, selected: selected, label: artist.name, lightweight: true,
+      onTap: () => _toggleArtist(artist), scale: .94,
+      child: Column(children: [
+        Stack(clipBehavior: Clip.none, children: [
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(shape: BoxShape.circle,
+              border: Border.all(color: selected ? AM.rose : Colors.transparent, width: 2)),
+            child: ClipOval(child: image(primary)),
           ),
-        ),
-      ),
+          Positioned(right: 0, bottom: 0,
+            child: AnimatedScale(scale: selected ? 1 : 0,
+              duration: _duration(c, 230), curve: Curves.easeOutBack,
+              child: Container(width: 22, height: 22,
+                decoration: BoxDecoration(color: AM.rose, shape: BoxShape.circle,
+                  border: Border.all(color: Theme.of(c).colorScheme.surface, width: 2)),
+                child: const Icon(CupertinoIcons.checkmark_alt, size: 13, color: Colors.white),
+              ),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 6),
+        Expanded(child: Text(artist.name,
+          maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+          style: AT.caption.copyWith(fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            color: selected ? AM.rose : _fg(c)))),
+      ]),
     );
   }
+
+  Widget _footer(BuildContext c) {
+    final fg = _fg(c);
+    final active = _canProceed && !_saving;
+    final label = _step == 3 ? (widget.isEditing ? 'Save Changes' : 'Start Listening') : 'Continue';
+    return SafeArea(top: false, minimum: const EdgeInsets.fromLTRB(18, 6, 18, 12),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (_hint.isNotEmpty)
+          Padding(padding: const EdgeInsets.only(bottom: 8),
+            child: Text(_hint, textAlign: TextAlign.center,
+              style: AT.footnote.copyWith(color: fg.withValues(alpha: .68)))),
+        _press(c, label: label, onTap: active ? _next : null, child: Container(
+          height: 48, width: double.infinity,
+          decoration: BoxDecoration(
+            color: fg.withValues(alpha: active ? 0.10 : 0.055),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          alignment: Alignment.center,
+          child: _saving ? const CupertinoActivityIndicator(color: AM.rose)
+              : Text(label, style: AT.headline.copyWith(
+                  color: active ? AM.rose : fg.withValues(alpha: 0.36),
+                  fontSize: 15, fontWeight: FontWeight.w600)),
+        )),
+      ]),
+    );
+  }
+}
+
+/// A real native-style fixed-extent wheel. Cancel does not commit an age.
+/// Opening does not silently accept the initial wheel position.
+class _AgePickerSheet extends StatefulWidget {
+  const _AgePickerSheet({this.initialAge});
+  final int? initialAge;
+
+  @override
+  State<_AgePickerSheet> createState() => _AgePickerSheetState();
+}
+
+class _AgePickerSheetState extends State<_AgePickerSheet> {
+  late int? _value = widget.initialAge;
+  late final FixedExtentScrollController _controller = FixedExtentScrollController(
+    // Index 0 is the explicit unselected state so consent is not implicit.
+    initialItem: widget.initialAge == null ? 0 : widget.initialAge! - 12,
+  );
+
+  @override
+  void dispose() { _controller.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    minimum: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+    child: MediaActionSurface(
+      allowAdaptive: false,
+      radius: BorderRadius.circular(29),
+      child: Builder(builder: (c) {
+        final fg = _fg(c);
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 34, height: 4, decoration: BoxDecoration(
+            color: fg.withValues(alpha: .30), borderRadius: BorderRadius.circular(9))),
+          const SizedBox(height: 12),
+          Row(children: [
+            _press(c, label: 'Cancel', onTap: () => Navigator.of(context).pop(),
+              child: Padding(padding: const EdgeInsets.all(9),
+                child: Text('Cancel', style: AT.body.copyWith(color: fg.withValues(alpha: .75))))),
+            Expanded(child: Text('Select age', textAlign: TextAlign.center,
+              style: AT.headline.copyWith(color: fg))),
+            _press(c, label: 'Confirm age', onTap: _value == null ? null : () {
+              Navigator.of(context).pop(_value);
+            }, child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+              decoration: BoxDecoration(
+                color: fg.withValues(alpha: _value == null ? 0.055 : 0.10),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text('Done', style: AT.headline.copyWith(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: _value == null ? fg.withValues(alpha: .36) : AM.rose)),
+            )),
+          ]),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: math.min(216.0, MediaQuery.sizeOf(c).height * .33),
+            child: CupertinoPicker(
+              scrollController: _controller, itemExtent: 43,
+              diameterRatio: 1.24, squeeze: 1.1, useMagnifier: true, magnification: 1.07,
+              backgroundColor: Colors.transparent,
+              selectionOverlay: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(13),
+                  color: fg.withValues(alpha: .095),
+                ),
+              ),
+              onSelectedItemChanged: (index) {
+                setState(() => _value = index == 0 ? null : index + 12);
+              },
+              children: [
+                Center(child: Text('Select age', style: AT.body.copyWith(color: fg.withValues(alpha: .6)))),
+                for (int age = 13; age <= 100; age++)
+                  Center(child: Text('$age years', style: AT.title2.copyWith(color: fg))),
+              ],
+            ),
+          ),
+        ]),
+      );
+    }),
+    ),
+  );
 }

@@ -32,8 +32,8 @@ Future<ZenifyAudioHandler> initZenifyAudioService(
       androidNotificationOngoing: false,
       androidStopForegroundOnPause: false,
       notificationColor: Color(0xFFFF375F), // rose accent tints the card
-      artDownscaleWidth: 600,
-      artDownscaleHeight: 600,
+      artDownscaleWidth: 320,
+      artDownscaleHeight: 320,
       fastForwardInterval: Duration(seconds: 10),
       rewindInterval: Duration(seconds: 10),
     ),

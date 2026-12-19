@@ -22,7 +22,9 @@ import '../../services/zen_player.dart' show AudioPlayer;
 import '../lyrics/lyrics_sheet.dart';
 import 'bleed_artwork.dart';
 import 'player_kit.dart';
+import 'player_panel_button.dart';
 import 'queue_panel.dart';
+import '../../services/studio_fx_state.dart';
 import 'studio_fx_sheet.dart';
 import 'xfade_layer.dart';
 import '../../services/crossfade_controller.dart';
@@ -282,8 +284,8 @@ Rect _landscapeArtRect(Size size, EdgeInsets safe) {
 
 /// Artwork corner radii (visual points, independent of the morph scale).
 const double _kRadiusMini = 6;
-const double _kRadiusBig = 12;
-const double _kRadiusDocked = 7;
+const double _kRadiusBig = 9;
+const double _kRadiusDocked = 5;
 
 /// Auto-hide bottom controls after 3 seconds of inactivity in lyrics mode.
 /// The countdown only starts once the lyrics are fully visible.
@@ -599,7 +601,7 @@ class PlayerShell extends StatefulWidget {
 }
 
 class PlayerShellState extends State<PlayerShell>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   bool get isOpen => _open || _sheet.value > 0.05;
   bool get isPanelOpen => _panel != _Panel.art;
   void closePanel() => _setPanel(_Panel.art);
@@ -765,6 +767,7 @@ class PlayerShellState extends State<PlayerShell>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _sheet = AnimationController.unbounded(vsync: this, value: 0);
     _pause = AnimationController.unbounded(vsync: this, value: 1);
     LyricsSyncService.instance.addListener(_onLyricsSyncUpdated);
@@ -874,6 +877,7 @@ class PlayerShellState extends State<PlayerShell>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     PlayerShell.openRequestNotifier.removeListener(_onOpenRequested);
     LyricsSyncService.instance.removeListener(_onLyricsSyncUpdated);
     _sheet.removeListener(_publishProgress);
@@ -1119,7 +1123,8 @@ class PlayerShellState extends State<PlayerShell>
   // Do not replace a valid album image with a video thumbnail.
   String _artworkUrl(String cover, String? trackId) {
     final raw = cover.trim();
-    if (trackId?.startsWith('device_') == true) return raw.startsWith('file://') ? raw : '';
+    if (trackId?.startsWith('device_') == true)
+      return raw.startsWith('file://') ? raw : '';
     return raw.isNotEmpty
         ? raw
         : MediaNormalizer.upgradeArtworkUrl(raw, videoId: trackId);
@@ -1136,17 +1141,38 @@ class PlayerShellState extends State<PlayerShell>
   }
 
   void _resolveTrackMotion(dynamic track) {
-    if (track is! Track || track.id.isEmpty || track.isVideo || track.isLocal) return;
+    if (track is! Track || track.id.isEmpty || track.isVideo || track.isLocal)
+      return;
     final trackId = track.id;
     if (_motionTrackId == trackId) return;
     _motionTrackId = trackId;
-    unawaited(MotionArtworkService.instance.resolveTrack(track).then((url) {
-      if (!mounted || _motionTrackId != trackId || url == null || _motionUrl == url) return;
-      setState(() => _motionUrl = url);
-    }));
+    unawaited(
+      MotionArtworkService.instance.resolveTrack(track).then((url) {
+        if (!mounted ||
+            _motionTrackId != trackId ||
+            url == null ||
+            _motionUrl == url)
+          return;
+        setState(() => _motionUrl = url);
+      }),
+    );
+  }
+
+  bool get _visualsActive =>
+      (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) ==
+      AppLifecycleState.resumed;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _ensureBleed();
+    } else {
+      _bakeRetryTimer?.cancel();
+    }
   }
 
   void _ensureBleed() {
+    if (!_visualsActive) return;
     if ((!_open && _sheet.value <= 0.05) ||
         !SettingsState.instance.fluidMeshBg) {
       return;
@@ -1306,17 +1332,14 @@ class PlayerShellState extends State<PlayerShell>
       final queue = context.read<QueueState>();
       queue.syncCurrent(track);
 
+      if (!_visualsActive || !isOpen) return;
       // Prewarm using the same exact identity as the visible cover and mesh.
-      if (queue.hasNext) {
+      if (queue.hasNext && SettingsState.instance.fluidMeshBg) {
         final nextTrack = queue.upNext.first.track;
         final nextArtwork = _artworkUrl(nextTrack.coverUrl, nextTrack.id);
         if (nextArtwork.isNotEmpty) {
           unawaited(BleedArtworkService.instance.prewarm(nextArtwork));
         }
-      }
-      final currentProvider = BleedArtworkService.providerForUrl(_bleedUrl);
-      if (currentProvider != null && _trackKey == key) {
-        unawaited(precacheImage(currentProvider, context));
       }
     });
   }
@@ -1340,7 +1363,12 @@ class PlayerShellState extends State<PlayerShell>
   void _openArtist(String artistName) {
     final t = context.read<PlayerState>().currentTrack;
     if (t != null && t.isLocal) {
-      DeviceScreen.showLocalNavigation(context, t, showAlbum: false, fromPlayer: true, beforeOpen: () => closeSheet());
+      DeviceScreen.showLocalNavigation(
+        context,
+        t,
+        showAlbum: false,
+        fromPlayer: true,
+      );
       return;
     }
     if (widget.onGoToArtist != null) {
@@ -1364,16 +1392,19 @@ class PlayerShellState extends State<PlayerShell>
     final tsrc = track is Track ? track.source : null;
     if (track is Track && track.isLocal) {
       final group = DeviceMediaService.instance.albumFor(track);
-      if (group != null) { closeSheet(); DeviceScreen.openLocalCollection(context, group, fromPlayer: true); }
+      if (group != null) {
+        DeviceScreen.openLocalCollection(context, group, fromPlayer: true);
+      }
       return;
     }
     if (tsrc == 'local' || tid.startsWith('device_')) return;
-    _close();
     if (widget.onGoToAlbum != null) {
       widget.onGoToAlbum!(track);
     } else if (track is Track) {
+      _close();
       MediaRouter.openForTrack(context, track, useShellTab: true);
     } else if (track != null) {
+      _close();
       final isVid = AlbumResolver.isVideoContext(
         isVideo: false,
         title: track?.title?.toString(),
@@ -1408,7 +1439,11 @@ class PlayerShellState extends State<PlayerShell>
                 coverUrl: track?.coverUrl?.toString() ?? '',
               ));
     if (effectiveTrack.isLocal) {
-      DeviceScreen.showLocalNavigation(context, effectiveTrack, fromPlayer: true, beforeOpen: () => closeSheet());
+      DeviceScreen.showLocalNavigation(
+        context,
+        effectiveTrack,
+        fromPlayer: true,
+      );
       return;
     }
     final isVid = AlbumResolver.isVideoTrack(effectiveTrack);
@@ -1422,6 +1457,10 @@ class PlayerShellState extends State<PlayerShell>
       showAlbum: !isVid,
       isVideo: isVid,
       landscape: _landscape,
+      onOpenArtist: (a) => widget.onGoToArtist != null
+          ? widget.onGoToArtist!(a)
+          : _openArtist(a.name),
+      onOpenAlbum: isVid ? null : () => _openAlbum(effectiveTrack),
     );
   }
 
@@ -2223,12 +2262,12 @@ class PlayerShellState extends State<PlayerShell>
         track: t,
         landscape: _landscape,
         anchor: anchor,
-        showHeader: false,
+        showHeader: !_landscape,
         playbackQuality: quality ?? 'Unavailable',
-        onGoToArtist: (isLocal || t.resolvedArtists.length > 1)
+        onGoToArtist: (!isLocal && t.resolvedArtists.length > 1)
             ? null
             : () => _openArtist(t.artist),
-        onGoToAlbum: isLocal ? null : () => _openAlbum(t),
+        onGoToAlbum: () => _openAlbum(t),
       );
     } finally {
       _trackMenuOpen = false;
@@ -2251,9 +2290,12 @@ class PlayerShellState extends State<PlayerShell>
     int? height;
     try {
       height = await ZenDropdown.showCompact<int>(
-        context: context, selected: selectedHeight,
-        options: [for (final option in const [360, 480, 720, 1080, 1440, 2160, 4320])
-          (value: option, label: '${option}p')],
+        context: context,
+        selected: selectedHeight,
+        options: [
+          for (final option in const [360, 480, 720, 1080, 1440, 2160, 4320])
+            (value: option, label: '${option}p'),
+        ],
       );
     } finally {
       _videoQualityMenuOpen = false;
@@ -2304,7 +2346,10 @@ class PlayerShellState extends State<PlayerShell>
           child: _vidDisc(
             46,
             _changingVideoQuality
-                ? const CupertinoActivityIndicator(color: Colors.white, radius: 9)
+                ? const CupertinoActivityIndicator(
+                    color: Colors.white,
+                    radius: 9,
+                  )
                 : height > 0
                 ? Text(
                     '${height}p',
@@ -2344,7 +2389,10 @@ class PlayerShellState extends State<PlayerShell>
     final t = _toTrack(track);
     if (t.id.isEmpty) return;
     HapticFeedback.lightImpact();
-    if (t.isLocal) { unawaited(DeviceMediaService.instance.toggleFavorite(t.id)); return; }
+    if (t.isLocal) {
+      unawaited(DeviceMediaService.instance.toggleFavorite(t.id));
+      return;
+    }
     LibraryStore.instance.toggleLike(t);
   }
 
@@ -2681,11 +2729,15 @@ class PlayerShellState extends State<PlayerShell>
       height: g.h,
       child: AnimatedSlide(
         offset: widget.hideMini ? const Offset(0, 3.5) : Offset.zero,
-        duration: _reduceMotion ? Duration.zero : const Duration(milliseconds: 230),
+        duration: _reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 230),
         curve: Curves.easeOutCubic,
         child: AnimatedOpacity(
           opacity: widget.hideMini ? 0.0 : 1.0,
-          duration: _reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
+          duration: _reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
           curve: Curves.easeOutCubic,
           child: AnimatedBuilder(
             animation: _sheet,
@@ -2800,7 +2852,9 @@ class PlayerShellState extends State<PlayerShell>
             final land = size.width > size.height;
             final landVideo = land && _isVideo;
             final hasMotionCover =
-                !_isVideo && !_reduceMotion && (_motionUrl?.isNotEmpty ?? false);
+                !_isVideo &&
+                !_reduceMotion &&
+                (_motionUrl?.isNotEmpty ?? false);
             final bleed = isFullBleed && !_isVideo;
             final mini = _miniGeo(safe).artRect(size, ar);
             // Landscape: video flies out to FULL SCREEN, normal songs to the
@@ -2939,12 +2993,12 @@ class PlayerShellState extends State<PlayerShell>
                 final shadow = RepaintBoundary(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(big.width * 0.032),
+                      borderRadius: BorderRadius.circular(9),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.45),
-                          blurRadius: 36,
-                          offset: const Offset(0, 16),
+                          color: Colors.black.withValues(alpha: 0.28),
+                          blurRadius: 32,
+                          offset: const Offset(0, 10),
                         ),
                       ],
                     ),
@@ -2993,13 +3047,14 @@ class PlayerShellState extends State<PlayerShell>
                           : null;
                       final radius = lerpDouble(
                         _kRadiusMini,
-                        movingVideoRadius ?? (landVideo
-                            ? 0.0
-                            : lerpDouble(
-                                _kRadiusBig,
-                                _isVideo ? 10.0 : _kRadiusDocked,
-                                d,
-                              )!),
+                        movingVideoRadius ??
+                            (landVideo
+                                ? 0.0
+                                : lerpDouble(
+                                    _kRadiusBig,
+                                    _isVideo ? 10.0 : _kRadiusDocked,
+                                    d,
+                                  )!),
                         t,
                       )!;
 
@@ -3150,6 +3205,33 @@ class PlayerShellState extends State<PlayerShell>
                                             fit: StackFit.expand,
                                             children: [
                                               child!,
+                                              if (!_isVideo &&
+                                                  !bleed &&
+                                                  t > 0.85 &&
+                                                  s > 0.001)
+                                                IgnorePointer(
+                                                  child: Center(
+                                                    child: SizedBox(
+                                                      width: ww / geomScale,
+                                                      height: hh / geomScale,
+                                                      child: DecoratedBox(
+                                                        decoration: BoxDecoration(
+                                                          borderRadius:
+                                                              BorderRadius.circular(
+                                                                radius / s,
+                                                              ),
+                                                          border: Border.all(
+                                                            color: Colors.white
+                                                                .withValues(
+                                                                  alpha: 0.13,
+                                                                ),
+                                                            width: 0.5 / s,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
                                               if (_isVideo && !land && t > 0.85)
                                                 Positioned(
                                                   left: 12,
@@ -3240,7 +3322,7 @@ class PlayerShellState extends State<PlayerShell>
               ),
             if (fluidMesh)
               AnimatedOpacity(
-                opacity: _panel != _Panel.lyrics ? 0.42 : 0.0,
+                opacity: _panel != _Panel.lyrics ? 0.42 : 0.28,
                 duration: _reduceMotion
                     ? Duration.zero
                     : const Duration(milliseconds: 350),
@@ -3505,7 +3587,9 @@ class PlayerShellState extends State<PlayerShell>
       child: child,
       builder: (_, c) {
         final d = _dock.value.clamp(0.0, 1.0).toDouble();
-        var f = inverse ? 1 - d : ((d - from) / (1 - from)).clamp(0.0, 1.0);
+        var f = inverse
+            ? (((1 - d) - from) / (1 - from)).clamp(0.0, 1.0)
+            : ((d - from) / (1 - from)).clamp(0.0, 1.0);
         if (withSheet) {
           f *= _sheetAlpha(_sheet.value.clamp(0.0, 1.0).toDouble());
         }
@@ -3801,6 +3885,7 @@ class PlayerShellState extends State<PlayerShell>
     // Fixed height ALWAYS (it is never unmounted), so the lyrics region below
     // never gets resized while the cover glides.
     final compactHeader = _dockFade(
+      from: 0.55,
       withSheet: true,
       child: _compactHeader(player, track),
     );
@@ -3815,6 +3900,7 @@ class PlayerShellState extends State<PlayerShell>
       child: _chromeCollapse(
         child: _dockFade(
           inverse: true,
+          from: 0.55,
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: controlInset),
             child: _rise(
@@ -3866,10 +3952,10 @@ class PlayerShellState extends State<PlayerShell>
                             onSeek: (pos) => player.seek(pos),
                             activeColor: _seekTint.withValues(alpha: 0.62),
                             trackColor: _seekTint.withValues(
-                              alpha: referenceAudio ? 0.30 : 0.22,
+                              alpha: referenceAudio ? 0.24 : 0.22,
                             ),
                             timeColor: Colors.white.withValues(
-                              alpha: referenceAudio ? 0.43 : 0.55,
+                              alpha: referenceAudio ? 0.38 : 0.55,
                             ),
                             middleWidget: (!isLyrics && !isQueue)
                                 ? Container(
@@ -3928,10 +4014,10 @@ class PlayerShellState extends State<PlayerShell>
                             onSeek: (_) {},
                             activeColor: _seekTint.withValues(alpha: 0.62),
                             trackColor: _seekTint.withValues(
-                              alpha: referenceAudio ? 0.30 : 0.22,
+                              alpha: referenceAudio ? 0.24 : 0.22,
                             ),
                             timeColor: Colors.white.withValues(
-                              alpha: referenceAudio ? 0.43 : 0.55,
+                              alpha: referenceAudio ? 0.38 : 0.55,
                             ),
                           ),
                         ),
@@ -4254,23 +4340,11 @@ class PlayerShellState extends State<PlayerShell>
                     children: [
                       slot(
                         hideLyrics,
-                        PlateButton(
+                        PlayerPanelButton(
+                          icon: PlayerPanelIcon.lyrics,
                           size: 46,
                           active: inLyrics,
                           onTap: () => _togglePanel(_Panel.lyrics),
-                          child: Opacity(
-                            opacity: 1.0,
-                            child: SpringPop(
-                              trigger: inLyrics,
-                              scale: 0.3,
-                              child: Icon(
-                                inLyrics
-                                    ? CupertinoIcons.quote_bubble_fill
-                                    : CupertinoIcons.quote_bubble,
-                                size: 22,
-                              ),
-                            ),
-                          ),
                         ),
                       ),
                       SizedBox(width: gap),
@@ -4304,18 +4378,11 @@ class PlayerShellState extends State<PlayerShell>
                       ],
                       slot(
                         hideQueue,
-                        PlateButton(
+                        PlayerPanelButton(
+                          icon: PlayerPanelIcon.queue,
                           size: 46,
                           active: inQueue,
                           onTap: () => _togglePanel(_Panel.queue),
-                          child: SpringPop(
-                            trigger: inQueue,
-                            scale: 0.3,
-                            child: const Icon(
-                              CupertinoIcons.list_bullet,
-                              size: 24,
-                            ),
-                          ),
                         ),
                       ),
                     ],
@@ -4788,22 +4855,28 @@ class PlayerShellState extends State<PlayerShell>
                                   ),
                                   if (player.canChangeCurrentVideoQuality)
                                     _landscapeVideoQualityButton(player),
-                                  Builder(builder: (anchorContext) => _SpringButton(
-                                    size: 52,
-                                    label: 'More options',
-                                    onTap: () => unawaited(_showTrackMenu(
-                                      track,
-                                      anchor: ZenDropdown.anchorOf(anchorContext),
-                                    )),
-                                    child: _vidDisc(
-                                      46,
-                                      const Icon(
-                                        CupertinoIcons.ellipsis,
-                                        color: Colors.white,
-                                        size: 21,
+                                  Builder(
+                                    builder: (anchorContext) => _SpringButton(
+                                      size: 52,
+                                      label: 'More options',
+                                      onTap: () => unawaited(
+                                        _showTrackMenu(
+                                          track,
+                                          anchor: ZenDropdown.anchorOf(
+                                            anchorContext,
+                                          ),
+                                        ),
+                                      ),
+                                      child: _vidDisc(
+                                        46,
+                                        const Icon(
+                                          CupertinoIcons.ellipsis,
+                                          color: Colors.white,
+                                          size: 21,
+                                        ),
                                       ),
                                     ),
-                                  )),
+                                  ),
                                 ],
                               ),
                               const SizedBox(height: 6),
@@ -4997,25 +5070,25 @@ class PlayerShellState extends State<PlayerShell>
         ? const TextStyle(
             fontFamily: 'SF Pro',
             color: Colors.white,
-            fontSize: 15,
-            height: 20 / 15,
-            fontWeight: FontWeight.w700,
+            fontSize: 16,
+            height: 20 / 16,
+            fontWeight: FontWeight.w600,
             letterSpacing: -0.25,
           )
         : const TextStyle(
             fontFamily: 'SF Pro Display',
             color: Colors.white,
-            fontSize: 20,
-            height: 24 / 20,
-            fontWeight: FontWeight.w700,
+            fontSize: 19,
+            height: 24 / 19,
+            fontWeight: FontWeight.w600,
             letterSpacing: -0.4,
           );
     final artistStyle = header
         ? TextStyle(
             fontFamily: 'SF Pro',
             color: Colors.white.withValues(alpha: 0.62),
-            fontSize: 14,
-            height: 19 / 14,
+            fontSize: 16,
+            height: 19 / 16,
             fontWeight: FontWeight.w400,
           )
         : TextStyle(
@@ -5023,8 +5096,9 @@ class PlayerShellState extends State<PlayerShell>
             color: Colors.white.withValues(
               alpha: referencePortrait ? 0.60 : 0.75,
             ),
-            fontSize: 15,
-            height: 20 / 15,
+            fontSize: referencePortrait ? 18 : 15,
+            height: referencePortrait ? 21 / 18 : 20 / 15,
+            letterSpacing: 0,
             fontWeight: referencePortrait ? FontWeight.w400 : FontWeight.w500,
           );
 
@@ -5061,17 +5135,21 @@ class PlayerShellState extends State<PlayerShell>
             ),
           ),
         ),
-        MarqueeScroll(
-          resetKey: _trackKey,
-          animate: _playing,
-          child: CrossfadeTypewriterText(
-            text: artistLabel,
-            outgoingText: (s) => s.from.displayArtists,
-            style: artistStyle,
-            idleChild: InteractiveArtistsText(
-              artists: _artistsOf(t),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _showMediaNavigationSheet(t),
+          child: MarqueeScroll(
+            resetKey: _trackKey,
+            animate: _playing,
+            child: CrossfadeTypewriterText(
+              text: artistLabel,
+              outgoingText: (s) => s.from.displayArtists,
               style: artistStyle,
-              onTapArtist: (_) => _showMediaNavigationSheet(t),
+              idleChild: InteractiveArtistsText(
+                artists: _artistsOf(t),
+                style: artistStyle,
+                onTapArtist: (_) => _showMediaNavigationSheet(t),
+              ),
             ),
           ),
         ),
@@ -5114,23 +5192,28 @@ class PlayerShellState extends State<PlayerShell>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       ListenableBuilder(
-                        listenable: track is Track && track.isLocal ? DeviceMediaService.instance : LibraryStore.instance,
+                        listenable: track is Track && track.isLocal
+                            ? DeviceMediaService.instance
+                            : LibraryStore.instance,
                         builder: (context, _) => PopLikeButton(
-                          liked: track is Track && track.isLocal ? DeviceMediaService.instance.isFavorite(track.id) : LibraryStore.instance.isLikedId(
-                            track?.id?.toString() ?? _trackKey,
-                          ),
+                          liked: track is Track && track.isLocal
+                              ? DeviceMediaService.instance.isFavorite(track.id)
+                              : LibraryStore.instance.isLikedId(
+                                  track?.id?.toString() ?? _trackKey,
+                                ),
                           onToggle: () => _toggleLike(track),
-                          size: 28,
+                          size: 26,
                           hitSize: 44,
-                          iconSize: 16,
+                          iconSize: 17,
                         ),
                       ),
                       PlayerMoreButton(
-                        onTapAt: (anchor) => _showTrackMenu(track, anchor: anchor),
+                        onTapAt: (anchor) =>
+                            _showTrackMenu(track, anchor: anchor),
                         icon: CupertinoIcons.ellipsis_vertical,
-                        size: 28,
+                        size: 26,
                         hitSize: 44,
-                        iconSize: 16,
+                        iconSize: 17,
                       ),
                     ],
                   ),
@@ -5236,17 +5319,21 @@ class PlayerShellState extends State<PlayerShell>
       mainAxisSize: MainAxisSize.min,
       children: [
         ListenableBuilder(
-          listenable: track is Track && track.isLocal ? DeviceMediaService.instance : LibraryStore.instance,
+          listenable: track is Track && track.isLocal
+              ? DeviceMediaService.instance
+              : LibraryStore.instance,
           builder: (context, _) {
-            final liked = track is Track && track.isLocal ? DeviceMediaService.instance.isFavorite(track.id) : LibraryStore.instance.isLikedId(
-              track?.id?.toString() ?? _trackKey,
-            );
+            final liked = track is Track && track.isLocal
+                ? DeviceMediaService.instance.isFavorite(track.id)
+                : LibraryStore.instance.isLikedId(
+                    track?.id?.toString() ?? _trackKey,
+                  );
             return PopLikeButton(
               liked: liked,
               onToggle: () => _toggleLike(track),
-              size: referencePortrait ? 28 : 36,
+              size: referencePortrait ? 26 : 36,
               hitSize: referencePortrait ? 44 : null,
-              iconSize: referencePortrait ? 16 : 18,
+              iconSize: referencePortrait ? 17 : 18,
             );
           },
         ),
@@ -5254,9 +5341,9 @@ class PlayerShellState extends State<PlayerShell>
         PlayerMoreButton(
           onTapAt: (anchor) => _showTrackMenu(track, anchor: anchor),
           icon: CupertinoIcons.ellipsis_vertical,
-          size: referencePortrait ? 28 : 36,
+          size: referencePortrait ? 26 : 36,
           hitSize: referencePortrait ? 44 : null,
-          iconSize: referencePortrait ? 16 : 18,
+          iconSize: referencePortrait ? 17 : 18,
         ),
       ],
     );
@@ -5455,7 +5542,7 @@ class PlayerShellState extends State<PlayerShell>
     );
   }
 
-  /// Studio FX · Lyrics · Queue (order and position unchanged).
+  /// Audio uses Lyrics · Studio FX · Queue. Video keeps its two controls.
   Widget _tools(
     bool lyricsOpen, {
     bool hasLyrics = true,
@@ -5470,49 +5557,33 @@ class PlayerShellState extends State<PlayerShell>
           child: Stack(
             alignment: Alignment.center,
             children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: PlateButton(
-                  size: 44,
-                  onTap: () => showStudioFxSheet(context),
-                  child: const Icon(
-                    CupertinoIcons.slider_horizontal_3,
-                    size: 22,
+              if (!_isVideo)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: PlayerPanelButton(
+                    icon: PlayerPanelIcon.lyrics,
+                    active: lyricsOpen,
+                    onTap: () => _togglePanel(_Panel.lyrics),
                   ),
+                ),
+              Align(
+                alignment: _isVideo ? Alignment.centerLeft : Alignment.center,
+                child: PlayerPanelButton(
+                  icon: PlayerPanelIcon.studioFx,
+                  active: context.select<StudioFxState?, bool>(
+                    (fx) => fx != null && !fx.isBypassed,
+                  ),
+                  onTap: () => showStudioFxSheet(context),
                 ),
               ),
               Align(
                 alignment: Alignment.centerRight,
-                child: PlateButton(
-                  size: 44,
+                child: PlayerPanelButton(
+                  icon: PlayerPanelIcon.queue,
                   active: _panel == _Panel.queue,
                   onTap: () => _togglePanel(_Panel.queue),
-                  child: SpringPop(
-                    trigger: _panel == _Panel.queue,
-                    scale: 0.3,
-                    child: const Icon(CupertinoIcons.list_bullet, size: 24),
-                  ),
                 ),
               ),
-              if (!_isVideo)
-                PlateButton(
-                  size: 44,
-                  active: lyricsOpen,
-                  onTap: () => _togglePanel(_Panel.lyrics),
-                  child: Opacity(
-                    opacity: 1.0,
-                    child: SpringPop(
-                      trigger: lyricsOpen,
-                      scale: 0.3,
-                      child: Icon(
-                        lyricsOpen
-                            ? CupertinoIcons.quote_bubble_fill
-                            : CupertinoIcons.quote_bubble,
-                        size: 22,
-                      ),
-                    ),
-                  ),
-                ),
             ],
           ),
         ),
@@ -5655,11 +5726,14 @@ class _PlayGlyph extends StatelessWidget {
             scale: Tween<double>(begin: 0.5, end: 1).animate(a),
             child: FadeTransition(opacity: a, child: c),
           ),
-          child: Icon(
-            playing ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill,
+          child: Transform.scale(
             key: ValueKey(playing),
-            color: color,
-            size: size,
+            scaleX: playing ? 1.10 : 1.0,
+            child: Icon(
+              playing ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill,
+              color: color,
+              size: size,
+            ),
           ),
         ),
       ),
@@ -5942,10 +6016,7 @@ class _AppleMotionTrackCoverState extends State<_AppleMotionTrackCover>
               child: hasVideo
                   ? Stack(
                       fit: StackFit.expand,
-                      children: [
-                        CoverImage(widget.coverUrl),
-                        VideoPlayer(c),
-                      ],
+                      children: [CoverImage(widget.coverUrl), VideoPlayer(c)],
                     )
                   : CoverImage(widget.coverUrl),
             ),

@@ -1,22 +1,78 @@
 part of '../lyrics_sheet.dart';
 
-// The native ScrollPosition owns motion. Rows no longer animate compensating
-// transforms or change height during a gesture. Backing rows retain compact
-// geometry, fading with their phrase rather than being clipped prematurely.
+// Bind motion directly to a paint transform. Scroll updates can reposition
+// a phrase without rebuilding it, laying out its text or restarting a wave.
+// RenderTransform also keeps hit testing and semantics in visual coordinates.
+class _LyricDrift extends SingleChildRenderObjectWidget {
+  const _LyricDrift({
+    required this.motion, required this.offset, required super.child,
+  });
+  final Listenable? motion;
+  final double Function() offset;
+
+  @override
+  _RenderLyricDrift createRenderObject(BuildContext context) =>
+      _RenderLyricDrift(motion, offset);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderLyricDrift renderObject) {
+    renderObject.bind(motion, offset);
+  }
+}
+
+class _RenderLyricDrift extends RenderTransform {
+  _RenderLyricDrift(this._motion, this._offset)
+      : super(transform: Matrix4.identity());
+
+  Listenable? _motion;
+  double Function() _offset;
+  double _last = 0.0;
+
+  void bind(Listenable? motion, double Function() offset) {
+    if (attached && !identical(_motion, motion)) {
+      _motion?.removeListener(_sync);
+      motion?.addListener(_sync);
+    }
+    _motion = motion;
+    _offset = offset;
+    if (attached) _sync();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _motion?.addListener(_sync);
+    _sync();
+  }
+
+  @override
+  void detach() {
+    _motion?.removeListener(_sync);
+    super.detach();
+  }
+
+  void _sync() {
+    final dy = _motion == null ? 0.0 : _offset();
+    if (dy == _last) return;
+    _last = dy;
+    transform = Matrix4.translationValues(0, dy, 0);
+  }
+}
+
 class _LineTile extends StatefulWidget {
-  const _LineTile({super.key, required this.item, required this.index,
+  const _LineTile({required this.item, required this.index,
     required this.lang, required this.clock, required this.reveal,
     required this.followedByBacking, required this.synced,
     required this.current, required this.revealed, required this.past,
     required this.dist, required this.manual, required this.onTap,
-    required this.onResize, this.collapsedBackingSpace = 0.0});
+    required this.onResize, this.seeking = false, this.collapsedBackingSpace = 0.0});
   final _Item item;
   final int index;
   final LyricsLang lang;
   final ValueListenable<double> clock;
   final Animation<double> reveal;
   final bool followedByBacking;
-  final bool synced, current, revealed, past, manual;
+  final bool synced, current, revealed, past, manual, seeking;
   final int dist;
   final double collapsedBackingSpace;
   final VoidCallback onTap;
@@ -35,6 +91,7 @@ class _LineTileState extends State<_LineTile> {
   bool? _cSynced, _cCurrent, _cRevealed, _cPast, _cManual, _cFollowed, _cPressed, _cReduce;
   int? _cDist;
   TextScaler? _cScaler;
+  bool? _cNarrow;
 
   void _press(bool value) {
     _pressTimer?.cancel();
@@ -43,7 +100,7 @@ class _LineTileState extends State<_LineTile> {
 
   void _release() {
     _pressTimer?.cancel();
-    _pressTimer = Timer(const Duration(milliseconds: 160), () {
+    _pressTimer = Timer(const Duration(milliseconds: 100), () {
       if (mounted) _press(false);
     });
   }
@@ -58,6 +115,7 @@ class _LineTileState extends State<_LineTile> {
   Widget build(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context);
     final reduce = MediaQuery.disableAnimationsOf(context);
+    final narrow = MediaQuery.sizeOf(context).width < 360;
     if (_cachedBuild != null &&
         identical(_cItem, widget.item) &&
         _cLang == widget.lang &&
@@ -70,9 +128,14 @@ class _LineTileState extends State<_LineTile> {
         _cFollowed == widget.followedByBacking &&
         _cPressed == _pressed &&
         _cReduce == reduce &&
-        _cScaler == scaler) {
+        _cScaler == scaler &&
+        _cNarrow == narrow) {
       return _cachedBuild!;
     }
+    // A seek can mark several muted rows completed in one frame. Their
+    // new white ink must start at its dimmed opacity to avoid a white flash.
+    final skipped = widget.seeking && widget.past && !widget.current &&
+        _cPast == false;
     _cItem = widget.item;
     _cLang = widget.lang;
     _cSynced = widget.synced;
@@ -85,6 +148,7 @@ class _LineTileState extends State<_LineTile> {
     _cPressed = _pressed;
     _cReduce = reduce;
     _cScaler = scaler;
+    _cNarrow = narrow;
 
     final item = widget.item;
     final index = widget.index;
@@ -94,7 +158,6 @@ class _LineTileState extends State<_LineTile> {
     final current = widget.current;
     final revealed = widget.revealed;
     final past = widget.past;
-    final manual = widget.manual;
     final followedByBacking = widget.followedByBacking;
     final onResize = widget.onResize;
     if (item.interlude) {
@@ -127,21 +190,17 @@ class _LineTileState extends State<_LineTile> {
     final textAlign = center ? TextAlign.center : right ? TextAlign.right : TextAlign.left;
     final dynamicBacking = synced && item.backing && item.collapsible;
     final visible = !dynamicBacking || revealed || current;
-    // Apply depth to the actual row, not the colour-fill progress. Keep active
-    // and simultaneous voices fully readable; manual browsing removes depth.
-    final depth = _depthFor(widget.dist, current, manual, !synced, reduce).o;
+    // Apply depth only to row visibility. Browsing and control touches
+    // never override the timing-driven ink of future or completed lyrics.
+    final depth = _rowDepth(widget.dist, past);
     final double opacity;
     if (!synced || current) {
       opacity = 1.0;
-    } else if (manual) {
-      opacity = past ? .62 : .90;
     } else if (past) {
-      // Finished non-active lines settle to the same 20% base opacity.
-      opacity = .20;
-    } else if (item.backing) {
-      opacity = visible ? .85 * depth : 0.0;
+      // Even while browsing, sung lines do not become active-white again.
+      opacity = .245 * depth;
     } else {
-      opacity = 1.0;
+      opacity = visible ? depth : 0.0;
     }
 
     final rawContent = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -150,33 +209,35 @@ class _LineTileState extends State<_LineTile> {
         warmWave: synced && !item.backing && widget.dist >= 0 && widget.dist <= 2,
         plain: !synced, backing: item.backing,
         right: right, center: center),
-      if (sub != null) Padding(padding: const EdgeInsets.only(top: 4), child: Align(
+      if (sub != null) Padding(padding: const EdgeInsets.only(top: 6), child: Align(
         alignment: alignment, child: Text(sub, textAlign: textAlign,
           textDirection: _isRtl(sub) ? TextDirection.rtl : TextDirection.ltr,
           style: _sfStyle(
-            size: 15,
+            size: 15.5,
             weight: FontWeight.w500,
-            height: 1.24,
-            letterSpacing: 0.15,
-            color: Colors.white.withValues(alpha: current ? .76 : .48),
+            height: _hasComplexScript(sub) ? 1.42 : 1.32,
+            letterSpacing: _hasComplexScript(sub) ? 0 : .05,
+            color: _kLyricInk.withValues(
+              alpha: current ? .74 : (!synced ? .68 : (past ? .72 : .33)),
+            ),
           )))),
     ]);
 
-    final focusScale = synced && current && !item.backing && !reduce ? 1.025 : 1.0;
+    final focusScale = synced && current && !item.backing && !reduce ? 1.008 : 1.0;
 
     final content = AnimatedScale(
       scale: focusScale,
       alignment: alignment,
       duration: Duration(
-        milliseconds: reduce ? 0 : (current ? 340 : 420),
+        milliseconds: reduce ? 0 : (current ? 300 : 380),
       ),
       curve: const Cubic(.20, .75, .25, 1.0),
       child: rawContent,
     );
 
     final interactive = synced && visible;
-    // Restore the original soft rounded rectangle and press scale. Padding
-    // totals remain unchanged so feedback never alters scroll geometry.
+    // Fade the press tint during take-off. Keep the text on the same
+    // transform as playback so it never rebounds against the glide.
     final row = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: interactive ? (_) => _press(true) : null,
@@ -184,31 +245,23 @@ class _LineTileState extends State<_LineTile> {
       onTapCancel: interactive ? () => _press(false) : null,
       onTap: interactive ? widget.onTap : null,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: AnimatedScale(
-          scale: _pressed && !reduce ? .975 : 1.0,
-          alignment: alignment,
-          duration: Duration(milliseconds: reduce ? 0 : (_pressed ? 120 : 360)),
-          curve: _pressed ? Curves.easeOutCubic : _popSpring,
-          child: AnimatedContainer(
-            duration: Duration(milliseconds: reduce ? 0 : (_pressed ? 90 : 320)),
+        padding: EdgeInsets.symmetric(horizontal: narrow ? 10 : 14),
+        child: AnimatedContainer(
+          duration: Duration(milliseconds: reduce ? 0 : (_pressed ? 65 : 130)),
+          curve: Curves.easeOutCubic,
+          padding: EdgeInsets.fromLTRB(16, item.backing ? 0 : 4, 16,
+            item.backing ? 10 : (followedByBacking ? 8 : (sub != null ? 23 : 21))),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: _pressed && interactive ? .075 : 0),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: AnimatedOpacity(
+            opacity: visible ? opacity : 0.0,
+            duration: Duration(milliseconds: reduce || skipped ? 0 : (current ? 130 : 280)),
             curve: Curves.easeOutCubic,
-            padding: EdgeInsets.fromLTRB(16, item.backing ? 0 : 5, 16,
-              item.backing ? 12 : (followedByBacking ? 8 : (sub != null ? 28 : 24))),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: _pressed && interactive ? .14 : 0),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: AnimatedOpacity(
-              opacity: dynamicBacking
-                  ? (current ? 1.0 : .85)
-                  : (visible ? opacity : 0.0),
-              duration: Duration(milliseconds: reduce ? 0 : 280),
-              curve: Curves.easeOutCubic,
-              child: ExcludeSemantics(
-                excluding: !visible,
-                child: content,
-              ),
+            child: ExcludeSemantics(
+              excluding: !visible,
+              child: content,
             ),
           ),
         ),
@@ -301,13 +354,13 @@ class _InterludeTile extends StatefulWidget {
 class _InterludeTileState extends State<_InterludeTile> with SingleTickerProviderStateMixin {
   late final AnimationController _ctl = AnimationController(vsync: this,
     value: widget.shown ? 1 : 0, duration: const Duration(milliseconds: 620),
-    reverseDuration: const Duration(milliseconds: 520));
+    reverseDuration: const Duration(milliseconds: 590));
   late final CurvedAnimation _curve = CurvedAnimation(parent: _ctl,
-    curve: _openSpring, reverseCurve: _closeSpring.flipped);
+    curve: _openSpring, reverseCurve: const _TravelCurve().flipped);
   @override
   void didUpdateWidget(covariant _InterludeTile old) {
     super.didUpdateWidget(old);
-    if (old.shown != widget.shown) {
+    if (old.shown != widget.shown || old.reduce != widget.reduce) {
       if (widget.reduce) { _ctl.value = widget.shown ? 1 : 0; }
       else if (widget.shown) { _ctl.forward(); } else { _ctl.reverse(); }
     }
@@ -316,8 +369,13 @@ class _InterludeTileState extends State<_InterludeTile> with SingleTickerProvide
   void dispose() { _curve.dispose(); _ctl.dispose(); super.dispose(); }
   @override
   Widget build(BuildContext context) => AnimatedBuilder(animation: _curve,
-    child: Padding(padding: const EdgeInsets.symmetric(vertical: 18),
-      child: Center(child: _Dots(clock: widget.clock, start: widget.item.start, end: widget.item.end))),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 11),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: _Dots(clock: widget.clock, start: widget.item.start, end: widget.item.end),
+      ),
+    ),
     builder: (context, child) {
       final f = _unitClamp(_curve.value);
       if (f <= .001 && !widget.shown) return const SizedBox(height: 0);

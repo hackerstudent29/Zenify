@@ -611,8 +611,13 @@ class SearchIntentDetector {
 
   static double _computeTextScore(String q, String target) {
     if (q == target) return 1.0;
+    final qCompact = q.replaceAll(' ', '');
+    final targetCompact = target.replaceAll(' ', '');
+    if (qCompact.isNotEmpty && qCompact == targetCompact) return 0.98;
     if (target.startsWith(q)) return 0.90;
+    if (qCompact.length >= 4 && targetCompact.startsWith(qCompact)) return 0.88;
     if (target.contains(q)) return 0.80;
+    if (qCompact.length >= 4 && targetCompact.contains(qCompact)) return 0.78;
     return TextSimilarity.jaroWinkler(q, target);
   }
 }
@@ -737,7 +742,9 @@ class SearchRanker {
 
     // 6. Resolve Top Result (Hero Card) strictly matching detected intent & popularity
     SearchTopResult? topResult;
-    final topScore = scoredItems.isNotEmpty ? scoredItems.first.finalScore : 0.0;
+    final topScore = scoredItems.isNotEmpty
+        ? scoredItems.first.finalScore
+        : 0.0;
     final initialMatchedItem = initialTopResult == null
         ? null
         : scoredItems
@@ -756,7 +763,8 @@ class SearchRanker {
       final albumItem = scoredItems.whereType<SearchAlbumItem>().firstOrNull;
       if (intent.intentType == SearchItemType.playlist ||
           (playlistItem != null && albumItem == null)) {
-        if (playlistItem != null && playlistItem.finalScore >= topScore - 0.15) {
+        if (playlistItem != null &&
+            playlistItem.finalScore >= topScore - 0.15) {
           topResult = _createTopResultFromItem(playlistItem);
         }
       } else if (albumItem != null && albumItem.finalScore >= topScore - 0.15) {
@@ -1122,7 +1130,8 @@ class SearchRanker {
     if (item is SearchSongItem) {
       var base = item.isOfficialAudio ? 0.62 : 0.42;
       final plays =
-          item.playCount ?? QueryPreprocessor.parseCountString(item.playCountText);
+          item.playCount ??
+          QueryPreprocessor.parseCountString(item.playCountText);
       if (plays > 0) {
         // 4.1B plays = ~1.0, 100M = 0.86, 1M = 0.65, 10K = 0.43
         base = (math.log(1.0 + plays) / math.ln10 / 9.3).clamp(0.38, 1.0);
@@ -1227,17 +1236,25 @@ class SearchRanker {
       );
     }
 
-    // For short prefixes / typos / suggestion-backed items, score against live YTM autocomplete
-    // predictions so "star" -> "Starboy (feat. Daft Punk)" gets proper canonical match strength.
-    if (querySuggestions.isNotEmpty &&
-        (q.length <= 6 ||
-            item.sourceStream == 'suggestion' ||
-            item.sourceStream.startsWith('expanded_'))) {
+    // For short prefixes / typos / spaced-compound matches / suggestion-backed items,
+    // score against live YTM autocomplete predictions.
+    final qCompact = q.replaceAll(' ', '');
+    if (querySuggestions.isNotEmpty) {
       for (int i = 0; i < querySuggestions.length && i < 5; i++) {
         final sNorm = QueryPreprocessor.normalize(querySuggestions[i]);
         if (sNorm.isEmpty || sNorm == q) continue;
+        final sCompact = sNorm.replaceAll(' ', '');
+        final isSpacedCompound = sCompact == qCompact && sNorm.contains(' ');
+        final allowSuggestion =
+            isSpacedCompound ||
+            q.length <= 6 ||
+            item.sourceStream == 'suggestion' ||
+            item.sourceStream.startsWith('expanded_');
+        if (!allowSuggestion) continue;
         final matchesPrefixOrTypo =
+            isSpacedCompound ||
             sNorm.startsWith(q) ||
+            (qCompact.length >= 4 && sCompact.startsWith(qCompact)) ||
             TextSimilarity.damerauLevenshtein(q, sNorm) >= 0.72;
         if (!matchesPrefixOrTypo) continue;
 
@@ -1249,7 +1266,9 @@ class SearchRanker {
               ? _scoreString(sNorm, sTokens, sPhonetic, coreTarget) * 0.99
               : 0.0,
         );
-        final confidence = (0.96 - (i * 0.02)).clamp(0.86, 0.96);
+        final confidence = isSpacedCompound
+            ? 0.98
+            : (0.96 - (i * 0.02)).clamp(0.86, 0.96);
         titleScore = math.max(titleScore, sDirect * confidence);
       }
     }
@@ -1287,7 +1306,11 @@ class SearchRanker {
     String target,
   ) {
     if (q == target) return 1.0;
+    final qCompact = q.replaceAll(' ', '');
+    final targetCompact = target.replaceAll(' ', '');
+    if (qCompact.isNotEmpty && qCompact == targetCompact) return 0.98;
     if (target.startsWith(q)) return 0.90;
+    if (qCompact.length >= 4 && targetCompact.startsWith(qCompact)) return 0.88;
 
     final targetTokens = QueryPreprocessor.tokenize(target);
     if (targetTokens.contains(q)) return 0.85;
@@ -1295,6 +1318,7 @@ class SearchRanker {
     // Token overlap Jaccard
     final jaccard = TextSimilarity.jaccard(qTokens, targetTokens);
     if (jaccard >= 0.75) return 0.80;
+    if (qCompact.length >= 4 && targetCompact.contains(qCompact)) return 0.78;
 
     // Global phonetic key equality
     final targetPhonetic = QueryPreprocessor.phoneticKey(target);

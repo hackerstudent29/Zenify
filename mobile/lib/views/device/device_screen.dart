@@ -1,3 +1,4 @@
+import '../../services/media_router.dart';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -24,7 +25,6 @@ import '../../services/settings_service.dart';
 import '../../design_system/widgets/monogram_avatar.dart';
 import '../../design_system/widgets/apple_glass.dart';
 import '../../design_system/widgets/media_action_surface.dart';
-import '../../design_system/widgets/adaptive_menu_backdrop.dart';
 import '../details/release_page_motion.dart';
 import '../shell_screen.dart' show ShellNavigationScope;
 
@@ -71,21 +71,48 @@ class DeviceScreen extends StatefulWidget {
     );
   }
 
+  static Duration _sheetDur(BuildContext context, int ms) =>
+      SettingsState.instance.reduceMotion ||
+              MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : Duration(milliseconds: ms);
+
+  static Future<T?> _showOfflineSheet<T>(
+    BuildContext context,
+    Widget child,
+  ) {
+    if (SettingsState.instance.hapticsEnabled) {
+      HapticFeedback.lightImpact();
+    }
+    return DockVisibility.runModal<T?>(
+      () => showModalBottomSheet<T>(
+        context: context,
+        useRootNavigator: true,
+        useSafeArea: true,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        barrierColor: Colors.black.withValues(alpha: 0.27),
+        enableDrag: true,
+        sheetAnimationStyle: AnimationStyle(
+          duration: _sheetDur(context, 260),
+          reverseDuration: _sheetDur(context, 200),
+        ),
+        builder: (_) => child,
+      ),
+    );
+  }
+
   /// Opens the isolated offline-only playlist picker (shows only device playlists).
   static Future<void> showOfflineAddToPlaylistSheet(BuildContext context, Track t) async {
-    final svc = DeviceMediaService.instance;
-    final playlists = svc.playlists.toList();
-    final choice = await ZenDropdown.showPicker<int>(context: context, options: [
-      (value: -1, title: 'New Offline Playlist…', subtitle: null, coverUrl: null, icon: CupertinoIcons.add),
-      for (var i = 0; i < playlists.length; i++)
-        (value: i, title: playlists[i].name, subtitle: '${playlists[i].trackIds.length} songs',
-          coverUrl: null, icon: playlists[i].trackIds.contains(t.id) ? CupertinoIcons.checkmark_alt : CupertinoIcons.music_note_list),
-    ]);
-    if (!context.mounted || choice == null) return;
-    if (choice == -1) {
+    final result = await _showOfflineSheet<({String? id, bool createNew})>(
+      context,
+      _OfflineAddToPlaylistSheet(track: t),
+    );
+    if (!context.mounted || result == null) return;
+    if (result.createNew) {
       await showCreateOfflinePlaylistSheet(context, initialTrackIds: [t.id]);
-    } else if (choice >= 0 && choice < playlists.length) {
-      svc.addTrackToPlaylist(playlists[choice].id, t.id);
+    } else if (result.id != null) {
+      DeviceMediaService.instance.addTrackToPlaylist(result.id!, t.id);
     }
   }
 
@@ -94,160 +121,10 @@ class DeviceScreen extends StatefulWidget {
     BuildContext context, {
     List<String>? initialTrackIds,
   }) async {
-    final sample = await AdaptiveMenuBackdrop.capture();
-    if (!context.mounted) return;
-    final nameCtrl = TextEditingController();
-    final svc = DeviceMediaService.instance;
-    final available = [...svc.songs, ...svc.videos];
-    final selected = <String>{...?initialTrackIds};
-    await showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          final bottomInset = MediaQuery.viewInsetsOf(ctx).bottom;
-          final screenH = MediaQuery.sizeOf(ctx).height;
-          final topPad = MediaQuery.paddingOf(ctx).top;
-          final maxH = math.max(220.0, screenH - bottomInset - topPad - 48);
-          return Padding(
-            padding: EdgeInsets.only(bottom: bottomInset),
-            child: AdaptiveMenuBackdrop(sample: sample, child: MediaActionSurface(child: Builder(builder: (surfaceContext) {
-            final fg = MediaActionSurface.foregroundOf(surfaceContext);
-            return Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: math.min(screenH * 0.72, math.min(520.0, maxH)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'New Offline Playlist',
-                    style: AppTypography.headline.copyWith(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: fg,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    height: 42,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: fg.withValues(alpha: .09),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: TextField(
-                      controller: nameCtrl,
-                      style: AppTypography.headline.copyWith(
-                        fontSize: 15,
-                        color: fg,
-                      ),
-                      cursorColor: AppColors.crimson,
-                      decoration: InputDecoration(
-                        border: InputBorder.none,
-                        hintText: 'Playlist name',
-                        hintStyle: AppTypography.headline.copyWith(
-                          fontSize: 15,
-                          color: fg.withValues(alpha: .65),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Select from device tracks (${selected.length} selected)',
-                    style: AppTypography.headline.copyWith(
-                      fontSize: 13,
-                      color: fg.withValues(alpha: .65),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Flexible(
-                    child: ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: available.length,
-                      itemBuilder: (_, i) {
-                        final item = available[i];
-                        final checked = selected.contains(item.track.id);
-                        return ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          onTap: () => setSheetState(() {
-                            if (checked) {
-                              selected.remove(item.track.id);
-                            } else {
-                              selected.add(item.track.id);
-                            }
-                          }),
-                          leading: Icon(
-                            checked
-                                ? CupertinoIcons.checkmark_circle_fill
-                                : CupertinoIcons.circle,
-                            color: checked
-                                ? AppColors.crimson
-                                : fg.withValues(alpha: .65),
-                            size: 22,
-                          ),
-                          title: Text(
-                            item.track.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: fg,
-                              fontSize: 14,
-                            ),
-                          ),
-                          subtitle: Text(
-                            item.track.artist,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: fg.withValues(alpha: .65),
-                              fontSize: 12,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.crimson,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      minimumSize: const Size.fromHeight(46),
-                    ),
-                    onPressed: () async {
-                      await svc.createPlaylist(
-                        nameCtrl.text,
-                        selected.toList(),
-                      );
-                      if (ctx.mounted) {
-                        Navigator.of(ctx, rootNavigator: true).pop();
-                      }
-                    },
-                    child: const Text('Create Playlist'),
-                  ),
-                ],
-              ),
-            ),
-          );
-          }))));
-        },
-      ),
+    await _showOfflineSheet<void>(
+      context,
+      _CreateOfflinePlaylistSheet(initialTrackIds: initialTrackIds),
     );
-    nameCtrl.dispose();
   }
 
   /// 100% isolated offline three-dot sheet: zero internet, zero online-only
@@ -286,7 +163,9 @@ class DeviceScreen extends StatefulWidget {
       showHeader: showHeader || playbackQuality != null,
       coverUrl: track.coverUrl,
       isVideoCover: track.isVideo,
-      subtitle: metaParts.join(' · '),
+      subtitle: track.artist,
+      previewDetail:[if(track.album.isNotEmpty)track.album,if(track.year!=null)track.year!,if(playbackQuality!=null)playbackQuality, ...metaParts.skip(playbackQuality==null?1:2)].join(' · '),
+      onPreviewTap:()=>MediaRouter.openForTrack(context,track),
       items: [
         ZenDropdownItem(
           title: 'Play Now',
@@ -306,13 +185,13 @@ class DeviceScreen extends StatefulWidget {
         ),
         ZenDropdownItem(
           title: isFav
-              ? 'Remove from Offline Favorites'
-              : 'Add to Offline Favorites',
+              ? 'Unfavourite'
+              : 'Favourite',
           icon: isFav ? CupertinoIcons.star_fill : CupertinoIcons.star,
           onTap: () => svc.toggleFavorite(track.id),
         ),
         ZenDropdownItem(
-          title: 'Add to Offline Playlist',
+          title: 'Add to Playlist',
           icon: CupertinoIcons.music_note_list,
           onTap: () => showOfflineAddToPlaylistSheet(context, track),
         ),
@@ -344,21 +223,141 @@ class DeviceScreen extends StatefulWidget {
     if (fromPlayer && ShellNavigationScope.openPage(context, page)) return;
     Navigator.of(context).push(ZenPageRoute<void>(builder: (_) => page));
   }
-  static Future<void> showLocalNavigation(BuildContext context, Track track, {bool showAlbum = true, bool fromPlayer = false, VoidCallback? beforeOpen}) async {
+  static Future<void> showLocalNavigation(
+    BuildContext context,
+    Track track, {
+    bool showAlbum = true,
+    bool fromPlayer = false,
+    VoidCallback? beforeOpen,
+  }) async {
     final svc = DeviceMediaService.instance;
     final artists = svc.artistsFor(track);
     final album = showAlbum ? svc.albumFor(track) : null;
     final groups = [...artists, ?album];
     if (groups.isEmpty) return;
-    final chosen = await ZenDropdown.showPicker<int>(context: context, options: [
-      for (var i = 0; i < groups.length; i++) (value: i, title: groups[i].name,
-        subtitle: groups[i].key.startsWith('artist:') ? '${groups[i].songCount} songs · ${groups[i].videoCount} videos' : 'Album · ${groups[i].songCount} songs',
-        coverUrl: groups[i].key.startsWith('artist:') ? null : groups[i].artworkItem?.track.coverUrl,
-        icon: groups[i].key.startsWith('artist:') ? CupertinoIcons.person_crop_circle : CupertinoIcons.music_albums),
-    ]);
-    if (!context.mounted || chosen == null || chosen < 0 || chosen >= groups.length) return;
-    beforeOpen?.call();
-    openLocalCollection(context, groups[chosen], fromPlayer: fromPlayer);
+
+    if (groups.length == 1 && !showAlbum) {
+      beforeOpen?.call();
+      openLocalCollection(context, groups.first, fromPlayer: fromPlayer);
+      return;
+    }
+
+    final chosen = await _showOfflineSheet<int>(
+      context,
+      _OfflineSheetFrame(
+        title: showAlbum ? 'Go to' : 'Artists',
+        body: (c, fg, maxBodyHeight) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Flexible(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: math.max(140.0, maxBodyHeight - 64),
+                ),
+                child: SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  child: _offlineSheetGroup(fg, [
+                    for (var i = 0; i < groups.length; i++)
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          Navigator.of(c).pop(i);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: fg.withValues(alpha: .08),
+                                  borderRadius: BorderRadius.circular(
+                                    groups[i].key.startsWith('artist:')
+                                        ? 21
+                                        : 8,
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                child: Icon(
+                                  groups[i].key.startsWith('artist:')
+                                      ? CupertinoIcons.person_crop_circle
+                                      : CupertinoIcons.music_albums,
+                                  color: _rose,
+                                  size: 20,
+                                ),
+                              ),
+                              const SizedBox(width: 11),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      groups[i].name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: _offlineSheetText(
+                                        fg,
+                                        14.5,
+                                        weight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      groups[i].key.startsWith('artist:')
+                                          ? '${groups[i].songCount} songs · ${groups[i].videoCount} videos'
+                                          : 'Album · ${groups[i].songCount} songs',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: _offlineSheetText(
+                                        fg.withValues(alpha: .60),
+                                        12,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Icon(
+                                CupertinoIcons.chevron_right,
+                                size: 13,
+                                color: fg.withValues(alpha: .55),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ]),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            _offlineSheetPill(
+              c,
+              fg,
+              'Cancel',
+              () => Navigator.of(c).pop(),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!context.mounted ||
+        chosen == null ||
+        chosen < 0 ||
+        chosen >= groups.length) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) return;
+      beforeOpen?.call();
+      openLocalCollection(context, groups[chosen], fromPlayer: fromPlayer);
+    });
   }
 
   @override
@@ -544,7 +543,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
         ),
         if (rawItems.isNotEmpty)
           ZenDropdownItem(
-            title: 'Start Offline Smart Queue',
+            title: 'Start Smart Queue',
             icon: CupertinoIcons.sparkles,
             onTap: () => _startSmartQueue(rawItems.first.track),
           ),
@@ -807,7 +806,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
                                           ),
                                           const SizedBox(width: 2),
                                           const Icon(
-                                            Icons.unfold_more_rounded,
+                                            CupertinoIcons.arrow_up_arrow_down,
                                             size: 18,
                                             color: _rose,
                                           ),
@@ -1379,7 +1378,7 @@ class _DeviceTrackRow extends StatelessWidget {
                             Builder(builder: (menuContext) => IconButton(
                               onPressed: () => onMenuTap(ZenDropdown.anchorOf(menuContext)),
                               icon: const Icon(
-                                Icons.more_horiz_rounded,
+                                CupertinoIcons.ellipsis,
                                 color: Color(0x99EBEBF5),
                                 size: 20,
                               ),
@@ -1473,6 +1472,725 @@ class _DeviceEmptyState extends StatelessWidget {
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+TextStyle _offlineSheetText(
+  Color color,
+  double size, {
+  FontWeight weight = FontWeight.w400,
+}) => TextStyle(
+  fontFamily: 'SF Pro',
+  color: color,
+  fontSize: size,
+  fontWeight: weight,
+  letterSpacing: -.2,
+);
+
+Widget _offlineSheetGroup(Color fg, List<Widget> children) => Container(
+  clipBehavior: Clip.antiAlias,
+  decoration: BoxDecoration(
+    borderRadius: BorderRadius.circular(15),
+    color: fg.withValues(alpha: .065),
+    border: Border.all(color: fg.withValues(alpha: .07), width: .7),
+  ),
+  child: Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      for (int i = 0; i < children.length; i++) ...[
+        if (i > 0)
+          Divider(
+            height: 1,
+            thickness: .5,
+            indent: 13,
+            endIndent: 13,
+            color: fg.withValues(alpha: .09),
+          ),
+        children[i],
+      ],
+    ],
+  ),
+);
+
+Widget _offlineSheetPill(
+  BuildContext context,
+  Color fg,
+  String label,
+  VoidCallback? onTap, {
+  bool primary = false,
+}) {
+  final enabled = onTap != null;
+  return Semantics(
+    button: true,
+    enabled: enabled,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Opacity(
+        opacity: enabled ? 1 : .38,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 46),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: fg.withValues(alpha: primary ? .10 : .075),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: _offlineSheetText(
+              primary ? _rose : fg,
+              15,
+              weight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _OfflineSheetFrame extends StatelessWidget {
+  const _OfflineSheetFrame({required this.title, required this.body});
+  final String title;
+  final Widget Function(BuildContext context, Color fg, double maxBodyHeight)
+      body;
+
+  @override
+  Widget build(BuildContext context) {
+    final viewInsetsBottom = MediaQuery.viewInsetsOf(context).bottom;
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final reduce = SettingsState.instance.reduceMotion ||
+        MediaQuery.disableAnimationsOf(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: viewInsetsBottom),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final maxHeight = math.min(
+            constraints.maxHeight,
+            screenHeight * .88,
+          );
+          final maxBodyHeight = math.max(160.0, maxHeight - 96);
+          return SafeArea(
+            top: false,
+            minimum: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+            child: Align(
+              heightFactor: 1,
+              alignment: Alignment.bottomCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: RepaintBoundary(
+                  child: MediaActionSurface(
+                    allowAdaptive: false,
+                    maxHeight: maxHeight,
+                    radius: BorderRadius.circular(29),
+                    child: Builder(
+                      builder: (c) {
+                        final fg = MediaActionSurface.foregroundOf(c);
+                        final content = body(c, fg, maxBodyHeight);
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Center(
+                                child: Container(
+                                  width: 34,
+                                  height: 4,
+                                  decoration: BoxDecoration(
+                                    color: fg.withValues(alpha: .28),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      title,
+                                      style: _offlineSheetText(
+                                        fg,
+                                        20,
+                                        weight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => Navigator.of(c).pop(),
+                                    child: Container(
+                                      width: 34,
+                                      height: 34,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: fg.withValues(alpha: .08),
+                                      ),
+                                      child: Icon(
+                                        CupertinoIcons.xmark,
+                                        size: 14,
+                                        color: fg.withValues(alpha: .75),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 14),
+                              Flexible(
+                                child: reduce
+                                    ? content
+                                    : TweenAnimationBuilder<double>(
+                                        tween: Tween(begin: 0, end: 1),
+                                        duration: const Duration(
+                                          milliseconds: 220,
+                                        ),
+                                        curve: Curves.easeOutCubic,
+                                        builder: (_, t, child) => Opacity(
+                                          opacity: t,
+                                          child: Transform.translate(
+                                            offset: Offset(0, (1 - t) * 8),
+                                            child: child,
+                                          ),
+                                        ),
+                                        child: content,
+                                      ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _OfflineAddToPlaylistSheet extends StatefulWidget {
+  const _OfflineAddToPlaylistSheet({required this.track});
+  final Track track;
+
+  @override
+  State<_OfflineAddToPlaylistSheet> createState() =>
+      _OfflineAddToPlaylistSheetState();
+}
+
+class _OfflineAddToPlaylistSheetState
+    extends State<_OfflineAddToPlaylistSheet> {
+  String? _selectedId;
+
+  @override
+  Widget build(BuildContext context) {
+    final playlists = DeviceMediaService.instance.playlists;
+    final reduce = SettingsState.instance.reduceMotion ||
+        MediaQuery.disableAnimationsOf(context);
+    final scaleDur = reduce
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
+
+    return _OfflineSheetFrame(
+      title: 'Add to Offline Playlist',
+      body: (c, fg, maxBodyHeight) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: fg.withValues(alpha: .08),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  CupertinoIcons.music_note,
+                  color: fg.withValues(alpha: .65),
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.track.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _offlineSheetText(
+                        fg,
+                        15,
+                        weight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      widget.track.artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _offlineSheetText(
+                        fg.withValues(alpha: .65),
+                        12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Flexible(
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              child: _offlineSheetGroup(fg, [
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    Navigator.of(c).pop((id: null, createNew: true));
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: fg.withValues(alpha: .08),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          alignment: Alignment.center,
+                          child: const Icon(
+                            CupertinoIcons.add,
+                            color: _rose,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 11),
+                        Expanded(
+                          child: Text(
+                            'New Offline Playlist…',
+                            style: _offlineSheetText(
+                              _rose,
+                              14,
+                              weight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          CupertinoIcons.chevron_right,
+                          size: 13,
+                          color: fg.withValues(alpha: .58),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                for (final p in playlists)
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _selectedId = p.id);
+                    },
+                    child: Container(
+                      color: _selectedId == p.id
+                          ? fg.withValues(alpha: .075)
+                          : Colors.transparent,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: fg.withValues(alpha: .08),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            alignment: Alignment.center,
+                            child: Icon(
+                              CupertinoIcons.music_note_list,
+                              color: fg.withValues(alpha: .65),
+                              size: 18,
+                            ),
+                          ),
+                          const SizedBox(width: 11),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  p.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: _offlineSheetText(
+                                    _selectedId == p.id ? _rose : fg,
+                                    14,
+                                    weight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  '${p.trackIds.length} songs',
+                                  style: _offlineSheetText(
+                                    fg.withValues(alpha: .60),
+                                    12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            width: 21,
+                            height: 21,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: _selectedId == p.id
+                                  ? _rose
+                                  : Colors.transparent,
+                              border: Border.all(
+                                color: _selectedId == p.id
+                                    ? _rose
+                                    : fg.withValues(alpha: .25),
+                                width: 1.2,
+                              ),
+                            ),
+                            child: AnimatedScale(
+                              duration: scaleDur,
+                              curve: Curves.easeOutBack,
+                              scale: _selectedId == p.id ? 1 : 0,
+                              child: const Icon(
+                                CupertinoIcons.checkmark_alt,
+                                size: 13,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _offlineSheetPill(
+                  c,
+                  fg,
+                  'Cancel',
+                  () => Navigator.of(c).pop(),
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                flex: 2,
+                child: _offlineSheetPill(
+                  c,
+                  fg,
+                  'Add',
+                  _selectedId == null
+                      ? null
+                      : () => Navigator.of(
+                            c,
+                          ).pop((id: _selectedId, createNew: false)),
+                  primary: true,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CreateOfflinePlaylistSheet extends StatefulWidget {
+  const _CreateOfflinePlaylistSheet({this.initialTrackIds});
+  final List<String>? initialTrackIds;
+
+  @override
+  State<_CreateOfflinePlaylistSheet> createState() =>
+      _CreateOfflinePlaylistSheetState();
+}
+
+class _CreateOfflinePlaylistSheetState
+    extends State<_CreateOfflinePlaylistSheet> {
+  final _nameCtrl = TextEditingController();
+  final _focus = FocusNode();
+  late final Set<String> _selected = <String>{...?widget.initialTrackIds};
+  late final List<DeviceMediaItem> _available = [
+    ...DeviceMediaService.instance.songs,
+    ...DeviceMediaService.instance.videos,
+  ];
+  bool _autoFocused = false;
+  bool _saving = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_autoFocused) return;
+    _autoFocused = true;
+    final anim = ModalRoute.of(context)?.animation;
+    if (anim == null || anim.status == AnimationStatus.completed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focus.requestFocus();
+      });
+    } else {
+      void onStatus(AnimationStatus status) {
+        if (status == AnimationStatus.completed) {
+          anim.removeStatusListener(onStatus);
+          if (mounted) _focus.requestFocus();
+        }
+      }
+      anim.addStatusListener(onStatus);
+    }
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    await DeviceMediaService.instance.createPlaylist(
+      _nameCtrl.text,
+      _selected.toList(),
+    );
+    if (mounted) {
+      Navigator.of(context, rootNavigator: true).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = SettingsState.instance.reduceMotion ||
+        MediaQuery.disableAnimationsOf(context);
+    final scaleDur = reduce
+        ? Duration.zero
+        : const Duration(milliseconds: 200);
+
+    return _OfflineSheetFrame(
+      title: 'New Offline Playlist',
+      body: (c, fg, maxBodyHeight) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 9, bottom: 7),
+            child: Text(
+              'Playlist name',
+              style: _offlineSheetText(fg.withValues(alpha: .60), 12),
+            ),
+          ),
+          _offlineSheetGroup(fg, [
+            TextField(
+              controller: _nameCtrl,
+              focusNode: _focus,
+              maxLength: 80,
+              cursorColor: _rose,
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.done,
+              style: _offlineSheetText(fg, 15),
+              onSubmitted: (_) => _submit(),
+              decoration: InputDecoration(
+                counterText: '',
+                hintText: 'Playlist name',
+                hintStyle: _offlineSheetText(fg.withValues(alpha: .45), 14),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 13,
+                  vertical: 14,
+                ),
+                isDense: true,
+                border: InputBorder.none,
+                suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _nameCtrl,
+                  builder: (_, value, _) => value.text.isEmpty
+                      ? const SizedBox.shrink()
+                      : IconButton(
+                          tooltip: 'Clear name',
+                          onPressed: _nameCtrl.clear,
+                          icon: Icon(
+                            CupertinoIcons.xmark_circle_fill,
+                            size: 18,
+                            color: fg.withValues(alpha: .53),
+                          ),
+                        ),
+                ),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 14),
+          Padding(
+            padding: const EdgeInsets.only(left: 9, bottom: 7),
+            child: Text(
+              'Device tracks (${_selected.length} selected)',
+              style: _offlineSheetText(fg.withValues(alpha: .60), 12),
+            ),
+          ),
+          if (_available.isNotEmpty)
+            Flexible(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: math.max(120.0, maxBodyHeight - 190),
+                ),
+                child: Container(
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(15),
+                    color: fg.withValues(alpha: .065),
+                    border: Border.all(
+                      color: fg.withValues(alpha: .07),
+                      width: .7,
+                    ),
+                  ),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    physics: const BouncingScrollPhysics(),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    itemCount: _available.length,
+                    separatorBuilder: (_, _) => Divider(
+                      height: 1,
+                      thickness: .5,
+                      indent: 13,
+                      endIndent: 13,
+                      color: fg.withValues(alpha: .09),
+                    ),
+                    itemBuilder: (_, i) {
+                      final item = _available[i];
+                      final checked = _selected.contains(item.track.id);
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() {
+                            if (checked) {
+                              _selected.remove(item.track.id);
+                            } else {
+                              _selected.add(item.track.id);
+                            }
+                          });
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      item.track.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: _offlineSheetText(
+                                        checked ? _rose : fg,
+                                        14,
+                                        weight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      item.track.artist,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: _offlineSheetText(
+                                        fg.withValues(alpha: .60),
+                                        12,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                width: 21,
+                                height: 21,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: checked ? _rose : Colors.transparent,
+                                  border: Border.all(
+                                    color: checked
+                                        ? _rose
+                                        : fg.withValues(alpha: .25),
+                                    width: 1.2,
+                                  ),
+                                ),
+                                child: AnimatedScale(
+                                  duration: scaleDur,
+                                  curve: Curves.easeOutBack,
+                                  scale: checked ? 1 : 0,
+                                  child: const Icon(
+                                    CupertinoIcons.checkmark_alt,
+                                    size: 13,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _offlineSheetPill(
+                  c,
+                  fg,
+                  'Cancel',
+                  () => Navigator.of(c).pop(),
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                flex: 2,
+                child: _offlineSheetPill(
+                  c,
+                  fg,
+                  _saving ? 'Creating…' : 'Create',
+                  _saving ? null : _submit,
+                  primary: true,
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );

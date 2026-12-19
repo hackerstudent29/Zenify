@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 
 import '../../design_system/motion/zen_page_route.dart';
 import '../core/atlas_tokens.dart';
@@ -50,7 +51,9 @@ class _JourneyDetailScreenState extends State<JourneyDetailScreen> {
     final j = widget.journey;
     return CupertinoPageScaffold(
       backgroundColor: AtlasColors.bg,
-      child: CustomScrollView(
+      child: Material(
+        type: MaterialType.transparency,
+        child: CustomScrollView(
         physics: const BouncingScrollPhysics(),
         slivers: [
           AtlasSliverNav(j.title),
@@ -166,6 +169,7 @@ class _JourneyDetailScreenState extends State<JourneyDetailScreen> {
             child: SizedBox(height: 180 + MediaQuery.paddingOf(context).bottom),
           ),
         ],
+        ),
       ),
     );
   }

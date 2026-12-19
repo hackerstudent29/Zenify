@@ -15,11 +15,14 @@ import '../../design_system/widgets/zen_dropdown.dart';
 import '../../design_system/zen.dart';
 import '../../models/playback_context.dart';
 import '../../models/track.dart';
+import '../../services/apple_editorial_service.dart';
 import '../../services/artist_service.dart';
 import '../../services/innertube_service.dart';
 import '../../services/media_router.dart';
 import '../../services/player_state.dart';
 import '../../utils/media_normalizer.dart';
+import '../new/editorial_playlist_screen.dart';
+import '../search/search_collection.dart';
 import 'album_screen.dart';
 import 'artist_popup.dart';
 import 'artist_screen.dart';
@@ -161,6 +164,8 @@ class CategoryScreen extends StatefulWidget {
     this.query,
     this.initialTracks,
     this.heroLabel,
+    this.discoveryKey,
+    this.discoveryArtwork,
     this.subtitle = 'Curated by Zenify',
     this.description,
     this.colors,
@@ -168,6 +173,8 @@ class CategoryScreen extends StatefulWidget {
 
   final String title;
   final String? heroLabel;
+  final String? discoveryKey;
+  final String? discoveryArtwork;
   final String? query;
   final List<Track>? initialTracks;
   final String subtitle;
@@ -181,6 +188,9 @@ class CategoryScreen extends StatefulWidget {
 class _CategoryScreenState extends State<CategoryScreen> {
   final _scroll = ScrollController();
 
+  SearchCollection? _discovery;
+  String get _subtitle =>
+      _discovery?.collections.first.title ?? widget.subtitle;
   List<Track> _tracks = const [];
   List<Track> _videos = const [];
   List<Track> _relatedSongs = const [];
@@ -356,9 +366,22 @@ class _CategoryScreenState extends State<CategoryScreen> {
         : '${widget.title} songs';
 
     try {
-      final r = await InnerTubeService.instance.search(effectiveQuery);
+      final slug = widget.discoveryKey;
+      SearchCollection? collection;
+      if (slug != null) {
+        try {
+          collection = await SearchCollection.load(slug);
+        } on Object {
+          // A missing asset must still leave the category searchable.
+        }
+      }
+      if (!mounted || token != _loadToken) return;
+      final r = collection == null
+          ? await InnerTubeService.instance.search(effectiveQuery)
+          : collection.songs.map((song) => song.toTrack()).toList();
       if (!mounted || token != _loadToken) return;
       setState(() {
+        _discovery = collection;
         _tracks = r;
         _loading = false;
       });
@@ -410,7 +433,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
       showHeader: false,
       autoFloating: true,
       title: widget.title,
-      subtitle: widget.subtitle,
+      subtitle: _subtitle,
       items: [
         ZenDropdownItem(
           title: 'Play',
@@ -531,6 +554,8 @@ class _CategoryScreenState extends State<CategoryScreen> {
               else if (_tracks.isEmpty)
                 SliverToBoxAdapter(child: _buildEmpty())
               else ...[
+                if (_discovery != null)
+                  SliverToBoxAdapter(child: _discoveryHeading(_discovery!)),
                 SliverFixedExtentList(
                   itemExtent: math.max(
                     releaseUnit(context, 52),
@@ -569,6 +594,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
                     ),
                   ),
                 ),
+                if (_discovery != null) ..._discoveryShelf(_discovery!),
                 ..._buildFeatured(w),
                 ..._buildVideoSection(w),
                 ..._buildRelatedSongsSection(),
@@ -587,7 +613,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
             right: 0,
             child: DynamicIslandHeader(
               title: widget.title,
-              subtitle: widget.subtitle,
+              subtitle: _subtitle,
               showBack: true,
               showProfile: false,
               scrollController: _scroll,
@@ -599,7 +625,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
               backIconSize: releaseUnit(context, 17),
               scrollBackdropTint: base,
               onBack: () => Navigator.maybePop(context),
-              trailingWidth: releaseUnit(context, 74),
+              trailingWidth: releaseUnit(context, 32),
               trailing: MediaHeaderActions(
                 scroll: _scroll,
                 revealOffset: art - releaseUnit(context, 44),
@@ -676,10 +702,23 @@ class _CategoryScreenState extends State<CategoryScreen> {
     );
   }
 
-  /// The reference uses a 297 x 219 inset portrait at y=81 (360-unit screen).
-  /// There is no editorial portrait in CategoryScreen's data, so use its
-  /// existing track artwork without manufacturing an artist image.
   Widget _buildHeroArtwork(double top, double art) {
+    final asset = widget.discoveryArtwork;
+    if (asset != null) {
+      return Center(
+        child: Padding(
+          padding: EdgeInsets.only(top: top, left: 18, right: 18),
+          child: AspectRatio(
+            aspectRatio: 16 / 9,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Image.asset(asset, fit: BoxFit.cover,
+                excludeFromSemantics: true),
+            ),
+          ),
+        ),
+      );
+    }
     final artwork = _heroArtwork;
     final artworks = _heroArtworks;
     final heroTitle = (widget.heroLabel?.trim().isNotEmpty == true)
@@ -741,10 +780,10 @@ class _CategoryScreenState extends State<CategoryScreen> {
                   spacing: -0.15,
                 ),
               ),
-              if (widget.subtitle.trim().isNotEmpty) ...[
+              if (_subtitle.trim().isNotEmpty) ...[
                 const SizedBox(height: 3),
                 Text(
-                  widget.subtitle,
+                  _subtitle,
                   textAlign: TextAlign.center,
                   style: _body(
                     size: releaseUnit(context, 16),
@@ -1000,6 +1039,96 @@ class _CategoryScreenState extends State<CategoryScreen> {
                           size: releaseUnit(context, 12),
                           weight: FontWeight.w400,
                           spacing: -0.2,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    ];
+  }
+
+  void _openCollection(AppleEditorialItem item) {
+    HapticFeedback.lightImpact();
+    Navigator.push(
+      context,
+      ZenPageRoute(
+        builder: (_) => item.kind == AppleEditorialKind.album
+            ? AlbumScreen(
+                albumTitle: item.title,
+                artistName: item.subtitle,
+                coverUrl: item.artworkUrl,
+                initialTracks: item.id == _discovery?.collections.first.id
+                    ? _tracks
+                    : null,
+              )
+            : EditorialPlaylistScreen(playlist: item),
+      ),
+    );
+  }
+
+  Widget _discoveryHeading(SearchCollection collection) => Padding(
+    padding: EdgeInsets.symmetric(horizontal: releaseUnit(context, 17)),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text('Songs', style: _display(size: releaseUnit(context, 20))),
+        ),
+        TextButton(
+          onPressed: () => _openCollection(collection.collections.first),
+          style: TextButton.styleFrom(foregroundColor: Colors.white),
+          child: const Text('See All'),
+        ),
+      ],
+    ),
+  );
+
+  List<Widget> _discoveryShelf(SearchCollection collection) {
+    final mixes = collection.collections.first.kind == AppleEditorialKind.album;
+    final side = releaseUnit(context, 144);
+    final gap = releaseUnit(context, 12);
+    return [
+      const SliverToBoxAdapter(child: SizedBox(height: 26)),
+      SliverToBoxAdapter(
+        child: _sectionHeader(mixes ? 'Featured Mixes' : 'Featured Playlists'),
+      ),
+      SliverToBoxAdapter(
+        child: SizedBox(
+          height: side + releaseTextRoom(context, 13, 2) + 12,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.symmetric(horizontal: releaseUnit(context, 17)),
+            physics: ReleaseSnapPhysics(
+              parent: const BouncingScrollPhysics(),
+              itemExtent: side + gap,
+            ),
+            itemCount: collection.collections.length,
+            separatorBuilder: (_, _) => SizedBox(width: gap),
+            itemBuilder: (_, index) {
+              final item = collection.collections[index];
+              return SizedBox(
+                width: side,
+                child: _Press(
+                  onTap: () => _openCollection(item),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox.square(
+                        dimension: side,
+                        child: _Img(item.artworkUrl, radius: 8, cacheWidth: 480),
+                      ),
+                      const SizedBox(height: 7),
+                      Text(
+                        item.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: _display(
+                          size: releaseUnit(context, 13),
+                          weight: FontWeight.w500,
                         ),
                       ),
                     ],

@@ -20,25 +20,14 @@ class _PhraseLayout {
         text: text,
         baseStyle: style,
         color: c,
-        backing: backing,
-        lineHeight: style.height ?? _kLineHeight,
       ),
       textDirection: direction, textAlign: align, textScaler: scaler,
     )..layout(minWidth: width, maxWidth: width);
-    idle = make(
-      Colors.white.withValues(alpha: .20),
-    );
-    ready = make(
-      Colors.white.withValues(
-        alpha: backing ? .30 : .20,
-      ),
-    );
-    ink = make(
-      Colors.white.withValues(
-        alpha: backing ? .74 : 1.0,
-      ),
-    );
-    plain = make(Colors.white.withValues(alpha: backing ? 0.36 : 0.80));
+    final tone = backing ? _kBackingInk : _kLyricInk;
+    idle = make(tone.withValues(alpha: backing ? _kBackingIdleAlpha : _kIdleAlpha));
+    ready = make(tone.withValues(alpha: backing ? _kBackingReadyAlpha : _kReadyAlpha));
+    ink = make(backing ? tone.withValues(alpha: .88) : Colors.white);
+    plain = make(tone.withValues(alpha: backing ? .58 : .90));
     final metrics = ink.computeLineMetrics();
     var cursorY = 0.0;
     final rawRows = <(double top, double bottom)>[];
@@ -241,21 +230,20 @@ class _PhraseLineState extends State<_PhraseLine> {
     final align = widget.center ? TextAlign.center : widget.right ? TextAlign.right : TextAlign.left;
     return LayoutBuilder(builder: (context, constraints) {
       final available = constraints.maxWidth;
-      // Apple reference wraps in a narrower reading column. Full width remains
-      // available for translated/complex scripts, accessible text scaling, or
-      // preventing 1-2 orphaned trailing letters of a split word.
-      final baseWidth = available * (widget.backing || _hasComplexScript(widget.text) || scaler.scale(1) > 1.25 ? 1.0 : .84);
+      // Let Indic/RTL lyrics occupy the reading column; reserve a small
+      // trailing margin for Latin text without forcing unnecessary wrapping.
+      final baseWidth = available * (widget.backing || _hasComplexScript(widget.text) || scaler.scale(1) > 1.25 ? 1.0 : .94);
       final cached = _layout;
       if (cached == null || _lastAvailable != available || cached.scaler != scaler) {
         cached?.dispose();
         _lastAvailable = available;
         final indic = _hasIndicScript(widget.text);
         final fs = widget.backing
-            ? (indic ? 17.0 : kBracketedLyricFontSize)
-            : (indic ? 27.5 : _kPhraseMainFontSize);
+            ? (indic ? _kIndicBackingFontSize : kBracketedLyricFontSize)
+            : (indic ? _kIndicMainFontSize : _kPhraseMainFontSize);
         final complex = _hasComplexScript(widget.text);
-        final lineH = complex ? 1.42 : (widget.backing ? 1.18 : 1.28);
-        final baseLS = complex ? 0.0 : -.55;
+        final lineH = complex ? (widget.backing ? 1.40 : 1.46) : (widget.backing ? 1.24 : 1.32);
+        final baseLS = complex ? 0.0 : -.35;
 
         _PhraseLayout buildLay(double w, double fontSize, double ls) =>
             _PhraseLayout(
@@ -288,7 +276,7 @@ class _PhraseLineState extends State<_PhraseLine> {
             candidate = buildLay(
               available,
               fs - 1.5,
-              complex ? 0.0 : -1.15,
+              complex ? 0.0 : -.65,
             );
           }
         }
@@ -342,8 +330,40 @@ class _PhrasePainter extends CustomPainter {
     }
     return Rect.fromLTRB(r.left - 1.5, top, r.right + 1.5, bottom);
   }
-  // A moving mask for each physical row of a wrapped word. Word progress is
-  // distributed across the actual shaped boxes, not across the whole sentence.
+  // Ordinary words transition inside the shaped ink. Only a sustained
+  // note whose mesh is unavailable (e.g. a wrapped word) needs a halo here.
+  static final _haloFilter = ImageFilter.blur(
+    sigmaX: _haloSigma, sigmaY: _haloSigma, tileMode: TileMode.decal,
+  );
+
+  void _heldLight(Canvas canvas, Rect rect, double front, bool rtl,
+      double width, double feather, double gain) {
+    final sign = rtl ? -1.0 : 1.0;
+    final peak = front - sign * feather * .5;
+    final start = peak - sign * _lightTrail(width);
+    final end = peak + sign * feather * .75;
+    final source = rect.intersect(Rect.fromLTRB(
+      math.min(start, end), rect.top, math.max(start, end), rect.bottom,
+    ));
+    if (source.isEmpty) return;
+    final bounds = source.inflate(_haloSigma * 3);
+    canvas.save();
+    canvas.clipRect(bounds);
+    canvas.saveLayer(bounds, Paint()..imageFilter = _haloFilter);
+    canvas.clipRect(source);
+    layout.ink.paint(canvas, Offset.zero);
+    canvas.drawRect(source, Paint()
+      ..blendMode = BlendMode.dstIn
+      ..shader = ui.Gradient.linear(
+        Offset(start, 0), Offset(end, 0),
+        [Colors.transparent, Colors.white.withValues(alpha: gain), Colors.transparent],
+        [0.0, (peak - start) / (end - start), 1.0],
+      ),
+    );
+    canvas.restore();
+    canvas.restore();
+  }
+
   void _partial(Canvas canvas, _PhraseWord word, double p) {
     final total = word.boxes.fold<double>(0, (v, b) => v + b.toRect().width);
     var remaining = p * total;
@@ -351,38 +371,49 @@ class _PhrasePainter extends CustomPainter {
       final r = box.toRect();
       final w = r.width;
       if (w <= 0) continue;
-      final q = (remaining / w).clamp(0.0, 1.0).toDouble();
+      final q = _unitClamp(remaining / w);
       remaining -= w;
       if (q <= 0) continue;
-      canvas.save();
-      canvas.clipRect(_wide(r));
-      if (q >= 1) {
-        layout.ink.paint(canvas, Offset.zero);
-      } else {
+      final rect = _wide(r);
+      if (q < 1.0) {
         final rtl = box.direction == TextDirection.rtl;
-        final feather = (w * .26)
-            .clamp(3.0, 24.0)
-            .toDouble();
-        final travel = -feather / 2 + q * (w + feather);
+        final feather = _fillFeather(w);
+        final travel = -feather * .5 + q * (w + feather);
         final front = rtl ? r.right - travel : r.left + travel;
-        final rect = _wide(r);
+        if (!reduce && !layout.backing && word.accent >= .18) {
+          final gain = _lightGain(q, word.accent);
+          if (gain > .001) {
+            _heldLight(canvas, rect, front, rtl, w, feather, gain);
+          }
+        }
+        canvas.save();
+        canvas.clipRect(rect);
         canvas.saveLayer(rect, Paint());
         layout.ink.paint(canvas, Offset.zero);
-        canvas.drawRect(rect, Paint()..blendMode = BlendMode.dstIn
-          ..shader = ui.Gradient.linear(Offset(front + (rtl ? feather : -feather)/2, 0),
-            Offset(front + (rtl ? -feather : feather)/2, 0),
-            const [Colors.white, Colors.transparent]));
+        canvas.drawRect(rect, Paint()
+          ..blendMode = BlendMode.dstIn
+          ..shader = ui.Gradient.linear(
+            Offset(front + (rtl ? feather : -feather) * .5, 0),
+            Offset(front + (rtl ? -feather : feather) * .5, 0),
+            const [Colors.white, Colors.transparent],
+          ),
+        );
+        canvas.restore();
+        canvas.restore();
+      } else {
+        canvas.save();
+        canvas.clipRect(rect);
+        layout.ink.paint(canvas, Offset.zero);
         canvas.restore();
       }
-      canvas.restore();
     }
   }
 
-  // Apple-style normal word elevation.
-  static const double _normalLiftPx = 2.2;
-  static const double _normalLead = .110;
-  static const double _normalRise = .320;
-  static const double _normalEdgeDelay = .075;
+  // Restrained Zenify normal word elevation.
+  static const double _normalLiftPx = 1.65;
+  static const double _normalLead = .080;
+  static const double _normalRise = .280;
+  static const double _normalEdgeDelay = .055;
 
   ({double leading, double trailing}) _normalMotion(
     double age,
@@ -468,27 +499,24 @@ class _PhrasePainter extends CustomPainter {
       }
     }
 
+    canvas.save();
     canvas.clipPath(clip);
-
     if (progress >= 1.0) {
-      // Completed word stays elevated and crisp.
       layout.ink.paint(canvas, Offset.zero);
     } else {
       layout.ready.paint(canvas, Offset.zero);
-
-      if (progress > 0.0) {
-        // Use your existing karaoke filling effect.
-        _partial(canvas, word, progress);
-      }
     }
-
+    canvas.restore();
+    if (progress > 0.0 && progress < 1.0) {
+      _partial(canvas, word, progress);
+    }
     canvas.restore();
   }
 
   // A single broad travelling crest, synchronised to the held note.
   // Adjacent graphemes share the same continuous motion field; no independent
   // bounce controllers, repeated oscillation, or per-letter text layout.
-  static const double _waveRelease = .34;
+  static const double _waveRelease = .42;
 
   void _wave(
     Canvas canvas,
@@ -535,7 +563,9 @@ class _PhrasePainter extends CustomPainter {
 
     // Future lyrics remain unfilled.
     // Completed lyrics retain their filled state.
-    if (!active && !completed) {
+    // Check the clock even if an old active/completed widget is still
+    // mounted during a seek. Never paint bright ink before the line starts.
+    if (clock.value < layout.start || (!active && !completed)) {
       layout.idle.paint(canvas, Offset.zero);
       return;
     }
@@ -599,7 +629,7 @@ class _PhrasePainter extends CustomPainter {
           age < span + _waveRelease;
 
       // Normal words begin lifting BEFORE filling, and sustained words hand
-      // off to the same retained 2.2px baseline after wave release.
+      // off to the same retained normal-word baseline after wave release.
       final normalLift =
           !reduce &&
           !layout.backing &&
