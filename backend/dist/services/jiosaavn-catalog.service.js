@@ -89,7 +89,7 @@ class JioSaavnCatalogService {
         }
         // Artist mapping with canonical provider IDs and roles
         const artists = [];
-        const artistMap = moreInfo.artistMap || {};
+        const artistMap = moreInfo.artistMap || raw.artistMap || {};
         const rawAllArtists = Array.isArray(artistMap.artists) ? artistMap.artists : [];
         const rawPrimaryArtists = Array.isArray(artistMap.primary_artists) ? artistMap.primary_artists : [];
         const seenArtists = new Set();
@@ -144,7 +144,7 @@ class JioSaavnCatalogService {
         }
         // Fallback if artistMap was missing or empty: parse primary_artists string
         if (artists.length === 0) {
-            const rawString = this.cleanString(raw.primary_artists || moreInfo.singers || 'Unknown Artist');
+            const rawString = this.cleanString(raw.primary_artists || moreInfo.primary_artists || moreInfo.singers || raw.singers || moreInfo.music || raw.music || 'Unknown Artist');
             const names = rawString.split(/,\s*/).filter(Boolean);
             for (let i = 0; i < names.length; i++) {
                 const name = names[i];
@@ -206,10 +206,12 @@ class JioSaavnCatalogService {
                 timeout: 4500
             });
             const songs = res.data?.songs || (Array.isArray(res.data) ? res.data : []);
-            const raw = songs[0] || res.data?.[cleanId] || (res.data && typeof res.data === 'object' && Object.values(res.data)[0]);
+            const raw = songs.find((song) => String(song?.id) === cleanId) || res.data?.[cleanId];
             if (!raw)
                 return null;
             const track = this.normalizeTrack(raw);
+            if (track && track.id !== cleanId)
+                return null;
             if (track) {
                 await provider_cache_service_js_1.ProviderCacheService.set(cacheKey, track, 604800, 'jiosaavn'); // 7 days TTL
             }
@@ -227,7 +229,7 @@ class JioSaavnCatalogService {
         const cleanId = String(providerAlbumId).replace(/^saavn-album-/, '').replace(/^saavn-/, '').trim();
         if (!cleanId)
             return null;
-        const cacheKey = `jiosaavn:album:${cleanId}`;
+        const cacheKey = `jiosaavn:album:v2:${cleanId}`;
         const cached = await provider_cache_service_js_1.ProviderCacheService.get(cacheKey);
         if (cached)
             return cached;
@@ -245,7 +247,7 @@ class JioSaavnCatalogService {
                 timeout: 4500
             });
             const data = res.data;
-            if (!data || (!data.title && !data.name))
+            if (!data || String(data.id || data.albumid) !== cleanId || (!data.title && !data.name))
                 return null;
             const title = this.cleanString(data.title || data.name);
             const coverUrl = this.cleanImage(data.image);
@@ -421,8 +423,11 @@ class JioSaavnCatalogService {
                 else if (sgYear) {
                     sgRelDate = new Date(`${sgYear}-01-01`);
                 }
+                const releaseId = sg.more_info?.album_id || sg.albumid || sg.album_id || sg.id;
+                if (!/^\d+$/.test(String(releaseId)))
+                    continue;
                 singles.push({
-                    id: `saavn-album-${sg.id}`,
+                    id: `saavn-album-${releaseId}`,
                     provider: 'jiosaavn',
                     title: sgTitle,
                     coverUrl: sgCover,
@@ -489,7 +494,7 @@ class JioSaavnCatalogService {
                     lrRelDate = new Date(`${lrYear}-01-01`);
                 }
                 return {
-                    id: `saavn-album-${lr.id || lr.albumid || idx}`,
+                    id: `saavn-album-${lr.more_info?.album_id || lr.albumid || lr.album_id || lr.id}`,
                     title: lrTitle,
                     name: lrTitle,
                     subtitle: lr.subtitle || lr.description || (lrYear ? `Released ${lrYear}` : 'Latest Release'),
@@ -501,7 +506,7 @@ class JioSaavnCatalogService {
                     type: 'album',
                     isVirtual: true
                 };
-            }).filter((lr) => lr.title && lr.coverUrl);
+            }).filter((lr) => lr.title && lr.coverUrl && /^saavn-album-\d+$/.test(lr.id));
             // Parse similar / related artists
             const rawSimilar = data.similarArtists || [];
             const relatedArtists = [];

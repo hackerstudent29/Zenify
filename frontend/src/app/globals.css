@@ -715,6 +715,14 @@ input[type="submit"]:active:not(:disabled) {
 
 /* Rows (songs, queue, menus): instant hover, color only */
 .row { transition: background-color 90ms ease-out; touch-action: manipulation; content-visibility: auto; contain-intrinsic-size: auto 56px; }
+/* Offscreen section & carousel culling for zero background renders across desktop, tablet & mobile */
+main section,
+[data-shelf],
+.home-shelf,
+.am-shelf {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px;
+}
 @media (hover: hover) { .row:hover { background: rgba(255,255,255,.08); } }
 
 /* Menus and popovers */

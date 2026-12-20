@@ -1583,7 +1583,20 @@ export async function utilsRoutes(server: FastifyInstance) {
         const spawnErrors: string[] = [];
 
         try {
-            const isVerifiedUrl = url.includes('youtube.com/watch') || url.includes('youtu.be/') || /^[a-zA-Z0-9_-]{11}$/.test(url);
+            const isVerifiedUrl = (() => {
+                if (/^[a-zA-Z0-9_-]{11}$/.test(url)) return true;
+                try {
+                    const parsed = new URL(url);
+                    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+                    const host = parsed.hostname.toLowerCase();
+                    return host === 'youtube.com' ||
+                        host === 'www.youtube.com' ||
+                        host === 'music.youtube.com' ||
+                        host === 'youtu.be';
+                } catch {
+                    return false;
+                }
+            })();
             if (!ytSpawnBlocked && isVerifiedUrl) {
             const { spawn } = await import('child_process');
             const ytBin = getYtBin();
@@ -1606,7 +1619,6 @@ export async function utilsRoutes(server: FastifyInstance) {
                     ...clientArgs,
                     '--socket-timeout', '6',
                     '--extractor-retries', '1',
-                    '--no-check-certificates',
                     '--no-warnings',
                     '--no-playlist',
                     '-f', 'ba/18/b/best',
@@ -1624,8 +1636,8 @@ export async function utilsRoutes(server: FastifyInstance) {
                     if (!proc || proc.killed) return;
                     try {
                         if (process.platform === 'win32' && proc.pid) {
-                            import('child_process').then(({ exec }) => {
-                                exec(`taskkill /pid ${proc.pid} /T /F`, { windowsHide: true }, () => {});
+                            import('child_process').then(({ execFile }) => {
+                                execFile('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { windowsHide: true }, () => {});
                             }).catch(() => {
                                 try { proc.kill('SIGKILL'); } catch {}
                             });

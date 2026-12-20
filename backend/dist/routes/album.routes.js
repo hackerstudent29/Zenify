@@ -34,6 +34,7 @@ var __importStar = (this && this.__importStar) || (function () {
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.albumRoutes = albumRoutes;
+const apple_artwork_service_1 = require("../services/apple-artwork.service");
 const prisma_1 = require("../utils/prisma");
 const cloudinary_1 = require("../utils/cloudinary");
 const cache_1 = require("../utils/cache");
@@ -52,6 +53,7 @@ async function clearAlbumCaches() {
     }
 }
 async function albumRoutes(server) {
+    (0, apple_artwork_service_1.registerArtwork)(server);
     // ────────────── APPLE MUSIC ALBUM IMPORT ──────────────
     server.post('/import', { preHandler: [server.authenticate, server.authorize(['ADMIN'])] }, async (req, reply) => {
         try {
@@ -297,14 +299,14 @@ async function albumRoutes(server) {
     const albumResponseInflight = new Map();
     server.get('/:id', async (req, reply) => {
         const { id } = req.params;
-        const decodedId = decodeURIComponent(id).trim();
-        const cacheKey = `${decodedId.toLowerCase()}::${req.query?.artist || ''}`;
+        const decodedId = id.trim();
+        const cacheKey = `${decodedId}::${req.query?.artist || ''}`;
         const hit = albumResponseCache.get(cacheKey);
         if (hit && hit.expires > Date.now())
             return hit.data;
         const inflight = albumResponseInflight.get(cacheKey);
         if (inflight)
-            return inflight;
+            return (await inflight) ?? reply.code(404).send({ message: 'Album not found' });
         const job = resolveAlbumById(req, reply, decodedId).then((res) => {
             if (res && typeof res === 'object' && !('statusCode' in res && res.statusCode >= 400)) {
                 albumResponseCache.set(cacheKey, { data: res, expires: Date.now() + 5 * 60 * 1000 });
@@ -315,7 +317,7 @@ async function albumRoutes(server) {
         });
         albumResponseInflight.set(cacheKey, job);
         try {
-            return await job;
+            return (await job) ?? reply.code(404).send({ message: 'Album not found' });
         }
         finally {
             albumResponseInflight.delete(cacheKey);
@@ -330,7 +332,7 @@ async function albumRoutes(server) {
                 const { jiosaavnCatalog } = await Promise.resolve().then(() => __importStar(require('../services/jiosaavn-catalog.service.js')));
                 const { DataIdentityService } = await Promise.resolve().then(() => __importStar(require('../services/data-identity.service.js')));
                 const album = await jiosaavnCatalog.getAlbum(providerAlbumId);
-                if (album && album.title && album.tracks.length > 0) {
+                if (album && album.id === providerAlbumId && album.title && album.tracks.length > 0) {
                     // Sync album & tracks in background so the album page renders immediately
                     void DataIdentityService.syncAlbum(album).catch(() => { });
                     const albRelDate = album.releaseDate || (album.year ? new Date(`${album.year}-01-01`) : null);
@@ -349,11 +351,19 @@ async function albumRoutes(server) {
                         genre: album.genre || 'Soundtrack',
                         description: album.description || album.subtitle,
                         artist: {
-                            id: album.primaryArtist.id,
+                            id: 'saavn-artist-' + album.primaryArtist.id,
                             name: album.primaryArtist.name,
                             imageUrl: album.primaryArtist.imageUrl || album.coverUrl
                         },
-                        tracks: album.tracks,
+                        artists: album.artists.filter(a => a.role === 'primary').map(a => ({ ...a, id: 'saavn-artist-' + a.id })),
+                        tracks: album.tracks.map(t => ({
+                            ...t, id: 'saavn-' + t.id, providerId: t.id,
+                            artists: t.artists.map(a => ({ ...a, id: 'saavn-artist-' + a.id, isMain: a.role === 'primary' })),
+                            artist: { ...t.primaryArtist, id: 'saavn-artist-' + t.primaryArtist.id },
+                            artistId: 'saavn-artist-' + t.primaryArtist.id,
+                            albumId: decodedId,
+                            album: { id: decodedId, title: album.title, coverUrl: album.coverUrl },
+                        })),
                         moreAlbumsByArtist: []
                     };
                 }
@@ -365,10 +375,9 @@ async function albumRoutes(server) {
         // 0.1 Check DB for album with providerId or UUID
         const existingDbAlbum = await prisma_1.prisma.album.findFirst({
             where: {
-                OR: [
-                    { id: decodedId },
-                    { providerId: decodedId }
-                ]
+                ...(rawAlbumNumMatch
+                    ? { provider: 'jiosaavn', providerId: rawAlbumNumMatch[1] }
+                    : { id: decodedId })
             },
             include: {
                 artist: true,
@@ -425,7 +434,7 @@ async function albumRoutes(server) {
                     headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
                     timeout: 4500
                 }).catch(() => null);
-                if (res?.data && (res.data.title || res.data.name)) {
+                if (res?.data && String(res.data.id || res.data.albumid) === saavnAlbumId && (res.data.title || res.data.name)) {
                     const albData = res.data;
                     const albTitle = albData.title || albData.name;
                     let artwork = albData.image || '';
@@ -505,80 +514,13 @@ async function albumRoutes(server) {
                         tracks
                     };
                 }
-                // Fallback: If content.getAlbumDetails did not match, check song.getDetails (single track album)
-                const songRes = await axios.get('https://www.jiosaavn.com/api.php', {
-                    params: {
-                        __call: 'song.getDetails',
-                        _format: 'json',
-                        pids: saavnAlbumId
-                    },
-                    headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
-                    timeout: 4500
-                }).catch(() => null);
-                const songObj = songRes?.data?.[saavnAlbumId] || (songRes?.data && typeof songRes.data === 'object' && Object.values(songRes.data)[0]);
-                if (songObj && (songObj.song || songObj.title)) {
-                    const songTitle = (songObj.song || songObj.title).trim();
-                    const albTitle = (songObj.album && songObj.album !== 'undefined' ? songObj.album : songTitle).trim();
-                    let artwork = songObj.image || '';
-                    artwork = artwork.replace('150x150', '500x500').replace('50x50', '500x500');
-                    const rawSingers = songObj.singers || songObj.primary_artists || songObj.more_info?.singers;
-                    const rawMusic = songObj.music || songObj.more_info?.music;
-                    const trackArtist = (0, artist_js_1.cleanArtistNames)(rawSingers, rawMusic || 'Various Artists');
-                    const dur = parseInt(songObj.duration || songObj.more_info?.duration, 10) || 180;
-                    const encMediaUrl = songObj.encrypted_media_url || songObj.more_info?.encrypted_media_url;
-                    let directAudioUrl = '';
-                    if (encMediaUrl) {
-                        directAudioUrl = clean_cdn_audio_service_js_1.CleanCdnAudioService.decryptSaavnMediaUrl(encMediaUrl, '320') || clean_cdn_audio_service_js_1.CleanCdnAudioService.decryptSaavnMediaUrl(encMediaUrl, '160') || '';
-                    }
-                    const finalAudioUrl = directAudioUrl || `/api/utils/stream-youtube?url=${encodeURIComponent(`${trackArtist} - ${songTitle}`)}&title=${encodeURIComponent(songTitle)}&artist=${encodeURIComponent(trackArtist)}&album=${encodeURIComponent(albTitle)}`;
-                    const rawSongRelDate = songObj.more_info?.release_date || songObj.release_date;
-                    const relDate = rawSongRelDate && !isNaN(new Date(rawSongRelDate).getTime())
-                        ? new Date(rawSongRelDate)
-                        : (songObj.year ? new Date(`${songObj.year}-01-01`) : null);
-                    return {
-                        id: decodedId,
-                        title: albTitle,
-                        coverUrl: artwork,
-                        releaseDate: relDate,
-                        createdAt: relDate,
-                        genre: songObj.language ? `${songObj.language.charAt(0).toUpperCase() + songObj.language.slice(1)} Single` : 'Single',
-                        artist: {
-                            id: `artist-${encodeURIComponent(trackArtist.toLowerCase().replace(/[^a-z0-9]/g, '-'))}`,
-                            name: trackArtist,
-                            imageUrl: artwork
-                        },
-                        tracks: [{
-                                id: `saavn-${songObj.id || saavnAlbumId}`,
-                                title: songTitle,
-                                duration: dur,
-                                trackNumber: 1,
-                                coverUrl: artwork,
-                                audioUrl: finalAudioUrl,
-                                artistId: `artist-${encodeURIComponent(trackArtist.toLowerCase().replace(/[^a-z0-9]/g, '-'))}`,
-                                artist: {
-                                    id: `artist-${encodeURIComponent(trackArtist.toLowerCase().replace(/[^a-z0-9]/g, '-'))}`,
-                                    name: trackArtist,
-                                    imageUrl: artwork
-                                },
-                                album: {
-                                    id: decodedId,
-                                    title: albTitle,
-                                    coverUrl: artwork
-                                },
-                                genre: songObj.language ? `${songObj.language.charAt(0).toUpperCase() + songObj.language.slice(1)} Single` : 'Single',
-                                isVirtual: true,
-                                streams: 0,
-                                like_count: 0
-                            }]
-                    };
-                }
             }
             catch (err) {
                 console.warn(`[AlbumRoute] Failed to resolve JioSaavn album ${saavnAlbumId}:`, err.message);
             }
         }
         // 1. Virtual Album Resolution (iTunes/Apple Music collection)
-        if (/^\d+$/.test(decodedId) || decodedId.startsWith('itunes-album-') || decodedId.startsWith('itunes-') || decodedId.startsWith('sp-album-')) {
+        if (/^itunes-(?:album-)?\d+$/.test(decodedId)) {
             const collectionId = decodedId.replace(/^itunes-album-/, '').replace(/^itunes-/, '').replace(/^sp-album-/, '');
             try {
                 const { default: axios } = await Promise.resolve().then(() => __importStar(require('axios')));
@@ -594,9 +536,9 @@ async function albumRoutes(server) {
                     }).catch(() => null);
                     results = itunesUs?.data?.results;
                 }
-                if (results && results.length > 0) {
-                    const collection = results[0];
-                    const songs = results.slice(1);
+                const collection = results?.find((r) => r.wrapperType === 'collection' && String(r.collectionId) === collectionId);
+                if (collection) {
+                    const songs = results.filter((r) => r.kind === 'song' && String(r.collectionId) === collectionId);
                     const artwork = collection.artworkUrl100 ? collection.artworkUrl100.replace('100x100bb', '1000x1000bb') : '';
                     const artistName = collection.artistName || 'Unknown Artist';
                     const cleanMainArtist = (0, artist_js_1.cleanArtistNames)(artistName);
@@ -681,208 +623,8 @@ async function albumRoutes(server) {
                 console.warn(`[AlbumRoute] Failed to resolve virtual iTunes album ${collectionId}:`, err.message);
             }
         }
-        // 2. Find the target album in local database
-        let album = await prisma_1.prisma.album.findUnique({
-            where: { id: decodedId },
-            include: { artist: true }
-        }).catch(() => null);
-        // Fallback: If not found by ID, search by title with JioSaavn as primary
-        if (!album) {
-            try {
-                const { default: axios } = await Promise.resolve().then(() => __importStar(require('axios')));
-                const movieMatch = decodedId.match(/[\(\[]\s*From\s+["'“]?([^"'”\)\]]+)["'”]?\s*[\)\]]/i);
-                const cleanQuery = movieMatch ? movieMatch[1].trim() : (decodedId.replace(/[\(\[].*?[\)\]]/g, '').trim() || decodedId);
-                const artistParam = req.query?.artist ? decodeURIComponent(req.query.artist).trim() : '';
-                const saavnQuery = artistParam ? `${cleanQuery} ${artistParam}` : cleanQuery;
-                // 1. Primary: JioSaavn Album Search
-                const saavnSearch = await axios.get('https://www.jiosaavn.com/api.php', {
-                    params: {
-                        __call: 'search.getAlbumResults',
-                        q: saavnQuery,
-                        _format: 'json',
-                        _marker: '0',
-                        api_version: '4',
-                        ctx: 'web6dot0',
-                        p: 1,
-                        n: 12
-                    },
-                    headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
-                    timeout: 4500
-                }).catch(() => null);
-                let saavnCandidates = saavnSearch?.data?.results || [];
-                if (saavnCandidates.length === 0 && artistParam) {
-                    // Try without artist
-                    const fallbackSearch = await axios.get('https://www.jiosaavn.com/api.php', {
-                        params: {
-                            __call: 'search.getAlbumResults',
-                            q: cleanQuery,
-                            _format: 'json',
-                            _marker: '0',
-                            api_version: '4',
-                            ctx: 'web6dot0',
-                            p: 1,
-                            n: 8
-                        },
-                        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
-                        timeout: 3500
-                    }).catch(() => null);
-                    saavnCandidates = fallbackSearch?.data?.results || [];
-                }
-                // Sort candidates: prefer albums with more songs, artist match, and title similarity
-                const normArtist = artistParam.toLowerCase().replace(/[^a-z0-9]/g, '');
-                const sortedSaavn = [...saavnCandidates].sort((a, b) => {
-                    const countA = parseInt(a.more_info?.song_count || a.song_count || '1', 10);
-                    const countB = parseInt(b.more_info?.song_count || b.song_count || '1', 10);
-                    const titleA = (a.title || a.name || '').toLowerCase();
-                    const titleB = (b.title || b.name || '').toLowerCase();
-                    const artA = (a.primary_artists || a.more_info?.primary_artists || a.subtitle || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-                    const artB = (b.primary_artists || b.more_info?.primary_artists || b.subtitle || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-                    const target = cleanQuery.toLowerCase();
-                    const exactA = titleA === target || titleA.startsWith(target) ? 100 : 0;
-                    const exactB = titleB === target || titleB.startsWith(target) ? 100 : 0;
-                    const matchArtA = normArtist && artA.includes(normArtist) ? 150 : 0;
-                    const matchArtB = normArtist && artB.includes(normArtist) ? 150 : 0;
-                    return (countB + exactB + matchArtB) - (countA + exactA + matchArtA);
-                });
-                const bestSaavnAlbum = sortedSaavn[0];
-                const bestSaavnAlbumId = bestSaavnAlbum?.albumid || bestSaavnAlbum?.id;
-                if (bestSaavnAlbumId) {
-                    return server.inject({
-                        method: 'GET',
-                        url: `/api/albums/saavn-album-${bestSaavnAlbumId}`,
-                        headers: req.headers
-                    }).then((r) => JSON.parse(r.body));
-                }
-                // 2. Secondary fallback: iTunes
-                const searchRes = await axios.get(`https://itunes.apple.com/search`, {
-                    params: { term: cleanQuery, media: 'music', entity: 'album', country: 'IN', limit: 10 },
-                    timeout: 4500
-                }).catch(() => null);
-                if (searchRes?.data?.results?.length > 0) {
-                    const results = searchRes.data.results;
-                    const lowerQuery = cleanQuery.toLowerCase();
-                    const wantsTelugu = lowerQuery.includes('telugu');
-                    const wantsHindi = lowerQuery.includes('hindi');
-                    const wantsTamil = lowerQuery.includes('tamil');
-                    // Filter candidate avoiding wrong-language posters (e.g. Telugu on Tamil album)
-                    let matchedCol = results[0];
-                    for (const r of results) {
-                        const rName = (r.collectionName || '').toLowerCase();
-                        const isTelugu = rName.includes('telugu');
-                        const isHindi = rName.includes('hindi');
-                        const isTamil = rName.includes('tamil');
-                        if (wantsTamil && isTelugu)
-                            continue;
-                        if (wantsTamil && isHindi)
-                            continue;
-                        if (wantsTelugu && isTamil)
-                            continue;
-                        if (wantsTelugu && isHindi)
-                            continue;
-                        if (!wantsTelugu && !wantsHindi && isTelugu)
-                            continue; // Default to original when not asking for dub
-                        matchedCol = r;
-                        break;
-                    }
-                    return server.inject({
-                        method: 'GET',
-                        url: `/api/albums/itunes-album-${matchedCol.collectionId}`,
-                        headers: req.headers
-                    }).then((r) => JSON.parse(r.body));
-                }
-            }
-            catch { }
-            return reply.status(404).send({ message: 'Album not found' });
-        }
-        // Fetch tracks strictly for this specific album release ID
-        const allTracks = await prisma_1.prisma.track.findMany({
-            where: {
-                albumId: album.id,
-                deletedAt: null,
-                audioUrl: { not: '' },
-                OR: [
-                    { releaseStatus: 'PUBLISHED' },
-                    { releaseStatus: 'SCHEDULED', scheduledAt: { lte: new Date() } }
-                ]
-            },
-            select: {
-                id: true,
-                title: true,
-                coverUrl: true,
-                audioUrl: true,
-                duration: true,
-                genre: true,
-                streams: true,
-                releaseStatus: true,
-                createdAt: true,
-                engagement_score: true,
-                bpm: true,
-                language: true,
-                like_count: true,
-                aura_color: true,
-                aura_vibe: true,
-                palette: true,
-                artistId: true,
-                albumId: true,
-                trackNumber: true,
-                featuredArtists: true,
-                artist: { select: { id: true, name: true, imageUrl: true } },
-                album: { select: { id: true, title: true, coverUrl: true, palette: true } }
-            },
-            orderBy: [
-                { trackNumber: 'asc' },
-                { createdAt: 'asc' }
-            ]
-        });
-        // Background auto-enrichment: If the local album has 4 or fewer tracks and belongs to a movie/soundtrack,
-        // seamlessly check JioSaavn to see if the full OST album has more songs available.
-        if (allTracks.length <= 4 && album.title) {
-            try {
-                const { default: axios } = await Promise.resolve().then(() => __importStar(require('axios')));
-                const movieMatch = album.title.match(/[\(\[]\s*From\s+["'“]?([^"'”\)\]]+)["'”]?\s*[\)\]]/i);
-                const queryTitle = movieMatch ? movieMatch[1].trim() : album.title.replace(/[\(\[].*?[\)\]]/g, '').trim();
-                const saavnSearch = await axios.get('https://www.jiosaavn.com/api.php', {
-                    params: {
-                        __call: 'search.getAlbumResults',
-                        q: `${queryTitle} ${album.artist?.name || ''}`.trim(),
-                        _format: 'json',
-                        _marker: '0',
-                        api_version: '4',
-                        ctx: 'web6dot0',
-                        p: 1,
-                        n: 6
-                    },
-                    headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
-                    timeout: 3500
-                }).catch(() => null);
-                const candidates = saavnSearch?.data?.results || [];
-                const fullAlbumCandidate = candidates.find((c) => {
-                    const songCount = parseInt(c.more_info?.song_count || c.song_count || '0', 10);
-                    return songCount > allTracks.length;
-                });
-                const fullAlbumCandidateId = fullAlbumCandidate?.albumid || fullAlbumCandidate?.id;
-                if (fullAlbumCandidateId) {
-                    const fullAlbum = await server.inject({
-                        method: 'GET',
-                        url: `/api/albums/saavn-album-${fullAlbumCandidateId}`,
-                        headers: req.headers
-                    }).then((r) => JSON.parse(r.body)).catch(() => null);
-                    if (fullAlbum && fullAlbum.tracks && fullAlbum.tracks.length > allTracks.length) {
-                        return {
-                            ...fullAlbum,
-                            id: album.id, // preserve requested album id for frontend route consistency
-                        };
-                    }
-                }
-            }
-            catch (enrichErr) {
-                console.warn('[AlbumRoute] Background JioSaavn full-album check error:', enrichErr.message);
-            }
-        }
-        return {
-            ...album,
-            tracks: allTracks
-        };
+        // Never replace a missing release with a title search or a longer soundtrack.
+        return null;
     }
     // List all albums (for library/browse pages) - each release is an independent entity
     server.get('/', async (req, reply) => {

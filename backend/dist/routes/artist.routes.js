@@ -1501,7 +1501,7 @@ async function artistRoutes(server) {
         const latestReleases = (saavnArtistData?.latest_release || []).map((lr, rIdx) => {
             const title = (lr.title || lr.name || '').replace(/&quot;/g, '"').replace(/&#039;/g, "'").replace(/&amp;/g, '&');
             const image = (lr.image || '').replace('150x150', '500x500').replace('50x50', '500x500');
-            const targetId = `saavn-album-${lr.albumid || lr.id || rIdx}`;
+            const targetId = `saavn-album-${lr.more_info?.album_id || lr.albumid || lr.album_id || lr.id}`;
             return {
                 id: targetId,
                 title,
@@ -1513,12 +1513,12 @@ async function artistRoutes(server) {
                 type: 'album',
                 isVirtual: true
             };
-        }).filter((lr) => lr.title && lr.coverUrl);
+        }).filter((lr) => lr.title && lr.coverUrl && /^saavn-album-\d+$/.test(lr.id));
         // 4. "Singles"
         const saavnSingles = (saavnArtistData?.singles || []).map((sg, sIdx) => {
             const title = (sg.title || sg.name || '').replace(/&quot;/g, '"').replace(/&#039;/g, "'").replace(/&amp;/g, '&');
             const image = (sg.image || '').replace('150x150', '500x500').replace('50x50', '500x500');
-            const targetId = `saavn-album-${sg.albumid || sg.id || sIdx}`;
+            const targetId = `saavn-album-${sg.more_info?.album_id || sg.albumid || sg.album_id || sg.id}`;
             return {
                 id: targetId,
                 title,
@@ -1530,7 +1530,7 @@ async function artistRoutes(server) {
                 type: 'album',
                 isVirtual: true
             };
-        }).filter((sg) => sg.title && sg.coverUrl);
+        }).filter((sg) => sg.title && sg.coverUrl && /^saavn-album-\d+$/.test(sg.id));
         const candidateBanner = appleProfile?.bannerUrl
             || (!isCircular(widescreenBanner) ? widescreenBanner : null)
             || (!isCircular(canon?.coverUrl) ? canon?.coverUrl : null)

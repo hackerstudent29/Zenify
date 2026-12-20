@@ -356,7 +356,7 @@ class ITunesCatalogProvider {
                             }
                         }
                     }
-                    const releaseId = String(r.collectionId || r.trackId);
+                    const releaseId = String(r.collectionId || "");
                     if (r.collectionName && releaseId && !albumsMap.has(releaseId)) {
                         albumsMap.set(releaseId, {
                             id: `itunes-album-${releaseId}`,
@@ -537,8 +537,8 @@ class ITunesCatalogProvider {
             title: r.trackName,
             artists,
             artist: artistObj,
-            album: r.collectionName ? {
-                id: `itunes-album-${r.collectionId || r.trackId}`,
+            album: r.collectionName && r.collectionId ? {
+                id: `itunes-album-${r.collectionId}`,
                 title: r.collectionName,
                 coverUrl
             } : undefined,

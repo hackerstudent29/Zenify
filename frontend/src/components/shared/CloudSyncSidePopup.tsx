@@ -23,12 +23,27 @@ export function CloudSyncSidePopup() {
     checkAndUpdateSyncProgress
   } = useCloudSyncStore();
 
-  // On component mount or tab focus, verify latest sync state
+  // On mount, tab focus, or active sync, verify latest sync state.
+  // Zero background polling when idle or when the tab is hidden.
   useEffect(() => {
-    checkAndUpdateSyncProgress();
-    const interval = setInterval(checkAndUpdateSyncProgress, 5000);
-    return () => clearInterval(interval);
-  }, [checkAndUpdateSyncProgress]);
+    const onVisible = () => {
+      if (!document.hidden) checkAndUpdateSyncProgress();
+    };
+    onVisible();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    let interval: ReturnType<typeof setInterval> | undefined;
+    if (isSyncing) {
+      interval = setInterval(() => {
+        if (!document.hidden) checkAndUpdateSyncProgress();
+      }, 5000);
+    }
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+      if (interval) clearInterval(interval);
+    };
+  }, [checkAndUpdateSyncProgress, isSyncing]);
 
   if (totalCount === 0) return null;
 

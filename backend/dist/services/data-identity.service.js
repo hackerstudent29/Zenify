@@ -18,7 +18,7 @@ class DataIdentityService {
                 return prisma_js_1.prisma.artist.update({
                     where: { id: existingByProvider.id },
                     data: {
-                        name: existingByProvider.name || name,
+                        name: /^unknown( artist)?$/i.test(existingByProvider.name) ? name : existingByProvider.name || name,
                         imageUrl: artistRef.imageUrl || existingByProvider.imageUrl,
                         bio: bio || existingByProvider.bio
                     }
@@ -66,6 +66,9 @@ class DataIdentityService {
         if (!dbAlbum) {
             dbAlbum = await prisma_js_1.prisma.album.findFirst({
                 where: {
+                    // Different releases can share both title and artist. Never reassign a known catalog ID.
+                    provider: 'jiosaavn',
+                    providerId: null,
                     title: { equals: album.title, mode: 'insensitive' },
                     artistId: dbPrimaryArtist.id
                 }
@@ -131,7 +134,11 @@ class DataIdentityService {
         if (!dbTrack) {
             dbTrack = await prisma_js_1.prisma.track.findFirst({
                 where: {
+                    // Different releases can share both title and artist. Never reassign a known catalog ID.
+                    provider: 'jiosaavn',
+                    providerId: null,
                     title: { equals: track.title, mode: 'insensitive' },
+                    albumId: albumDbId || null,
                     artistId: dbPrimaryArtist.id
                 }
             });
@@ -142,6 +149,7 @@ class DataIdentityService {
                 data: {
                     providerId: providerId && !providerId.startsWith('unknown') ? providerId : dbTrack.providerId,
                     albumId: albumDbId || dbTrack.albumId,
+                    ...(!/^unknown( artist)?$/i.test(dbPrimaryArtist.name) ? { artistId: dbPrimaryArtist.id } : {}),
                     coverUrl: track.coverUrl || dbTrack.coverUrl,
                     audioUrl: track.audioUrl || dbTrack.audioUrl,
                     duration: track.duration || dbTrack.duration,

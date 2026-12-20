@@ -38,8 +38,10 @@ class ListenTrackerService {
 
   constructor() {
     if (typeof window !== "undefined") {
-      // Periodic background batch flusher
-      this.flushTimer = setInterval(() => this.flushQueue(), BATCH_FLUSH_INTERVAL);
+      // Periodic background batch flusher (pauses automatically when tab is hidden)
+      this.flushTimer = setInterval(() => {
+        if (document.visibilityState === "visible") this.flushQueue();
+      }, BATCH_FLUSH_INTERVAL);
 
       // Online event listener to immediately retry offline events
       window.addEventListener("online", () => this.flushQueue());

@@ -97,8 +97,7 @@ function isOriginAllowed(origin: string | undefined): boolean {
     const isVercel = (
         origin === 'https://listenzenify.vercel.app' ||
         origin === 'https://listenzenify.com' ||
-        /^https:\/\/listenzenify[a-z0-9-]*\.vercel\.app$/.test(origin) ||
-        /^https:\/\/zenify[a-z0-9-]*\.vercel\.app$/.test(origin)
+        origin === 'https://www.listenzenify.com'
     );
 
     return allowedOrigins.includes(origin) || isVercel;

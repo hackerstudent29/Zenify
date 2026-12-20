@@ -357,41 +357,23 @@ class RecommendationsService {
                         timeout: 5000
                     }).catch(() => null);
                     const results = saavnRes?.data?.results || [];
-                    const { CleanCdnAudioService } = await Promise.resolve().then(() => __importStar(require('./clean-cdn-audio.service.js')));
+                    const { jiosaavnCatalog } = await Promise.resolve().then(() => __importStar(require('./jiosaavn-catalog.service.js')));
                     for (const s of results) {
                         if (similar.length >= limit)
                             break;
                         const sLang = (s.language || '').toLowerCase().trim();
                         if (lang && sLang && sLang !== lang.toLowerCase() && !sLang.includes(lang.toLowerCase()))
                             continue;
-                        const cover = s.image ? s.image.replace('150x150', '500x500') : null;
-                        const encUrl = s.encrypted_media_url || s.more_info?.encrypted_media_url;
-                        let audioUrl = '';
-                        if (encUrl) {
-                            audioUrl = CleanCdnAudioService.decryptSaavnMediaUrl(encUrl) || '';
-                        }
-                        if (!audioUrl && s.media_preview_url) {
-                            audioUrl = s.media_preview_url;
-                        }
+                        const song = jiosaavnCatalog.normalizeTrack(s);
+                        if (!song)
+                            continue;
+                        const artist = song.primaryArtist;
+                        const artistId = artist.id.startsWith('unknown') ? undefined : 'saavn-artist-' + artist.id;
+                        const albumId = song.albumId ? 'saavn-album-' + song.albumId : undefined;
                         const parsed = {
-                            id: `saavn-${s.id}`,
-                            title: s.song || s.title,
-                            artist: {
-                                id: `saavn-artist-${s.primary_artists_id || s.id}`,
-                                name: s.primary_artists || s.singers || 'Various Artists',
-                                imageUrl: null
-                            },
-                            artistName: s.primary_artists || s.singers || 'Various Artists',
-                            album: {
-                                id: `saavn-album-${s.albumid || s.id}`,
-                                title: s.album || 'Single',
-                                coverUrl: cover
-                            },
-                            coverUrl: cover,
-                            duration: Number(s.duration) || 180,
-                            audioUrl: audioUrl,
-                            language: s.language || lang,
-                            type: 'track'
+                            ...song, id: 'saavn-' + song.id, providerId: song.id, type: 'track',
+                            artistId, artistName: artist.name, artist: { ...artist, id: artistId },
+                            albumId, album: albumId ? { id: albumId, title: song.albumTitle, coverUrl: song.coverUrl } : undefined,
                         };
                         addCandidate(parsed);
                     }
@@ -449,6 +431,8 @@ class RecommendationsService {
                     for (const item of itunesItems) {
                         if (similar.length >= limit)
                             break;
+                        if (!item.artistName || /^unknown( artist)?$/i.test(item.artistName.trim()))
+                            continue;
                         const cover = item.artworkUrl100 ? item.artworkUrl100.replace('100x100bb', '600x600bb') : null;
                         const parsed = {
                             id: `itunes-${item.trackId}`,
@@ -459,11 +443,11 @@ class RecommendationsService {
                                 imageUrl: null
                             },
                             artistName: item.artistName || 'Various Artists',
-                            album: {
-                                id: `itunes-album-${item.collectionId || item.trackId}`,
+                            album: item.collectionId ? {
+                                id: `itunes-album-${item.collectionId}`,
                                 title: item.collectionName || 'Single',
                                 coverUrl: cover
-                            },
+                            } : undefined,
                             coverUrl: cover,
                             duration: item.trackTimeMillis ? Math.round(item.trackTimeMillis / 1000) : 180,
                             audioUrl: `/api/utils/stream-youtube?url=${encodeURIComponent(`${item.artistName || ''} - ${item.trackName || ''}`)}&title=${encodeURIComponent(item.trackName || '')}&artist=${encodeURIComponent(item.artistName || '')}&trackId=itunes-${item.trackId}`,

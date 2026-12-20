@@ -4,6 +4,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 const fastify_1 = __importDefault(require("fastify"));
+const web_credits_js_1 = require("./services/web-credits.js");
 const cors_1 = __importDefault(require("@fastify/cors"));
 const helmet_1 = __importDefault(require("@fastify/helmet"));
 const sensible_1 = __importDefault(require("@fastify/sensible"));
@@ -107,7 +108,7 @@ server.register(cors_1.default, {
     allowedHeaders: [
         'Origin', 'X-Requested-With', 'Content-Type', 'Accept', 'Authorization',
         'Range', 'baggage', 'sentry-trace', 'x-user-language', 'x-user-languages', 'x-user-country', 'x-user-recent-artists', 'x-admin-key',
-        'Idempotency-Key', 'X-Timezone', 'X-Together-Ticket', 'X-Guest-Id', 'X-Guest-Name', 'X-Device-Key'
+        'Idempotency-Key', 'X-Timezone', 'X-Together-Ticket', 'X-Guest-Id', 'X-Guest-Name', 'X-Device-Key', 'x-zenify-platform'
     ],
     exposedHeaders: ['Content-Range', 'Accept-Ranges', 'Content-Length', 'Content-Type'],
 });
@@ -249,6 +250,12 @@ const lyrics_pipeline_routes_1 = require("./routes/lyrics-pipeline.routes");
 const tidal_routes_1 = require("./routes/tidal.routes");
 const feedback_routes_1 = require("./routes/feedback.routes");
 server.register(auth_1.authMiddleware);
+server.addHook("preSerialization", async (req, reply, payload) => {
+    if (req.method !== "GET" || reply.statusCode !== 200 || req.headers["x-zenify-platform"] !== "web" ||
+        !/^\/api\/(?:homepage|search|queue|playlists|tracks|albums|artists)\//.test(req.url))
+        return payload;
+    return (0, web_credits_js_1.repairWebCredits)(payload);
+});
 server.register(auth_routes_1.authRoutes, { prefix: '/api/auth' });
 server.register(track_routes_1.trackRoutes, { prefix: '/api/tracks' });
 server.register(search_routes_1.searchRoutes, { prefix: '/api/search' });

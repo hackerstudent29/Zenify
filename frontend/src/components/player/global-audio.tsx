@@ -960,22 +960,22 @@ export function GlobalAudio() {
       return;
     }
 
-    const localTick = setInterval(() => {
-      accumulatedSecondsRef.current += 1;
-      if (accumulatedSecondsRef.current >= 30) {
-        const toSend = accumulatedSecondsRef.current;
-        accumulatedSecondsRef.current = 0;
-        flushHeartbeat(trackId, toSend);
+    const startedAt = Date.now();
+    const flushElapsed = () => {
+      const elapsedSec = Math.floor((Date.now() - startedAt) / 1000);
+      const delta = elapsedSec - accumulatedSecondsRef.current;
+      if (delta > 0) {
+        accumulatedSecondsRef.current = elapsedSec;
+        flushHeartbeat(trackId, delta);
       }
-    }, 1000);
+    };
+
+    const flushTick = setInterval(flushElapsed, 30000);
 
     return () => {
-      clearInterval(localTick);
-      const leftOver = accumulatedSecondsRef.current;
-      if (leftOver > 0) {
-        flushHeartbeat(trackId, leftOver);
-        accumulatedSecondsRef.current = 0;
-      }
+      clearInterval(flushTick);
+      flushElapsed();
+      accumulatedSecondsRef.current = 0;
     };
   }, [currentTrack?.id, isPlaying]);
 

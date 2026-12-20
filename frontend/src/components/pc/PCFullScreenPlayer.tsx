@@ -49,6 +49,7 @@ export function PCFullScreenPlayer() {
     if (!track || (track as any).palette || track.audioUrl?.includes("saavncdn.com")) return;
     let alive = true, attempts = 0;
     const timer = setInterval(async () => {
+      if (document.hidden) return;
       if (++attempts >= 3) clearInterval(timer);
       try { const res = await api.get(`/tracks/${track.id}`); if (alive && res.data?.palette && usePlayerStore.getState().currentTrack?.id === track.id) { usePlayerStore.getState().updateCurrentTrackData?.(res.data); clearInterval(timer); } } catch { /* cover is still available */ }
     }, 2000);

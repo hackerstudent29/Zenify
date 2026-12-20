@@ -481,10 +481,7 @@ export default function SearchPage() {
     } catch {}
   };
 
-  useEffect(() => {
-    const interval = setInterval(() => setCursorBlink((b) => !b), 530);
-    return () => clearInterval(interval);
-  }, []);
+  // Blink cursor purely via CSS animation (zero 530ms React re-renders).
 
   useEffect(() => {
     const currentWord = placeholders[placeholderIndex];

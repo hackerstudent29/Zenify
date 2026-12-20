@@ -229,8 +229,12 @@ class AuthController {
         return reply.send(result);
     };
     requestOTP = async (req, reply) => {
+        const email = req.body?.email;
+        if (!email || typeof email !== 'string' || !email.trim().includes('@')) {
+            throw reply.server.httpErrors.badRequest('A valid email address is required');
+        }
         const clientIp = req.ip || req.headers['x-forwarded-for']?.toString();
-        const result = await this.authService.requestOTP(req.body.email, clientIp);
+        const result = await this.authService.requestOTP(email, clientIp);
         return reply.send(result);
     };
     verifyOTP = async (req, reply) => {
