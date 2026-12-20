@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "6828409237",
+      "title": "underrated?",
+      "subtitle": "Yashraj & Dropped Out",
+      "durationSeconds": 122,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/94/d6/ec/94d6ecd9-b761-cdc1-b020-8cebfe62a975/26UM1IM40581.rgb.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6836893609",
+      "title": "LAACHAARI",
+      "subtitle": "Janisht Joshi & Unkill ji",
+      "durationSeconds": 165,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/cf/26/cd/cf26cd73-f037-0a89-45b6-f64ef9d05a2a/26UM1IM49649.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6834405621",
+      "title": "HOOD TALK",
+      "subtitle": "YUNG DSA & Starboibeatz",
+      "durationSeconds": 185,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/57/e8/66/57e866bf-7a16-92ce-b1ca-2e21eb420703/cover.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6832975485",
+      "title": "Fillet Mignion",
+      "subtitle": "KR$NA, Seedhe Maut & Raftaar",
+      "durationSeconds": 296,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/26/7a/25/267a2572-0db1-bd70-e522-5a99eb937d6c/711641210054.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6838268962",
+      "title": "BBG",
+      "subtitle": "Kayan",
+      "durationSeconds": 145,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/e8/1f/9d/e81f9df0-438f-43b3-e508-15eccee432af/711641387992.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6831265742",
+      "title": "Darbadar",
+      "subtitle": "Moosa Saleem & Faheem Abdullah",
+      "durationSeconds": 148,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/bc/fb/1a/bcfb1a7b-ffe2-c769-20a5-f062145c4779/26UM1IM43940.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6840006536",
+      "title": "Just 4U",
+      "subtitle": "ULLOO",
+      "durationSeconds": 249,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/36/5b/53/365b53c5-ca44-dfbc-81af-529dd81d2575/499234.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6836893730",
+      "title": "JAISA GUNAAH, WAISI SAZA",
+      "subtitle": "Janisht Joshi & Unkill ji",
+      "durationSeconds": 158,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/cf/26/cd/cf26cd73-f037-0a89-45b6-f64ef9d05a2a/26UM1IM49649.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6833260820",
+      "title": "Something in the Water",
+      "subtitle": "GNDHI & Katya Krishnan",
+      "durationSeconds": 215,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/8e/98/34/8e9834a9-fb01-ad09-f969-9af667d56823/612891352931.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6828634653",
+      "title": "Me Trying",
+      "subtitle": "Easy Wanderlings",
+      "durationSeconds": 203,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/5c/7a/8c/5c7a8c4d-d0aa-c2d7-8199-1d3d31d5236c/5037300092959.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6822305546",
+      "title": "So Good",
+      "subtitle": "Mali",
+      "durationSeconds": 266,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/b2/9e/bd/b29ebd88-8513-8df3-b087-394dac219a18/485272.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6833428638",
+      "title": "Birsa",
+      "subtitle": "Indian Ocean",
+      "durationSeconds": 416,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/4b/1e/52/4b1e52e9-06e8-9322-4c53-25cdfac08b12/cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.a99a67d0283041cd9b09d14225a46083",
+      "kind": "playlist",
+      "title": "Indian Independent Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/indian-independent-hits/pl.a99a67d0283041cd9b09d14225a46083",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/6b/32/5c/6b325c78-ad3f-e7e9-3c36-a7f37f1e4779/U0MtTVMtV1ctSW5kaWFuX0luZGVwZW5kZW50X0hpdHMtQURBTV9JRD0xMDEwNTgzNDY2LnBuZw.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.5fcad2049fb34b7dab88f59efb7a2059",
+      "kind": "playlist",
+      "title": "Hindi Pop Hits: Best of 2026",
+      "appleUrl": "https://music.apple.com/in/playlist/hindi-pop-hits-best-of-2026/pl.5fcad2049fb34b7dab88f59efb7a2059",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/69/52/b8/6952b8a4-6545-aaf0-9feb-353884c784aa/a1964567-ae57-4806-ae8b-c8fe1a75bb7d.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.b14f6d747a4e49b293eef8ea4bd57218",
+      "kind": "playlist",
+      "title": "The New India",
+      "appleUrl": "https://music.apple.com/in/playlist/the-new-india/pl.b14f6d747a4e49b293eef8ea4bd57218",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features126/v4/93/36/ea/9336ea86-c018-e292-a9c4-1b20c1a775cb/19843b69-c21a-4c1a-8049-5a9be17d2372.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.3b4865744580422b82280969f120d3fe",
+      "kind": "playlist",
+      "title": "Indian Hip-Hop Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/indian-hip-hop-hits/pl.3b4865744580422b82280969f120d3fe",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features116/v4/cd/0e/f8/cd0ef8a8-acf6-04d5-6dec-f54ebeec9f42/27ec63ce-2afb-4895-b46c-2d1021403851.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.9c791c6b46834a8a80401aca7b276881",
+      "kind": "playlist",
+      "title": "Indian Electronic Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/indian-electronic-hits/pl.9c791c6b46834a8a80401aca7b276881",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features116/v4/9b/8e/e9/9b8ee952-0036-4435-5c21-8dc60de16c6d/55da42d1-435f-4952-baf3-70764ed32d2c.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.ae22c5161d914a819a27d4de421a8bca",
+      "kind": "playlist",
+      "title": "Indian Dance Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/indian-dance-hits/pl.ae22c5161d914a819a27d4de421a8bca",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features126/v4/4a/45/a0/4a45a044-1d94-bdfa-875b-b3aaa19717f9/5ecb62a4-1281-4a1a-b82a-75a2776707a5.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

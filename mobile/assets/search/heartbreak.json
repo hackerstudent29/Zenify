@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "6843162028",
+      "title": "Turning",
+      "subtitle": "Sinéad Harnett",
+      "durationSeconds": 191,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/2c/66/48/2c664855-d353-36f0-1fea-fe193bbba4e1/075679542212.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6842448201",
+      "title": "On Me",
+      "subtitle": "USHER",
+      "durationSeconds": 237,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/1a/1e/60/1a1e6036-4bf0-d7ff-3055-34c47c253021/712132315142_cover.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6842692069",
+      "title": "Fly Away Pt. 2",
+      "subtitle": "Wale & Summer Walker",
+      "durationSeconds": 224,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/e3/3e/61/e33e6179-4837-3ded-e18a-b28c7578f009/26UM1IM55245.rgb.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6842595967",
+      "title": "FALLIN",
+      "subtitle": "Tone Stith",
+      "durationSeconds": 145,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/af/cb/a2/afcba2e1-135d-f58c-7a23-0a62906ad474/34931.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6842477894",
+      "title": "One Life",
+      "subtitle": "SWEATA & Mac Ayres",
+      "durationSeconds": 246,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/f2/64/e2/f264e2b1-2a3c-b602-6d64-f442ae3fdb46/712132314978_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6842208119",
+      "title": "This Christmas",
+      "subtitle": "Storm Ford",
+      "durationSeconds": 131,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/cc/99/93/cc9993bc-6c10-26e8-e2f6-3451463b7017/711641479437.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6842233728",
+      "title": "Fumble (Remix)",
+      "subtitle": "Eli Derby & Raheem DeVaughn",
+      "durationSeconds": 179,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/19/21/c6/1921c6ea-5e0c-2580-a752-8d26f05e66fe/054391204776.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6843096753",
+      "title": "Spin",
+      "subtitle": "Jawan",
+      "durationSeconds": 186,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/e7/b7/28/e7b728d1-6316-d243-1344-480b62a70d9d/196875015406.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6838503262",
+      "title": "SPLIT personality",
+      "subtitle": "Ant Clemons",
+      "durationSeconds": 189,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/d7/d9/6a/d7d96a69-9ec8-8aa3-2d4e-3d39d6098010/4882953.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6831676585",
+      "title": "atlanta",
+      "subtitle": "Jastin Martin",
+      "durationSeconds": 113,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/69/34/bf/6934bf04-8151-7602-46b2-c3de80470074/708208564156_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6835598169",
+      "title": "Superstar",
+      "subtitle": "Maeta",
+      "durationSeconds": 176,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/11/f2/7f/11f27fc2-550d-ae27-d925-cbd22cedc0c6/711641272892.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6845538479",
+      "title": "The Feeling",
+      "subtitle": "Cody Fayne",
+      "durationSeconds": 341,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/0e/6c/a2/0e6ca228-8b57-ac14-0c7b-06190d7d7497/5064195161286_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.eee5aa464ad440c0a6b355222d736207",
+      "kind": "playlist",
+      "title": "Tearjerkers",
+      "appleUrl": "https://music.apple.com/in/playlist/tearjerkers/pl.eee5aa464ad440c0a6b355222d736207",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/63/4e/f5/634ef5b0-f72b-386a-4c44-e6aa622eff2f/U0MtTVMtV1ctVGVhcmplcmtlcnMtQURBTV9JRD05NzY0NDczNjYucG5n.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.0f458c8569ef4a39a95f6ad4d6c54ba0",
+      "kind": "playlist",
+      "title": "Feeling Blue",
+      "appleUrl": "https://music.apple.com/in/playlist/feeling-blue/pl.0f458c8569ef4a39a95f6ad4d6c54ba0",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/8d/53/60/8d5360a9-247b-206d-f68e-dfedf1b3b183/50826ad3-e60f-405c-993e-40d9ed0536a3.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.d51a27d67d0b4bf484eff4f43b99a1f1",
+      "kind": "playlist",
+      "title": "Better Off",
+      "appleUrl": "https://music.apple.com/in/playlist/better-off/pl.d51a27d67d0b4bf484eff4f43b99a1f1",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/59/c1/db/59c1db1f-0fd2-c3c4-ae81-82092f33ab50/U0MtTVMtV1ctQmV0dGVyX09mZi1BREFNX0lEPTE0MjYwNzUxNjAucG5n.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.23f5ed00750c4712bbc40611a115cc91",
+      "kind": "playlist",
+      "title": "Sad Bangers",
+      "appleUrl": "https://music.apple.com/in/playlist/sad-bangers/pl.23f5ed00750c4712bbc40611a115cc91",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/53/62/54/53625456-c175-183d-3c35-cb4f53b32387/262c58ef-2447-43df-96d6-a3f5a34a5b47.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.91f43a875d694022ba4b338fce6a8c48",
+      "kind": "playlist",
+      "title": "Heartbreak Pop",
+      "appleUrl": "https://music.apple.com/in/playlist/heartbreak-pop/pl.91f43a875d694022ba4b338fce6a8c48",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/e2/df/40/e2df40c0-c4cd-58f6-b2b2-489acdf01cdc/U0MtTVMtV1ctSGVhcnRicmVha19Qb3AtQURBTV9JRD05NzY0NDczMjUucG5n.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.9860557199584cd18006d7a8618d20f2",
+      "kind": "playlist",
+      "title": "Enfermo de Amor",
+      "appleUrl": "https://music.apple.com/in/playlist/enfermo-de-amor/pl.9860557199584cd18006d7a8618d20f2",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/99/ec/f4/99ecf419-6b8c-2c94-bc6e-cf42fb275fbd/U0MtTVMtV1ctRW5mZXJtb19kZV9BbW9yLUFEQU1fSUQ9OTc2NDQ3NjYzLnBuZw.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

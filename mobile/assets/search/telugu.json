@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "6828312012",
+      "title": "Ruku Ruku Rukmini (From \"Alias Rukmini\")",
+      "subtitle": "Anurag Kulkarni, Vijai Bulganin & Purna Chary",
+      "durationSeconds": 228,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/a6/62/3c/a6623c14-164c-dc22-2d6f-156296c4c441/711641114109.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6845496243",
+      "title": "Fomo (From \"Kaaka\")",
+      "subtitle": "Dhanush, S.S. Thaman, Sruthi Ranjani & Anantha Sriram",
+      "durationSeconds": 272,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/b5/81/c5/b581c539-e069-3e44-a8f0-134ea2c716e2/8909024128467.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6840531709",
+      "title": "Sangeeth Song (From \"Reality\")",
+      "subtitle": "Srikrishna, Sahithi Chaganti, Raghu Kunche, Vedavathi Bhagavatharini, Rohini Soratt, Nalgonda Gaddar Narsanna & Bheems Ceciroleo",
+      "durationSeconds": 307,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/d4/3a/e9/d43ae991-3330-6ebf-bae5-5a0e65446593/711641439745.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6824473740",
+      "title": "Veera Veera (From \"OM Chapter 1: Udhiram  - The Blood Wood\") [Telugu]",
+      "subtitle": "Sai Abhyankkar, Ritesh G Rao & Kasarla Shyam",
+      "durationSeconds": 236,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/21/b7/7f/21b77f79-2e9f-f3b8-22fa-81d8aa1a617f/1200220338993.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6842436830",
+      "title": "King of Chaos (From \"Dada\")",
+      "subtitle": "S.S. Thaman & Adviteeya Vojjala",
+      "durationSeconds": 141,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/ae/7e/73/ae7e73e4-be07-8a24-4a01-b614ed68a0aa/8909024122601.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6816025143",
+      "title": "Yeshanagula",
+      "subtitle": "Singer Prabha, Kasarla Shyam, Anirudh Ravichander & Jangi Reddy",
+      "durationSeconds": 189,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/c5/07/f0/c507f090-239d-86a2-59fa-c8dd9cff6f25/885288703719.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6803810769",
+      "title": "Ala Bolelo (From \"Jailer 2\")",
+      "subtitle": "Anirudh Ravichander & Srinivasa Mouli",
+      "durationSeconds": 240,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/ba/d9/36/bad93671-13eb-22e4-97c2-c78f0c4ff298/885288375039.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1853886297",
+      "title": "Rana Kumbha (From \"Varanasi\")",
+      "subtitle": "M.M. Keeravani, Aditya Iyengar & Chaitanya Prasad",
+      "durationSeconds": 100,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/8a/14/c8/8a14c8e1-4fb6-bbb8-4995-b31ce1f112da/8903431156709_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1829410455",
+      "title": "Mallika Gandha (From \"Telusu Kada\")",
+      "subtitle": "Sid Sriram, S.S. Thaman & Krishna Kanth",
+      "durationSeconds": 261,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/16/3f/b7/163fb726-9925-b8e4-b410-efdf67d190dc/8901854107605.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6837899979",
+      "title": "Radhe Radhe",
+      "subtitle": "G.V. Prakash Kumar, Lipsika Bhashyam & Sreemani",
+      "durationSeconds": 227,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/e2/cc/28/e2cc28f1-64dd-bf47-7b04-7ac0d1570c08/8903431210869_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1815734510",
+      "title": "Koyila",
+      "subtitle": "Vijay Bulganin",
+      "durationSeconds": 233,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/d0/13/c0/d013c0af-0c3b-d535-8fea-381fcac824c4/cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6803802223",
+      "title": "Mallepoola Pallaki",
+      "subtitle": "G.V. Prakash Kumar, Dappu Srinu, Sunkara Anjaneyulu & Chowdam Srinivasa Rao",
+      "durationSeconds": 180,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/16/93/6e/16936e95-0ff1-18f4-f29a-0c31f765b2c2/8903431205919_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.1be89625ddd94a80a1dff804b41efd63",
+      "kind": "playlist",
+      "title": "Telugu Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/telugu-hits/pl.1be89625ddd94a80a1dff804b41efd63",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/fb/c2/da/fbc2da42-6208-0c3d-5946-f42d615d67ec/U0MtTVMtV1ctVGVsdWd1X0hpdHMtQURBTV9JRD0xMDEwNTgzNDczLnBuZw.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.309ff6f19ad74c638af2d8d7caa3b464",
+      "kind": "playlist",
+      "title": "Telugu Romance",
+      "appleUrl": "https://music.apple.com/in/playlist/telugu-romance/pl.309ff6f19ad74c638af2d8d7caa3b464",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features113/v4/c2/d2/e2/c2d2e2f8-19dc-f621-f1e4-f9534ceeee8c/8573aca9-3fe7-43a1-8505-546ef8544477.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.79c9c4c6e8334c94b48b4f25e19de580",
+      "kind": "playlist",
+      "title": "Apple Kukatpally",
+      "appleUrl": "https://music.apple.com/in/playlist/apple-kukatpally/pl.79c9c4c6e8334c94b48b4f25e19de580",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/20/72/82/207282d4-0896-b450-1d7a-adb23199cb85/8b8ba212-214b-4803-a123-88a22de89668.png/480x480sr.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.4dc841e4f14c4738adf0d6d8956cb408",
+      "kind": "playlist",
+      "title": "Telugu in Spatial Audio",
+      "appleUrl": "https://music.apple.com/in/playlist/telugu-in-spatial-audio/pl.4dc841e4f14c4738adf0d6d8956cb408",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/a9/85/fd/a985fd86-b292-7984-033b-cef47b206457/80010212-6f55-4957-a7f9-19f808847344.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.09e2e0c0823f447ab28ae8c37df0991a",
+      "kind": "playlist",
+      "title": "2000s Telugu Essentials",
+      "appleUrl": "https://music.apple.com/in/playlist/2000s-telugu-essentials/pl.09e2e0c0823f447ab28ae8c37df0991a",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/3b/be/e8/3bbee83c-3788-c805-f6d6-2fbd1e2cae9d/b3581dbf-f86e-40bb-9cf3-9980b234c9f1.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.6f07c6756f3247c38ce7a823bd5d1b82",
+      "kind": "playlist",
+      "title": "Telugu Dance",
+      "appleUrl": "https://music.apple.com/in/playlist/telugu-dance/pl.6f07c6756f3247c38ce7a823bd5d1b82",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/a2/ab/a6/a2aba6d4-d7be-9abd-63e2-f16dc9534d13/82a3adb9-66f3-477b-b03e-058bf9c9905f.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "6838218698",
+      "title": "Veezha Veera (From \"O.M: Operation Mole\")",
+      "subtitle": "Sai Abhyankkar, Tippu & Arun Srinivasan",
+      "durationSeconds": 236,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/ad/e4/2e/ade42ef5-8100-8374-c231-482176d534d4/1200220535811.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6817733637",
+      "title": "One Name",
+      "subtitle": "Anirudh Ravichander & Super Subu",
+      "durationSeconds": 204,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/47/61/88/476188e2-5cd5-2320-8f0b-f9cd978560fd/885288695823.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6838218699",
+      "title": "FA FA FA (From \"O.M: Operation Mole\")",
+      "subtitle": "Sai Abhyankkar & Thamizh Aadhavan",
+      "durationSeconds": 176,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/ad/e4/2e/ade42ef5-8100-8374-c231-482176d534d4/1200220535811.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6831048833",
+      "title": "Aeroplane",
+      "subtitle": "Sushin Shyam, Gana Bala & Rajpriyan",
+      "durationSeconds": 147,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/00/1b/aa/001baa17-a536-88d8-4701-75f59672415f/196874970492.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1881837853",
+      "title": "Pavazha Malli (From \"Think Indie\")",
+      "subtitle": "Sai Abhyankkar, Shruti Haasan & Vivek",
+      "durationSeconds": 253,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/41/c3/e8/41c3e832-58d1-9b4f-5465-c4294a519e4f/cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6804643315",
+      "title": "Radhimaa (feat. Sai Smriti) [From \"Think Indie\"]",
+      "subtitle": "Sai Abhyankkar, Nargis Teji, Asma Teji & Vivek",
+      "durationSeconds": 260,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/a5/4b/00/a54b0013-fcd4-4178-8daf-12846b05061b/cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6794313992",
+      "title": "Pesamale",
+      "subtitle": "Siri Xander & Arra Aria Khayal",
+      "durationSeconds": 178,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/9c/9f/b9/9c9fb91e-c95e-1c36-6540-70dca74ba15b/196874634868.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6801156168",
+      "title": "Pattampoochi",
+      "subtitle": "G.V. Prakash Kumar, Sublahshini & Arunraja Kamaraj",
+      "durationSeconds": 208,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/fb/25/bf/fb25bfe6-f9f0-d015-0146-2def2faec80a/cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6787744752",
+      "title": "Aane Wala Star",
+      "subtitle": "Sai Abhyankkar & Dholu bholu",
+      "durationSeconds": 133,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/80/99/5f/80995f48-0782-d5b5-02ac-8153a08bba7e/cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1846537706",
+      "title": "Arasan Theme (From \"Arasan\")",
+      "subtitle": "Anirudh Ravichander",
+      "durationSeconds": 95,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/43/15/1e/43151eda-db8e-b9f5-2e23-9f17859be197/199806157299.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6820466031",
+      "title": "Aura 10/10",
+      "subtitle": "Hiphop Tamizha & Thamizh Aadhavan",
+      "durationSeconds": 129,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/db/25/3b/db253ba7-1921-8261-f76b-5acdbacd386a/885288804942.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1878964516",
+      "title": "Aaja Raja (From \"KH x RK Reunion\")",
+      "subtitle": "Anirudh Ravichander & Chintu",
+      "durationSeconds": 128,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/5a/f5/b7/5af5b7d3-7925-beac-a9d7-9ff5f17c3fc5/820200340795.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.c8d5311e407f42c89d0fce075b5aaa43",
+      "kind": "playlist",
+      "title": "Tamil Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/tamil-hits/pl.c8d5311e407f42c89d0fce075b5aaa43",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/2b/89/8e/2b898e49-87b8-0092-c0b4-01f64fc23274/45ff8233-0410-4111-a5fb-8e511cc94aaf.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.c9d64502ed33434e8ec4416a9d05c3e9",
+      "kind": "playlist",
+      "title": "Tamil Romance",
+      "appleUrl": "https://music.apple.com/in/playlist/tamil-romance/pl.c9d64502ed33434e8ec4416a9d05c3e9",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features116/v4/c1/53/f6/c153f6af-d727-7a65-37fc-fc2dcc0ededf/3b2ea4f7-e71f-4763-b87f-88d179f8aea4.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.3ae848d45c2143e2a985b763b7dcb683",
+      "kind": "playlist",
+      "title": "Tamil Indie Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/tamil-indie-hits/pl.3ae848d45c2143e2a985b763b7dcb683",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/d7/ec/70/d7ec7096-caf4-ac43-c923-692f5c8ccf70/deabf8da-8179-4e66-adea-224d77043b04.png/480x480sr.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.ec9bdafa57a0453c954a87f6ebff2c17",
+      "kind": "playlist",
+      "title": "Ultimate Tamil",
+      "appleUrl": "https://music.apple.com/in/playlist/ultimate-tamil/pl.ec9bdafa57a0453c954a87f6ebff2c17",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/28/cc/cc/28ccccb3-564c-1b5f-f4c4-ba2e09d76541/U0NfTVNfV1dfVWx0aW1hdGUtVGFtaWwtTm9Mb2dvLnBuZw.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.6c7ef4e6a1f2448fae7dd721314b91d2",
+      "kind": "playlist",
+      "title": "Tamil Chill",
+      "appleUrl": "https://music.apple.com/in/playlist/tamil-chill/pl.6c7ef4e6a1f2448fae7dd721314b91d2",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/e6/61/e8/e661e851-c94c-9ba9-d9ea-9478ea4b2f82/4b9d470f-2242-4d42-ba93-91ff32af80be.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.9575935a4ed842e0951f6dc29791396b",
+      "kind": "playlist",
+      "title": "Breaking Tamil",
+      "appleUrl": "https://music.apple.com/in/playlist/breaking-tamil/pl.9575935a4ed842e0951f6dc29791396b",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/d8/33/88/d83388e4-edd9-cf54-4041-2c5f2d3e959b/U0MtTVMtV1ctQnJlYWtpbmdfVGFtaWwtQURBTV9JRD0xMTI2MTQ4ODMyLnBuZw.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

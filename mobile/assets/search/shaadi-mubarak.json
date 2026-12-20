@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "1134725346",
+      "title": "Mauja Hi Mauja",
+      "subtitle": "Pritam & Mika Singh",
+      "durationSeconds": 245,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/3d/c7/43/3dc74387-e7f4-2342-397c-4cf2037c69a5/8902894623223_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1071192712",
+      "title": "Gallan Goodiyaan",
+      "subtitle": "Yashita Sharma, Manish Kumar Tipu, Farhan Akhtar, Shankar Mahadevan & Sukhwinder Singh",
+      "durationSeconds": 296,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/1c/f1/49/1cf149ad-2e46-cb6d-642c-4f7103b77dc8/8902894357036_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1116194835",
+      "title": "London Thumakda",
+      "subtitle": "Labh Janjua, Sonu Kakkar, Neha Kakkar & Amit Trivedi",
+      "durationSeconds": 230,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music20/v4/ed/4c/52/ed4c520a-0714-0234-60cf-5f5b09ada16b/8902894355360_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "797516739",
+      "title": "Ainvayi Ainvayi",
+      "subtitle": "Salim Merchant & Sunidhi Chauhan",
+      "durationSeconds": 269,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/d9/aa/b4/d9aab481-1333-7f89-8be6-0b9261db4e07/849486012813_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1529568809",
+      "title": "Kala Chashma",
+      "subtitle": "Amar Arshi, Badshah, Neha Kakkar & Indeep Bakshi",
+      "durationSeconds": 187,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/14/b8/58/14b85883-40a4-0a2e-de65-130f55726ee6/840780180390.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1829591986",
+      "title": "Boyfriend",
+      "subtitle": "Karan Aujla & Ikky",
+      "durationSeconds": 161,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/06/bd/e1/06bde161-335b-87fa-650a-f0d04bd9f55d/5021732889621.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1784724013",
+      "title": "Gur Nalon Ishq Mitha (feat. Malkit Singh) [Boliyaan Hardcore Mix]",
+      "subtitle": "Bally Sagoo",
+      "durationSeconds": 708,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/75/ce/62/75ce6274-9741-13e3-1324-fd49fa2bfba8/24UM1IM19433.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1786059498",
+      "title": "Tainu Leke (From \"Salaam-E-Ishq\")",
+      "subtitle": "Sonu Nigam & Mahalakshmi Iyer",
+      "durationSeconds": 274,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/5b/53/85/5b538513-cc96-6c36-d3c8-767d73945fca/8903431023780_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1742154920",
+      "title": "Illuminati",
+      "subtitle": "Dabzee",
+      "durationSeconds": 213,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/3e/ab/82/3eab8268-4a1d-a04b-7336-a3e583cf8b4c/cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1529557008",
+      "title": "Zingaat",
+      "subtitle": "Ajay-Atul",
+      "durationSeconds": 227,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/66/5a/e8/665ae8ad-1aab-5d0c-3ca9-4fa062b1606c/8718857670711.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1134568764",
+      "title": "Salaam-E-Ishq",
+      "subtitle": "Sonu Nigam, Shreya Ghoshal, Kunal Ganjawala, Sadhana Sargam & Shankar Mahadevan",
+      "durationSeconds": 425,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music114/v4/b1/6a/cc/b16accb9-8890-a3ad-6206-add2f69dfee8/8902894602082_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1134775428",
+      "title": "Dupatta Tera Nau Rang Da",
+      "subtitle": "Sonu Nigam, Kunal Ganjawala, Shreya Ghoshal & Suzi Q",
+      "durationSeconds": 304,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music18/v4/1c/19/79/1c197964-2718-ed49-f31a-13fc71739f95/8902894836487_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.b565061df1374fdc872bc6ad690c8c23",
+      "kind": "playlist",
+      "title": "Sangeet Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/sangeet-hits/pl.b565061df1374fdc872bc6ad690c8c23",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features112/v4/57/5f/42/575f424e-67cd-74a0-bdcc-5866652e8526/fa4df446-8d4d-4596-83a8-743585658720.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.2e456ea8e59c4e66994be439d545eaff",
+      "kind": "playlist",
+      "title": "Mehndi & Haldi Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/mehndi-haldi-hits/pl.2e456ea8e59c4e66994be439d545eaff",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features122/v4/25/ea/8b/25ea8bde-37f8-c535-6335-31668e6ad37e/b3391fb0-9557-44da-af2e-cc4759a7dc0a.png/480x480bb.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.0daf60b6b16749c09d247e29e12f38a9",
+      "kind": "playlist",
+      "title": "Mangni Melodies",
+      "appleUrl": "https://music.apple.com/in/playlist/mangni-melodies/pl.0daf60b6b16749c09d247e29e12f38a9",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features112/v4/76/42/77/7642775d-545a-0eec-2b2f-b121bde2fd2b/d67e7f71-082d-41d3-823e-587334f0eadb.png/480x480bb.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.f4e16067345a48fc971191603cf49938",
+      "kind": "playlist",
+      "title": "Reception Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/reception-hits/pl.f4e16067345a48fc971191603cf49938",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features122/v4/ca/02/99/ca029975-e95e-da58-c564-74e767505b0f/81f958e5-ce7d-4fd5-ab72-0c8786e87ac5.png/480x480bb.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.b2422c63ae4f476886ac1073cc518cae",
+      "kind": "playlist",
+      "title": "Doli & Bidaai Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/doli-bidaai-hits/pl.b2422c63ae4f476886ac1073cc518cae",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features112/v4/00/99/15/0099159a-929c-6899-9301-b160c872af2b/c1ef5636-83e2-4c2b-a667-ca6c05b359e2.png/480x480bb.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.811cbc0f5b754571ac990f5715ff2457",
+      "kind": "playlist",
+      "title": "Bollywood Shaadi Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/bollywood-shaadi-hits/pl.811cbc0f5b754571ac990f5715ff2457",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/78/0d/96/780d9628-6b26-aa69-b49c-9ab1119736ed/9e971120-305e-4ff2-90a6-94239b50a553.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

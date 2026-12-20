@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "1773518272",
+      "title": "360 featuring robyn & yung lean",
+      "subtitle": "Charli xcx, Robyn & Yung Lean",
+      "durationSeconds": 130,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/e2/21/3b/e2213b51-6d62-8ef0-b19a-d78ec0f873d8/075679626998.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1610172716",
+      "title": "Dans På Bordet",
+      "subtitle": "Ballinciaga & David Mokel",
+      "durationSeconds": 144,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/30/68/2a/30682ac2-36e2-3541-21c9-b28b59d4eaa9/22UMGIM17214.rgb.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "1690575795",
+      "title": "Josefin",
+      "subtitle": "Delara",
+      "durationSeconds": 214,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/dc/26/2c/dc262c6e-f15d-bab6-34b7-a895e43982f0/197189079689.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1737085899",
+      "title": "A Bar Song (Tipsy)",
+      "subtitle": "Shaboozey",
+      "durationSeconds": 171,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/97/b5/bc/97b5bca2-6238-2421-4f0d-1f7a39d5d9d4/197342550925_cover.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "1739057679",
+      "title": "Sølvskje",
+      "subtitle": "Bausa & Amara",
+      "durationSeconds": 138,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/a7/49/d3/a749d398-9d87-b5ae-32be-a8476a72bece/196922918346_Cover.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "1441154439",
+      "title": "Don't Stop The Music",
+      "subtitle": "Rihanna",
+      "durationSeconds": 267,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/2b/c0/81/2bc081c8-25f0-ba43-d451-587a54613778/16UMGIM59202.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1738090071",
+      "title": "Dans Med Meg",
+      "subtitle": "Tigergutt101",
+      "durationSeconds": 141,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/9c/c3/65/9cc36521-f422-1724-abc9-ff8be66a9131/196871977814.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1615996430",
+      "title": "Italia",
+      "subtitle": "UNDERGRUNN",
+      "durationSeconds": 170,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/60/a1/a8/60a1a8bf-8bcd-2943-8677-385258cbc504/22UMGIM33488.rgb.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "1781270540",
+      "title": "tv off (feat. Lefty Gunplay)",
+      "subtitle": "Kendrick Lamar",
+      "durationSeconds": 221,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/50/c2/cc/50c2cc95-3658-9417-0d4b-831abde44ba1/24UM1IM28978.rgb.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "1763934718",
+      "title": "SLIDE",
+      "subtitle": "Doechii",
+      "durationSeconds": 174,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/b1/78/3c/b1783ce4-71dd-8964-08b1-503209a02f5e/24UMGIM88643.rgb.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "1744415467",
+      "title": "Sucker For Pain",
+      "subtitle": "GOLF",
+      "durationSeconds": 188,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/8d/a1/04/8da10482-002d-43b6-5016-4f8d463fd414/196922962868_Cover.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "1750307079",
+      "title": "Taste",
+      "subtitle": "Sabrina Carpenter",
+      "durationSeconds": 157,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/f6/15/d0/f615d0ab-e0c4-575d-907e-1cc084642357/24UMGIM61704.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.48935975f2ab4160a47b68c07ff358c3",
+      "kind": "playlist",
+      "title": "Countdown to Midnight",
+      "appleUrl": "https://music.apple.com/in/playlist/countdown-to-midnight/pl.48935975f2ab4160a47b68c07ff358c3",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/43/d8/70/43d87048-54a8-8994-379e-e28d5d04d7c4/cb440deb-9de0-4d30-a696-b8e05a66bbb2.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.2d4d74790f074233b82d07bfae5c219c",
+      "kind": "playlist",
+      "title": "It’s Lit!",
+      "appleUrl": "https://music.apple.com/in/playlist/its-lit/pl.2d4d74790f074233b82d07bfae5c219c",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/f9/b0/f2/f9b0f282-14e0-e8a4-364b-8c98652ae906/U0MtTVMtV1ctSXRfc19MaXRfLUFEQU1fSUQ9MTEyNDU2MDIyOC5wbmc.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.aa7d95d6eb4f45d3879bd7ca1ea515ff",
+      "kind": "playlist",
+      "title": "New Year’s Eve: Dinner Party",
+      "appleUrl": "https://music.apple.com/in/playlist/new-years-eve-dinner-party/pl.aa7d95d6eb4f45d3879bd7ca1ea515ff",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/ef/aa/78/efaa78b0-13a0-0579-1b7e-ebd0693abe4b/3c2e3c8c-26a8-4123-a202-a499dba1715a.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.102a45355eec4df69fc833f8ca59627d",
+      "kind": "playlist",
+      "title": "Ready to Party",
+      "appleUrl": "https://music.apple.com/in/playlist/ready-to-party/pl.102a45355eec4df69fc833f8ca59627d",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/99/17/2d/99172dda-4ea3-f9c7-5c0d-44afde3c471b/U0MtTVMtVEVSLVBhcnR5X1JlYWR5VG9QYXJ0eS1BREFNX0lEPTE1NzU5MDAxNTcucG5n.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.be9bc5b72dca40d5a75f97d5e0a75923",
+      "kind": "playlist",
+      "title": "YeeDM",
+      "appleUrl": "https://music.apple.com/in/playlist/yeedm/pl.be9bc5b72dca40d5a75f97d5e0a75923",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features112/v4/f9/5f/40/f95f4025-096f-0123-d562-b5edec5e1c6e/235ffaf4-51ab-4295-aadc-fe004bbcbda6.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.f494429097a74da48204a51b7f25901b",
+      "kind": "playlist",
+      "title": "Midnight City",
+      "appleUrl": "https://music.apple.com/in/playlist/midnight-city/pl.f494429097a74da48204a51b7f25901b",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/13/c0/0c/13c00c06-edee-5ff0-b067-417d2da070ad/U0MtTVMtV1ctTWlkbmlnaHRfQ2l0eS1BREFNX0lEPTExMjQ1NjQ5ODYucG5n.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

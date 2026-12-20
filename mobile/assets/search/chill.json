@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "1867582511",
+      "title": "Build A House",
+      "subtitle": "PELLI",
+      "durationSeconds": 202,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/c9/97/3d/c9973dd2-9add-6074-8f5b-b396f67f2fd1/5059449382425.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6777210866",
+      "title": "Heal",
+      "subtitle": "ATTLAS",
+      "durationSeconds": 240,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/10/fa/a6/10faa6de-f35b-a043-fb22-6eed7ebc7de7/11508.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6804734584",
+      "title": "Lemonder",
+      "subtitle": "Bicep",
+      "durationSeconds": 268,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/f5/48/3b/f5483b0d-ba61-f0e7-cbe0-e0d9a97c9416/888072829145.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6804745751",
+      "title": "The Quiet Strength of a Broken Dream",
+      "subtitle": "Ourson",
+      "durationSeconds": 182,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/6f/77/6f/6f776f24-6fe6-bb01-c1d8-4b0dbf56fe3a/cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6808567266",
+      "title": "LongTime",
+      "subtitle": "Mascolo",
+      "durationSeconds": 212,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/62/87/ca/6287ca27-4461-1e49-29a4-5861e353e33c/888072841239.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6783960765",
+      "title": "Bolide",
+      "subtitle": "Ardisia",
+      "durationSeconds": 157,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/1c/10/c5/1c10c56b-66c9-50da-a302-818aab5213e1/5059449376455.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6807100071",
+      "title": "Goodbye",
+      "subtitle": "4eva",
+      "durationSeconds": 165,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/86/d9/d1/86d9d16d-10d6-25c8-f4ea-2b0aa42219b3/5059449445526.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1891162312",
+      "title": "Anda",
+      "subtitle": "il:lo",
+      "durationSeconds": 295,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/77/32/53/77325394-6a0b-c726-b01d-72706428709f/067003003636.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6785452393",
+      "title": "There is no way I let you in",
+      "subtitle": "Mounika. & Hattie Whitehead",
+      "durationSeconds": 143,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/c3/27/ce/c327cef5-bd0f-b63b-20b2-c7459640a210/3663729458360_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6810877530",
+      "title": "Close Your Mouth",
+      "subtitle": "Rhye",
+      "durationSeconds": 225,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/e4/5d/a0/e45da09f-ec50-ff9e-9eea-6278b72afceb/612891237887.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6816993226",
+      "title": "bruise theory",
+      "subtitle": "Dpat & DEVYN",
+      "durationSeconds": 232,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/c1/82/4b/c1824b4f-4b6f-000e-68d1-81b8f830eff0/infinite_youth_front_cover.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1893594315",
+      "title": "Call Home",
+      "subtitle": "sohl.",
+      "durationSeconds": 154,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/54/5d/a3/545da31c-60c2-fa88-eb53-03cf0c1505ea/5059449311296.png/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.2bb29727dbc34a63936787297305c37c",
+      "kind": "playlist",
+      "title": "Today’s Chill",
+      "appleUrl": "https://music.apple.com/in/playlist/todays-chill/pl.2bb29727dbc34a63936787297305c37c",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/47/7e/55/477e552f-1713-d9ec-e75b-8c190ad03a9c/U0MtTVMtV1ctVG9kYXlfc19DaGlsbC1BREFNX0lEPTExMjQyMTE5MDQucG5n.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.7d5e4029dd9140ffbb5da5fda64b3f02",
+      "kind": "playlist",
+      "title": "Evergreen",
+      "appleUrl": "https://music.apple.com/in/playlist/evergreen/pl.7d5e4029dd9140ffbb5da5fda64b3f02",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features126/v4/f0/44/89/f044891c-74f3-4a66-9751-3a74f78c62f6/67271c5b-6ae7-421a-878b-053572fcffa1.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.bed492442a53481f98e98c6c4da9e01d",
+      "kind": "playlist",
+      "title": "Ambient Chill",
+      "appleUrl": "https://music.apple.com/in/playlist/ambient-chill/pl.bed492442a53481f98e98c6c4da9e01d",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features126/v4/60/ec/10/60ec1074-dd02-eb74-5c81-6193180dd733/dca9e77b-9f0e-4b84-be17-ffa0d8f5b8a2.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.1d5ead185d8a4a9089f3b952770b762c",
+      "kind": "playlist",
+      "title": "Lo-Fi Chill",
+      "appleUrl": "https://music.apple.com/in/playlist/lo-fi-chill/pl.1d5ead185d8a4a9089f3b952770b762c",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features126/v4/3e/2a/09/3e2a0903-d0b5-d43a-9d00-c94ea1767579/61088f1a-08a9-4717-9909-3838749b2d01.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.b5e8dbe8a706496496e1292466839207",
+      "kind": "playlist",
+      "title": "Acoustic Chill",
+      "appleUrl": "https://music.apple.com/in/playlist/acoustic-chill/pl.b5e8dbe8a706496496e1292466839207",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features126/v4/c5/51/38/c5513893-6092-3ab0-9a1d-e8e8001feeef/119b050f-feb9-472f-81ee-96fd6643fe9e.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.171ed575105547da92990578cb1639be",
+      "kind": "playlist",
+      "title": "Chill Covers",
+      "appleUrl": "https://music.apple.com/in/playlist/chill-covers/pl.171ed575105547da92990578cb1639be",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/ac/cb/0f/accb0f44-5204-e2c5-49c6-877f73e98bd6/1e2af953-a0c3-4c45-871e-b0b0b30bea9c.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

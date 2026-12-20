@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "1842202784",
+      "title": "Zoo",
+      "subtitle": "Shakira",
+      "durationSeconds": 191,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/be/81/de/be81deb3-7c91-bdcc-1092-61bf7a56fe0a/25UM1IM51403.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1689238922",
+      "title": "Dance The Night",
+      "subtitle": "Dua Lipa",
+      "durationSeconds": 177,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/c0/54/97/c05497aa-c19f-bf4f-de29-71edf30fbefb/075679688767.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1807490820",
+      "title": "Mystical Magical",
+      "subtitle": "Benson Boone",
+      "durationSeconds": 166,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/cb/35/5d/cb355d50-f32a-6641-db03-a1d08ad87399/093624834960.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1108212668",
+      "title": "This Is What You Came For",
+      "subtitle": "Calvin Harris & Rihanna",
+      "durationSeconds": 222,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/59/57/a6/5957a66e-fb10-4065-5739-7c54236339e4/886445857290.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1727526894",
+      "title": "Training Season",
+      "subtitle": "Dua Lipa",
+      "durationSeconds": 209,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/82/89/15/828915ea-d716-61c4-3de7-ef00c1f800fb/5054197853630.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1737218564",
+      "title": "I Don't Wanna Wait",
+      "subtitle": "David Guetta & OneRepublic",
+      "durationSeconds": 150,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/25/b6/16/25b61681-2645-e164-86f9-6817410f1987/5021732266897.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1820264150",
+      "title": "Golden",
+      "subtitle": "HUNTR/X, EJAE, AUDREY NUNA, REI AMI & KPop Demon Hunters Cast",
+      "durationSeconds": 195,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/e1/15/42/e1154273-8ecd-5702-e6e6-597f28001681/25UMGIM82363.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1581087034",
+      "title": "Shivers",
+      "subtitle": "Ed Sheeran",
+      "durationSeconds": 208,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/c5/d8/c6/c5d8c675-63e3-6632-33db-2401eabe574d/190296491412.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1708309005",
+      "title": "Bad Blood (Taylor's Version)",
+      "subtitle": "Taylor Swift",
+      "durationSeconds": 211,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/11/a6/80/11a680e6-2e48-08fa-5e87-3f18e838d31f/23UM1IM11868.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1698723221",
+      "title": "HOT TO GO!",
+      "subtitle": "Chappell Roan",
+      "durationSeconds": 185,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/fb/65/cb/fb65cb0f-4260-d740-d6f5-bb80c9c27c1b/23UMGIM84225.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1585871464",
+      "title": "How Will I Know",
+      "subtitle": "Whitney Houston & Clean Bandit",
+      "durationSeconds": 213,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/05/f0/f2/05f0f2a6-1b37-fdf2-5361-32bb26e2f27f/886449482412.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1642788728",
+      "title": "I'm Good (Blue)",
+      "subtitle": "David Guetta & Bebe Rexha",
+      "durationSeconds": 175,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/32/d2/9c/32d29c8a-e0a2-a629-7889-23c12ead0595/5054197344749.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.58bc3a034743411ead926776514b4ce2",
+      "kind": "playlist",
+      "title": "Family Dance Party",
+      "appleUrl": "https://music.apple.com/in/playlist/family-dance-party/pl.58bc3a034743411ead926776514b4ce2",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/d5/8f/ce/d58fce3c-d4fd-0a02-8993-e3cb6615efda/U0MtTVMtV1ctRmFtaWx5X0RhbmNlX1BhcnR5LUFEQU1fSUQ9MTQ1NzM3NTYyNy5wbmc.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.bf978d2a2be54842a241d8dc5b0332fe",
+      "kind": "playlist",
+      "title": "Carols Covered",
+      "appleUrl": "https://music.apple.com/in/playlist/carols-covered/pl.bf978d2a2be54842a241d8dc5b0332fe",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/54/03/7c/54037c02-f0ca-1b48-4cf8-111e805a10aa/c17de199-9a1c-4e4d-a3de-3e2cc0b4e1de.png/480x480sr.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.7fdd6e74d2324a43bae830645f268538",
+      "kind": "playlist",
+      "title": "Marvel Music",
+      "appleUrl": "https://music.apple.com/in/playlist/marvel-music/pl.7fdd6e74d2324a43bae830645f268538",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/cb/13/16/cb1316b0-1411-5109-0390-3ad0985fb0ae/5b6f0f48-68a2-4bb1-bc6e-4bdf73dd1f71.png/480x480sr.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.10fc76a3edc14e759deb60535854e339",
+      "kind": "playlist",
+      "title": "Feeling Good",
+      "appleUrl": "https://music.apple.com/in/playlist/feeling-good/pl.10fc76a3edc14e759deb60535854e339",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/8a/da/4f/8ada4f14-1b1b-eb01-789e-a2d2043528ce/3c77927f-66b3-4de2-b5c0-ea83d2943b0f.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.eed3aed2f4ec4400888ce132cdaed8ef",
+      "kind": "playlist",
+      "title": "Solid Gold Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/solid-gold-hits/pl.eed3aed2f4ec4400888ce132cdaed8ef",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/3e/7d/e4/3e7de400-0331-6a0e-7227-a6c0e50d8d1b/U0MtTVMtV1ctU29saWRfR29sZF9IaXRzLUFEQU1fSUQ9MTQ2OTQyMjcwMy5wbmc.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.9b626e076c8d4b99aca7ee84573c5e5a",
+      "kind": "playlist",
+      "title": "Safe for Work",
+      "appleUrl": "https://music.apple.com/in/playlist/safe-for-work/pl.9b626e076c8d4b99aca7ee84573c5e5a",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/d9/fb/3e/d9fb3e24-ab16-3820-85ac-d983fd846c1f/4c81cf37-5f38-4a4e-b1fa-f8c77b9d48c6.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

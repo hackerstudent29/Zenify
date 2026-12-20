@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "1563812775",
+      "title": "Save Your Tears (Remix)",
+      "subtitle": "The Weeknd & Ariana Grande",
+      "durationSeconds": 191,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/bb/35/39/bb353980-b0c7-eac5-9509-267feb48d1b3/21UMGIM33221.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1550157763",
+      "title": "Let’s Go Home Together",
+      "subtitle": "Ella Henderson & Tom Grennan",
+      "durationSeconds": 209,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/28/3a/4e/283a4e43-8599-b261-9b6c-2a5d504c2e5b/190295016494.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1585274082",
+      "title": "Better Days",
+      "subtitle": "NEIKED, Mae Muller & Polo G",
+      "durationSeconds": 161,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/89/4c/4d/894c4d0d-886e-ee58-02a7-4ff4cd4a2fbf/21UM1IM07372.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1440843496",
+      "title": "One Dance (feat. Wizkid & Kyla)",
+      "subtitle": "Drake",
+      "durationSeconds": 174,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/95/f5/87/95f587f7-21c3-d5f9-d81a-4350f9caa020/16UMGIM27643.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1715920580",
+      "title": "Lovin On Me",
+      "subtitle": "Jack Harlow",
+      "durationSeconds": 138,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/60/88/3e/60883eee-7ec2-75e9-ccc6-5a6187371d97/075679665010.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1699082734",
+      "title": "Water",
+      "subtitle": "Tyla",
+      "durationSeconds": 200,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/1e/c9/5b/1ec95bbc-a56f-cbef-070c-ddec9f4fdd3c/196871296205.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1242284189",
+      "title": "Nevermind",
+      "subtitle": "Dennis Lloyd",
+      "durationSeconds": 157,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/19/7a/58/197a5870-618b-446f-a193-ca4a84502adc/190295781163.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1485802967",
+      "title": "Watermelon Sugar",
+      "subtitle": "Harry Styles",
+      "durationSeconds": 174,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/2b/c4/c9/2bc4c9d4-3bc6-ab13-3f71-df0b89b173de/886448022213.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1578986673",
+      "title": "Cold Heart (PNAU Remix)",
+      "subtitle": "Elton John & Dua Lipa",
+      "durationSeconds": 203,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/ec/2f/92/ec2f929f-e7ea-b291-42d7-75081bd808a1/21UMGIM68484.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1628224838",
+      "title": "I Like You (A Happier Song) [feat. Doja Cat]",
+      "subtitle": "Post Malone",
+      "durationSeconds": 193,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/f1/82/63/f1826306-d2fc-554b-31e9-54c36259dd58/22UMGIM49145.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1673804556",
+      "title": "Eyes Closed",
+      "subtitle": "Ed Sheeran",
+      "durationSeconds": 195,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/c2/4c/36/c24c3631-08b8-b576-345a-259b395f8dbd/5054197591464.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6818498748",
+      "title": "TRALALA",
+      "subtitle": "manifest",
+      "durationSeconds": 196,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/09/65/49/09654984-bdf6-05a1-d77c-745aef128688/cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.f820ed7063f9447f8751abf885525698",
+      "kind": "playlist",
+      "title": "Office DJ",
+      "appleUrl": "https://music.apple.com/in/playlist/office-dj/pl.f820ed7063f9447f8751abf885525698",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features112/v4/38/d1/ab/38d1ab2b-9939-54cc-faa5-109ac3956ff2/41fbfe79-2af6-43e4-b42a-bbea964b9670.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.46bf6d7a51aa48b6a27b37267d293f7f",
+      "kind": "playlist",
+      "title": "The Lounge",
+      "appleUrl": "https://music.apple.com/in/playlist/the-lounge/pl.46bf6d7a51aa48b6a27b37267d293f7f",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/eb/4e/80/eb4e80d2-ee5d-211b-2663-c00243b1e149/U0MtTVMtV1ctVGhlX0xvdW5nZS1BREFNX0lEPTExMjQyMTIyODAucG5n.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.63271312c084419891982eab46cc68ac",
+      "kind": "playlist",
+      "title": "Jazz Chill",
+      "appleUrl": "https://music.apple.com/in/playlist/jazz-chill/pl.63271312c084419891982eab46cc68ac",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/90/48/90/90489014-9b8e-8f85-6c80-49bc69c5673c/U0MtTVMtV1ctSmF6el9DaGlsbC1BREFNX0lEPTExMjQ2NzgwMjMucG5n.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.f54198ad42404535be13eabf3835fb22",
+      "kind": "playlist",
+      "title": "BEATstrumentals",
+      "appleUrl": "https://music.apple.com/in/playlist/beatstrumentals/pl.f54198ad42404535be13eabf3835fb22",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/9f/84/eb/9f84eb27-41eb-87e2-72fa-4cce2381884d/U0MtTVMtV1ctQkVBVHN0cnVtZW50YWxzLnBuZw.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.dbd712beded846dca273d5d3259d28aa",
+      "kind": "playlist",
+      "title": "Pure Focus",
+      "appleUrl": "https://music.apple.com/in/playlist/pure-focus/pl.dbd712beded846dca273d5d3259d28aa",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/57/3e/bd/573ebdf3-c986-17e6-4bff-95bd340d4fb6/U0MtTVMtV1ctUHVyZV9Gb2N1cy1BREFNX0lEPTExMjQ1Njc1NDEucG5n.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.49fa4124be174a3da9e5ec43b0d07e65",
+      "kind": "playlist",
+      "title": "Headspace",
+      "appleUrl": "https://music.apple.com/in/playlist/headspace/pl.49fa4124be174a3da9e5ec43b0d07e65",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/4f/0c/32/4f0c329f-c57f-5157-a5d3-323c4746ad10/U0MtTVMtV1ctSGVhZHNwYWNlLUFEQU1fSUQ9MTEyNDU0OTI3MC5wbmc.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

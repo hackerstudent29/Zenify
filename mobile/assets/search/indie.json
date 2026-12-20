@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "6831307418",
+      "title": "Whispers",
+      "subtitle": "Erika de Casier",
+      "durationSeconds": 225,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/73/5c/50/735c50d6-e712-f805-40d9-d1b2e8ef832b/5180.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6826109087",
+      "title": "ur over reactin",
+      "subtitle": "Junior Mesa",
+      "durationSeconds": 166,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/31/c6/b8/31c6b8a6-c54b-d799-25a3-ea4a17573ad0/823375556282_Cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6792085543",
+      "title": "Japan",
+      "subtitle": "Fontaines D.C.",
+      "durationSeconds": 194,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/24/10/8c/24108c9c-845b-40f3-6175-9effb95e1d5c/191404167373.png/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6824921123",
+      "title": "Hound",
+      "subtitle": "Julien Baker",
+      "durationSeconds": 282,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/5c/a1/8b/5ca18b65-c314-5218-4b91-84fe64d65619/191401226677.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6805566665",
+      "title": "Water for Nothing",
+      "subtitle": "Glom",
+      "durationSeconds": 176,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/03/57/82/035782f2-85ef-706b-26e1-7aa61abda6a5/067003038881.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6781051275",
+      "title": "Lost Boys",
+      "subtitle": "Phoebe Bridgers",
+      "durationSeconds": 255,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/aa/9e/a6/aa9ea64a-bbf2-470e-b447-fa407b4645fa/66852.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6831309492",
+      "title": "No Punctuation",
+      "subtitle": "beabadoobee",
+      "durationSeconds": 197,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/15/c9/72/15c972cc-fa4a-e889-dd2b-c2cf55c0d809/823375583615_Cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6820129321",
+      "title": "toluca lake",
+      "subtitle": "Yeek",
+      "durationSeconds": 185,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/b8/e8/6b/b8e86ba4-c49d-ad22-3354-4816dc57a6ba/193436490412_backtomywaysartwork.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6828041905",
+      "title": "Born Again (Bonus Track)",
+      "subtitle": "Star Moles",
+      "durationSeconds": 218,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/25/51/ca/2551ca03-e68e-5010-fe5c-8216981fd059/69955.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6833975834",
+      "title": "Feel The Real (feat. Beck)",
+      "subtitle": "Fcukers",
+      "durationSeconds": 243,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/65/64/11/6564112e-2193-6e0e-c010-bb39185c35bd/ticket.hfcdlcrh.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6767273345",
+      "title": "Wave Has a Place",
+      "subtitle": "Babehoven",
+      "durationSeconds": 130,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/b7/2f/a5/b72fa53c-1261-7a3d-075c-9fd5c2937e6e/126752.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6789612169",
+      "title": "how to make your love (stay)",
+      "subtitle": "untitled (halo)",
+      "durationSeconds": 144,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/be/f7/57/bef757ed-2452-b15f-33eb-56b48689d440/823375302520_Cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.0e91490f3310408eb1186fc9befb3d11",
+      "kind": "playlist",
+      "title": "All Indie",
+      "appleUrl": "https://music.apple.com/in/playlist/all-indie/pl.0e91490f3310408eb1186fc9befb3d11",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features211/v4/84/2a/ba/842aba0d-d2d9-453b-c552-07b0f6c12413/749a3250-b258-4161-b6dc-cb1ed9669840.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.9ab436e555014c4d93c1192fab241a4b",
+      "kind": "playlist",
+      "title": "A Very Indie Christmas",
+      "appleUrl": "https://music.apple.com/in/playlist/a-very-indie-christmas/pl.9ab436e555014c4d93c1192fab241a4b",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/eb/33/9d/eb339d3c-aea4-e953-e36b-a3851f3cfda7/7ef9d7bc-e7df-4b22-aa25-48b288ac4ec9.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.41fced032b8c4a909de7c696566ed485",
+      "kind": "playlist",
+      "title": "Indie Electronic",
+      "appleUrl": "https://music.apple.com/in/playlist/indie-electronic/pl.41fced032b8c4a909de7c696566ed485",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/b5/a4/76/b5a47696-da3f-34e4-85e3-514621807fa0/U0MtTVMtV1ctSW5kaWUtSW5kaWVfRWxlY3Ryb25pYy1BREFNX0lEPTE1MjczNDE1MTMucG5n.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.dbc3a7bd6b4843cb830af1b7cbbadbd6",
+      "kind": "playlist",
+      "title": "New in Indie",
+      "appleUrl": "https://music.apple.com/in/playlist/new-in-indie/pl.dbc3a7bd6b4843cb830af1b7cbbadbd6",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/11/6a/79/116a79a3-eba6-048c-42e5-860ede25dbc9/U0MtTVMtTmV3X0luX0luZGllLUFEQU1fSUQ9MTUwOTU4MjkwMi5wbmc.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.2a86e272cf2349a99de68fd9cf7d4776",
+      "kind": "playlist",
+      "title": "Today’s Indie Rock",
+      "appleUrl": "https://music.apple.com/in/playlist/todays-indie-rock/pl.2a86e272cf2349a99de68fd9cf7d4776",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/d4/00/8a/d4008afe-9212-7a52-2e48-3156b80b6d23/contsched.frfwyfqm.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.ad5fb94a637445e7913da978dbe91e55",
+      "kind": "playlist",
+      "title": "Indie Folk",
+      "appleUrl": "https://music.apple.com/in/playlist/indie-folk/pl.ad5fb94a637445e7913da978dbe91e55",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/0b/4d/bb/0b4dbb7f-7ab0-12b2-7180-1aca63c1020e/U0MtTVMtV1ctSW5kaWVfRm9say1BREFNX0lEPTE0OTk4NjExNTQucG5n.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

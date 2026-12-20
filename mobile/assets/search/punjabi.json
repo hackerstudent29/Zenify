@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "6838298913",
+      "title": "Luxury",
+      "subtitle": "Cheema Y & Gur Sidhu",
+      "durationSeconds": 194,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/ef/ae/bf/efaebf53-7d70-74af-86ef-6937ddee4c58/711641361428.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6838782263",
+      "title": "Only Dose",
+      "subtitle": "Jind Universe",
+      "durationSeconds": 178,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/39/82/a6/3982a6e1-7dae-8855-e8c3-d24107655484/196875031963.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6814002652",
+      "title": "Straight Up",
+      "subtitle": "Karan Aujla & MXRCI",
+      "durationSeconds": 215,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/f7/6d/78/f76d78c5-cc9c-f2d6-8603-ba690eaa5c7d/5064089826918_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6844119881",
+      "title": "Ghost Face Killah",
+      "subtitle": "Sidhu Moose Wala & Dev Ocean",
+      "durationSeconds": 154,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/67/d5/df/67d5df4c-5048-7900-4299-3d62f083acaf/5064195028961_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6797860184",
+      "title": "IYKYK",
+      "subtitle": "Jxggi, Dishant & Sickboi",
+      "durationSeconds": 156,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/ea/84/d0/ea84d056-f0dc-d573-e9d9-69bda64ff1a4/885288237689.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6842857708",
+      "title": "PIND 2 PARIS",
+      "subtitle": "Arnaaz Gill, Armaan Gill & Tru-Skool",
+      "durationSeconds": 164,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/74/0e/a6/740ea6ef-6b92-2d1f-0340-239674d2ad85/b53f4a00-de09-4570-8411-ee26c20e3a8c.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6842284573",
+      "title": "Zaalima",
+      "subtitle": "Simran Choudhary & REHAT",
+      "durationSeconds": 131,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/2f/b6/f3/2fb6f391-ff3d-bcb9-f9f4-b0e77b21ccdc/8902633444331.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6787955226",
+      "title": "Sohniye",
+      "subtitle": "Shubh",
+      "durationSeconds": 155,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/f8/b4/20/f8b42045-823f-7b77-5a1f-7772aca05527/820233965804.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1874611142",
+      "title": "Nazare",
+      "subtitle": "Gur Sidhu & Cheema Y",
+      "durationSeconds": 166,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/ce/a7/5f/cea75f60-bf9d-cd88-b0c0-96de99dcdea6/cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6841803663",
+      "title": "Zakham E Jigar",
+      "subtitle": "Iqbal & Xyroo",
+      "durationSeconds": 239,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/84/4b/30/844b30eb-c050-7766-5135-1d065c3786bc/5064159806291_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6819228160",
+      "title": "Said & Done",
+      "subtitle": "Arjan Dhillon & Qarn Mallhi",
+      "durationSeconds": 189,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/b6/61/48/b661488b-a492-1dae-ea9c-a77459cea03a/cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6827995906",
+      "title": "Never Left",
+      "subtitle": "Shubh",
+      "durationSeconds": 205,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/93/60/a3/9360a387-f21a-cd34-83d9-3868dbd71074/711641173113.jpg/480x480bb.jpg",
+      "isExplicit": true
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.35b8520d9d6a486d9bf5c1b3331165b2",
+      "kind": "playlist",
+      "title": "Punjabi Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/punjabi-hits/pl.35b8520d9d6a486d9bf5c1b3331165b2",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/c1/a6/2f/c1a62f0a-ee72-d8ad-b78c-bf1b0b53f55d/d463d84a-b913-4928-b290-118d152db116.png/480x480bb.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.88f4472506fd4b7f9faa7b226aed72b5",
+      "kind": "playlist",
+      "title": "Punjabi in Spatial Audio",
+      "appleUrl": "https://music.apple.com/in/playlist/punjabi-in-spatial-audio/pl.88f4472506fd4b7f9faa7b226aed72b5",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/ea/b4/ae/eab4aeb1-62d0-2a6f-45b0-47219b4464b7/85fbdbd2-2ce5-41d3-805c-96aff1706c17.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.c622f76c50ad491384e16b39b79b10a2",
+      "kind": "playlist",
+      "title": "Punjabi Romance",
+      "appleUrl": "https://music.apple.com/in/playlist/punjabi-romance/pl.c622f76c50ad491384e16b39b79b10a2",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/41/21/15/4121151b-6518-703b-9b4d-bcacc0630b2b/U0MtTVMtV1ctUHVuamFiaV9Sb21hbmNlLnBuZw.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.4aa849e989344e9d8ede5a718e2aeac3",
+      "kind": "playlist",
+      "title": "Viral Punjabi",
+      "appleUrl": "https://music.apple.com/in/playlist/viral-punjabi/pl.4aa849e989344e9d8ede5a718e2aeac3",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/b5/66/ec/b566ec49-464c-c41f-19ff-b0eddf06e451/d17cd18d-3a4b-4ef4-a158-ca8ff0e01118.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.e63bdf026cc747799d4621e36117669c",
+      "kind": "playlist",
+      "title": "New in Punjabi",
+      "appleUrl": "https://music.apple.com/in/playlist/new-in-punjabi/pl.e63bdf026cc747799d4621e36117669c",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/94/bf/f7/94bff7be-a12a-9cba-5305-8b1ab9aebe5d/942ccaca-2c8b-4522-9b4e-67cfebc100fa.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.02d529bcbbbe4f449539acc2d20dc086",
+      "kind": "playlist",
+      "title": "Punjabi Workout",
+      "appleUrl": "https://music.apple.com/in/playlist/punjabi-workout/pl.02d529bcbbbe4f449539acc2d20dc086",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features116/v4/83/85/63/8385636a-cd98-5239-5dc0-baf0f6c4b019/999b9e7b-0eaf-4f4f-8fbb-ca97cc787b08.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

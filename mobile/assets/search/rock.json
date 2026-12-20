@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "6793710278",
+      "title": "Tear It Down",
+      "subtitle": "Greta Van Fleet",
+      "durationSeconds": 264,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/8f/08/0b/8f080b50-287e-1ba1-0172-aed2f41e73b3/26UMGIM96740.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6800026503",
+      "title": "Ten Over Ten",
+      "subtitle": "Royal Blood",
+      "durationSeconds": 197,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/71/a4/de/71a4de9a-a29a-56cc-ffa9-102f6ca76a43/1200214816384.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6798964940",
+      "title": "It's A Lot",
+      "subtitle": "Dexter and The Moonrocks",
+      "durationSeconds": 265,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/4e/a6/65/4ea6655c-5658-9244-d7d2-e08e0a643138/26UM1IM02470.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6831702309",
+      "title": "ACES",
+      "subtitle": "Fall Out Boy",
+      "durationSeconds": 212,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/fd/1c/e4/fd1ce48d-52ab-5026-3646-c05ee305ecc6/075679549761.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6812412673",
+      "title": "Silencio",
+      "subtitle": "U2",
+      "durationSeconds": 156,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/22/aa/69/22aa69a4-2ab6-c37b-1491-8f0d6423c2a3/26UMGIM93067.rgb.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6826287078",
+      "title": "Make It Easy",
+      "subtitle": "Cage the Elephant",
+      "durationSeconds": 197,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/0e/e4/2e/0ee42e84-e723-473f-2212-dedf0f9b90f6/26UM1IM33874.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1885607726",
+      "title": "Cryogen",
+      "subtitle": "Muse",
+      "durationSeconds": 302,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/5f/8f/4b/5f8f4b32-9d11-b416-a6f9-3fb23e045dd0/5026854898216.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1862960488",
+      "title": "Love To Go",
+      "subtitle": "Edgehill",
+      "durationSeconds": 166,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/65/5a/77/655a7775-cfdf-a8f6-6003-b48ec28a1b6c/25UM2IM08129.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6814871212",
+      "title": "Black Stars",
+      "subtitle": "The Hunger Games & The Smashing Pumpkins",
+      "durationSeconds": 207,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/de/a0/db/dea0db01-b9a7-173e-ccb2-c07c31f634bb/26UM1IM10359.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6792085056",
+      "title": "Marianne",
+      "subtitle": "Fontaines D.C.",
+      "durationSeconds": 226,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/24/10/8c/24108c9c-845b-40f3-6175-9effb95e1d5c/191404167373.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6797957484",
+      "title": "When We First Met",
+      "subtitle": "Twisted Teens",
+      "durationSeconds": 113,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/ef/13/ce/ef13ce0b-fcbc-dd59-fa1f-9293d7271f02/098787175561.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6805979955",
+      "title": "Private Lives",
+      "subtitle": "Death from Above 1979",
+      "durationSeconds": 185,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/89/27/b8/8927b8a3-6c01-f701-f8da-16d48fcdfb0a/33661.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.96b6f91cf4634ebdb022f98b6f91cb9b",
+      "kind": "playlist",
+      "title": "Today’s Rock",
+      "appleUrl": "https://music.apple.com/in/playlist/todays-rock/pl.96b6f91cf4634ebdb022f98b6f91cb9b",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/cf/f1/2c/cff12cce-ba5f-345a-2bae-453aa2c693f8/3eb36f59-9f1c-41ca-ad8f-fe8494888d92.png/480x480bb.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.4a9519385936464c971c4ed898320432",
+      "kind": "playlist",
+      "title": "Jingle Bell Rock",
+      "appleUrl": "https://music.apple.com/in/playlist/jingle-bell-rock/pl.4a9519385936464c971c4ed898320432",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features124/v4/39/49/ad/3949ad62-6ccd-3785-71fe-ee9306eb9f01/U0gtTVMtV1ctSmluZ2xlX0JlbGxfUm9jay1BREFNX0lEPTk3NjQ1MjI0NC5wbmc.png/480x480sr.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.03c1eea28c2b4f4c97b5d9b660e9f42e",
+      "kind": "playlist",
+      "title": "Breaking Rock",
+      "appleUrl": "https://music.apple.com/in/playlist/breaking-rock/pl.03c1eea28c2b4f4c97b5d9b660e9f42e",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features116/v4/74/1c/0d/741c0d3a-9a13-4eba-6bd3-799140400097/49020f4a-434c-49a4-aad5-c87ff732efa3.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.c463e22d78b44011935bb22c39d2c66f",
+      "kind": "playlist",
+      "title": "Wax Eclectic",
+      "appleUrl": "https://music.apple.com/in/playlist/wax-eclectic/pl.c463e22d78b44011935bb22c39d2c66f",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/06/d2/61/06d26135-f0f5-2d47-792e-f77987914050/U0MtTVMtV1ctV2F4X0VjbGVjdGljLUFEQU1fSUQ9MTEyNDYyMTQ1Ni5wbmc.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.28926c578a80475c904026ea97646ad5",
+      "kind": "playlist",
+      "title": "The New Rock",
+      "appleUrl": "https://music.apple.com/in/playlist/the-new-rock/pl.28926c578a80475c904026ea97646ad5",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/31/65/f8/3165f8aa-c05f-403c-f859-fe28235817e5/U0MtTVMtV1ctVGhlX05ld19Sb2NrLUFEQU1fSUQ9MTAwNDc4MDEzNS5wbmc.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.aea893d092ed40a393d217ced33bde62",
+      "kind": "playlist",
+      "title": "New in Rock",
+      "appleUrl": "https://music.apple.com/in/playlist/new-in-rock/pl.aea893d092ed40a393d217ced33bde62",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/b4/f8/f5/b4f8f543-ee33-7671-090d-3aa7b0a64534/U0MtTVMtV1ctTmV3X0luX1JvY2stQURBTV9JRD0xNTA5OTYxMDkxLnBuZw.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

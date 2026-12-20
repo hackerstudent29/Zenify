@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "6795998106",
+      "title": "Helios (Andante Piano Sessions)",
+      "subtitle": "Tommaso Farinetti",
+      "durationSeconds": 166,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/6d/a7/3e/6da73ed9-e706-136a-0378-86a1643e2a92/1200214717551.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6799936140",
+      "title": "The Nature of Chiron",
+      "subtitle": "Lindsey Ray",
+      "durationSeconds": 121,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/be/41/ab/be41ab3d-326b-c09c-fd74-63b9e1544f15/1200214791797.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6801014254",
+      "title": "Solace",
+      "subtitle": "Vivian Roost",
+      "durationSeconds": 153,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/17/9d/9f/179d9f74-e5b9-ad4d-8a75-4ff05fde19fd/1200214822170.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6818240235",
+      "title": "We Contain Multitudes",
+      "subtitle": "John Lenehan",
+      "durationSeconds": 175,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/f4/d1/2d/f4d12d5b-11fd-d248-0db8-2cc6410f0f42/5059449462783.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6818556847",
+      "title": "Candleverse",
+      "subtitle": "Luna Acantha",
+      "durationSeconds": 149,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/6a/35/58/6a355899-8b98-eb5d-36ed-5009793ebec9/1200220242696.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6823573470",
+      "title": "Passing Light",
+      "subtitle": "Eldrin",
+      "durationSeconds": 159,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/38/00/33/380033ff-b739-cdf4-7604-2deb2649fd3f/7350189072354.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6824441607",
+      "title": "Celeste Divine",
+      "subtitle": "Martes Fiore",
+      "durationSeconds": 158,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/61/07/1a/61071adc-10b6-0680-3338-fc2c09b527cc/8721253962830.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6824442120",
+      "title": "Gardenia",
+      "subtitle": "The Piano Herbarium",
+      "durationSeconds": 145,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/65/07/33/650733b1-fd2e-b7df-c877-aff0e296e4b9/8721466660752.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6827433871",
+      "title": "Zephyr",
+      "subtitle": "Quentin Noire",
+      "durationSeconds": 156,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/46/e1/2a/46e12a76-2d0b-5bd5-9cb0-60c02a628cf8/8721215323822.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6827608995",
+      "title": "Echo Eyes",
+      "subtitle": "Solus Vir & Piano Spells",
+      "durationSeconds": 211,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/6b/ef/72/6bef7291-6cbe-8bfe-376b-71cec317b0e8/5059449477343.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6828813219",
+      "title": "Evening Light",
+      "subtitle": "Soft Sunday",
+      "durationSeconds": 172,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/34/6f/ef/346fef36-9cc4-b288-8f93-07b82e0c1b2b/7350189072453.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6828906314",
+      "title": "The Space Between",
+      "subtitle": "Les Moray",
+      "durationSeconds": 157,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/1b/90/8f/1b908fd7-16ef-17c8-09e7-7b53ad302bfd/7350189071845.png/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.ffc344338c3d4ff394ddcf94d766c143",
+      "kind": "playlist",
+      "title": "Pure Calm",
+      "appleUrl": "https://music.apple.com/in/playlist/pure-calm/pl.ffc344338c3d4ff394ddcf94d766c143",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/11/9e/d1/119ed137-c74d-e639-a7e1-0c75331f11c6/U0MtTVMtV1ctUHVyZV9DYWxtLUFEQU1fSUQ9MTUxODEzODQzNi5wbmc.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.45fcb3b93a9749eaa8190693802d025e",
+      "kind": "playlist",
+      "title": "Breathwork",
+      "appleUrl": "https://music.apple.com/in/playlist/breathwork/pl.45fcb3b93a9749eaa8190693802d025e",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features211/v4/6c/e7/ad/6ce7adc1-f014-325d-3e9e-27f654f92519/1cc6d8b6-7b63-49e1-a8d5-1eb0370b37bb.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.a3b0d9dad0fa488da06f5d435a2e53e4",
+      "kind": "playlist",
+      "title": "Singing Bowls",
+      "appleUrl": "https://music.apple.com/in/playlist/singing-bowls/pl.a3b0d9dad0fa488da06f5d435a2e53e4",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/1a/92/17/1a9217e4-6330-a952-2b1d-1776de78c237/U0MtTVMtV1ctU2luZ2luZ19Cb3dscy1BREFNX0lEPTE1MjIzOTk5MzgucG5n.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.7443acde692445d0b48a53e2791392e5",
+      "kind": "playlist",
+      "title": "Forest Sounds",
+      "appleUrl": "https://music.apple.com/in/playlist/forest-sounds/pl.7443acde692445d0b48a53e2791392e5",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/4e/95/6c/4e956c06-9192-15bb-9e80-621ae93ab5c4/92a64a06-9fbc-44bd-8293-8af530802756.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.d610643104084a7ab9f04eceaf699ade",
+      "kind": "playlist",
+      "title": "Sleep Waves",
+      "appleUrl": "https://music.apple.com/in/playlist/sleep-waves/pl.d610643104084a7ab9f04eceaf699ade",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/ac/b2/8f/acb28f12-ec7a-0364-c9b0-809497d068ee/U0MtTVMtV1ctU2xlZXBfV2F2ZXMtQURBTV9JRD0xNTIyNTY4ODE1LnBuZw.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.00ca9c8eff634de9ab167c31a2cc7fba",
+      "kind": "playlist",
+      "title": "Lowkey",
+      "appleUrl": "https://music.apple.com/in/playlist/lowkey/pl.00ca9c8eff634de9ab167c31a2cc7fba",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features211/v4/48/65/95/48659557-07f8-4d5a-6a75-f4255a4f960f/24304206-d9b4-4fa6-8e37-3f634424be4e.png/480x480sr.jpg",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

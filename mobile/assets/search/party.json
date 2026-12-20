@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "1615585008",
+      "title": "As It Was",
+      "subtitle": "Harry Styles",
+      "durationSeconds": 167,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/2a/19/fb/2a19fb85-2f70-9e44-f2a9-82abe679b88e/886449990061.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1090585453",
+      "title": "Good As Hell",
+      "subtitle": "Lizzo",
+      "durationSeconds": 160,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/3f/3c/88/3f3c88e8-1433-6cb9-f96d-67adc406f65c/dj.sefecqit.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "270051061",
+      "title": "Valerie (feat. Amy Winehouse) [Version Revisited]",
+      "subtitle": "Mark Ronson",
+      "durationSeconds": 219,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/f2/31/88/f2318837-d49d-030e-957f-a85d96ed06d3/mzi.nnorwgpz.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1422955211",
+      "title": "Livin' On a Prayer",
+      "subtitle": "Bon Jovi",
+      "durationSeconds": 250,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/40/16/3e/40163e24-6985-b785-d4ea-cbae07d74812/06UMGIM05422.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1110121977",
+      "title": "CAN'T STOP THE FEELING! (Original Song From DreamWorks Animation's \"TROLLS\")",
+      "subtitle": "Justin Timberlake",
+      "durationSeconds": 236,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/52/d0/02/52d002d7-1f7f-8d91-4791-ed04c460ec93/886445894653.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1446742833",
+      "title": "Superstition (Single Version)",
+      "subtitle": "Stevie Wonder",
+      "durationSeconds": 248,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/29/3a/92/293a9224-329d-3ede-ed4c-caba1c045e97/00602547215086.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "40457861",
+      "title": "Young Hearts Run Free",
+      "subtitle": "Candi Staton",
+      "durationSeconds": 248,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/85/af/a1/85afa1ed-84dc-203e-369a-bdbc41ffb039/s06.pebhqmpo.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "190652482",
+      "title": "Never Too Much",
+      "subtitle": "Luther Vandross",
+      "durationSeconds": 231,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/81/41/87/81418780-b371-faa6-a3b5-5073be62a6ae/mzi.mskephqn.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "943946671",
+      "title": "Uptown Funk (feat. Bruno Mars)",
+      "subtitle": "Mark Ronson",
+      "durationSeconds": 270,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/7e/30/c5/7e30c572-aa47-5f7b-c6fd-42d50cd2c56d/886444959797.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1878015314",
+      "title": "New Religion",
+      "subtitle": "Bebe Rexha & Faithless",
+      "durationSeconds": 174,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/1d/99/14/1d99143b-f5ce-6a98-2992-f91a050835e3/199316500523_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1377826892",
+      "title": "Sweet Child O' Mine",
+      "subtitle": "Guns N' Roses",
+      "durationSeconds": 356,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/56/47/b7/5647b700-6b9d-9e72-ec9f-51140b6d4492/00602567673781.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "266611666",
+      "title": "Ain't Nobody",
+      "subtitle": "Chaka Khan",
+      "durationSeconds": 281,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/13/55/fb/1355fbb0-60f1-d15e-12cb-ad0008b99524/mzi.zqdpvvdq.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.88bc653184544ac5a3c88b4e92f8199d",
+      "kind": "playlist",
+      "title": "Pure Party",
+      "appleUrl": "https://music.apple.com/in/playlist/pure-party/pl.88bc653184544ac5a3c88b4e92f8199d",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/8c/55/01/8c55013d-7c35-d9f8-c545-f0ac13bff4cd/U0MtTVMtV1ctUHVyZV9QYXJ0eS1BREFNX0lEPTEyOTAxMjg5NDgucG5n.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.cc0486f6236d482da2362e5dcd6d9b3e",
+      "kind": "playlist",
+      "title": "Pure Throwback",
+      "appleUrl": "https://music.apple.com/in/playlist/pure-throwback/pl.cc0486f6236d482da2362e5dcd6d9b3e",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/74/8f/36/748f36e4-0cd4-8ead-05c3-1374cdebe1ff/U0MtTVMtV1ctUHVyZV9UaHJvd2JhY2stQURBTV9JRD0xMzI3Nzk3NTcwLnBuZw.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.3baaa090b668436797672b2dfd43d9ce",
+      "kind": "playlist",
+      "title": "Weekend Worthy",
+      "appleUrl": "https://music.apple.com/in/playlist/weekend-worthy/pl.3baaa090b668436797672b2dfd43d9ce",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/7c/eb/9c/7ceb9cff-3d35-b10f-ddbd-ccbbcd04cfeb/U0MtTVMtV1ctV2Vla2VuZF9Xb3J0aHktQURBTV9JRD0xMTcxNTY2OTM5LnBuZw.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.23f5ed00750c4712bbc40611a115cc91",
+      "kind": "playlist",
+      "title": "Sad Bangers",
+      "appleUrl": "https://music.apple.com/in/playlist/sad-bangers/pl.23f5ed00750c4712bbc40611a115cc91",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/53/62/54/53625456-c175-183d-3c35-cb4f53b32387/262c58ef-2447-43df-96d6-a3f5a34a5b47.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.a5a5d0308b244dbd9afbfd264c9b5d7c",
+      "kind": "playlist",
+      "title": "De Fiesta",
+      "appleUrl": "https://music.apple.com/in/playlist/de-fiesta/pl.a5a5d0308b244dbd9afbfd264c9b5d7c",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/f4/9c/be/f49cbee1-e46d-6b50-b598-12283eb35f9c/f4265051-8a23-4477-b2fc-588a6355c1b7.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.463c885fdf8b4745881901cc4b912357",
+      "kind": "playlist",
+      "title": "All Day Dance Party",
+      "appleUrl": "https://music.apple.com/in/playlist/all-day-dance-party/pl.463c885fdf8b4745881901cc4b912357",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/64/3b/a9/643ba9e2-5c89-c300-ab3a-83bd5ee6457c/U0MtTVMtV1ctQWxsX0RheV9EYW5jZV9QYXJ0eS1BREFNX0lEPTEwNzM3NjI1MzYucG5n.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    }
+  ]
+}
