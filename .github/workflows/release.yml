@@ -44,13 +44,13 @@ jobs:
           if [ ! -f "$UNIV_SRC" ]; then UNIV_SRC="backend/public/downloads/zenify-universal.apk"; fi
           if [ -f "$ARM64_SRC" ]; then
             cp "$ARM64_SRC" "zenify-${TAG_NAME}.apk"
-            cp "$ARM64_SRC" zenify.apk
-            ASSETS=("zenify-${TAG_NAME}.apk" "zenify.apk")
+            ASSETS=("zenify-${TAG_NAME}.apk")
             if [ -f "$UNIV_SRC" ]; then
               cp "$UNIV_SRC" "zenify-${TAG_NAME}-universal.apk"
-              cp "$UNIV_SRC" zenify-universal.apk
-              ASSETS+=("zenify-${TAG_NAME}-universal.apk" "zenify-universal.apk")
+              ASSETS+=("zenify-${TAG_NAME}-universal.apk")
             fi
+            gh release delete-asset "$TAG_NAME" zenify.apk -y >/dev/null 2>&1 || true
+            gh release delete-asset "$TAG_NAME" zenify-universal.apk -y >/dev/null 2>&1 || true
             gh release upload "$TAG_NAME" "${ASSETS[@]}" --clobber
             echo "Pre-built release APKs uploaded successfully to $TAG_NAME!"
           fi
@@ -102,10 +102,10 @@ jobs:
           fi
           echo "Uploading CI release packages to $TAG_NAME..."
           cp mobile/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "zenify-${TAG_NAME}.apk"
-          cp mobile/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk zenify.apk
           cp mobile/build/app/outputs/flutter-apk/app-release.apk "zenify-${TAG_NAME}-universal.apk"
-          cp mobile/build/app/outputs/flutter-apk/app-release.apk zenify-universal.apk
-          gh release upload "$TAG_NAME" "zenify-${TAG_NAME}.apk" zenify.apk "zenify-${TAG_NAME}-universal.apk" zenify-universal.apk --clobber
+          gh release delete-asset "$TAG_NAME" zenify.apk -y >/dev/null 2>&1 || true
+          gh release delete-asset "$TAG_NAME" zenify-universal.apk -y >/dev/null 2>&1 || true
+          gh release upload "$TAG_NAME" "zenify-${TAG_NAME}.apk" "zenify-${TAG_NAME}-universal.apk" --clobber
           echo "All CI APKs uploaded successfully to $TAG_NAME!"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
