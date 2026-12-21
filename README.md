@@ -1,9 +1,9 @@
 <div align="center">
 
 <p>
-  <img src="assets/brand-kit/logo/svg/zenify-logo-rose.svg" alt="Zenify Icon" height="76">
-  &nbsp;&nbsp;&nbsp;
-  <img src="assets/images/zenify%20rose.png" alt="Zenify" height="68">
+  <img src="assets/brand-kit/logo/svg/zenify-logo-rose.svg" alt="Zenify Icon" height="72" valign="middle">
+  &nbsp;&nbsp;
+  <img src="assets/images/zenify%20rose.png" alt="Zenify" height="98" valign="middle">
 </p>
 
 # Zenify · Free music player for Android and the web
