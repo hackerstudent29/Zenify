@@ -227,6 +227,29 @@ export class AuthController {
         return reply.send(result);
     }
 
+    forgotPassword = async (req: FastifyRequest<{ Body: { email: string } }>, reply: FastifyReply) => {
+        const email = req.body?.email;
+        if (!email || typeof email !== 'string' || !email.trim().includes('@')) {
+            throw reply.server.httpErrors.badRequest('A valid email address is required');
+        }
+        const clientIp = req.ip || req.headers['x-forwarded-for']?.toString();
+        const result = await this.authService.forgotPassword(email, clientIp);
+        return reply.send(result);
+    }
+
+    verifyResetOTP = async (req: FastifyRequest<{ Body: { email: string, code?: string, otp?: string } }>, reply: FastifyReply) => {
+        const email = req.body?.email;
+        const code = req.body?.code || req.body?.otp;
+        if (!email || typeof email !== 'string' || !email.trim().includes('@')) {
+            throw reply.server.httpErrors.badRequest('A valid email address is required');
+        }
+        if (!code || typeof code !== 'string' || code.trim().length !== 6) {
+            throw reply.server.httpErrors.badRequest('A 6-digit verification code is required');
+        }
+        const result = await this.authService.verifyResetOTP(email, code);
+        return reply.send(result);
+    }
+
     resetPassword = async (req: FastifyRequest<{ Body: any }>, reply: FastifyReply) => {
         const result = await this.authService.resetPassword(req.body);
         return reply.send(result);

@@ -1,6 +1,6 @@
 import { FastifyInstance } from 'fastify';
 import { AuthController } from '../controllers/auth.controller';
-import { registerSchema, loginSchema, googleLoginSchema } from '../controllers/auth.schemas';
+import { registerSchema, loginSchema, googleLoginSchema, forgotPasswordSchema, resetPasswordSchema } from '../controllers/auth.schemas';
 
 export async function authRoutes(server: FastifyInstance) {
     const authController = new AuthController(server);
@@ -150,12 +150,40 @@ export async function authRoutes(server: FastifyInstance) {
         handler: authController.verifyEmail.bind(authController)
     });
 
+    server.post('/forgot-password', {
+        config: {
+            rateLimit: {
+                max: 5,
+                timeWindow: '1 minute'
+            }
+        },
+        schema: {
+            body: forgotPasswordSchema,
+            tags: ['Auth'],
+        },
+        handler: authController.forgotPassword.bind(authController)
+    });
+
+    server.post('/verify-reset-otp', {
+        config: {
+            rateLimit: {
+                max: 10,
+                timeWindow: '1 minute'
+            }
+        },
+        handler: authController.verifyResetOTP.bind(authController)
+    });
+
     server.post('/reset-password', {
         config: {
             rateLimit: {
                 max: 5,
                 timeWindow: '1 minute'
             }
+        },
+        schema: {
+            body: resetPasswordSchema,
+            tags: ['Auth'],
         },
         handler: authController.resetPassword.bind(authController)
     });

@@ -76,28 +76,45 @@ export class AuthService {
         };
     }
 
+    private _loginFailures = new Map<string, { count: number; lockUntil: number }>();
+
     async login(data: LoginInput) {
         const emailKey = data.email.trim().toLowerCase();
+        const now = Date.now();
+        const failure = this._loginFailures.get(emailKey);
+        if (failure && failure.lockUntil > now) {
+            const waitSec = Math.ceil((failure.lockUntil - now) / 1000);
+            throw this.server.httpErrors.tooManyRequests(
+                `Too many failed sign-in attempts. Please wait ${waitSec}s and try again.`
+            );
+        }
+
+        const recordFailure = () => {
+            const prev = this._loginFailures.get(emailKey);
+            const nextCount = (prev && prev.lockUntil <= now ? prev.count : 0) + 1;
+            const lockUntil = nextCount >= 5 ? now + 2 * 60 * 1000 : 0;
+            this._loginFailures.set(emailKey, { count: nextCount, lockUntil });
+        };
+
         const user = await prisma.user.findUnique({ 
             where: { email: emailKey },
             include: { preferences: true }
         });
 
-        // If user not found, or user exists but has no password (e.g. Google auth only)
-        if (!user) {
+        // Unified anti-enumeration error: never reveal whether the email exists or is Google-only.
+        if (!user || !user.password) {
+            recordFailure();
             throw this.server.httpErrors.unauthorized('Invalid email or password');
-        }
-
-        if (!user.password) {
-            // User exists but has no password set (likely a social login account)
-            throw this.server.httpErrors.unauthorized('Please login with Google or reset your password');
         }
 
         const isValid = await verifyPassword(data.password.trim(), user.password);
         if (!isValid) {
+            recordFailure();
             this.server.log.warn({ email: emailKey }, "Login failed: Incorrect password");
             throw this.server.httpErrors.unauthorized('Invalid email or password');
         }
+
+        this._loginFailures.delete(emailKey);
 
         if (!(user as any).isVerified) {
             this.server.log.warn({ email: emailKey }, "Login failed: User not verified");
@@ -1029,19 +1046,101 @@ export class AuthService {
         return { message: 'Password updated successfully' };
     }
 
-    async resetPassword(data: any) {
-        const emailKey = data.email.toLowerCase();
+    async forgotPassword(email: string, clientIp?: string) {
+        const emailKey = email.trim().toLowerCase();
         const user = await prisma.user.findUnique({ where: { email: emailKey } });
-        if (!user) throw this.server.httpErrors.notFound('User not found');
+        const neutralResponse = {
+            message: "If an account exists for this email, we've sent a 6-digit verification code.",
+            email: emailKey,
+            cooldownSec: 45,
+        };
+        if (!user || !(user as any).isVerified) {
+            // Anti-enumeration: do not send an email and do not disclose non-existence.
+            return neutralResponse;
+        }
+        await this.requestOTP(emailKey, clientIp);
+        return neutralResponse;
+    }
+
+    async verifyResetOTP(email: string, otp: string) {
+        const emailKey = email.trim().toLowerCase();
+        const cleanOtp = otp.trim();
+        const now = new Date();
+        const isDevOtp =
+            config.ALLOW_DEV_OTP === 'true' &&
+            cleanOtp === '000000' &&
+            config.NODE_ENV !== 'production';
+        if (isDevOtp) return { valid: true };
+
+        const activeOtp = await prisma.otpCode.findFirst({
+            where: { email: emailKey, consumedAt: null },
+            orderBy: { createdAt: 'desc' },
+        });
+        if (!activeOtp || activeOtp.expiresAt < now) {
+            throw this.server.httpErrors.unauthorized(
+                'Verification code has expired or is invalid. Please request a new code.'
+            );
+        }
+        if (activeOtp.attempts >= 5) {
+            await prisma.otpCode.update({
+                where: { id: activeOtp.id },
+                data: { consumedAt: now },
+            });
+            throw this.server.httpErrors.tooManyRequests(
+                'Too many incorrect attempts. This code has been locked. Please request a new code.'
+            );
+        }
+
+        const expectedHash = crypto
+            .createHmac('sha256', config.JWT_SECRET)
+            .update(`${emailKey}:${cleanOtp}`)
+            .digest('hex');
+        if (activeOtp.codeHash !== expectedHash) {
+            const updatedAttempts = activeOtp.attempts + 1;
+            await prisma.otpCode.update({
+                where: { id: activeOtp.id },
+                data: { attempts: updatedAttempts },
+            });
+            const remaining = 5 - updatedAttempts;
+            if (remaining <= 0) {
+                await prisma.otpCode.update({
+                    where: { id: activeOtp.id },
+                    data: { consumedAt: now },
+                });
+                throw this.server.httpErrors.unauthorized(
+                    'Incorrect code. Maximum attempts reached. Please request a new code.'
+                );
+            }
+            throw this.server.httpErrors.unauthorized(
+                `Incorrect code. ${remaining} attempt(s) remaining.`
+            );
+        }
+        return { valid: true };
+    }
+
+    async resetPassword(data: any) {
+        const emailKey = (data.email ?? '').toString().trim().toLowerCase();
+        const otpCode = (data.otp ?? data.code ?? '').toString().trim();
+        const user = await prisma.user.findUnique({ where: { email: emailKey } });
+        if (!user) {
+            throw this.server.httpErrors.unauthorized('Verification code has expired or is invalid. Please request a new code.');
+        }
 
         // OTP Verification with attempt rate-limiting
-        await this.verifyOTP(emailKey, data.otp);
+        await this.verifyOTP(emailKey, otpCode);
 
-        const hashedPassword = await hashPassword(data.password);
+        const hashedPassword = await hashPassword(data.password.trim());
         await prisma.user.update({
             where: { id: user.id },
-            data: { password: hashedPassword }
+            data: { password: hashedPassword, isVerified: true }
         });
+
+        // Revoke active sessions and refresh tokens on password reset.
+        await prisma.refreshToken.deleteMany({ where: { userId: user.id } }).catch(() => {});
+        await prisma.session.updateMany({
+            where: { userId: user.id, revokedAt: null },
+            data: { revokedAt: new Date() },
+        }).catch(() => {});
 
         return { message: 'Password reset successfully' };
     }

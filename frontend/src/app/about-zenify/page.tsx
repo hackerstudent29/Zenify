@@ -213,11 +213,12 @@ export default function AboutZenifyPage() {
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen w-full bg-[#030303] pt-16 sm:pt-20 md:pt-24 pb-40 font-sans text-[#F2F2F3] selection:bg-white/15">
         <SEO
-          title="About Zenify v1.11.25 – Room Together V2, LiveKit Voice, Lyrics Provider & Hi-Res Audio"
-          description="Explore Zenify v1.11.25 (Stable): Room Together V2 with Hi-Fi LiveKit voice chat, selectable lyrics providers, Sound Atlas (177 countries), Studio FX 3-band EQ, 22+ adaptive crossfades, and Offline local media."
+          title="About Zenify v1.11.26 – Free Ad-Free Music, 2026 Charts, Synced Lyrics & Hi-Res Audio"
+          description="Explore Zenify v1.11.26: crisp 2026 & City Charts, Explicit (E) song badges, Room Together V2 with voice chat, Sound Atlas (177 countries), Studio FX 3-band EQ, 22+ adaptive crossfades, and Offline local media."
           keywords={[
             "about zenify",
-            "zenify v1.11.25",
+            "zenify v1.11.26",
+            "free ad-free music player",
             "sound atlas 177 countries",
             "studio fx audio engine",
             "20 dj crossfade styles",
@@ -236,7 +237,7 @@ export default function AboutZenifyPage() {
                 url: "https://listenzenify.vercel.app/about-zenify",
                 name: "About Zenify Music Platform",
                 description:
-                  "Complete overview of Zenify v1.11.25 architecture, Room Together V2, LiveKit Hi-Fi voice chat, Studio FX DSP, Sound Atlas global discovery, 22+ adaptive crossfades, selectable lyrics providers, Offline local media, and MIT open-source mission.",
+                  "Complete overview of Zenify v1.11.26: 2026 & City Charts, Explicit (E) song badges, redesigned Sign-In, Room Together V2, Studio FX DSP, Sound Atlas global discovery, 22+ adaptive crossfades, selectable lyrics providers, Offline local media, and MIT open-source mission.",
                 mainEntity: { "@id": "https://listenzenify.vercel.app/#application" },
               },
               {
@@ -432,7 +433,7 @@ export default function AboutZenifyPage() {
           {/* Footer */}
           <motion.div variants={rise} className="pt-8 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
             <div>
-              <p className="text-[13px] text-white/40">Version 1.11.25 (Stable · Build 2039)</p>
+              <p className="text-[13px] text-white/40">Version 1.11.26 (Build 2040 · Dec 21, 2026)</p>
               <p className="text-[12px] text-white/45 mt-1">Solo-built by one student (Ramanathan S) · 10+ months (Feb–Dec 2026)</p>
             </div>
             <div className="flex items-center gap-4">

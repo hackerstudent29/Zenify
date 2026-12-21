@@ -195,12 +195,44 @@ export const APP_SCREENSHOTS: AppScreenshot[] = [
 
 export const APP_UPDATE_POSTS: AppUpdatePost[] = [
   {
+    id: "v1.11.26",
+    version: "v1.11.26",
+    build: "Build 2040",
+    date: "December 21, 2026",
+    tag: "Latest Release",
+    isLatest: true,
+    title: "2026 & City Charts, Explicit Badges, New Sign-In & Faster Song Switching",
+    summary:
+      "Zenify v1.11.26 brings sharper 2026, Daily Top 100, and City Charts, clean Explicit (E) song badges across the whole app, a redesigned dark glass Sign-In experience with stronger account security, a language-matched Home page, faster song switching, and smoother performance everywhere.",
+    arm64Size: "32.0 MB",
+    universalSize: "70.3 MB",
+    apkUrl: "https://github.com/hackerstudent29/Zenify/releases/download/v1.11.26/zenify-v1.11.26.apk",
+    universalApkUrl:
+      "https://github.com/hackerstudent29/Zenify/releases/download/v1.11.26/zenify-v1.11.26-universal.apk",
+    releaseUrl: "https://github.com/hackerstudent29/Zenify/releases/tag/v1.11.26",
+    highlights: [
+      "2026 Top Charts, Daily Top 100 & City Charts: Browse global, country, and city charts from around the world with crisp square artwork and live animated hero headers.",
+      "Clearer Explicit (E) Song Labels: Explicit songs now show a clean E badge right beside the song title across the player, mini-player, queue, albums, artists, search, library, and charts.",
+      "Redesigned Sign-In & Account Security: Fresh dark glass sign-in screen with the transparent Zenify logo, a live password strength checklist (8–20 characters), stricter email checks, and safer password reset verification.",
+      "Language-Matched Home Page: Your Home screen now shows shelves and playlists that match the music languages you picked.",
+      "Faster Song Switching: Songs from charts, cities, moods, and categories now prepare in the background so switching feels quicker, while the previous song stops right away.",
+      "Lighter, Smoother Experience: Switching tabs stops rendering hidden pages to save memory and battery, opening the keyboard feels smoother, and playlist/category pages feature seamless hero fades, richer color-matched artist names, calm dark City Chart backgrounds, and two-line descriptions with More / Less.",
+    ],
+    fixes: [
+      "Fixed blurry square artwork on Daily Top 100 and City Chart cards.",
+      "Fixed missing playlist descriptions that were being replaced by the song count.",
+      "Fixed a Home page error when hiding language shelves you did not select.",
+      "Fixed password reset accepting invalid verification codes before moving forward.",
+      "Fixed video playback visual glitches for cleaner playback.",
+    ],
+  },
+  {
     id: "v1.11.25",
     version: "v1.11.25",
     build: "Build 2039",
     date: "December 11, 2026",
-    tag: "Stable Release",
-    isLatest: true,
+    tag: "Previous Release",
+    isLatest: false,
     title: "Room Together V2, Live Voice Chat, Animated Artist Banners & Redesigned Pages",
     summary:
       "Our biggest Stable release yet: enjoy Room Together V2 with crystal-clear live voice chat, animated Apple Music motion video banners on Artist pages, redesigned Home, Charts, Library, Radio, and Playlists, selectable synced lyrics sources, Ambient Color default backgrounds, Cloud Settings Sync, and a much lighter 28.9 MB download.",

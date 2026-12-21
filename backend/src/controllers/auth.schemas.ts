@@ -1,20 +1,44 @@
 import { z } from 'zod';
 
+export const passwordPolicySchema = z
+    .string()
+    .min(8, 'Password must be at least 8 characters')
+    .max(20, 'Password must be at most 20 characters')
+    .regex(/[A-Z]/, 'Password must include at least one uppercase letter')
+    .regex(/[a-z]/, 'Password must include at least one lowercase letter')
+    .regex(/[0-9]/, 'Password must include at least one number')
+    .regex(/[^A-Za-z0-9\s]/, 'Password must include at least one special character')
+    .refine((val) => !/\s/.test(val), 'Password cannot contain spaces');
+
 export const registerSchema = z.object({
     email: z.string().email(),
-    password: z.string().min(8),
+    password: passwordPolicySchema,
+    name: z.string().max(80).optional(),
     role: z.enum(['ADMIN', 'LISTENER']).optional(),
 });
 
 export const loginSchema = z.object({
     email: z.string().email(),
-    password: z.string(),
+    password: z.string().min(1, 'Password is required'),
 });
 
 export const updatePasswordSchema = z.object({
     oldPassword: z.string().optional(),
-    newPassword: z.string().min(8),
+    newPassword: passwordPolicySchema,
     otp: z.string().optional(),
+});
+
+export const forgotPasswordSchema = z.object({
+    email: z.string().email(),
+});
+
+export const resetPasswordSchema = z.object({
+    email: z.string().email(),
+    otp: z.string().min(6).max(6).optional(),
+    code: z.string().min(6).max(6).optional(),
+    password: passwordPolicySchema,
+}).refine((d) => !!(d.otp || d.code), {
+    message: 'Verification code is required',
 });
 
 export const googleLoginSchema = z.object({

@@ -121,6 +121,8 @@ mobile/android/*.log
 !frontend/public/downloads/zenify-v1.11.23-universal.apk
 !frontend/public/downloads/zenify-v1.11.24.apk
 !frontend/public/downloads/zenify-v1.11.24-universal.apk
+!frontend/public/downloads/zenify-v1.11.26.apk
+!frontend/public/downloads/zenify-v1.11.26-universal.apk
 backend/public/downloads/*
 mobile/
 frontend/dist/
@@ -131,6 +133,8 @@ frontend/public/downloads/*
 !frontend/public/downloads/zenify-v1.11.23-universal.apk
 !frontend/public/downloads/zenify-v1.11.24.apk
 !frontend/public/downloads/zenify-v1.11.24-universal.apk
+!frontend/public/downloads/zenify-v1.11.26.apk
+!frontend/public/downloads/zenify-v1.11.26-universal.apk
 /room_together_guide/
 *.aab
 *.ipa

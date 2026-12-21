@@ -396,37 +396,37 @@ const defaultRemoteConfig = {
         homeFeed: false,
     },
     minAppVersion: '1.0.12',
-    latestAppVersion: '1.11.25',
+    latestAppVersion: '1.11.26',
     isForceUpdate: false,
-    releaseDate: 'December 11, 2026',
-    releaseTime: '06:35 PM IST',
-    updateUrl: 'https://github.com/hackerstudent29/Zenify/releases/download/v1.11.25/zenify-v1.11.25.apk',
+    releaseDate: 'December 21, 2026',
+    releaseTime: '05:10 PM IST',
+    updateUrl: 'https://github.com/hackerstudent29/Zenify/releases/download/v1.11.26/zenify-v1.11.26.apk',
     features: [
-        'Room Together V2 & Live Voice Chat: Brand-new 8-screen social listening experience with Room Presets, Live Stage, Friends & Music Compatibility, Group Blend, Scheduled Parties, Pass the AUX, DJ Battle, Room Wrapped, and crystal-clear voice chat that keeps your music sounding rich',
-        'Animated Artist Video Banners & Redesigned Charts: Artist pages now feature animated Apple Music motion video banners, and Charts pages match Zenify\'s clean hero layout with Music Videos and Featured Artists',
-        'Redesigned Home, Search, Library, Radio & Playlists: Shorter Home greeting, sticky search bars inside Library sub-pages, automatic cover art for your local phone songs on Radio, and a cleaner Playlist page',
-        'Selectable Synced Lyrics Sources: Switch between 7 lyrics sources right from the player menu or Settings with instant reload',
-        'Ambient Color Default & Cloud Settings Sync: Artist, Album, Singles, and Playlist pages now default to the clean Ambient Color background, and your settings, profile, and lyrics preferences sync to your account across logins',
+        '2026 Top Charts, Daily Top 100 & City Charts: Browse global, country, and city charts from around the world with sharper square artwork and live animated hero headers',
+        'Clearer Explicit (E) Song Labels: Explicit songs now display a clean E badge beside the title across the player, mini-player, queue, albums, artists, search, library, and charts',
+        'Redesigned Sign-In & Account Security: Enjoy a dark glass sign-in screen with the transparent Zenify logo, a live password strength checklist, stricter email checks, and safer password reset verification',
+        'Language-Matched Home Page: Your Home screen now shows shelves and playlists that match the music languages you selected',
     ],
     fixes: [
-        'Fixed lyrics not loading automatically when the next song plays on mobile data',
-        'Fixed local phone songs and videos missing cover art on the Radio tab',
-        'Fixed voice chat lowering music quality to a telephone-call sound and improved seekbar sync in Room Together',
-        'Fixed Tamil and Arabic lyrics spacing and readability',
+        'Fixed blurry square artwork on Daily Top 100 and City Chart cards',
+        'Fixed missing playlist descriptions that were being replaced by the song count',
+        'Fixed a Home page error when hiding language shelves you did not select',
+        'Fixed password reset accepting invalid verification codes before moving forward',
+        'Fixed video playback visual glitches for cleaner playback',
     ],
     improvements: [
-        'Lighter, ultra-compressed 28.9 MB download (down from 101.9 MB) with on-demand motion artwork',
-        'Smoother floating dock animations, updated Liquid Glass look across menus and dropdowns, and a live preview in the Glass Customizer',
-        'Fresh-start cache cleanup on update while keeping all your listening history, downloads, favorites, and playlists safe',
+        'Faster song switching: Songs from charts, cities, moods, and categories now prepare in the background while the previous song stops immediately',
+        'Lighter, smoother app: Switching tabs stops rendering hidden pages to save memory and battery, and opening the keyboard on sign-in and search feels much smoother',
+        'Polished playlist and category pages: Seamless hero fades without harsh lines, richer color-matched artist names, calm dark backgrounds on City Charts, and two-line descriptions with More / Less',
     ],
-    releaseNotes: '🎉 Zenify v1.11.25 (Stable Release) is here!\n• Room Together V2: Full 8-screen social experience with crystal-clear Live Voice Chat, Pass the AUX, DJ Battle, Group Blend & Room Wrapped\n• Animated Artist Video Banners & Redesigned Charts, Home, Library, Radio & Playlists\n• Pick your Lyrics Source anytime + fixed automatic lyrics on mobile data\n• Ambient Color default background, smoother Liquid Glass & Cloud Settings Sync across logins\n• Lighter 28.9 MB Stable APK + fresh cache start (keeps your history, downloads & favorites safe)\n\n💗 Built by one student since Feb 2026 (10+ months & counting). If Zenify brings you joy, consider sponsoring to help keep Zenify alive, support my education, cover maintenance, and help me get a better laptop: github.com/sponsors/hackerstudent29',
-    message: 'Zenify v1.11.25 (Stable) is now available! Built by one student over 10+ months — update for Room Together V2 with Live Voice Chat, animated Artist banners, redesigned pages, and a lighter 28.9 MB download. Support the solo developer at github.com/sponsors/hackerstudent29.',
+    releaseNotes: '🎉 Zenify v1.11.26 (Build 2040) is here!\n• 2026 Charts, Daily Top 100 & City Charts with crisp artwork and animated headers\n• Clearer Explicit (E) song badges across the player, mini-player, queue & pages\n• Redesigned dark glass Sign-In with live password checklist & safer password reset\n• Language-matched Home page that shows only your chosen music languages\n• Faster song switching, lighter memory use & smoother keyboard opening\n• Polished playlist & category pages with smooth fades and More / Less descriptions\n\n💗 Built by one student since Feb 2026. If Zenify brings you joy, consider sponsoring to help keep it free for everyone: github.com/sponsors/hackerstudent29',
+    message: 'Zenify v1.11.26 (Build 2040) is now available! Update for crisp 2026 & City Charts, Explicit (E) song badges, a redesigned Sign-In screen, faster song switching, a language-matched Home page, and smoother performance across the app.',
 };
 
 server.get('/download/app', async (request, reply) => {
     const apkPath = path.join(__dirname, '../public/downloads/zenify.apk');
     if (fs.existsSync(apkPath)) {
-        reply.header('Content-Disposition', 'attachment; filename="zenify-v1.11.25.apk"');
+        reply.header('Content-Disposition', 'attachment; filename="zenify-v1.11.26.apk"');
         reply.header('Content-Type', 'application/vnd.android.package-archive');
         return reply.sendFile('downloads/zenify.apk');
     }
@@ -436,7 +436,7 @@ server.get('/download/app', async (request, reply) => {
 server.get('/api/download/app', async (request, reply) => {
     const apkPath = path.join(__dirname, '../public/downloads/zenify.apk');
     if (fs.existsSync(apkPath)) {
-        reply.header('Content-Disposition', 'attachment; filename="zenify-v1.11.25.apk"');
+        reply.header('Content-Disposition', 'attachment; filename="zenify-v1.11.26.apk"');
         reply.header('Content-Type', 'application/vnd.android.package-archive');
         return reply.sendFile('downloads/zenify.apk');
     }
@@ -454,7 +454,7 @@ server.get('/api/config', async () => {
 server.get('/', async () => {
     return {
         name: 'Zenify API',
-        version: '1.11.25',
+        version: '1.11.26',
         status: 'ok',
         message: 'Zenify API is running 🎵',
         website: 'https://listenzenify.vercel.app',

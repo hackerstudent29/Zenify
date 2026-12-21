@@ -67,7 +67,7 @@
 **A**: 
 - **Web**: Visit [listenzenify.vercel.app](https://listenzenify.vercel.app) (no install needed)
 - **PWA**: Click "Install" in Chrome/Edge or "Add to Home Screen" in iOS/macOS Safari
-- **Android (v1.11.24, Build 2038)**: Download the ARM64 or Universal APK from [listenzenify.vercel.app/download](https://listenzenify.vercel.app/download) or [GitHub Releases](https://github.com/hackerstudent29/Zenify/releases/tag/v1.11.24)
+- **Android (v1.11.26, Build 2040)**: Download the ARM64 or Universal APK from [listenzenify.vercel.app/download](https://listenzenify.vercel.app/download) or [GitHub Releases](https://github.com/hackerstudent29/Zenify/releases/tag/v1.11.26)
 - **Docker**: `docker-compose up`
 
 ### Q: Do I need Node.js installed?
@@ -187,7 +187,7 @@
 ## 🚀 Roadmap & Future
 
 ### Q: What features are coming next?
-**A**: See [CHANGELOG.md](../CHANGELOG.md) for latest `v1.11.24` releases (Offline local media tab, Adaptive Auto-Crossfade with visual previews, Sound Atlas across 177 countries & 76 cities, 16:9 4K Video Theater & offline `.mp4` downloads, Replay & Insights, and 16 Story Share templates) and upcoming cross-platform enhancements:
+**A**: See [CHANGELOG.md](../CHANGELOG.md) for latest `v1.11.26` releases (2026, Daily Top 100 & City Charts, Explicit `E` song badges, redesigned dark glass Sign-In, language-matched Home page, faster song switching, Offline local media tab, Sound Atlas across 177 countries & 76 cities, 16:9 4K Video Theater, Room Together V2, and Replay & Insights) and upcoming cross-platform enhancements:
 - Expanded Sound Atlas city scenes & additional regional feeds
 - Collaborative playlists & artist analytics
 - Native Apple silicon / iOS Swift exploration alongside PWA
@@ -210,6 +210,6 @@
 
 ---
 
-**Last updated**: December 2026 (`v1.11.24`)  
+**Last updated**: December 21, 2026 (`v1.11.26`)  
 **Suggest a question?** Open an issue or discussion!
 

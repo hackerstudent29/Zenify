@@ -14,7 +14,7 @@ Stream music without ads or a subscription. Follow lyrics word by word, play fil
 
 <p>
   <a href="https://github.com/hackerstudent29/Zenify/releases/latest">
-    <img src="assets/badges/badge_release.svg" alt="Zenify v1.11.25 Stable Release" height="26">
+    <img src="assets/badges/badge_release.svg" alt="Zenify v1.11.26 Stable Release" height="26">
   </a>
   <img src="assets/badges/badge_ads.svg" alt="Zero Ads" height="26">
   <img src="assets/badges/badge_audio.svg" alt="320kbps Audio" height="26">
@@ -88,15 +88,16 @@ Stream music without ads or a subscription. Follow lyrics word by word, play fil
 
 ---
 
-## What's New in `v1.11.25` (Stable)
+## What's New in `v1.11.26`
 
-- **Room Together V2 & Hi-Fi Live Voice Chat**: A complete 8-screen social listening experience with live voice chat that keeps music sounding rich, smart voice ducking, Pass the AUX, DJ Battle, Group Blend, Scheduled Parties, and Room Wrapped.
-- **Artist Animated Video Banners & Charts**: Artist pages now feature animated Apple Music motion video banners and accurate Featured On & Playlists shelves, while Charts pages include Music Videos and Featured Artists.
-- **Redesigned Home, Library, Radio & Playlists**: Shorter Home greeting, cleaner Library header, sticky search inside sub-pages, automatic cover art for local phone songs on Radio, and redesigned Playlist pages.
-- **Selectable Synced Lyrics & Mobile Data Fix**: Switch between 7 lyrics sources right from the player menu or Settings with instant reload, plus fixed automatic lyrics loading when songs change on mobile data.
-- **Liquid Glass, Cloud Settings Sync & Fresh Start**: Smoother dock animations, custom dropdown glass & colors, live Glass Customizer preview, cloud-synced preferences across logins, and a clean cache reset (keeping your history, downloads, and favorites safe).
+- **2026 Charts, Daily Top 100 & City Charts**: Browse global, country, and city charts from around the world with crisp square artwork and live animated hero headers.
+- **Clearer Explicit (`E`) Song Labels**: Explicit songs now show a clean `E` badge right beside the song title across the player, mini-player, queue, albums, artists, search, library, and charts.
+- **Redesigned Sign-In & Account Security**: Fresh dark glass sign-in screen with the transparent Zenify logo, a live password strength checklist (8–20 characters), stricter email checks, and safer password reset verification.
+- **Language-Matched Home Page**: Your Home screen now shows shelves and playlists that match the music languages you picked.
+- **Faster Song Switching & Smoother App**: Upcoming chart, city, mood, and category songs prepare in the background while the previous song stops right away, hidden tabs stop rendering to save memory and battery, and opening the keyboard feels much smoother.
+- **Polished Playlist & Category Pages**: Seamless hero fades with no harsh lines, richer color-matched artist names, calm dark City Chart backgrounds, and clean two-line descriptions with **More / Less**.
 
-Read the full notes in [CHANGELOG.md](CHANGELOG.md) and [RELEASE_NOTES_v1.11.25.md](docs/releases/RELEASE_NOTES_v1.11.25.md).
+Read the full notes in [CHANGELOG.md](CHANGELOG.md) and [RELEASE_NOTES_v1.11.26.md](docs/releases/RELEASE_NOTES_v1.11.26.md).
 
 ---
 

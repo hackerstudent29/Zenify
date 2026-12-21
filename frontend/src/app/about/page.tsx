@@ -258,7 +258,7 @@ export default function AboutPage() {
           </Section>
 
           <motion.p variants={rise} className="mt-12 text-xs text-white/30">
-            Version 1.11.25 · Developed by One Student
+            Version 1.11.26 · Developed by One Student
           </motion.p>
         </motion.main>
       </div>

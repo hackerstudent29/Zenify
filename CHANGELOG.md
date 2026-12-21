@@ -2,6 +2,28 @@
 
 All notable user updates and improvements to Zenify are documented here.
 
+## [1.11.26] - 2026-12-21 (Build 2040)
+
+> 🎉 **Zenify v1.11.26:** Sharper 2026 & City Charts, Explicit (`E`) song badges across the app, a redesigned dark glass Sign-In experience with stronger account security, a language-matched Home page, faster song switching, and smoother performance everywhere.
+
+### What's New
+- **2026 Top Charts, Daily Top 100 & City Charts**: Browse global, country, and city charts from around the world with crisp square artwork and live animated hero headers.
+- **Clearer Explicit (`E`) Song Labels**: Explicit songs now display a clean `E` badge right beside the song title across the player, mini-player, queue, albums, artists, search, library, and charts.
+- **Redesigned Sign-In & Account Security**: Enjoy a fresh dark glass sign-in screen with the transparent Zenify logo, a live password strength checklist (8–20 characters), stricter email checks, and safer password reset verification.
+- **Language-Matched Home Page**: Your Home screen now shows shelves and playlists that match the music languages you actually picked.
+
+### Improvements
+- **Faster Song Switching**: Songs from charts, cities, moods, and categories now prepare in the background while the previous song stops right away.
+- **Lighter, Smoother App**: Switching tabs stops rendering hidden pages to save memory and battery, and opening the keyboard on sign-in and search feels much smoother.
+- **Polished Playlist & Category Pages**: Seamless hero fades without harsh lines, richer color-matched artist names, calm dark backgrounds on City Charts, and clean two-line descriptions with a **More / Less** toggle.
+
+### Fixes
+- Fixed blurry square artwork on Daily Top 100 and City Chart cards.
+- Fixed missing playlist descriptions that were being replaced by the song count.
+- Fixed a Home page error when hiding language shelves you did not select.
+- Fixed password reset accepting invalid verification codes before moving forward.
+- Fixed video playback visual glitches for cleaner playback.
+
 ## [1.11.25] - 2026-12-11 (Stable Release — Build 2039)
 
 > 🎉 **Zenify v1.11.25 (Stable):** A major, polished update across almost every screen — featuring **Room Together V2 with crystal-clear Live Voice Chat**, **animated Artist video banners**, **selectable Synced Lyrics sources**, **redesigned Home, Charts, Library, Radio & Playlists**, **Liquid Glass upgrades**, **Cloud Settings Sync**, and a **lighter, faster APK**.

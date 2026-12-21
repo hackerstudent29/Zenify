@@ -85,9 +85,10 @@ export default function DownloadPage() {
                 "@id": "https://listenzenify.vercel.app/download#mobile-app",
                 name: "Zenify Music Player",
                 operatingSystem: "Android",
-                softwareVersion: "1.11.25",
-                datePublished: "2026-12-11",
-                fileSize: "28.9 MB",
+                softwareVersion: "1.11.26",
+                datePublished: "2026-12-21",
+                dateModified: "2026-12-21",
+                fileSize: "32.0 MB",
                 applicationCategory: "MultimediaApplication",
                 applicationSubCategory: "Music & Audio",
                 downloadUrl: "https://listenzenify.vercel.app/downloads/zenify.apk",
@@ -96,27 +97,29 @@ export default function DownloadPage() {
                 offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
                 publisher: { "@id": "https://listenzenify.vercel.app/#organization" },
                 releaseNotes:
-                  "v1.11.25 (Stable, Build 2039): Room Together V2 with Live Voice Chat, animated Artist video banners, redesigned Home, Charts, Library, Radio & Playlists, selectable lyrics sources, Ambient Color default background, Cloud Settings Sync, and a lighter 28.9 MB download.",
+                  "v1.11.26 (Build 2040): 2026, Daily Top 100 & City Charts with crisp square artwork and animated hero headers, Explicit (E) song badges across the app, redesigned dark glass Sign-In with stronger security, language-matched Home page, faster song switching, and smoother performance.",
                 featureList: [
                   "Pristine 320kbps Clean CDN Audio",
+                  "2026 Top Charts, Daily Top 100 & City Charts with Crisp Artwork",
                   "Sound Atlas Interactive Map (177 Countries, 76 Cities, 11 Live Country Charts)",
                   "16:9 4K Music Video Theater with Background Play & Offline .mp4 Downloads",
                   "20 DJ Crossfade Styles (1s-12s Configurable)",
                   "Word-by-Word Synced & Stationary Plain Lyrics in 50+ Languages",
+                  "Explicit (E) Content Labels Across Player, Queue, Search & Library",
                   "Native Studio FX 3-Band EQ & 8D Spatial Audio",
                   "Room Together Live Synced Listening (Up to 100 Listeners)",
                   "Replay & Insights (27 Metrics), 16 Story Templates, Song Credits & Pure OLED Mode",
                 ],
                 description:
-                  "Free ad-free Android music and 4K video player (v1.11.25 Stable, Build 2039) with 320kbps streaming, Room Together V2 & LiveKit Hi-Fi voice chat, selectable synced lyrics providers, Sound Atlas (177 countries), 22+ adaptive crossfades, Offline local media tab, and native Studio FX DSP.",
+                  "Free ad-free Android music and 4K video player (v1.11.26, Build 2040) with 320kbps streaming, 2026 & City Charts, Explicit (E) song badges, Room Together V2 & LiveKit voice chat, selectable synced lyrics providers, Sound Atlas (177 countries), 22+ adaptive crossfades, Offline local media tab, and native Studio FX DSP.",
               },
               {
                 "@type": "HowTo",
                 "@id": "https://listenzenify.vercel.app/download#install-android",
-                name: "How to Install Zenify v1.11.25 on Android",
+                name: "How to Install Zenify v1.11.26 on Android",
                 totalTime: "PT2M",
                 step: [
-                  { "@type": "HowToStep", position: 1, name: "Download the Zenify APK", text: "Download zenify-v1.11.25.apk or the Universal APK from listenzenify.vercel.app/download." },
+                  { "@type": "HowToStep", position: 1, name: "Download the Zenify APK", text: "Download zenify-v1.11.26.apk or the Universal APK from listenzenify.vercel.app/download." },
                   { "@type": "HowToStep", position: 2, name: "Open APK in Chrome or Files", text: "Tap the completed APK file in your Android notification shade or Downloads folder." },
                   { "@type": "HowToStep", position: 3, name: "Allow Unknown Apps for Installer", text: "Grant Allow from this source if Android prompts during your first sideload installation." },
                   { "@type": "HowToStep", position: 4, name: "Install and Launch Zenify", text: "Tap Install and open Zenify (com.zenify.mobile) to stream ad-free music globally." },
@@ -145,7 +148,7 @@ export default function DownloadPage() {
           <motion.div variants={rise} className="space-y-4">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand/10 border border-brand/20 text-brand text-[11px] font-bold uppercase tracking-wider">
               <Sparkles size={13} className="text-brand" />
-              <span>Mobile Release v1.11.25 Stable Available</span>
+              <span>Mobile Release v1.11.26 Available</span>
             </div>
 
             <h1 className="text-3xl sm:text-4xl md:text-5xl font-black font-sans uppercase tracking-tight text-white leading-tight">
@@ -189,7 +192,7 @@ export default function DownloadPage() {
                     className="h-12 px-6 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-brand text-xs font-bold uppercase tracking-widest transition-all active:scale-95 flex items-center justify-center gap-3 cursor-pointer shadow-lg hover:border-brand/40"
                   >
                     <Download size={18} className="text-brand shrink-0" />
-                    <span>Download APK ({latestRelease.arm64Size || "28.9 MB"})</span>
+                    <span>Download APK ({latestRelease.arm64Size || "32.0 MB"})</span>
                   </a>
 
                   <a
@@ -199,7 +202,7 @@ export default function DownloadPage() {
                     className="h-12 px-5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/90 text-xs font-semibold tracking-wider transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <Download size={15} className="text-zinc-400" />
-                    <span>Universal ({latestRelease.universalSize || "56.3 MB"})</span>
+                    <span>Universal ({latestRelease.universalSize || "70.3 MB"})</span>
                   </a>
 
                   <Link
@@ -215,11 +218,11 @@ export default function DownloadPage() {
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2 text-[11px] text-zinc-400">
                   <div className="flex flex-col">
                     <span className="text-zinc-500 uppercase font-bold tracking-wider text-[9px]">Version</span>
-                    <span className="text-white font-medium">v1.11.25 (Stable · Build 2039)</span>
+                    <span className="text-white font-medium">v1.11.26 (Build 2040)</span>
                   </div>
                   <div className="flex flex-col">
                     <span className="text-zinc-500 uppercase font-bold tracking-wider text-[9px]">Package Size</span>
-                    <span className="text-white font-medium">28.9 MB (ARM64)</span>
+                    <span className="text-white font-medium">32.0 MB (ARM64)</span>
                   </div>
                   <div className="flex flex-col">
                     <span className="text-zinc-500 uppercase font-bold tracking-wider text-[9px]">Compatibility</span>
@@ -338,7 +341,7 @@ export default function DownloadPage() {
                     <h3 className="text-base font-semibold text-white mt-1">Notification or Files</h3>
                   </div>
                   <p className="text-[14px] leading-relaxed text-zinc-400">
-                    Once the 28.9 MB download completes, tap <strong className="text-white">Open</strong> from your notification drawer, or launch your phone&apos;s <strong className="text-white">Files</strong> / <strong className="text-white">Downloads</strong> application and tap <code className="px-1.5 py-0.5 rounded bg-white/10 text-white text-xs">zenify.apk</code>.
+                    Once the 32.0 MB download completes, tap <strong className="text-white">Open</strong> from your notification drawer, or launch your phone&apos;s <strong className="text-white">Files</strong> / <strong className="text-white">Downloads</strong> application and tap <code className="px-1.5 py-0.5 rounded bg-white/10 text-white text-xs">zenify.apk</code>.
                   </p>
                 </div>
 
@@ -513,7 +516,7 @@ export default function DownloadPage() {
 
           {/* v1.11.25 Showcase Video & Screenshots */}
           <div id="showcase-video" className="scroll-mt-24">
-            <Section title="Zenify v1.11.25 in Action">
+            <Section title="Zenify v1.11.26 in Action">
               <div className="space-y-6 pt-4">
                 <div className="rounded-2xl overflow-hidden border border-white/10 bg-black/80 shadow-2xl p-2 sm:p-4 flex justify-center">
                   <video
@@ -578,7 +581,7 @@ export default function DownloadPage() {
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
                 <span className="text-zinc-500 font-medium">Release Version</span>
-                <span className="text-white">v1.11.25 (Build 2039 — Stable) — December 11, 2026</span>
+                <span className="text-white">v1.11.26 (Build 2040) — December 21, 2026</span>
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
                 <span className="text-zinc-500 font-medium">Package Format</span>
@@ -586,15 +589,15 @@ export default function DownloadPage() {
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
                 <span className="text-zinc-500 font-medium">File Size</span>
-                <span className="text-white">28.9 MB (ARM64) • 56.3 MB (Universal)</span>
+                <span className="text-white">32.0 MB (ARM64) • 70.3 MB (Universal)</span>
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
                 <span className="text-zinc-500 font-medium">ARM64 Package</span>
-                <span className="text-white font-mono text-[11px] break-all">zenify-v1.11.25.apk</span>
+                <span className="text-white font-mono text-[11px] break-all">zenify-v1.11.26.apk</span>
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
                 <span className="text-zinc-500 font-medium">Universal Package</span>
-                <span className="text-white font-mono text-[11px] break-all">zenify-v1.11.25-universal.apk</span>
+                <span className="text-white font-mono text-[11px] break-all">zenify-v1.11.26-universal.apk</span>
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
                 <span className="text-zinc-500 font-medium">Minimum Operating System</span>
@@ -605,7 +608,7 @@ export default function DownloadPage() {
                 <span className="text-white">Flutter 3.44.2 • Dart 3.12.2 • Kotlin • AndroidX Media3 ExoPlayer 1.9.2</span>
               </div>
               <div className="grid py-3 sm:grid-cols-[13rem_1fr] sm:gap-8">
-                <span className="text-zinc-500 font-medium">What&apos;s Included in v1.11.25</span>
+                <span className="text-zinc-500 font-medium">What&apos;s Included in v1.11.26</span>
                 <span className="text-zinc-300 leading-relaxed">
                   Room Together V2 (8-screen social listening experience) with crystal-clear Live Voice Chat, animated Artist video banners, redesigned Home, Charts, Library, Radio &amp; Playlists, selectable synced lyrics sources, Ambient Color default backgrounds, smoother Liquid Glass, Cloud Settings Sync across logins, and a clean cache reset.
                 </span>

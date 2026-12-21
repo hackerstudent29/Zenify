@@ -1,21 +1,31 @@
-# Zenify — Complete Platform & Android Reference (v1.11.24)
+# Zenify — Complete Platform & Android Reference (v1.11.26)
 
 Zenify is a free, open-source (MIT License), ad-free global music and 4K music video streaming platform built by Ram Prasath (`@ramzendrum` / `hackerstudent29`). Users can start listening immediately as a guest without creating an account. The native Android app is built with Flutter, Dart, Kotlin, and AndroidX Media3 ExoPlayer 1.9.2.
 
-## Latest Release: v1.11.24 (Build 2038 — December 5, 2026)
+## Latest Release: v1.11.26 (Build 2040 — December 21, 2026)
 
-- **Offline Local Media Tab**: Dedicated `Offline` dock tab (`DeviceScreen` + `ZenLocalMediaPlugin`) that scans songs and videos stored on the user's Android device via `MediaStore`. Local tracks are 100% isolated from online APIs, lyrics lookups, metadata enrichment, prefetching, autoplay, and listening history sync — consuming zero internet.
-- **Adaptive Auto-Crossfade & Visual Preview**: 22+ transition curves (Smooth, Classic, Cinematic, Fade Through, DJ Blend, Bass Swap, Filter Sweep, Stutter Gate, Slam Cut, Riser, R&B Glide, Reverb Wash, Tape Stop, Vinyl Brake, Spin-Up, Lo-Fi Dive, Jet Sweep, Radio Tune, Echo Out, Frequency Bloom, Soft Landing) with pair-aware `AutoCrossfade` selection and animated dual-curve visual previews in Settings.
-- **Upgraded Lyrics Engine & Per-Track Timing Sync**: Karaoke-style word-by-word highlighting and plain lyrics across 50+ languages, romanization for supported scripts, tap-to-play from paused state, and persistent per-track timing offset controls (`- 0.0s +`).
-- **Instant Song ↔ Music Video & 4K Theater**: Switch between studio audio and official music videos in portrait and 16:9 full-screen landscape with gesture controls and offline `.mp4` downloads.
-- **Studio FX & Sleep Timer**: Native 3-band parametric EQ, 8D spatial rotation, reverb, pitch/speed controls, volume normalization, and a 10m–6h Sleep Timer with 4-second fade-out.
-- **Sound Atlas**: Interactive global music discovery map covering 177 countries and 76 cities, accessible from **Profile → Your Music**.
-- **Room Together & Replay**: Synchronized live listening rooms with shared queues, voice chat, and reactions, plus Replay & Insights with story share cards.
+- **2026 Top Charts, Daily Top 100 & City Charts**: Global, country, and city charts from around the world with crisp square artwork and live animated hero headers.
+- **Clearer Explicit (`E`) Song Labels**: Clean inline `E` badges next to explicit song titles across the player, mini-player, queue, albums, artists, search, library, and charts.
+- **Redesigned Sign-In & Account Security**: Fresh dark glass sign-in screen with the transparent Zenify logo, a live password strength checklist (8–20 characters), stricter email checks, and safer password reset verification.
+- **Language-Matched Home Page**: Home shelves and playlists automatically focus on the music languages selected by the user.
+- **Faster Song Switching**: Upcoming chart, city, mood, and category songs prepare in the background while the previous song stops right away.
+- **Lighter, Smoother Experience**: Switching tabs stops rendering hidden pages to save memory and battery, opening the keyboard feels smoother, and playlist/category pages feature seamless hero fades, richer color-matched artist names, calm dark City Chart backgrounds, and two-line descriptions with More / Less.
+
+## Core Platform Capabilities
+
+- **Offline Local Media Tab**: Dedicated `Offline` tab that plays songs and videos stored on the user's Android device with zero internet.
+- **Adaptive Auto-Crossfade & Visual Preview**: 22+ DJ and production transition curves with live animated previews in Settings.
+- **Synced & Plain Lyrics (50+ Languages)**: Word-by-word karaoke highlighting, selectable lyrics sources, romanization, and per-track timing sync.
+- **Instant Song ↔ Music Video & 4K Theater**: Switch between studio audio and official music videos in portrait or 16:9 full-screen landscape with offline `.mp4` downloads.
+- **Studio FX & Sleep Timer**: Native 3-band EQ, 8D spatial audio, reverb, pitch/speed controls, volume normalization, and Sleep Timer with smooth fade-out.
+- **Sound Atlas**: Interactive global music discovery globe covering 177 countries and 76 cities.
+- **Room Together V2 & Live Voice Chat**: Synchronized live listening rooms with shared queues, voice chat, Pass the AUX, DJ Battle, Group Blend, and Room Wrapped.
+- **Replay & Insights**: Personal listening stats across Week, Month, Year, and All Time.
 
 ## Download & Install on Android
 
 1. Visit [https://listenzenify.vercel.app/download](https://listenzenify.vercel.app/download) or [GitHub Releases](https://github.com/hackerstudent29/Zenify/releases/latest).
-2. Download the **ARM64 APK (`zenify.apk`)** for most modern Android devices, or the **Universal APK (`zenify-universal.apk`)** if unsure of your CPU architecture.
+2. Download the **ARM64 APK (`zenify-v1.11.26.apk`)** for most modern Android devices, or the **Universal APK (`zenify-v1.11.26-universal.apk`)** if unsure of your CPU architecture.
 3. Open the downloaded `.apk` and allow installs from your browser or file manager if prompted.
 
 ## Official Public Links

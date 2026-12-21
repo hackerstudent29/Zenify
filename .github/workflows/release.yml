@@ -38,13 +38,17 @@ jobs:
             gh release view "$TAG_NAME" >/dev/null 2>&1 || gh release create "$TAG_NAME" --title "Zenify $TAG_NAME" --generate-notes
           fi
           echo "Checking pre-built release package for $TAG_NAME..."
-          if [ -f "frontend/public/downloads/zenify.apk" ]; then
-            cp frontend/public/downloads/zenify.apk "zenify-${TAG_NAME}.apk"
-            cp frontend/public/downloads/zenify.apk zenify.apk
+          ARM64_SRC="frontend/public/downloads/zenify-${TAG_NAME}.apk"
+          if [ ! -f "$ARM64_SRC" ]; then ARM64_SRC="frontend/public/downloads/zenify.apk"; fi
+          UNIV_SRC="frontend/public/downloads/zenify-${TAG_NAME}-universal.apk"
+          if [ ! -f "$UNIV_SRC" ]; then UNIV_SRC="backend/public/downloads/zenify-universal.apk"; fi
+          if [ -f "$ARM64_SRC" ]; then
+            cp "$ARM64_SRC" "zenify-${TAG_NAME}.apk"
+            cp "$ARM64_SRC" zenify.apk
             ASSETS=("zenify-${TAG_NAME}.apk" "zenify.apk")
-            if [ -f "backend/public/downloads/zenify-universal.apk" ]; then
-              cp backend/public/downloads/zenify-universal.apk "zenify-${TAG_NAME}-universal.apk"
-              cp backend/public/downloads/zenify-universal.apk zenify-universal.apk
+            if [ -f "$UNIV_SRC" ]; then
+              cp "$UNIV_SRC" "zenify-${TAG_NAME}-universal.apk"
+              cp "$UNIV_SRC" zenify-universal.apk
               ASSETS+=("zenify-${TAG_NAME}-universal.apk" "zenify-universal.apk")
             fi
             gh release upload "$TAG_NAME" "${ASSETS[@]}" --clobber
@@ -54,33 +58,33 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Java
-        if: ${{ hashFiles('frontend/public/downloads/zenify.apk') == '' || github.event.inputs.rebuild_from_ci == 'true' }}
+        if: ${{ (hashFiles('frontend/public/downloads/zenify.apk') == '' && hashFiles('frontend/public/downloads/zenify-*.apk') == '') || github.event.inputs.rebuild_from_ci == 'true' }}
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '21'
 
       - name: Setup Flutter
-        if: ${{ hashFiles('frontend/public/downloads/zenify.apk') == '' || github.event.inputs.rebuild_from_ci == 'true' }}
+        if: ${{ (hashFiles('frontend/public/downloads/zenify.apk') == '' && hashFiles('frontend/public/downloads/zenify-*.apk') == '') || github.event.inputs.rebuild_from_ci == 'true' }}
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
           cache: true
 
       - name: Get Dependencies
-        if: ${{ hashFiles('frontend/public/downloads/zenify.apk') == '' || github.event.inputs.rebuild_from_ci == 'true' }}
+        if: ${{ (hashFiles('frontend/public/downloads/zenify.apk') == '' && hashFiles('frontend/public/downloads/zenify-*.apk') == '') || github.event.inputs.rebuild_from_ci == 'true' }}
         working-directory: ./mobile
         run: flutter pub get
 
       - name: Build Split ARM64 & Universal APKs
-        if: ${{ hashFiles('frontend/public/downloads/zenify.apk') == '' || github.event.inputs.rebuild_from_ci == 'true' }}
+        if: ${{ (hashFiles('frontend/public/downloads/zenify.apk') == '' && hashFiles('frontend/public/downloads/zenify-*.apk') == '') || github.event.inputs.rebuild_from_ci == 'true' }}
         working-directory: ./mobile
         run: |
           flutter build apk --split-per-abi
           flutter build apk
 
       - name: Upload CI Build APKs to GitHub Release
-        if: ${{ hashFiles('frontend/public/downloads/zenify.apk') == '' || github.event.inputs.rebuild_from_ci == 'true' }}
+        if: ${{ (hashFiles('frontend/public/downloads/zenify.apk') == '' && hashFiles('frontend/public/downloads/zenify-*.apk') == '') || github.event.inputs.rebuild_from_ci == 'true' }}
         run: |
           TAG_NAME="${GITHUB_REF_NAME:-v1.0.9}"
           if [ "$TAG_NAME" = "main" ]; then

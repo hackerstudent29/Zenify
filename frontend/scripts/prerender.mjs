@@ -36,12 +36,12 @@ const FAQ_ENTITIES = [
   {
     question: 'What is Zenify?',
     answer:
-      'Zenify (v1.11.24) is a free, ad-free global music and music video streaming platform built for Web, PWA, and Android. Created by Ram Prasath (hackerstudent29 / Zendrum), it delivers 320kbps full-length audio, sub-second synced lyrics in 50+ languages, an interactive 177-country Sound Atlas, Studio FX DSP, 20 DJ crossfade styles, 16:9 4K Video Theater, and real-time Room Together sessions.',
+      'Zenify (v1.11.26) is a free, ad-free global music and music video streaming platform built for Web, PWA, and Android. Created by Ram Prasath (hackerstudent29 / Zendrum), it delivers 320kbps full-length audio, sub-second synced lyrics in 50+ languages, crisp 2026 & City Charts, Explicit (E) song labels, an interactive 177-country Sound Atlas, Studio FX DSP, 20 DJ crossfade styles, 16:9 4K Video Theater, and real-time Room Together sessions.',
   },
   {
     question: 'How can I listen to music on Zenify for free?',
     answer:
-      'Stream full-length 320kbps music directly in any browser at https://listenzenify.vercel.app or install the native Android APK (v1.11.24, Build 2038) with zero ads, zero paywalls, and zero subscription fees.',
+      'Stream full-length 320kbps music directly in any browser at https://listenzenify.vercel.app or install the native Android APK (v1.11.26, Build 2040) with zero ads, zero paywalls, and zero subscription fees.',
   },
   {
     question: "How does Zenify's Sound Atlas global music discovery work?",
@@ -79,7 +79,7 @@ const FAQ_ENTITIES = [
       'Yes. Zenify includes an in-browser Local Audio Scanner that parses ID3 tags for MP3, FLAC, WAV, and AAC files completely on your device with 100% privacy and full EQ/8D Studio FX support.',
   },
   {
-    question: 'Which platforms and devices support Zenify v1.11.24?',
+    question: 'Which platforms and devices support Zenify v1.11.26?',
     answer:
       'Zenify has a native Android app distributed as ARM64 and Universal APKs. The project also provides a separate web player.',
   },
@@ -118,14 +118,14 @@ const ROUTE_DATA = {
             '@type': 'SoftwareApplication',
             '@id': `${BASE_URL}/#application`,
             name: 'Zenify Music & Video Streaming Platform',
-            softwareVersion: '1.11.24',
-            dateModified: '2026-12-04',
+            softwareVersion: '1.11.26',
+            dateModified: '2026-12-21',
             operatingSystem: 'Web Browser, Android, iOS, Windows, macOS, Linux',
             applicationCategory: 'MultimediaApplication',
             applicationSubCategory: 'Music & Audio Streaming',
             offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
             description:
-              'Zenify v1.11.24 is a free open-source global music and 4K video streaming platform with Sound Atlas (177 countries, 76 cities), Web Audio & Media3 Studio FX DSP, 20 DJ crossfades, 50+ language synced lyrics, Room Together, Replay & Insights, and private local file playback.',
+              'Zenify v1.11.26 is a free open-source global music and 4K video streaming platform with 2026 & City Charts, Explicit (E) song labels, Sound Atlas (177 countries, 76 cities), Web Audio & Media3 Studio FX DSP, 20 DJ crossfades, 50+ language synced lyrics, Room Together, Replay & Insights, and private local file playback.',
           },
           {
             '@type': 'FAQPage',
