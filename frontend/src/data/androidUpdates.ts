@@ -199,11 +199,11 @@ export const APP_UPDATE_POSTS: AppUpdatePost[] = [
     version: "v1.11.26",
     build: "Build 2040",
     date: "December 21, 2026",
-    tag: "Latest Release",
+    tag: "Latest Stable Release",
     isLatest: true,
     title: "2026 & City Charts, Explicit Badges, New Sign-In & Faster Song Switching",
     summary:
-      "Zenify v1.11.26 brings sharper 2026, Daily Top 100, and City Charts, clean Explicit (E) song badges across the whole app, a redesigned dark glass Sign-In experience with stronger account security, a language-matched Home page, faster song switching, and smoother performance everywhere.",
+      "Zenify v1.11.26 (Latest Stable) brings sharper 2026, Daily Top 100, and City Charts, clean Explicit (E) song badges across the whole app, a redesigned dark glass Sign-In experience with stronger account security, a language-matched Home page, faster song switching, and smoother performance everywhere.",
     arm64Size: "32.0 MB",
     universalSize: "70.3 MB",
     apkUrl: "https://github.com/hackerstudent29/Zenify/releases/download/v1.11.26/zenify-v1.11.26.apk",
@@ -236,7 +236,7 @@ export const APP_UPDATE_POSTS: AppUpdatePost[] = [
     isLatest: false,
     title: "Room Together V2, Live Voice Chat, Animated Artist Banners & Redesigned Pages",
     summary:
-      "Our biggest Stable release yet: enjoy Room Together V2 with crystal-clear live voice chat, animated Apple Music motion video banners on Artist pages, redesigned Home, Charts, Library, Radio, and Playlists, selectable synced lyrics sources, Ambient Color default backgrounds, Cloud Settings Sync, and a much lighter 28.9 MB download.",
+      "Enjoy Room Together V2 with crystal-clear live voice chat, animated Apple Music motion video banners on Artist pages, redesigned Home, Charts, Library, Radio, and Playlists, selectable synced lyrics sources, Ambient Color default backgrounds, Cloud Settings Sync, and a much lighter 28.9 MB download.",
     arm64Size: "28.9 MB",
     universalSize: "56.3 MB",
     apkUrl: "https://github.com/hackerstudent29/Zenify/releases/download/v1.11.25/zenify-v1.11.25.apk",
@@ -345,10 +345,10 @@ export const APP_UPDATE_POSTS: AppUpdatePost[] = [
     version: "v1.1.22",
     build: "Build 2036",
     date: "November 25, 2026",
-    tag: "Stable Version 1",
-    title: "Stable Version 1 Milestone, Song Credits & Offline Video Downloads",
+    tag: "Previous Release",
+    title: "Version 1 Milestone, Song Credits & Offline Video Downloads",
     summary:
-      "Official first stable Android release introducing the white-and-rose Zendrum app icon, dedicated Song Credits, static distraction-free View Lyrics, offline .mp4 video downloads, and 90° portrait/landscape PlayerShell rotation.",
+      "Official Android release introducing the white-and-rose Zendrum app icon, dedicated Song Credits, static distraction-free View Lyrics, offline .mp4 video downloads, and 90° portrait/landscape PlayerShell rotation.",
     arm64Size: "16.2 MB",
     universalSize: "36.8 MB",
     apkUrl:

@@ -2,9 +2,9 @@
 
 All notable user updates and improvements to Zenify are documented here.
 
-## [1.11.26] - 2026-12-21 (Build 2040)
+## [1.11.26] - 2026-12-21 (Latest Stable Release — Build 2040)
 
-> 🎉 **Zenify v1.11.26:** Our biggest polish, performance, and design update since `v1.11.25` — bringing 2026 & City Charts, a redesigned Radio & Local Music experience, bolder backing-vocal lyrics with a permanent Lyrics preference, Explicit (`E`) song badges across the app, a dark glass Sign-In redesign, a 23 MB lighter APK with on-demand Sound Atlas, faster song switching, and smoother performance everywhere.
+> 🎉 **Zenify v1.11.26 (Latest Stable):** Our biggest polish, performance, and design update since `v1.11.25` — bringing 2026 & City Charts, a redesigned Radio & Local Music experience, bolder backing-vocal lyrics with a permanent Lyrics preference, Explicit (`E`) song badges across the app, a dark glass Sign-In redesign, a 23 MB lighter APK with on-demand Sound Atlas, faster song switching, and smoother performance everywhere.
 
 ### What's New
 - **2026 Top Charts, Daily Top 100 & City Charts**: Browse 23 *Top Songs of 2026* playlists, 53 *Daily Top 100* country charts, and 55 *City Charts* worldwide with crisp square artwork and live animated hero headers.
@@ -30,9 +30,9 @@ All notable user updates and improvements to Zenify are documented here.
 - Fixed artist section bottom overflow on the Radio page and a tab-switching error.
 - Fixed graphics layer errors and video playback visual glitches for cleaner playback.
 
-## [1.11.25] - 2026-12-11 (Stable Release — Build 2039)
+## [1.11.25] - 2026-12-11 (Build 2039)
 
-> 🎉 **Zenify v1.11.25 (Stable):** A major, polished update across almost every screen — featuring **Room Together V2 with crystal-clear Live Voice Chat**, **animated Artist video banners**, **selectable Synced Lyrics sources**, **redesigned Home, Charts, Library, Radio & Playlists**, **Liquid Glass upgrades**, **Cloud Settings Sync**, and a **lighter, faster APK**.
+> 🎉 **Zenify v1.11.25:** A major, polished update across almost every screen — featuring **Room Together V2 with crystal-clear Live Voice Chat**, **animated Artist video banners**, **selectable Synced Lyrics sources**, **redesigned Home, Charts, Library, Radio & Playlists**, **Liquid Glass upgrades**, **Cloud Settings Sync**, and a **lighter, faster APK**.
 
 ### What's New & Redesigned
 - **Room Together V2 & Live Voice Chat**:
@@ -107,11 +107,11 @@ All notable user updates and improvements to Zenify are documented here.
 - **Replay Sheet Opacity & Playback Stability**:
   - Fixed translucent Replay modal sheets, `RenderFlex` overflows, Song ↔ Video matching for Tamil/regional/label tracks, and landscape Lyrics first-tap behavior.
 
-## [1.1.22] - 2026-11-25 (Stable Version 1)
+## [1.1.22] - 2026-11-25 (Version 1)
 
-> 🎉 **Stable Version 1:** Zenify v1.1.22 marks the official **Stable Version 1** milestone release of Zenify for Android.
+> 🎉 **Version 1:** Zenify v1.1.22 marks the **Version 1** milestone release of Zenify for Android.
 
-### What's New in Stable Version 1
+### What's New in Version 1
 - **New Zendrum Brand Identity**:
   - Updated the Android app icon to the new white and rose Zendrum emblem and refreshed brand marks across the app.
 - **Smarter Single, Album, Video Browsing & Offline Video Downloads**:

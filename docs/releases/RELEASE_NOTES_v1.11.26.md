@@ -1,7 +1,7 @@
-# Zenify v1.11.26 (Build 2040)
+# Zenify v1.11.26 (Latest Stable Release — Build 2040)
 
 **Release Date:** December 21, 2026  
-**Status:** Released
+**Status:** Latest Stable Release
 
 ---
 
