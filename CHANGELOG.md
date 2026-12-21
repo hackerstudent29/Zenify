@@ -4,25 +4,31 @@ All notable user updates and improvements to Zenify are documented here.
 
 ## [1.11.26] - 2026-12-21 (Build 2040)
 
-> 🎉 **Zenify v1.11.26:** Sharper 2026 & City Charts, Explicit (`E`) song badges across the app, a redesigned dark glass Sign-In experience with stronger account security, a language-matched Home page, faster song switching, and smoother performance everywhere.
+> 🎉 **Zenify v1.11.26:** Our biggest polish, performance, and design update since `v1.11.25` — bringing 2026 & City Charts, a redesigned Radio & Local Music experience, bolder backing-vocal lyrics with a permanent Lyrics preference, Explicit (`E`) song badges across the app, a dark glass Sign-In redesign, a 23 MB lighter APK with on-demand Sound Atlas, faster song switching, and smoother performance everywhere.
 
 ### What's New
-- **2026 Top Charts, Daily Top 100 & City Charts**: Browse global, country, and city charts from around the world with crisp square artwork and live animated hero headers.
-- **Clearer Explicit (`E`) Song Labels**: Explicit songs now display a clean `E` badge right beside the song title across the player, mini-player, queue, albums, artists, search, library, and charts.
-- **Redesigned Sign-In & Account Security**: Enjoy a fresh dark glass sign-in screen with the transparent Zenify logo, a live password strength checklist (8–20 characters), stricter email checks, and safer password reset verification.
-- **Language-Matched Home Page**: Your Home screen now shows shelves and playlists that match the music languages you actually picked.
+- **2026 Top Charts, Daily Top 100 & City Charts**: Browse 23 *Top Songs of 2026* playlists, 53 *Daily Top 100* country charts, and 55 *City Charts* worldwide with crisp square artwork and live animated hero headers.
+- **Redesigned Radio & Local Music Page**: Fresh Apple Music-style station artwork for *Personal Station*, *On Repeat*, and *Rediscover*, Zenify-styled cards and typography, smart artist grouping that merges name variations, and a sticky **Play / Shuffle / Sort / Filters** bar on both Songs and Videos.
+- **Clearer Explicit (`E`) Song Labels**: Explicit songs now display a clean `E` badge right beside the song title across the full player, mini-player, landscape player, queue, albums, artists, playlists, search, library, and charts.
+- **Redesigned Sign-In & Account Security**: Enjoy a fresh dark glass sign-in screen with the transparent Zenify logo, a live password strength checklist (8–20 characters), stricter email checks, plain-English error messages, and safer password reset verification.
+- **Language-Matched Home Page & Top Picks Mix**: Your Home screen now shows shelves and playlists that match the music languages you picked, along with a refreshed Top Picks mix of stations, moods, albums, and songs.
 
 ### Improvements
-- **Faster Song Switching**: Songs from charts, cities, moods, and categories now prepare in the background while the previous song stops right away.
-- **Lighter, Smoother App**: Switching tabs stops rendering hidden pages to save memory and battery, and opening the keyboard on sign-in and search feels much smoother.
-- **Polished Playlist & Category Pages**: Seamless hero fades without harsh lines, richer color-matched artist names, calm dark backgrounds on City Charts, and clean two-line descriptions with a **More / Less** toggle.
+- **Richer Backing Vocals & Permanent Lyrics Setting**: Secondary/backing lyrics are now bolder and easier to read, opening their line space early and smoothly revealing the words when the main line becomes active. You can also set your default lyrics mode (Original, Translation, or Both) permanently in Settings, with smoother lyrics scrolling.
+- **23 MB Lighter APK & On-Demand Sound Atlas (`32.0 MB` ARM64 / `70.3 MB` Universal)**: Sound Atlas city and country artwork now loads on-demand and caches locally instead of bundling 759 images inside the app, while keeping the 3D globe instant offline.
+- **Faster Song Switching & Smooth Landscape Video**: Songs from charts, cities, moods, and categories prepare in the background while the previous song stops right away, and rotating between portrait and landscape video plays smoothly with dock-matched caption styling.
+- **Battery, Memory & Keyboard Smoothness**: Switching tabs pauses hidden pages and background animations to save battery and RAM, cached artwork colors load first without wrong color tints, and opening the keyboard on Sign-In, Search, and Sound Atlas feels much smoother.
+- **Polished Playlist, Category & Sound Atlas Pages**: Seamless hero fades with calm dark backgrounds on City Charts, richer color-matched artist names, clean two-line descriptions with a **More / Less** toggle, and refined Sound Atlas sheets and buttons.
+- **Easier Playlist Management & Smart Local Filters**: Remove individual songs or multi-select tracks to remove from playlists, and automatically filter out stem tracks (vocals, drums, bass, piano) and phone call recordings on your device with optional toggles in Filters.
+- **Room Together & Studio FX Refinements**: Near-instant playback sync without cutting music when your mic is on, cleaner room creation and invite details, and sharper vocal processing in Studio FX.
 
 ### Fixes
-- Fixed blurry square artwork on Daily Top 100 and City Chart cards.
+- Fixed blurry square artwork on Daily Top 100 and City Chart cards, and fixed bleed artwork edges on the player.
 - Fixed missing playlist descriptions that were being replaced by the song count.
-- Fixed a Home page error when hiding language shelves you did not select.
-- Fixed password reset accepting invalid verification codes before moving forward.
-- Fixed video playback visual glitches for cleaner playback.
+- Fixed a Home page error when hiding language shelves you did not select, and ensured shelves always start from the beginning of the row.
+- Fixed password reset accepting invalid verification codes or unverified emails before moving forward.
+- Fixed artist section bottom overflow on the Radio page and a tab-switching error.
+- Fixed graphics layer errors and video playback visual glitches for cleaner playback.
 
 ## [1.11.25] - 2026-12-11 (Stable Release — Build 2039)
 

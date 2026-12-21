@@ -90,12 +90,12 @@ Stream music without ads or a subscription. Follow lyrics word by word, play fil
 
 ## What's New in `v1.11.26`
 
-- **2026 Charts, Daily Top 100 & City Charts**: Browse global, country, and city charts from around the world with crisp square artwork and live animated hero headers.
-- **Clearer Explicit (`E`) Song Labels**: Explicit songs now show a clean `E` badge right beside the song title across the player, mini-player, queue, albums, artists, search, library, and charts.
-- **Redesigned Sign-In & Account Security**: Fresh dark glass sign-in screen with the transparent Zenify logo, a live password strength checklist (8–20 characters), stricter email checks, and safer password reset verification.
-- **Language-Matched Home Page**: Your Home screen now shows shelves and playlists that match the music languages you picked.
-- **Faster Song Switching & Smoother App**: Upcoming chart, city, mood, and category songs prepare in the background while the previous song stops right away, hidden tabs stop rendering to save memory and battery, and opening the keyboard feels much smoother.
-- **Polished Playlist & Category Pages**: Seamless hero fades with no harsh lines, richer color-matched artist names, calm dark City Chart backgrounds, and clean two-line descriptions with **More / Less**.
+- **2026 Charts, Daily Top 100 & City Charts**: Browse 23 *Top Songs of 2026* playlists, 53 *Daily Top 100* country charts, and 55 *City Charts* worldwide with crisp square artwork and live animated hero headers.
+- **Redesigned Radio & Local Music Page**: Fresh station artwork for *Personal Station*, *On Repeat*, and *Rediscover*, smart artist grouping, stem/call-recording filters, and a sticky **Play / Shuffle / Sort / Filters** bar on Songs and Videos.
+- **Richer Backing Vocals & Explicit (`E`) Badges**: Bolder backing-vocal lyrics with smooth active-line reveal, a permanent Lyrics setting (Original, Translation, or Both), and clean `E` badges across the player, mini-player, queue, albums, artists, search, library, and charts.
+- **Redesigned Sign-In & Language-Matched Home**: Fresh dark glass sign-in screen with the transparent Zenify logo, a live password strength checklist (8–20 characters), stricter email checks, and a Home screen matched to your selected music languages.
+- **23 MB Lighter APK, Faster Switching & Smoother App**: On-demand Sound Atlas caching (`32.0 MB` ARM64), background song preparation for instant switching, paused hidden tabs for better battery and RAM, smoother keyboard opening, and multi-select playlist song removal.
+- **Polished Playlist, Video & Room Together Experience**: Seamless hero fades with calm dark City Chart backgrounds, two-line descriptions with **More / Less**, smooth landscape video transitions, and near-instant Room Together sync without cutting music on mic.
 
 Read the full notes in [CHANGELOG.md](CHANGELOG.md) and [RELEASE_NOTES_v1.11.26.md](docs/releases/RELEASE_NOTES_v1.11.26.md).
 
