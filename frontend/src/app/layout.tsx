@@ -34,6 +34,20 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const pathname = usePathname();
+  const isStandalone =
+    pathname?.startsWith("/updates") || pathname?.startsWith("/android");
+
+  if (isStandalone) {
+    return (
+      <Providers>
+        <div className="min-h-screen w-full bg-[#030303]">
+          {children}
+        </div>
+      </Providers>
+    );
+  }
+
   return (
     <>
       <GlobalNotification />

@@ -397,7 +397,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     };
   }, [isMobile]);
 
-   if (isStandaloneLanding && !isMobile) {
+   if (isStandaloneLanding) {
     return <div className="min-h-screen w-full overflow-y-auto bg-[#030303]">{children}</div>;
   }
 

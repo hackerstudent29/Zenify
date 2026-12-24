@@ -1,21 +1,8 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+
 import Link from "next/link";
-import {
-  motion,
-  AnimatePresence,
-  MotionConfig,
-  useScroll,
-  useSpring,
-  useMotionValue,
-  useMotionTemplate,
-  useMotionValueEvent,
-} from "framer-motion";
-import {
-  Download, Smartphone, Search, X, ChevronLeft,
-  ChevronRight, Calendar, ArrowRight, CheckCircle2, Wrench, MousePointer2,
-} from "lucide-react";
 import { ZenifyLogo } from "@/components/shared/ZenifyLogo";
 import discoveryMetadata from "@/lib/discoveryMetadata.json";
 import { SEO } from "@/components/shared/SEO";
@@ -26,710 +13,1184 @@ import {
   type ScreenshotCategory,
 } from "@/data/androidUpdates";
 
-const D = "[font-family:var(--font-display)]";
-const CATEGORIES: ScreenshotCategory[] = ["All", "Player & Lyrics", "Video & Landscape", "Sound Atlas & FX", "Room Together"];
-
-/* Story chapters shown in the pinned scrollytelling section */
-const CHAPTERS: { cat: ScreenshotCategory; title: string; text: string }[] = [
-  { cat: "Player & Lyrics", title: "Every word, right on beat.", text: "Synced lyrics in 50+ languages, a Now Playing screen that breathes with the album art, and 320kbps audio from the Clean CDN." },
-  { cat: "Video & Landscape", title: "Turn the phone, get a theater.", text: "Rotate into a 16:9 player with 4K video, gesture controls and the same queue you were already listening to." },
-  { cat: "Sound Atlas & FX", title: "Shape the sound, then explore it.", text: "Sound Atlas maps your library by mood. Studio effects let you tune bass, space and clarity without leaving the player." },
-  { cat: "Room Together", title: "Same song, same second.", text: "Start a room, share the code, and everyone hears the same track in sync. No account needed to join." },
-];
-
-const BTN_BASE = "h-11 px-6 rounded-full text-sm font-semibold transition-all active:scale-95 inline-flex items-center justify-center gap-2 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400";
-const PRIMARY = `${BTN_BASE} bg-rose-500 hover:bg-rose-400 text-white shadow-[0_0_40px_-8px_rgba(244,63,94,0.9)]`;
-const GHOST = `${BTN_BASE} bg-white/[0.05] hover:bg-white/[0.1] border border-white/12 text-zinc-100`;
-
-/* ── Interactive Chapter Stage (zero scroll-jacking) ── */
-function Story({ onOpen }: { onOpen: (id: string) => void }) {
-  const [chapter, setChapter] = useState(0);
-  const [frame, setFrame] = useState(0);
-
-  const shotsByChapter = useMemo(
-    () => CHAPTERS.map((c) => {
-      const list = APP_SCREENSHOTS.filter((s) => s.category === c.cat);
-      return list.length ? list : APP_SCREENSHOTS.slice(0, 1);
-    }),
-    []
+// Version-specific derivatives. New releases automatically use their originals.
+function preview(src: string, thumb = false) {
+  return src.replace(
+    /^\/images\/app\/(v11125_[a-z0-9_]+)\.jpg$/,
+    (_, name) => `/images/app/previews/${name}${thumb ? "-thumb" : ""}.webp`,
   );
+}
+function fallback(e: React.SyntheticEvent<HTMLImageElement>, src: string) {
+  const el = e.currentTarget;
+  if (el.getAttribute("src") === src && !el.hasAttribute("srcset")) return;
+  el.removeAttribute("srcset");
+  el.src = src;
+}
+const CATEGORIES: ScreenshotCategory[] = [
+  "All",
+  "Player & Lyrics",
+  "Video & Landscape",
+  "Sound Atlas & FX",
+  "Room Together",
+];
+const CHAPTERS: { cat: ScreenshotCategory; title: string; text: string }[] = [
+  {
+    cat: "Player & Lyrics",
+    title: "Synced Lyrics",
+    text: "Word-by-word and line-synced lyrics in 50+ languages, highlighted right on beat.",
+  },
+  {
+    cat: "Player & Lyrics",
+    title: "ArtMesh Player",
+    text: "Dynamic album-art mesh gradients and motion covers that breathe with every track.",
+  },
+  {
+    cat: "All",
+    title: "320kbps Streams",
+    text: "Ad-free full-length playback with instant multi-source resolution and zero previews.",
+  },
+  {
+    cat: "Video & Landscape",
+    title: "4K Theater",
+    text: "Seamless audio-to-video switching with landscape theater mode and gesture controls.",
+  },
+  {
+    cat: "Player & Lyrics",
+    title: "Auto Crossfade",
+    text: "Smooth gapless transitions between tracks with smart fade timing across your queue.",
+  },
+  {
+    cat: "Sound Atlas & FX",
+    title: "Sound Atlas",
+    text: "Interactive 3D globe to explore trending music, artists, and scenes by country.",
+  },
+  {
+    cat: "Sound Atlas & FX",
+    title: "Studio FX",
+    text: "Real-time equalizer, bass boost, and spatializer presets built right into the player.",
+  },
+  {
+    cat: "Room Together",
+    title: "Room Together",
+    text: "Shared listening rooms with live song requests, reactions, and synchronized playback.",
+  },
+  {
+    cat: "All",
+    title: "Zenify Replay",
+    text: "Detailed listening insights, top artists, and shareable monthly and yearly recaps.",
+  },
+  {
+    cat: "All",
+    title: "Offline & Local",
+    text: "Download tracks for offline listening and play local device audio in one library.",
+  },
+];
+import {
+  Download,
+  Menu,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  Search,
+  Plus,
+  ArrowUpRight,
+  Play,
+  Pause,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+import { MeltGradientBackground } from "./MeltGradientBackground";
+import "./updates.css";
 
-  const chapterShots = shotsByChapter[chapter];
-  const shot = chapterShots[frame % chapterShots.length] ?? chapterShots[0];
-  const chapterGlows = [
-    "rgba(244,63,94,0.26)",
-    "rgba(168,85,247,0.22)",
-    "rgba(249,115,22,0.20)",
-    "rgba(56,189,248,0.20)",
-  ];
+function Masthead() {
+  const latest = APP_UPDATE_POSTS[0];
+  const [menu, setMenu] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [heroVisible, setHeroVisible] = useState(true);
+  const sentinelRef = React.useRef<HTMLDivElement>(null);
+  const artRef = React.useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = sentinelRef.current;
+    const art = artRef.current;
+    let observer: IntersectionObserver | null = null;
+    let artObserver: IntersectionObserver | null = null;
+    if (el && typeof IntersectionObserver !== "undefined") {
+      observer = new IntersectionObserver(
+        ([entry]) => setScrolled(!entry.isIntersecting),
+        { threshold: 0 },
+      );
+      observer.observe(el);
+    }
+    if (art && typeof IntersectionObserver !== "undefined") {
+      artObserver = new IntersectionObserver(
+        ([entry]) => setHeroVisible(entry.isIntersecting),
+        { threshold: 0 },
+      );
+      artObserver.observe(art);
+    }
+    return () => {
+      observer?.disconnect();
+      artObserver?.disconnect();
+    };
+  }, []);
 
   return (
-    <section id="story" className="relative py-20 sm:py-28 overflow-hidden scroll-mt-16">
+    <>
       <div
-        aria-hidden
+        id="zu-top"
+        ref={sentinelRef}
+        aria-hidden="true"
         style={{
-          background: `radial-gradient(640px circle at 70% 50%, ${chapterGlows[chapter]}, transparent 70%)`,
+          position: "absolute",
+          top: 0,
+          left: 0,
+          width: 1,
+          height: 12,
+          pointerEvents: "none",
         }}
-        className="absolute inset-0 pointer-events-none transition-all duration-500"
       />
-
-      <div className="relative mx-auto max-w-6xl w-full px-5 grid lg:grid-cols-12 gap-10 items-center">
-        <div className="lg:col-span-6 space-y-6">
-          <div className="flex items-center gap-3">
-            <span className="text-xs font-bold uppercase tracking-[0.22em] text-rose-400">
-              Chapter 0{chapter + 1} / 0{CHAPTERS.length}
-            </span>
+      <header
+        data-scrolled={scrolled}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setMenu(false);
+        }}
+      >
+        <div className="zu-bar">
+          <Link className="zu-brand" href="/updates" aria-label="Zenify">
+            <ZenifyLogo size={36} />
+          </Link>
+          <nav id="zu-links" data-open={menu} onClick={() => setMenu(false)}>
+            <a href="#story">Features</a>
+            <a href="#screenshots">Screenshots</a>
+            <a href="#releases">Releases</a>
+            <a href="#faq">FAQ</a>
+          </nav>
+          <a className="zu-pill" href={latest.apkUrl}>
+            <Download size={16} />
+            Download
+          </a>
+          <button
+            className="zu-menu"
+            aria-controls="zu-links"
+            aria-expanded={menu}
+            aria-label="Navigation"
+            onClick={() => setMenu(!menu)}
+          >
+            {menu ? <X /> : <Menu />}
+          </button>
+        </div>
+      </header>
+      <section className="zu-hero" onClick={() => setMenu(false)}>
+        <div className="zu-hero-copy">
+          <h1>
+            Pure sound.
+            <br />
+            Every word in sync.
+          </h1>
+          <p>
+            Stream ad-free in 320 kbps, follow word-by-word lyrics in 50+
+            languages, play your local files, or listen live with friends in
+            Room Together.
+          </p>
+          <a className="zu-pill" href={latest.apkUrl}>
+            <Download size={18} />
+            Download for Android
+          </a>
+        </div>
+        <div ref={artRef} className="zu-art" data-animate={heroVisible}>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 1440 320"
+            preserveAspectRatio="none"
+          >
+            <defs>
+              <linearGradient id="zuAurora">
+                <stop stopColor="#ff9cb6" stopOpacity=".22" />
+                <stop offset=".23" stopColor="#ffe7be" />
+                <stop offset=".5" stopColor="#ff7ea4" />
+                <stop offset=".79" stopColor="#e4daff" />
+                <stop offset="1" stopColor="#ffbeca" stopOpacity=".25" />
+              </linearGradient>
+            </defs>
+            {[0, 1].map((layer) => (
+              <g key={layer} className="zu-ribbon" stroke="url(#zuAurora)">
+                {Array.from({ length: 16 }, (_, i) => {
+                  const y = i + layer * 16;
+                  return (
+                    <path
+                      key={i}
+                      opacity={0.19 + 0.47 * Math.sin((y * Math.PI) / 31)}
+                      strokeWidth={i === 0 ? 1.7 : 0.9}
+                      d={`M-50 ${162 + y * 3} C195 ${-86 + y * 7} 308 ${339 - y * 8} 546 ${177 - y * 2} S889 ${30 + y * 8} 1085 ${173 + y * 2} S1345 ${245 - y * 7} 1490 ${32 + y * 4}`}
+                    />
+                  );
+                })}
+              </g>
+            ))}
+          </svg>
+          <img
+            fetchPriority="high"
+            src="/zenify/listener.webp"
+            alt="A listener enjoying music on headphones"
+            width="1254"
+            height="1254"
+          />
+        </div>
+        <Link
+          href="/download"
+          className="zu-qr"
+          aria-label="Scan to download Zenify for Android"
+        >
+          <div className="zu-qr-box">
+            <img
+              src="/zenify/download.svg"
+              width="138"
+              height="138"
+              alt="Zenify Android download QR code"
+            />
           </div>
+          <span>Scan to download</span>
+        </Link>
+      </section>
+    </>
+  );
+}
 
-          <div className="min-h-[180px] sm:min-h-[200px]">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={chapter}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -12 }}
-                transition={{ duration: 0.25 }}
+function ShowcaseVideo({ blocked }: { blocked: boolean }) {
+  const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const videoRef = React.useRef<HTMLVideoElement>(null);
+  const intent = React.useRef<"auto" | "play" | "pause">("auto");
+  const userMutedRef = React.useRef(false);
+  const fadeRafRef = React.useRef<number>(0);
+  const visible = React.useRef(false);
+
+  const startVolumeFadeIn = React.useCallback((durationMs = 10000) => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (fadeRafRef.current) cancelAnimationFrame(fadeRafRef.current);
+    v.volume = 0;
+    const start = performance.now();
+    const step = (now: number) => {
+      if (!videoRef.current || userMutedRef.current) {
+        fadeRafRef.current = 0;
+        return;
+      }
+      const progress = Math.min(1, (now - start) / durationMs);
+      // Gentle ease-in curve from silent to full volume over 10 seconds
+      videoRef.current.volume = Math.pow(progress, 1.6);
+      if (progress < 1) {
+        fadeRafRef.current = requestAnimationFrame(step);
+      } else {
+        fadeRafRef.current = 0;
+      }
+    };
+    fadeRafRef.current = requestAnimationFrame(step);
+  }, []);
+
+  const play = React.useCallback(async () => {
+    const video = videoRef.current;
+    if (!video || document.hidden || blocked) return;
+    if (!video.hasAttribute("src")) video.src = "/videos/zenify-showcase.mp4";
+    if (!userMutedRef.current) {
+      video.muted = false;
+      video.volume = 0;
+      try {
+        await video.play();
+        setMuted(false);
+        setPlaying(true);
+        startVolumeFadeIn(10000);
+        return;
+      } catch {
+        // Autoplay with sound blocked until user gesture: play muted and fade in on first interaction.
+      }
+    }
+    video.muted = true;
+    setMuted(true);
+    try {
+      await video.play();
+      setPlaying(true);
+    } catch {
+      if (video.paused) setPlaying(false);
+    }
+  }, [blocked, startVolumeFadeIn]);
+
+  const togglePlay = React.useCallback(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.paused) {
+      intent.current = "play";
+      void play();
+    } else {
+      intent.current = "pause";
+      v.pause();
+    }
+  }, [play]);
+
+  function toggleMute() {
+    const v = videoRef.current;
+    if (!v) return;
+    const next = !muted;
+    userMutedRef.current = next;
+    if (fadeRafRef.current) {
+      cancelAnimationFrame(fadeRafRef.current);
+      fadeRafRef.current = 0;
+    }
+    v.muted = next;
+    if (!next) {
+      v.volume = 1;
+    }
+    setMuted(next);
+  }
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+    const network = (
+      navigator as Navigator & {
+        connection?: { saveData?: boolean; effectiveType?: string };
+      }
+    ).connection;
+    const unlockAudio = () => {
+      if (!videoRef.current || userMutedRef.current || blocked || failed) return;
+      videoRef.current.muted = false;
+      setMuted(false);
+      if (videoRef.current.paused && intent.current !== "pause") {
+        void videoRef.current.play().catch(() => {});
+      }
+      startVolumeFadeIn(10000);
+      window.removeEventListener("pointerdown", unlockAudio);
+      window.removeEventListener("keydown", unlockAudio);
+    };
+    const sync = () => {
+      const defer =
+        reduce.matches ||
+        network?.saveData ||
+        network?.effectiveType?.includes("2g");
+      if (
+        document.hidden ||
+        blocked ||
+        intent.current === "pause" ||
+        (intent.current === "auto" && defer)
+      ) {
+        v.pause();
+      } else if (!failed && v.paused) {
+        void play();
+      }
+    };
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        visible.current =
+          entry.isIntersecting && entry.intersectionRatio >= 0.15;
+      },
+      { threshold: [0, 0.15] },
+    );
+    observer.observe(v);
+    const key = (e: KeyboardEvent) => {
+      if (
+        !visible.current ||
+        blocked ||
+        failed ||
+        e.defaultPrevented ||
+        e.code !== "Space" ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.shiftKey
+      )
+        return;
+      const node = e.target;
+      if (
+        node instanceof HTMLElement &&
+        (node.isContentEditable ||
+          node.closest(
+            "input,textarea,select,button,a,summary,dialog,[role=button],[role=slider]",
+          ))
+      )
+        return;
+      e.preventDefault();
+      if (!e.repeat) togglePlay();
+    };
+    sync();
+    window.addEventListener("pointerdown", unlockAudio, { once: true, passive: true });
+    window.addEventListener("keydown", unlockAudio, { once: true });
+    window.addEventListener("keydown", key);
+    document.addEventListener("visibilitychange", sync);
+    reduce.addEventListener("change", sync);
+    return () => {
+      if (fadeRafRef.current) cancelAnimationFrame(fadeRafRef.current);
+      observer.disconnect();
+      window.removeEventListener("pointerdown", unlockAudio);
+      window.removeEventListener("keydown", unlockAudio);
+      window.removeEventListener("keydown", key);
+      document.removeEventListener("visibilitychange", sync);
+      reduce.removeEventListener("change", sync);
+    };
+  }, [blocked, failed, play, startVolumeFadeIn, togglePlay]);
+  const scrubVideo = (clientX: number, el: HTMLDivElement) => {
+    const v = videoRef.current;
+    const rect = el.getBoundingClientRect();
+    if (!rect.width) return;
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const total =
+      v && Number.isFinite(v.duration) && v.duration > 0
+        ? v.duration
+        : duration;
+    if (total > 0) {
+      const nextTime = ratio * total;
+      setCurrentTime(nextTime);
+      if (v) v.currentTime = nextTime;
+    }
+  };
+
+  const seekPct =
+    duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+
+  return (
+    <div className="zu-video-stage">
+      <div className="zu-video-frame">
+        <video
+          ref={videoRef}
+          aria-label="Zenify feature showcase"
+          onClick={togglePlay}
+          onError={() => setFailed(true)}
+          loop
+          muted={muted}
+          playsInline
+          preload="auto"
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onLoadedMetadata={(e) => {
+            const d = e.currentTarget.duration;
+            if (Number.isFinite(d)) setDuration(d);
+          }}
+          onDurationChange={(e) => {
+            const d = e.currentTarget.duration;
+            if (Number.isFinite(d)) setDuration(d);
+          }}
+          onTimeUpdate={(e) => {
+            setCurrentTime(e.currentTarget.currentTime);
+          }}
+        />
+        {failed ? (
+          <div className="zu-unavailable" role="status">
+            <ZenifyLogo size={36} />
+            <span>Video unavailable</span>
+            <button
+              onClick={() => {
+                setFailed(false);
+                videoRef.current?.load();
+                play();
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        ) : (
+          <div className="zu-video-controls">
+            <button
+              type="button"
+              aria-label={
+                playing ? "Pause showcase video" : "Play showcase video"
+              }
+              onClick={togglePlay}
+            >
+              {playing ? <Pause size={14} /> : <Play size={14} />}
+            </button>
+            <div
+              className="zu-video-seek"
+              role="slider"
+              tabIndex={0}
+              aria-label="Seek showcase video"
+              aria-valuemin={0}
+              aria-valuemax={Math.round(duration || 100)}
+              aria-valuenow={Math.round(currentTime)}
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                scrubVideo(e.clientX, e.currentTarget);
+              }}
+              onPointerMove={(e) => {
+                if (e.buttons === 1) scrubVideo(e.clientX, e.currentTarget);
+              }}
+              onKeyDown={(e) => {
+                const v = videoRef.current;
+                if (!v || !Number.isFinite(v.duration)) return;
+                if (e.key === "ArrowRight" || e.key === "ArrowLeft")
+                  e.preventDefault();
+                if (e.key === "ArrowRight")
+                  v.currentTime = Math.min(v.duration || 0, v.currentTime + 5);
+                if (e.key === "ArrowLeft")
+                  v.currentTime = Math.max(0, v.currentTime - 5);
+              }}
+            >
+              <div className="zu-video-seek-track">
+                <div
+                  className="zu-video-seek-fill"
+                  style={{ width: `${seekPct}%` }}
+                />
+              </div>
+            </div>
+            <button
+              type="button"
+              aria-label={
+                muted ? "Unmute showcase video" : "Mute showcase video"
+              }
+              onClick={toggleMute}
+            >
+              {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+function Showcase({
+  open,
+  blocked,
+}: {
+  open: (s: AppScreenshot, shots: AppScreenshot[]) => void;
+  blocked: boolean;
+}) {
+  const shotsFor = (category: ScreenshotCategory) =>
+    APP_SCREENSHOTS.filter(
+      (s) => category === "All" || s.category === category,
+    );
+  const [chapter, setChapter] = useState(0);
+  const [cat, setCat] = useState<ScreenshotCategory>("All");
+  const switcherRef = React.useRef<HTMLDivElement>(null);
+  const tabRefs = React.useRef<(HTMLButtonElement | null)[]>([]);
+  const shots = shotsFor(cat);
+  const [pill, setPill] = useState({ top: 0, height: 0, left: 0, width: 0 });
+
+  React.useLayoutEffect(() => {
+    const updatePill = () => {
+      const idx = CATEGORIES.indexOf(cat);
+      const btn = tabRefs.current[idx];
+      if (!btn) return;
+      const top = btn.offsetTop,
+        height = btn.offsetHeight,
+        left = btn.offsetLeft,
+        width = btn.offsetWidth;
+      setPill((old) =>
+        old.left === left &&
+        old.width === width &&
+        old.height === height &&
+        old.top === top
+          ? old
+          : { left, width, top, height },
+      );
+      const rail = switcherRef.current;
+      if (
+        rail &&
+        (left < rail.scrollLeft ||
+          left + width > rail.scrollLeft + rail.clientWidth)
+      )
+        rail.scrollTo({
+          left: left + (width - rail.clientWidth) / 2,
+          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? "instant"
+            : "smooth",
+        });
+    };
+    updatePill();
+    const ro =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(updatePill);
+    if (switcherRef.current) ro?.observe(switcherRef.current);
+    tabRefs.current.forEach((btn) => {
+      if (btn) ro?.observe(btn);
+    });
+    return () => ro?.disconnect();
+  }, [cat]);
+
+  return (
+    <>
+      <section id="story" className="zu-story-section">
+        <h2>Features</h2>
+        <div className="zu-story">
+          <div className="zu-story-side">
+            {CHAPTERS.slice(0, 5).map((item, i) => (
+              <button
+                key={item.title}
+                aria-expanded={chapter === i}
+                onClick={() => setChapter(i)}
               >
-                <p className="text-xs font-semibold uppercase tracking-widest text-zinc-400">
-                  {CHAPTERS[chapter].cat}
-                </p>
-                <h2 className={`${D} mt-2.5 text-4xl sm:text-5xl font-extrabold tracking-tight leading-[1.04] text-white`}>
-                  {CHAPTERS[chapter].title}
-                </h2>
-                <p className="mt-4 max-w-md text-sm sm:text-base text-zinc-400 leading-relaxed">
-                  {CHAPTERS[chapter].text}
-                </p>
-              </motion.div>
-            </AnimatePresence>
+                <strong>{item.title}</strong>
+                {chapter === i && <span>{item.text}</span>}
+              </button>
+            ))}
           </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">
-            {CHAPTERS.map((c, i) => {
-              const active = i === chapter;
+          <ShowcaseVideo blocked={blocked} />
+          <div className="zu-story-side">
+            {CHAPTERS.slice(5, 10).map((item, idx) => {
+              const i = idx + 5;
               return (
                 <button
-                  key={c.cat}
-                  type="button"
-                  onClick={() => {
-                    setChapter(i);
-                    setFrame(0);
-                  }}
-                  className={`text-left rounded-xl px-3 py-2.5 border transition-all cursor-pointer ${
-                    active
-                      ? "bg-rose-500/15 border-rose-500/50 text-white"
-                      : "bg-white/[0.03] border-white/10 text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.06]"
-                  }`}
+                  key={item.title}
+                  aria-expanded={chapter === i}
+                  onClick={() => setChapter(i)}
                 >
-                  <span className="block text-[10px] font-bold uppercase tracking-widest text-rose-400">
-                    0{i + 1}
-                  </span>
-                  <span className="block mt-0.5 text-xs font-semibold truncate">{c.cat}</span>
+                  <strong>{item.title}</strong>
+                  {chapter === i && <span>{item.text}</span>}
                 </button>
               );
             })}
           </div>
-
-          {chapterShots.length > 1 && (
-            <div className="flex items-center gap-2 pt-1">
+        </div>
+      </section>
+      <section id="screenshots">
+        <h2 className="zu-inside" aria-label="Inside Zenify">
+          Inside <img src="/logo.png" alt="Zenify" width="844" height="256" />
+        </h2>
+        <div
+          ref={switcherRef}
+          className="zu-switcher"
+          role="tablist"
+          aria-label="Screenshot categories"
+        >
+          <span
+            aria-hidden="true"
+            className="zu-switcher-pill"
+            style={{
+              width: pill.width,
+              height: pill.height,
+              transform: `translate3d(${pill.left}px, ${pill.top}px, 0)`,
+              opacity: pill.width > 0 ? 1 : 0,
+            }}
+          />
+          {CATEGORIES.map((c, idx) => (
+            <button
+              key={c}
+              ref={(el) => {
+                tabRefs.current[idx] = el;
+              }}
+              role="tab"
+              aria-selected={cat === c}
+              id={"zu-tab-" + idx}
+              aria-controls="zu-panel"
+              tabIndex={cat === c ? 0 : -1}
+              onKeyDown={(e) => {
+                const n = CATEGORIES.length;
+                const next = (
+                  {
+                    ArrowRight: (idx + 1) % n,
+                    ArrowLeft: (idx + n - 1) % n,
+                    Home: 0,
+                    End: n - 1,
+                  } as Record<string, number>
+                )[e.key];
+                if (next === undefined) return;
+                e.preventDefault();
+                setCat(CATEGORIES[next]);
+                tabRefs.current[next]?.focus({ preventScroll: true });
+              }}
+              onClick={() => setCat(c)}
+            >
+              <span>{c}</span>
+              <sup aria-hidden="true">0{idx + 1}</sup>
+            </button>
+          ))}
+        </div>
+        <div
+          id="zu-panel"
+          role="tabpanel"
+          aria-labelledby={"zu-tab-" + CATEGORIES.indexOf(cat)}
+        >
+          {!shots.length && (
+            <div className="zu-empty">
+              <strong>{cat}</strong>
+              <p>There are no screenshots for this category yet.</p>
               <button
-                type="button"
-                onClick={() => setFrame((f) => (f - 1 + chapterShots.length) % chapterShots.length)}
-                className="h-8 px-3 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs text-zinc-300 cursor-pointer"
+                className="zu-pill"
+                onClick={() => {
+                  setCat("All");
+                  tabRefs.current[0]?.focus({ preventScroll: true });
+                }}
               >
-                Prev Screen
-              </button>
-              <button
-                type="button"
-                onClick={() => setFrame((f) => (f + 1) % chapterShots.length)}
-                className="h-8 px-3 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs text-zinc-300 cursor-pointer"
-              >
-                Next Screen ({(frame % chapterShots.length) + 1}/{chapterShots.length})
+                View all screenshots
               </button>
             </div>
           )}
-        </div>
-
-        <div className="lg:col-span-6 flex justify-center">
-          <button
-            type="button"
-            onClick={() => onOpen(shot.id)}
-            className="group relative cursor-pointer focus:outline-none transition-transform hover:scale-[1.02]"
-          >
-            <div className="relative rounded-[2.2rem] border border-white/15 bg-zinc-950/90 p-2.5 shadow-[0_30px_90px_-25px_rgba(244,63,94,0.4)]">
-              <div
-                className={`overflow-hidden rounded-[1.7rem] bg-black ${
-                  shot.landscape
-                    ? "w-[310px] sm:w-[440px] aspect-[16/9]"
-                    : "w-[235px] sm:w-[265px] aspect-[9/19.5]"
-                }`}
-              >
-                <img
-                  key={shot.id}
-                  src={shot.src}
-                  alt={shot.title}
-                  className="w-full h-full object-cover object-top block"
-                />
-              </div>
-              <div className="mt-2.5 flex items-center justify-between gap-3 px-2 pb-1 text-left">
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-white truncate group-hover:text-rose-400 transition-colors">
-                    {shot.title}
-                  </p>
-                  <p className="text-[11px] text-zinc-500 truncate">{shot.category}</p>
-                </div>
-                <span className="shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-semibold text-zinc-200">
-                  Expand
-                </span>
-              </div>
-            </div>
-          </button>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/* ── 3-Lane Parallax Uncropped Screenshot Stage ── */
-function Gallery({ onOpen }: { onOpen: (id: string) => void }) {
-  const [cat, setCat] = useState<ScreenshotCategory>("All");
-  const shots = useMemo(() => (cat === "All" ? APP_SCREENSHOTS : APP_SCREENSHOTS.filter((s) => s.category === cat)), [cat]);
-
-  const landscapeShots = useMemo(() => shots.filter((s) => s.landscape), [shots]);
-  const portraitShots = useMemo(() => shots.filter((s) => !s.landscape), [shots]);
-
-  return (
-    <section id="screenshots" className="relative mx-auto max-w-6xl px-5 py-20 scroll-mt-16">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[0.22em] text-rose-400">Visual Tour</p>
-          <h2 className={`${D} mt-2 text-4xl sm:text-5xl font-extrabold tracking-tight text-white`}>
-            Every screen, uncropped
-          </h2>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          {CATEGORIES.map((c) => {
-            const active = cat === c;
-            return (
+          <div className="zu-grid" data-category={cat} key={cat}>
+            {shots.map((s) => (
               <button
-                key={c}
-                type="button"
-                onClick={() => setCat(c)}
-                className="relative h-9 px-4 rounded-full text-xs font-semibold cursor-pointer transition-colors"
+                key={s.id}
+                className={s.landscape ? "wide" : ""}
+                onClick={() => open(s, shots)}
               >
-                {active && (
-                  <motion.span
-                    layoutId="gallery-cat-pill"
-                    transition={{ type: "spring", stiffness: 360, damping: 28 }}
-                    className="absolute inset-0 rounded-full bg-rose-500"
+                <div className="zu-shot-frame">
+                  <img
+                    decoding="async"
+                    loading="lazy"
+                    src={s.src}
+                    srcSet={
+                      preview(s.src) === s.src
+                        ? undefined
+                        : `${preview(s.src)} ${s.landscape ? 1120 : 640}w, ${s.src} ${s.landscape ? 2374 : 1080}w`
+                    }
+                    onError={(e) => fallback(e, s.src)}
+                    alt={s.caption}
+                    width={s.landscape ? 2374 : 1080}
+                    height={s.landscape ? 1080 : 2374}
+                    sizes={
+                      s.landscape
+                        ? "(max-width:760px) 89vw, (max-width:1270px) 44vw, 548px"
+                        : "(max-width:760px) 44vw, (max-width:1270px) 22vw, 262px"
+                    }
                   />
-                )}
-                <span className={`relative z-10 ${active ? "text-white" : "text-zinc-400 hover:text-white"}`}>
-                  {c}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {landscapeShots.length > 0 && (
-        <div className="space-y-6 mb-10">
-          {landscapeShots.map((s) => (
-            <motion.button
-              key={s.id}
-              type="button"
-              onClick={() => onOpen(s.id)}
-              initial={{ opacity: 0, y: 24 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "-60px" }}
-              whileHover={{ y: -4 }}
-              transition={{ duration: 0.45 }}
-              className="group block w-full text-left rounded-2xl border border-white/10 bg-white/[0.02] p-3 hover:border-rose-500/50 transition-colors cursor-pointer"
-            >
-              <div className="relative overflow-hidden rounded-xl bg-zinc-950">
-                <img src={s.src} alt={s.title} loading="lazy" className="w-full h-auto block" />
-                <span className="absolute top-3 left-3 rounded-full bg-black/75 backdrop-blur px-3 py-1 text-[11px] font-semibold text-zinc-200 border border-white/10">
-                  {s.category}
-                </span>
-              </div>
-              <p className="mt-3 text-base font-bold text-white group-hover:text-rose-400 transition-colors">
+                </div>
                 {s.title}
-              </p>
-              <p className="mt-1 text-xs text-zinc-400 leading-relaxed">{s.caption}</p>
-            </motion.button>
-          ))}
+              </button>
+            ))}
+          </div>
         </div>
-      )}
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 items-start">
-        {portraitShots.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            onClick={() => onOpen(s.id)}
-            className="group block w-full text-left rounded-2xl border border-white/10 bg-white/[0.02] p-3 hover:border-rose-500/50 transition-all hover:-translate-y-1 cursor-pointer"
-          >
-            <div className="relative overflow-hidden rounded-xl bg-zinc-950">
-              <img src={s.src} alt={s.title} loading="lazy" className="w-full h-auto block" />
-              <span className="absolute top-2.5 left-2.5 rounded-full bg-black/75 backdrop-blur px-2.5 py-0.5 text-[10px] font-semibold text-zinc-200 border border-white/10">
-                {s.category}
-              </span>
-            </div>
-            <p className="mt-3 text-sm font-bold text-white group-hover:text-rose-400 transition-colors">
-              {s.title}
-            </p>
-            <p className="mt-1 text-xs text-zinc-500 leading-relaxed">{s.caption}</p>
-          </button>
-        ))}
-      </div>
-    </section>
+      </section>
+    </>
   );
 }
 
-export default function AndroidUpdatesPage() {
+function Releases({ show }: { show: (src: string) => void }) {
   const [query, setQuery] = useState("");
-  const [selectedPostId, setSelectedPostId] = useState<string>(APP_UPDATE_POSTS[0].id);
-  const [releaseTab, setReleaseTab] = useState<"new" | "fixes">("new");
-  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
-  const latest = APP_UPDATE_POSTS[0];
-
-  const mx = useMotionValue(50);
-  const my = useMotionValue(40);
-  const spot = useMotionTemplate`radial-gradient(500px circle at ${mx}% ${my}%, rgba(244,63,94,0.22), transparent 65%)`;
-
-  const { scrollYProgress: page } = useScroll();
-  const bar = useSpring(page, { stiffness: 140, damping: 28 });
-
-  const cols = useMemo(() => {
-    const c: AppScreenshot[][] = [[], [], []];
-    APP_SCREENSHOTS.forEach((s, i) => c[i % 3].push(s));
-    return c.map((l) => (l.length ? l : APP_SCREENSHOTS));
-  }, []);
-
   const filteredPosts = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return APP_UPDATE_POSTS;
     return APP_UPDATE_POSTS.filter(
       (p) =>
-        p.version.toLowerCase().includes(q) || p.title.toLowerCase().includes(q) || p.summary.toLowerCase().includes(q) ||
-        p.highlights.some((h) => h.toLowerCase().includes(q)) || p.fixes.some((f) => f.toLowerCase().includes(q))
+        p.version.toLowerCase().includes(q) ||
+        p.title.toLowerCase().includes(q) ||
+        p.summary.toLowerCase().includes(q) ||
+        p.highlights.some((h) => h.toLowerCase().includes(q)) ||
+        p.fixes.some((f) => f.toLowerCase().includes(q)),
     );
   }, [query]);
-
-  const openBySrc = (src: string) => { const i = APP_SCREENSHOTS.findIndex((s) => s.src === src); if (i >= 0) setLightboxIndex(i); };
-  const openById = (id: string) => { const i = APP_SCREENSHOTS.findIndex((s) => s.id === id); if (i >= 0) setLightboxIndex(i); };
-  const active = lightboxIndex !== null ? APP_SCREENSHOTS[lightboxIndex] : null;
-
-  useEffect(() => {
-    if (lightboxIndex === null) return;
-    const n = APP_SCREENSHOTS.length;
-    const h = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setLightboxIndex(null);
-      if (e.key === "ArrowRight") setLightboxIndex((i) => (i === null ? i : (i + 1) % n));
-      if (e.key === "ArrowLeft") setLightboxIndex((i) => (i === null ? i : (i - 1 + n) % n));
-    };
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, [lightboxIndex]);
-
-  const ticker = ["320kbps Clean CDN", "Zero ads", "Zero trackers", "50+ lyric languages", "4K video", "Room Together", "Sound Atlas"];
-
   return (
-    <MotionConfig reducedMotion="user">
-      <div className="font-sans min-h-screen w-full bg-[#060507] text-zinc-100 selection:bg-rose-500/40">
-
-        <SEO
-          {...discoveryMetadata["/updates"]}
-          keywords={["zenify android app", "zenify updates", `zenify ${latest.version}`, "zenify apk changelog", "zenify screenshots", "ad-free music player android"]}
-          path="/updates"
-          jsonLd={{
-            "@context": "https://schema.org",
-            "@type": "WebPage",
-            "@id": "https://listenzenify.vercel.app/updates#page",
-            url: "https://listenzenify.vercel.app/updates",
-            name: `Zenify Android App Updates (${latest.version})`,
-            description: latest.summary,
-          }}
-        />
-
-        <motion.div style={{ scaleX: bar }} className="zen-updates-progress fixed top-0 inset-x-0 z-[60] h-[3px] origin-left bg-rose-500" />
-
-        <header className="zen-updates-header fixed top-3 inset-x-0 z-50 px-3">
-          <div className="mx-auto max-w-4xl h-14 rounded-full border border-white/10 bg-black/50 backdrop-blur-xl px-4 flex items-center justify-between">
-            <Link href="/updates" className="flex items-center gap-2.5">
-              <ZenifyLogo size={26} />
-              <span className="rounded-full bg-rose-500/15 border border-rose-500/40 px-2 py-0.5 text-[11px] font-semibold text-rose-400">Android</span>
-            </Link>
-            <nav className="hidden sm:flex items-center gap-6 text-sm text-zinc-400">
-              <a href="#story" className="hover:text-white transition-colors">Features</a>
-              <a href="#screenshots" className="hover:text-white transition-colors">Screenshots</a>
-              <a href="#releases" className="hover:text-white transition-colors">Releases</a>
-            </nav>
-            <div className="flex items-center gap-2">
-              <a href="https://github.com/sponsors/hackerstudent29" target="_blank" rel="noreferrer" className={`${GHOST} !h-9 !px-3.5 !border-rose-500/40 !bg-rose-500/15 !text-rose-200`}>
-                Sponsor
-              </a>
-              <a href={latest.apkUrl} target="_blank" rel="noreferrer" className={`${PRIMARY} !h-9 !px-4`}>
-                <Download size={14} /> Get APK
-              </a>
-            </div>
+    <section id="releases">
+      <div className="zu-heading">
+        <h2>Releases &amp; Changelog</h2>
+        <label>
+          <Search size={18} />
+          <input
+            type="search"
+            aria-label="Search updates"
+            placeholder="Search updates"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+      </div>
+      {!filteredPosts.length && (
+        <p>
+          No updates found.{" "}
+          <button onClick={() => setQuery("")}>Clear search</button>
+        </p>
+      )}
+      {filteredPosts.map((post) => (
+        <article key={post.id}>
+          <div>
+            {post.date}
+            <small>
+              {post.version} {post.build}
+            </small>
           </div>
-        </header>
-
-        {/* ── HERO ── */}
-        <section className="relative pt-32 pb-20 overflow-hidden flex items-center">
-          <div aria-hidden className="absolute inset-0 bg-[radial-gradient(65%_55%_at_50%_20%,rgba(244,63,94,0.22),transparent_70%)] pointer-events-none" />
-
-          <div className="relative mx-auto max-w-4xl px-5 text-center">
-            <motion.p
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1 }}
-              className="inline-flex items-center gap-2 rounded-full border border-rose-500/40 bg-rose-500/10 px-4 py-1.5 text-sm font-medium text-rose-300"
-            >
-              <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
-              {latest.version} is out, {latest.build}, {latest.date}
-            </motion.p>
-
-            <h1 className={`${D} mt-7 text-5xl sm:text-7xl md:text-8xl font-extrabold tracking-tight leading-[0.95] text-white`}>
-              {["Studio sound.", "4K video."].map((line, li) => (
-                <span key={line} className={`block overflow-hidden pb-2 ${li ? "text-rose-500" : ""}`}>
-                  <motion.span
-                    className="block"
-                    initial={{ y: "110%" }}
-                    animate={{ y: 0 }}
-                    transition={{ duration: 0.9, delay: 0.25 + li * 0.15, ease: [0.22, 1, 0.36, 1] }}
-                  >
-                    {line}
-                  </motion.span>
-                </span>
-              ))}
-              <span className="block overflow-hidden pb-2">
-                <motion.span className="block" initial={{ y: "110%" }} animate={{ y: 0 }} transition={{ duration: 0.9, delay: 0.55, ease: [0.22, 1, 0.36, 1] }}>
-                  No ads. Ever.
-                </motion.span>
-              </span>
-            </h1>
-
-            <motion.p
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 1 }}
-              className="mx-auto mt-6 max-w-xl text-base sm:text-lg text-zinc-400 leading-relaxed"
-            >
-              Zenify for Android plays 320kbps audio with synced lyrics in 50+ languages, and nothing tracks you while it does.
-            </motion.p>
-
-            <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.15 }} className="mt-9 flex flex-wrap justify-center gap-3">
-              <a href={latest.apkUrl} target="_blank" rel="noreferrer" className={PRIMARY}>
-                <Download size={16} /> Download {latest.version} ({latest.arm64Size})
+          <div>
+            <b>{post.tag}</b>
+            <h3>{post.title}</h3>
+            <p>{post.summary}</p>
+            <details open={post.isLatest || !!query}>
+              <summary>
+                Release notes <Plus size={18} />
+              </summary>
+              <h4>What’s new</h4>
+              <ul>
+                {post.highlights.map((h) => (
+                  <li key={h}>{h}</li>
+                ))}
+              </ul>
+              {!!post.fixes.length && (
+                <>
+                  <h4>Fixes</h4>
+                  <ul>
+                    {post.fixes.map((h) => (
+                      <li key={h}>{h}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              <div className="zu-thumbs">
+                {post.screenshots?.map((src) => (
+                  <button key={src} onClick={() => show(src)}>
+                    <img
+                      decoding="async"
+                      width={
+                        APP_SCREENSHOTS.find((s) => s.src === src)?.landscape
+                          ? 264
+                          : 55
+                      }
+                      height={120}
+                      loading="lazy"
+                      src={preview(src, true)}
+                      onError={(e) => fallback(e, src)}
+                      alt={post.version + " preview"}
+                    />
+                  </button>
+                ))}
+              </div>
+            </details>
+            <div className="zu-row">
+              <a className="zu-pill" href={post.apkUrl}>
+                <Download size={16} /> APK {post.arm64Size}
               </a>
-              {latest.universalApkUrl && (
-                <a href={latest.universalApkUrl} target="_blank" rel="noreferrer" className={GHOST}>
-                  <Download size={16} /> Universal ({latest.universalSize})
+              {post.universalApkUrl && (
+                <a className="zu-pill soft" href={post.universalApkUrl}>
+                  Universal APK {post.universalSize}
                 </a>
               )}
-              <Link href="/download" className={GHOST}>
-                <Smartphone size={16} /> Install guide &amp; QR
-              </Link>
-            </motion.div>
-
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.6 }} className="mt-14 flex items-center justify-center gap-2 text-xs text-zinc-500">
-              <MousePointer2 size={14} className="text-rose-400" /> Scroll to see it in motion
-            </motion.div>
+            </div>
           </div>
-        </section>
+        </article>
+      ))}
+    </section>
+  );
+}
 
-        {/* ── TICKER ── */}
-        <div className="border-y border-white/10 py-5 overflow-hidden">
-          <motion.div className="flex w-max gap-12" animate={{ x: ["0%", "-50%"] }} transition={{ duration: 35, ease: "linear", repeat: Infinity }}>
-            {[...ticker, ...ticker, ...ticker, ...ticker].map((t, i) => (
-              <span key={i} className={`${D} flex items-center gap-12 text-2xl sm:text-3xl font-bold text-zinc-600 whitespace-nowrap`}>
-                {t}
-                <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
-              </span>
-            ))}
-          </motion.div>
+function Viewer({
+  shots,
+  src,
+  close,
+  show,
+}: {
+  shots: AppScreenshot[];
+  src: string;
+  close: () => void;
+  show: (src: string) => void;
+}) {
+  const ref = React.useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    const old = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      dialog?.close();
+      document.body.style.overflow = old;
+    };
+  }, []);
+  const touch = React.useRef<[number, number] | null>(null);
+  useEffect(() => {
+    const strip = ref.current?.querySelector<HTMLElement>(".zu-viewer-thumbs");
+    const selected = strip?.querySelector<HTMLElement>("[aria-current=true]");
+    if (strip && selected)
+      strip.scrollLeft =
+        selected.offsetLeft - (strip.clientWidth - selected.offsetWidth) / 2;
+  }, [src]);
+  const i = shots.findIndex((s) => s.src === src),
+    n = shots.length;
+  const current = i >= 0 ? shots[i] : null;
+  function move(d: number) {
+    if (i >= 0) show(shots[(i + d + n) % n].src);
+  }
+  return (
+    <dialog
+      ref={ref}
+      className="zu-viewer"
+      aria-label="Screenshot preview"
+      onCancel={close}
+      onClick={(e) => {
+        if (
+          e.target === e.currentTarget ||
+          (e.target instanceof Element &&
+            e.target.matches(".zu-viewer-main,.zu-viewer-stage"))
+        )
+          close();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowLeft") move(-1);
+        if (e.key === "ArrowRight") move(1);
+      }}
+    >
+      <button
+        type="button"
+        className="zu-viewer-close"
+        aria-label="Close"
+        onClick={close}
+      >
+        <X size={18} />
+      </button>
+
+      <div className="zu-viewer-main">
+        <div
+          className="zu-viewer-stage"
+          onTouchStart={(e) => {
+            const t = e.touches[0];
+            touch.current =
+              e.touches.length === 1 ? [t.clientX, t.clientY] : null;
+          }}
+          onTouchEnd={(e) => {
+            const start = touch.current;
+            touch.current = null;
+            if (!start) return;
+            const dx = e.changedTouches[0].clientX - start[0],
+              dy = e.changedTouches[0].clientY - start[1];
+            if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5)
+              move(dx < 0 ? 1 : -1);
+          }}
+        >
+          {i >= 0 && (
+            <button
+              type="button"
+              className="zu-viewer-nav"
+              aria-label="Previous screenshot"
+              onClick={() => move(-1)}
+            >
+              <ChevronLeft size={20} />
+            </button>
+          )}
+          <div
+            className={
+              current?.landscape ? "zu-viewer-frame wide" : "zu-viewer-frame"
+            }
+          >
+            <img
+              key={src}
+              decoding="async"
+              src={src}
+              alt={current?.title ?? "Release preview"}
+            />
+          </div>
+          {i >= 0 && (
+            <button
+              type="button"
+              className="zu-viewer-nav"
+              aria-label="Next screenshot"
+              onClick={() => move(1)}
+            >
+              <ChevronRight size={20} />
+            </button>
+          )}
         </div>
 
-        {/* ── SCROLLYTELLING ── */}
-        <Story onOpen={openById} />
+        <aside aria-live="polite" className="zu-viewer-info">
+          <div className="zu-viewer-meta">
+            {current && (
+              <span className="zu-viewer-cat">{current.category}</span>
+            )}
+            {i >= 0 && (
+              <span className="zu-viewer-count">
+                {i + 1} / {n}
+              </span>
+            )}
+          </div>
+          <h3>{current?.title ?? "Release preview"}</h3>
+          {current && <p className="zu-viewer-caption">{current.caption}</p>}
+        </aside>
+      </div>
 
-        {/* ── HORIZONTAL GALLERY ── */}
-        <Gallery onOpen={openById} />
+      {i >= 0 && (
+        <div
+          className="zu-viewer-thumbs"
+          role="group"
+          aria-label="Switch screenshot"
+        >
+          {shots.map((shot, idx) => (
+            <button
+              key={shot.src}
+              type="button"
 
-        {/* ── SHOWCASE ── */}
-        <section className="mx-auto max-w-5xl px-5 py-24">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.92, rotateX: 12 }}
-            whileInView={{ opacity: 1, scale: 1, rotateX: 0 }}
-            viewport={{ once: true, margin: "-120px" }}
-            transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-            style={{ perspective: 1200 }}
-            className="relative rounded-3xl border border-rose-500/30 bg-zinc-950 p-3 sm:p-5 shadow-[0_50px_140px_-40px_rgba(244,63,94,0.5)]"
-          >
-            <img src="/images/app/hero_showcase.png" alt="Zenify Android App Showcase: Now Playing, Album View, 16:9 Video Player, and Karaoke Lyrics" className="w-full h-auto rounded-2xl block" />
-          </motion.div>
-          <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-6 text-center">
-            {[["320kbps", "Lossless audio quality"], ["Android 8.0+", "Works on most phones"], ["0 ads, 0 trackers", "Strictly none"]].map(([big, small], i) => (
-              <motion.div key={big} initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.12 }}>
-                <p className={`${D} text-3xl font-extrabold text-white`}>{big}</p>
-                <p className="mt-1 text-sm text-zinc-500">{small}</p>
-              </motion.div>
+              aria-current={idx === i}
+              aria-label={shot.title}
+              onClick={() => show(shot.src)}
+            >
+              <img
+                decoding="async"
+                loading="lazy"
+                width={shot.landscape ? 97 : 20}
+                height={44}
+                src={preview(shot.src, true)}
+                onError={(e) => fallback(e, shot.src)}
+                alt=""
+              />
+            </button>
+          ))}
+        </div>
+      )}
+    </dialog>
+  );
+}
+
+export default function AndroidUpdatesPage() {
+  const latest = APP_UPDATE_POSTS[0];
+  const [src, setSrc] = useState<string | null>(null);
+  const [deepDim, setDeepDim] = useState(false);
+  const [intro, setIntro] = useState(true);
+  const collection = React.useRef<AppScreenshot[]>(APP_SCREENSHOTS);
+  useEffect(() => {
+    const releases = document.getElementById("releases");
+    if (!releases) return;
+    const dim = new IntersectionObserver(
+      ([entry]) =>
+        setDeepDim(entry.isIntersecting || entry.boundingClientRect.bottom < 0),
+      { rootMargin: "0px 0px -35% 0px" },
+    );
+    dim.observe(releases);
+    const reveal = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        reveal.unobserve(entry.target);
+        if (
+          entry.target.animate &&
+          !matchMedia("(prefers-reduced-motion: reduce)").matches
+        )
+          entry.target.animate(
+            [
+              { opacity: 0.25, transform: "translateY(18px)" },
+              { opacity: 1, transform: "translateY(0)" },
+            ],
+            { duration: 520, easing: "cubic-bezier(.2,.82,.25,1)" },
+          );
+      });
+    });
+    document
+      .querySelectorAll(
+        ".zu-content h2,.zu article,.zu #faq details,.zu footer",
+      )
+      .forEach((el) => reveal.observe(el));
+    return () => {
+      dim.disconnect();
+      reveal.disconnect();
+    };
+  }, []);
+  return (
+    <div className="zu">
+      {intro && (
+        <div
+          aria-hidden="true"
+          className="zu-intro"
+          onAnimationEnd={(e) => {
+            if (e.target === e.currentTarget) setIntro(false);
+          }}
+        >
+          <div>
+            {[7.82, 24.171, 40.521, 57.227, 61.493, 77.962].map((left, i) => (
+              <img
+                key={i}
+                alt=""
+                src={`/assets/letters/letter_${i}.png`}
+                style={{
+                  left: left + "%",
+                  top:
+                    [24.609, 24.219, 23.828, 23.828, 24.609, 23.828][i] + "%",
+                  width:
+                    [15.166, 15.047, 14.81, 2.844, 15.047, 13.981][i] + "%",
+                  animationDelay: i * 55 + "ms",
+                }}
+              />
             ))}
           </div>
-        </section>
-
-        {/* ── INTERACTIVE RELEASE STAGE ── */}
-        <section id="releases" className="mx-auto max-w-6xl px-5 py-24 scroll-mt-16">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-5 mb-12">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-[0.22em] text-rose-400">Release feed</p>
-              <h2 className={`${D} mt-2 text-4xl sm:text-5xl font-extrabold tracking-tight text-white`}>
-                What changed, version by version
-              </h2>
-            </div>
-            <div className="relative w-full sm:w-72 shrink-0">
-              <Search size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" />
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search versions or features"
-                className="h-11 w-full rounded-full bg-zinc-950 border border-white/10 pl-10 pr-9 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-rose-500/70"
-              />
-              {query && (
-                <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white cursor-pointer">
-                  <X size={14} />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {filteredPosts.length === 0 ? (
-            <p className="py-16 text-center text-zinc-500">No updates match &ldquo;{query}&rdquo;.</p>
-          ) : (() => {
-            const activePost = filteredPosts.find((p) => p.id === selectedPostId) ?? filteredPosts[0];
-            return (
-              <div className="grid lg:grid-cols-12 gap-8 items-start">
-                {/* Left Sticky Version Rail */}
-                <div className="lg:col-span-4 lg:sticky lg:top-24 space-y-2.5">
-                  {filteredPosts.map((post) => {
-                    const active = post.id === activePost.id;
-                    return (
-                      <button
-                        key={post.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedPostId(post.id);
-                          setReleaseTab("new");
-                        }}
-                        className={`relative w-full text-left rounded-2xl p-4 border transition-all cursor-pointer ${
-                          active
-                            ? "bg-rose-500/12 border-rose-500/50 text-white"
-                            : "bg-white/[0.02] border-white/10 text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className={`text-xs font-bold uppercase tracking-wider ${active ? "text-rose-400" : "text-zinc-300"}`}>
-                            {post.version} {post.build ? `· ${post.build}` : ""}
-                          </span>
-                          <span className="text-[11px] text-zinc-500">{post.date}</span>
-                        </div>
-                        <p className="mt-1.5 text-sm font-semibold line-clamp-1">{post.tag}</p>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Right Animated Release Spotlight */}
-                <div className="lg:col-span-8">
-                  <AnimatePresence mode="wait">
-                    <motion.article
-                      key={activePost.id}
-                      initial={{ opacity: 0, y: 18, filter: "blur(4px)" }}
-                      animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                      exit={{ opacity: 0, y: -14, filter: "blur(4px)" }}
-                      transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-                      className="rounded-3xl border border-white/10 bg-white/[0.03] p-6 sm:p-8 space-y-6"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-4">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded-full bg-rose-500 px-3 py-1 text-xs font-bold text-white">{activePost.version}</span>
-                          {activePost.build && (
-                            <span className="rounded-full bg-white/[0.06] border border-white/10 px-3 py-1 text-xs text-zinc-300">{activePost.build}</span>
-                          )}
-                          <span className="inline-flex items-center gap-1.5 text-xs text-zinc-500">
-                            <Calendar size={12} />
-                            {activePost.date}
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          <a href={activePost.apkUrl} target="_blank" rel="noreferrer" className={`${activePost.isLatest ? PRIMARY : GHOST} !h-9 !px-4 !text-xs`}>
-                            <Download size={13} /> {activePost.arm64Size ? `APK (${activePost.arm64Size})` : "Normal APK"}
-                          </a>
-                          {activePost.universalApkUrl && (
-                            <a href={activePost.universalApkUrl} target="_blank" rel="noreferrer" className={`${GHOST} !h-9 !px-4 !text-xs`}>
-                              <Download size={13} /> {activePost.universalSize ? `Universal (${activePost.universalSize})` : "Universal APK"}
-                            </a>
-                          )}
-                        </div>
-                      </div>
-
-                      <div>
-                        <h3 className={`${D} text-2xl sm:text-3xl font-bold text-white tracking-tight`}>{activePost.title}</h3>
-                        <p className="mt-2 text-sm sm:text-base text-zinc-400 leading-relaxed">{activePost.summary}</p>
-                      </div>
-
-                      {/* Tab Toggle: What's New vs Fixes & Polish */}
-                      <div className="inline-flex rounded-full bg-black/50 border border-white/10 p-1">
-                        <button
-                          type="button"
-                          onClick={() => setReleaseTab("new")}
-                          className={`px-4 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
-                            releaseTab === "new" ? "bg-rose-500 text-white" : "text-zinc-400 hover:text-white"
-                          }`}
-                        >
-                          <CheckCircle2 size={13} /> What&apos;s new ({activePost.highlights.length})
-                        </button>
-                        {activePost.fixes.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => setReleaseTab("fixes")}
-                            className={`px-4 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
-                              releaseTab === "fixes" ? "bg-rose-500 text-white" : "text-zinc-400 hover:text-white"
-                            }`}
-                          >
-                            <Wrench size={13} /> Fixes &amp; polish ({activePost.fixes.length})
-                          </button>
-                        )}
-                      </div>
-
-                      <AnimatePresence mode="wait">
-                        <motion.ul
-                          key={releaseTab}
-                          initial={{ opacity: 0, y: 8 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -8 }}
-                          transition={{ duration: 0.2 }}
-                          className="space-y-3 text-sm text-zinc-300 leading-relaxed"
-                        >
-                          {(releaseTab === "new" ? activePost.highlights : activePost.fixes).map((item) => (
-                            <li key={item} className="flex gap-3">
-                              <span className={`mt-2 h-1.5 w-1.5 rounded-full shrink-0 ${releaseTab === "new" ? "bg-rose-500" : "bg-zinc-500"}`} />
-                              <span>{item}</span>
-                            </li>
-                          ))}
-                        </motion.ul>
-                      </AnimatePresence>
-
-                      {activePost.screenshots && activePost.screenshots.length > 0 && (
-                        <div className="pt-2 flex flex-wrap items-start gap-3">
-                          {activePost.screenshots.map((src) => (
-                            <motion.button
-                              key={src}
-                              type="button"
-                              whileHover={{ scale: 1.03, y: -4 }}
-                              onClick={() => openBySrc(src)}
-                              className="rounded-xl overflow-hidden border border-white/10 hover:border-rose-500/60 cursor-pointer"
-                            >
-                              <img src={src} alt={`${activePost.version} preview`} loading="lazy" className="h-48 w-auto block" />
-                            </motion.button>
-                          ))}
-                        </div>
-                      )}
-                    </motion.article>
-                  </AnimatePresence>
-                </div>
-              </div>
-            );
-          })()}
-        </section>
-
-        {/* ── FINAL CTA ── */}
-        <section className="relative overflow-hidden py-28 px-5 text-center">
-          <div aria-hidden className="absolute inset-0" style={{ background: "radial-gradient(50% 60% at 50% 100%, rgba(244,63,94,0.35), transparent 70%)" }} />
-          <motion.div initial={{ opacity: 0, y: 40 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.8 }} className="relative mx-auto max-w-3xl">
-            <h2 className={`${D} text-5xl sm:text-7xl font-extrabold tracking-tight leading-none text-white`}>Install Zenify {latest.version} in two minutes</h2>
-            <p className="mx-auto mt-6 max-w-xl text-zinc-400">
-              Built by one student over 10+ months (Feb–Dec 2026). Sponsorship helps keep Zenify alive, covers server maintenance, supports my college education, and helps me buy a better laptop.
-            </p>
-            <div className="mt-9 flex flex-wrap justify-center gap-3">
-              <Link href="/download" className={PRIMARY}>Open download page <ArrowRight size={16} /></Link>
-              <a href="https://github.com/sponsors/hackerstudent29" target="_blank" rel="noreferrer" className={GHOST}>Sponsor Solo Developer 💗</a>
-            </div>
-          </motion.div>
-        </section>
-
-        <footer className="border-t border-white/10">
-          <div className="mx-auto max-w-5xl px-5 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-zinc-500">
-            <div className="flex items-center gap-2.5">
-              <ZenifyLogo size={20} />
-              <span>Zenify Android, {latest.version} ({latest.build})</span>
-            </div>
-            <div className="flex items-center gap-6">
-              <Link href="/download" className="hover:text-white transition-colors">Download</Link>
-              <Link href="/privacy" className="hover:text-white transition-colors">Privacy</Link>
-              <Link href="/terms" className="hover:text-white transition-colors">Terms</Link>
-            </div>
-          </div>
-        </footer>
-
-        {/* ── LIGHTBOX ── */}
-        <AnimatePresence>
-          {active && lightboxIndex !== null && (
-            <motion.div
-              role="dialog"
-              aria-modal="true"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setLightboxIndex(null)}
-              className="fixed inset-0 z-[120] bg-black/90 backdrop-blur-xl flex items-center justify-center p-4 sm:p-8"
+        </div>
+      )}
+      <MeltGradientBackground className="zu-page-bg" />
+      <SEO
+        {...discoveryMetadata["/updates"]}
+        keywords={[
+          "zenify android app",
+          "zenify updates",
+          `zenify ${latest.version}`,
+          "zenify apk changelog",
+          "zenify screenshots",
+          "ad-free music player android",
+        ]}
+        path="/updates"
+        jsonLd={{
+          "@context": "https://schema.org",
+          "@type": "WebPage",
+          "@id": "https://listenzenify.vercel.app/updates#page",
+          url: "https://listenzenify.vercel.app/updates",
+          name: `Zenify Android App Updates (${latest.version})`,
+          description: latest.summary,
+        }}
+      />
+      <Masthead />
+      <div className="zu-below" data-deep-dim={deepDim}>
+        <div className="zu-content">
+          <Showcase
+            blocked={!!src}
+            open={(s, shots) => {
+              collection.current = shots;
+              setSrc(s.src);
+            }}
+          />
+          <Releases
+            show={(url) => {
+              collection.current = APP_SCREENSHOTS;
+              setSrc(url);
+            }}
+          />
+          <section id="faq">
+            <h2>FAQ</h2>
+            <details>
+              <summary>
+                Which APK should I download?
+                <Plus />
+              </summary>
+              <p>
+                Download the ARM64 version for a 64-bit ARM phone. If you’re
+                unsure, choose the universal APK in Updates.
+              </p>
+            </details>
+            <details>
+              <summary>
+                How do I install Zenify?
+                <Plus />
+              </summary>
+              <p>
+                Open the{" "}
+                <Link href="/download">Android installation guide</Link> for
+                instructions and a QR code for your phone.
+              </p>
+            </details>
+            <details>
+              <summary>
+                Do friends need an account to join a room?
+                <Plus />
+              </summary>
+              <p>
+                No. Share your Room Together code so friends can join and listen
+                in sync.
+              </p>
+            </details>
+          </section>
+          <footer>
+            <a
+              className="zu-foot-logo"
+              href="#zu-top"
+              aria-label="Zenify, back to top"
             >
-              <motion.div
-                initial={{ scale: 0.94, y: 20 }}
-                animate={{ scale: 1, y: 0 }}
-                exit={{ scale: 0.94, y: 20 }}
-                onClick={(e) => e.stopPropagation()}
-                className="relative max-w-4xl w-full space-y-4"
-              >
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <p className="text-sm font-semibold text-rose-400">{active.category}</p>
-                    <h3 className={`${D} text-xl font-bold text-white`}>{active.title}</h3>
-                  </div>
-                  <button type="button" onClick={() => setLightboxIndex(null)} aria-label="Close preview" className="h-10 w-10 rounded-full bg-white/10 hover:bg-rose-500 text-white flex items-center justify-center cursor-pointer transition-colors">
-                    <X size={18} />
-                  </button>
-                </div>
-                <div className="relative rounded-3xl overflow-hidden border border-white/10 bg-zinc-950">
-                  <AnimatePresence mode="wait">
-                    <motion.img
-                      key={active.id}
-                      src={active.src}
-                      alt={active.title}
-                      initial={{ opacity: 0, x: 30 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: -30 }}
-                      transition={{ duration: 0.25 }}
-                      className="w-full max-h-[72vh] object-contain mx-auto"
-                    />
-                  </AnimatePresence>
-                  <button type="button" aria-label="Previous screenshot" onClick={() => setLightboxIndex((lightboxIndex - 1 + APP_SCREENSHOTS.length) % APP_SCREENSHOTS.length)} className="absolute left-3 top-1/2 -translate-y-1/2 h-11 w-11 rounded-full bg-black/70 border border-white/15 text-white hover:bg-rose-500 flex items-center justify-center cursor-pointer transition-colors">
-                    <ChevronLeft size={20} />
-                  </button>
-                  <button type="button" aria-label="Next screenshot" onClick={() => setLightboxIndex((lightboxIndex + 1) % APP_SCREENSHOTS.length)} className="absolute right-3 top-1/2 -translate-y-1/2 h-11 w-11 rounded-full bg-black/70 border border-white/15 text-white hover:bg-rose-500 flex items-center justify-center cursor-pointer transition-colors">
-                    <ChevronRight size={20} />
-                  </button>
-                </div>
-                <p className="text-sm text-zinc-400">{active.caption}</p>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+              <ZenifyLogo size={38} />
+            </a>
+            <Link href="/download">Download</Link>
+            <Link href="/privacy">Privacy</Link>
+            <Link href="/terms">Terms</Link>
+            <a href="https://github.com/sponsors/hackerstudent29">
+              Sponsor <ArrowUpRight size={15} />
+            </a>
+          </footer>
+        </div>
       </div>
-    </MotionConfig>
+      {src && (
+        <Viewer
+          shots={collection.current}
+          src={src}
+          close={() => setSrc(null)}
+          show={setSrc}
+        />
+      )}
+    </div>
   );
 }
