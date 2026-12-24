@@ -7,7 +7,7 @@ import { SwiftUIPlay, SwiftUIPause, SwiftUIInfo, SwiftUIEllipsis } from "@/compo
 import { TrackActionsDropdown } from "@/components/shared/TrackActionsDropdown";
 import { DynamicBackground } from "@/components/shared/DynamicBackground";
 import api from "@/lib/api";
-import { getMediaUrl } from "@/lib/utils";
+import { getMediaUrl, isUrlHostname } from "@/lib/utils";
 type Props = { artist:any; name:string; portrait:string; playing:boolean; canPlay:boolean; liked:boolean; onPlay:()=>void; onInfo:()=>void; onFavourite:()=>void };
 function httpsVideo(value: unknown) {
   if (typeof value !== "string") return undefined;
@@ -15,7 +15,7 @@ function httpsVideo(value: unknown) {
 }
 function Portrait({src,name}:{src:string;name:string}) {
   const [failed,setFailed]=useState(false);
-  return <div className="zen-artist-portrait">{src!=="/logo.png" && !src.includes("ui-avatars.com") && !failed ? <img src={src} alt={name} onError={()=>setFailed(true)} draggable={false} fetchPriority="high"/> : <Mic size={80} strokeWidth={1.3} aria-hidden/>}</div>;
+  return <div className="zen-artist-portrait">{src!=="/logo.png" && !isUrlHostname(src, "ui-avatars.com") && !failed ? <img src={src} alt={name} onError={()=>setFailed(true)} draggable={false} fetchPriority="high"/> : <Mic size={80} strokeWidth={1.3} aria-hidden/>}</div>;
 }
 function HeroVideo({src,onReady,onFailure}:{src:string;onReady:()=>void;onFailure:()=>void}) {
   const ref=useRef<HTMLVideoElement>(null);
@@ -70,7 +70,7 @@ export function ArtistHero({artist,name,portrait,playing,canPlay,liked,onPlay,on
   const share=async()=>{const url=window.location.href;try{if(navigator.share)await navigator.share({title:name,url});else await navigator.clipboard.writeText(url);}catch{/* dismissed or unavailable */}};
   return <section className={`zen-artist-hero ${visual?"zen-artist-hero-visual":"zen-artist-hero-profile"}`} aria-label={`${name} artist profile`}>
     <div className="zen-artist-hero-backdrop" aria-hidden="true">
-      {portrait!=="/logo.png" && !portrait.includes("ui-avatars.com") && <img className="zen-artist-portrait-blur" src={portrait} alt=""/>}
+      {portrait!=="/logo.png" && !isUrlHostname(portrait, "ui-avatars.com") && <img className="zen-artist-portrait-blur" src={portrait} alt=""/>}
       {!visual && <DynamicBackground surface="artistPage" coverUrl={portrait}/>}
       {landscape && <img className="zen-artist-landscape" src={landscape} alt="" onError={()=>setLandscape(undefined)}/>}
       {source && failedSource!==source && <div className={`zen-artist-video ${videoReady?"is-ready":""}`}><HeroVideo key={source} src={source} onReady={()=>setReadySource(source)} onFailure={()=>setFailedSource(source)}/></div>}

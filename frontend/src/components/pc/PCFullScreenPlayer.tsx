@@ -6,7 +6,7 @@ import { usePlayerStore } from "@/store/player";
 import { useUIStore } from "@/store/ui";
 import { useReactiveBgStore } from "@/store/reactiveBgStore";
 import api from "@/lib/api";
-import { cleanTitle, getTrackCover } from "@/lib/utils";
+import { cleanTitle, getTrackCover, isUrlHostname } from "@/lib/utils";
 import { ArtistLinks } from "@/components/shared/ArtistLinks";
 import { TrackActionsDropdown } from "@/components/shared/TrackActionsDropdown";
 import { SwiftUIQueue, SwiftUIBackward, SwiftUIForward } from "@/components/ui/SwiftUIIcons";
@@ -46,7 +46,7 @@ export function PCFullScreenPlayer() {
   const idle = false;
   const close = useCallback(() => { setFx(false); setQueue(false); setOpen(false); }, [setFx, setQueue, setOpen]);
   useEffect(() => {
-    if (!track || (track as any).palette || track.audioUrl?.includes("saavncdn.com")) return;
+    if (!track || (track as any).palette || isUrlHostname(track.audioUrl, "saavncdn.com")) return;
     let alive = true, attempts = 0;
     const timer = setInterval(async () => {
       if (document.hidden) return;

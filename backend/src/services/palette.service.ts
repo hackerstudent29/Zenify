@@ -28,13 +28,19 @@ export class PaletteService {
             host === 'localhost' ||
             host === '0.0.0.0' ||
             host === '::1' ||
+            host.startsWith('[') && host.includes('::1') ||
+            host.startsWith('fc') ||
+            host.startsWith('fd') ||
+            host.startsWith('fe80') ||
+            host.includes('::ffff:') ||
             host.endsWith('.local') ||
             host.endsWith('.internal') ||
             /^127\./.test(host) ||
             /^10\./.test(host) ||
             /^192\.168\./.test(host) ||
             /^169\.254\./.test(host) ||
-            /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+            /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+            /^\d+$/.test(host)
         ) {
             throw new Error('Disallowed private or loopback host');
         }
@@ -67,13 +73,23 @@ export class PaletteService {
                         || 'https://zenify-78e257420386.herokuapp.com/api';
                     const baseOrigin = API_BASE.replace(/\/api$/, '');
                     const safeUrl = this.assertSafePublicUrl(`${baseOrigin}/${encodeURI(cleanPath)}`);
-                    const res = await axios.get(safeUrl.toString(), { responseType: 'arraybuffer', timeout: 10000, maxContentLength: 15 * 1024 * 1024 });
+                    const res = await axios.get(safeUrl.toString(), {
+                        responseType: 'arraybuffer',
+                        timeout: 10000,
+                        maxContentLength: 15 * 1024 * 1024,
+                        maxRedirects: 0,
+                    });
                     buffer = Buffer.from(res.data);
                 }
             } else if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://')) {
                 // Absolute HTTP URL (SSRF-validated)
                 const safeUrl = this.assertSafePublicUrl(imageUrl);
-                const res = await axios.get(safeUrl.toString(), { responseType: 'arraybuffer', timeout: 10000, maxContentLength: 15 * 1024 * 1024 });
+                const res = await axios.get(safeUrl.toString(), {
+                    responseType: 'arraybuffer',
+                    timeout: 10000,
+                    maxContentLength: 15 * 1024 * 1024,
+                    maxRedirects: 0,
+                });
                 buffer = Buffer.from(res.data);
             } else {
                 return null;

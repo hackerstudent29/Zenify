@@ -9,7 +9,7 @@ import { ArtistPageSkeleton } from "@/components/shared/PageSkeletons";
 import { Disc3, X } from "lucide-react";
 import { usePlayerStore } from "@/store/player";
 import { useUIStore } from "@/store/ui";
-import { getMediaUrl, formatDisplayTitle, getArtistProfileImage } from "@/lib/utils";
+import { getMediaUrl, formatDisplayTitle, getArtistProfileImage, isUrlHostname } from "@/lib/utils";
 import { applyArtworkTheme, resetArtworkTheme, extractArtworkAverageColor } from "@/lib/theme";
 import { motion, AnimatePresence } from "framer-motion";
 import { SEO } from "@/components/shared/SEO";
@@ -53,7 +53,7 @@ export default function ArtistPage() {
   useEffect(() => {
     let active = true;
     setTint(null);
-    if (shelf.selected === null && portrait !== "/logo.png" && !portrait.includes("ui-avatars.com")) {
+    if (shelf.selected === null && portrait !== "/logo.png" && !isUrlHostname(portrait, "ui-avatars.com")) {
       void extractArtworkAverageColor(portrait).then(rgb => {
         if (!active || !rgb) return;
         setTint(rgb);

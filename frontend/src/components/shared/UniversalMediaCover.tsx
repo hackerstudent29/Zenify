@@ -3,7 +3,7 @@
 import { getArtistProfileImage } from "@/lib/utils";
 import React, { useState, useRef, useEffect } from "react";
 import { Music } from "lucide-react";
-import { cn, getMediaUrl, getTrackCover, coverCandidates } from "@/lib/utils";
+import { cn, getMediaUrl, getTrackCover, coverCandidates, isUrlHostname } from "@/lib/utils";
 
 const APPLE_PLACEHOLDER_COLORS = [
   "#2a2630",
@@ -142,7 +142,7 @@ export function UniversalMediaCover({
   const mediaImage = [track.coverUrl, track.imageUrl, track.image, track.artwork, track.cover]
     .find(src => typeof src === "string" && src && !/logo\.png|\/albums\/artwork\?/i.test(src));
   if (mediaImage) {
-    const isYtImg = typeof mediaImage === 'string' && mediaImage.includes('ytimg.com');
+    const isYtImg = isUrlHostname(mediaImage, 'ytimg.com');
     return (
       <ColoredImage
         src={getMediaUrl(mediaImage, 'image') || '/logo.png'}

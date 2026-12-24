@@ -47,6 +47,16 @@ export function lyricRuns(text: string) {
 }
 type Word = { word: string; time: number; endTime?: number; accent?: number; newLine?: boolean };
 type Token = { text: string; s: number; e: number; accent: number; space: string };
+function stripTagsAndBrackets(raw: string): string {
+  let prev: string;
+  let next = raw;
+  do {
+    prev = next;
+    next = next.replace(/<[^>]*>/g, "");
+  } while (next !== prev);
+  return next.replace(/[<>()[\]{}]/g, "");
+}
+
 function tokensFor(text: string, words: Word[] | undefined, start: number, end: number): Token[] {
   // Map provider syllables into the original phrase, retaining punctuation and whitespace.
   const result: Token[] = [];
@@ -56,7 +66,7 @@ function tokensFor(text: string, words: Word[] | undefined, start: number, end: 
   if (words?.length) {
     for (let i = 0; i < (words?.length ?? 0); i++) {
       const w = words![i],
-        token = (w.word ?? "").replace(/<[^>]+>|[()[\]{}]/g, "").trim(),
+        token = stripTagsAndBrackets(w.word ?? "").trim(),
         a = lower.indexOf(token.toLowerCase(), cursor);
       if (
         !token ||
@@ -215,8 +225,7 @@ export const LiquidLyricsLine = React.memo(function LiquidLyricsLine(p: LiquidLy
     interlude = !!isInterlude || text === "• • •";
   const cleaned = React.useMemo(
     () =>
-      text
-        .replace(/<[^>]+>|[()[\]{}]/g, "")
+      stripTagsAndBrackets(text)
         .replace(/\s+/g, " ")
         .trim(),
     [text],

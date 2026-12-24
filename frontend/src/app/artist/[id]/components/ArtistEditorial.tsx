@@ -6,7 +6,7 @@ import {useShelfNavigation} from "@/lib/shelfNavigation";
 import {MediaCard} from "@/components/shared/MediaCard";
 import {TrackActionsDropdown} from "@/components/shared/TrackActionsDropdown";
 import {SwiftUIPlay,SwiftUIPause,SwiftUIEllipsis} from "@/components/ui/SwiftUIIcons";
-import {getMediaUrl,getArtistProfileImage,getTrackCover,formatDisplayTitle} from "@/lib/utils";
+import {getMediaUrl,getArtistProfileImage,getTrackCover,formatDisplayTitle,isUrlHostname} from "@/lib/utils";
 import {useAlbumLike} from "@/hooks/useAlbumLike";
 import {type ArtistShelfData,releaseHref,releaseDate,yearOf} from "../artistLayout";
 function isExplicit(item:any){return item?.isExplicit===true || item?.explicit===true || item?.contentRating==="explicit";}
@@ -46,7 +46,7 @@ export function ArtistOverview({artist,tracks,latest,currentTrackId,playing,onPl
 }
 function SimilarCard({item}:{item:any}){
   const src=getArtistProfileImage(item);const [failed,setFailed]=useState(false);
-  return <Link href={releaseHref(item,"artist")} className="zen-artist-similar-card"><span className="zen-artist-similar-art">{src!=="/logo.png"&&!src.includes("ui-avatars.com")&&!failed?<img src={src} alt="" loading="lazy" onError={()=>setFailed(true)}/>:<Mic size={65} strokeWidth={1.5} aria-hidden/>}</span><span>{nameOf(item)}</span></Link>;
+  return <Link href={releaseHref(item,"artist")} className="zen-artist-similar-card"><span className="zen-artist-similar-art">{src!=="/logo.png"&&!isUrlHostname(src,"ui-avatars.com")&&!failed?<img src={src} alt="" loading="lazy" onError={()=>setFailed(true)}/>:<Mic size={65} strokeWidth={1.5} aria-hidden/>}</span><span>{nameOf(item)}</span></Link>;
 }
 export function ArtistShelf({title,kind,items}:ArtistShelfData){
   const ref=useRef<HTMLDivElement>(null);const [edges,setEdges]=useState([false,false]); const shelf=useShelfNavigation();

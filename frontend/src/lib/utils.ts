@@ -336,16 +336,35 @@ export function cleanTitle(title?: string | null): string {
  * Universal Text Normalization Engine
  * Strictly follows the Zenify formatting protocol.
  */
+export function isUrlHostname(rawUrl: string | undefined | null, domain: string): boolean {
+  if (!rawUrl || typeof rawUrl !== "string") return false;
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    const target = domain.toLowerCase();
+    return host === target || host.endsWith(`.${target}`);
+  } catch {
+    return false;
+  }
+}
+
 export function decodeHtmlEntities(input?: string | null): string {
   if (!input) return "";
-  return input
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&#(\d+);/g, (_, dec) => String.fromCharCode(dec))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+  const named: Record<string, string> = {
+    "&quot;": '"',
+    "&#39;": "'",
+    "&apos;": "'",
+    "&amp;": "&",
+    "&lt;": "<",
+    "&gt;": ">",
+  };
+  return input.replace(
+    /&(?:quot|#39|apos|amp|lt|gt|#(\d+)|#x([0-9a-fA-F]+));/g,
+    (match, dec, hex) => {
+      if (dec) return String.fromCharCode(Number(dec));
+      if (hex) return String.fromCharCode(parseInt(hex, 16));
+      return named[match] ?? match;
+    }
+  );
 }
 
 export function formatDisplayTitle(input?: string | null): string {

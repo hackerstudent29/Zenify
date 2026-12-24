@@ -3092,7 +3092,7 @@ export class ExternalMetadataService {
             }
             return results;
         } catch (err: any) {
-            console.warn(`[YTMusic] Video search failed for "${query}":`, err.message);
+            console.warn('[YTMusic] Video search failed:', { query, message: err?.message });
             return [];
         }
     }

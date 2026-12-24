@@ -164,8 +164,8 @@ export function normalizeTrackKey(rawId: string): string {
 export function normalizeSignature(title: string, artist: string): string {
   const cleanTitle = title
     .toLowerCase()
-    .replace(/\s*[\(\[].*?[\)\]]/g, '')
-    .replace(/^.*?\s+-\s+/, '')
+    .replace(/\s*(?:\([^)]*\)|\[[^\]]*\])/g, '')
+    .replace(/^[^\n]*?\s+-\s+/, '')
     .replace(/[^a-z0-9\s]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -180,10 +180,9 @@ export function normalizeSignature(title: string, artist: string): string {
 
 export function generateTicketCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const bytes = crypto.randomBytes(6);
   let suffix = '';
   for (let i = 0; i < 6; i++) {
-    suffix += chars[bytes[i]! % chars.length];
+    suffix += chars[crypto.randomInt(0, chars.length)];
   }
   return `ZNF-RPT-${suffix}`;
 }

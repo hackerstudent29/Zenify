@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import { usePlayerStore } from "@/store/player";
 import { useAuthStore } from "@/store/authStore";
 import { audioEngine } from "@/lib/audio-engine";
-import { getMediaUrl, getTrackCover, getApiBaseUrl, formatArtists } from "@/lib/utils";
+import { getMediaUrl, getTrackCover, getApiBaseUrl, formatArtists, isUrlHostname } from "@/lib/utils";
 import { getSyncCachedTrackBlobUrl } from "@/lib/audio-cache";
 import { useQueryClient } from "@tanstack/react-query";
 import { useUIStore } from "@/store/ui";
@@ -982,7 +982,7 @@ export function GlobalAudio() {
   // Poll Background Import Swap
   useEffect(() => {
     if (!currentTrack || !currentTrack.id) return;
-    if (currentTrack.audioUrl?.includes("saavncdn.com")) return;
+    if (isUrlHostname(currentTrack.audioUrl, "saavncdn.com")) return;
     if (polledTrackIds.current.has(currentTrack.id)) return;
     if (polledTrackIds.current.size >= 100) polledTrackIds.current.clear();
     polledTrackIds.current.add(currentTrack.id);

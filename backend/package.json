@@ -73,7 +73,7 @@
     "axios": "^1.13.6",
     "bcrypt": "^6.0.0",
     "bcryptjs": "^3.0.3",
-    "bullmq": "^5.77.1",
+    "bullmq": "^6.9.1",
     "cheerio": "^1.2.0",
     "chroma-js": "^3.2.0",
     "cloudinary": "^2.9.0",
@@ -112,6 +112,9 @@
     "ts-node": "^10.9.2",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "semver": "^7.8.6"
   },
   "prisma": {
     "seed": "node -r ts-node/register prisma/seed.ts"
