@@ -566,13 +566,26 @@ export default function DatabaseAdminPage() {
 
   // Users Data
   const [usersData, setUsersData] = useState<any[]>([]);
+  const [userSummary, setUserSummary] = useState<any>(null);
   const [userPagination, setUserPagination] = useState({ page: 1, limit: 20, total: 0, totalPages: 1 });
   const [userSearch, setUserSearch] = useState("");
   const [userRoleFilter, setUserRoleFilter] = useState("");
+  const [userProviderFilter, setUserProviderFilter] = useState("");
+  const [userPlatformFilter, setUserPlatformFilter] = useState("");
+  const [userRadioFilter, setUserRadioFilter] = useState("");
+  const [userGenreFilter, setUserGenreFilter] = useState("");
+  const [userLanguageFilter, setUserLanguageFilter] = useState("");
+  const [userActiveWindow, setUserActiveWindow] = useState("");
+  const [userJoinedWindow, setUserJoinedWindow] = useState("");
+  const [userListeningTier, setUserListeningTier] = useState("");
+  const [userHealthFilter, setUserHealthFilter] = useState("");
   const [isUsersLoading, setIsUsersLoading] = useState(false);
-  const [userSortKey, setUserSortKey] = useState("createdAt");
+  const [userSortKey, setUserSortKey] = useState("lastActive");
   const [userSortDir, setUserSortDir] = useState<"asc" | "desc">("desc");
   const [userCountry, setUserCountry] = useState("ALL");
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [userDetail, setUserDetail] = useState<any>(null);
+  const [isUserDetailLoading, setIsUserDetailLoading] = useState(false);
 
   // Music Metadata Data
   const [musicStats, setMusicStats] = useState<any>(null);
@@ -615,20 +628,68 @@ export default function DatabaseAdminPage() {
     }
   }, []);
 
-  const fetchUsers = useCallback(async (page = 1, search = "", role = "") => {
-    setIsUsersLoading(true);
+  const fetchUsers = useCallback(
+    async (
+      page = 1,
+      search = "",
+      role = "",
+      provider = "",
+      platform = "",
+      radio = "",
+      genre = "",
+      language = "",
+      activeWindow = "",
+      joinedWindow = "",
+      listeningTier = "",
+      health = ""
+    ) => {
+      setIsUsersLoading(true);
+      try {
+        const res = await api.get("/admin/database/users", {
+          params: {
+            page,
+            limit: 20,
+            search: search.trim() || undefined,
+            role: role || undefined,
+            provider: provider || undefined,
+            platform: platform || undefined,
+            radio: radio || undefined,
+            genre: genre || undefined,
+            language: language || undefined,
+            activeWindow: activeWindow || undefined,
+            joinedWindow: joinedWindow || undefined,
+            listeningTier: listeningTier || undefined,
+            health: health || undefined,
+          },
+        });
+        if (res.data?.success) {
+          setUsersData(res.data.data || []);
+          setUserSummary(res.data.summary || null);
+          setUserPagination(res.data.pagination || { page: 1, limit: 20, total: 0, totalPages: 1 });
+        }
+      } catch (err: any) {
+        console.error("[DatabaseConsole] Users fetch error:", err);
+      } finally {
+        setIsUsersLoading(false);
+      }
+    },
+    []
+  );
+
+  const openUserDetail = useCallback(async (userId: string) => {
+    setSelectedUserId(userId);
+    setUserDetail(null);
+    setIsUserDetailLoading(true);
     try {
-      const res = await api.get("/admin/database/users", {
-        params: { page, limit: 20, search: search.trim() || undefined, role: role || undefined },
-      });
+      const res = await api.get(`/admin/database/users/${userId}`);
       if (res.data?.success) {
-        setUsersData(res.data.data || []);
-        setUserPagination(res.data.pagination || { page: 1, limit: 20, total: 0, totalPages: 1 });
+        setUserDetail(res.data.user);
       }
     } catch (err: any) {
-      console.error("[DatabaseConsole] Users fetch error:", err);
+      console.error("[DatabaseConsole] User detail fetch error:", err);
+      notify.error("Failed to load user details");
     } finally {
-      setIsUsersLoading(false);
+      setIsUserDetailLoading(false);
     }
   }, []);
 
@@ -734,7 +795,22 @@ export default function DatabaseAdminPage() {
         fetchSystemHealth(),
         activeTab === "music" ? fetchMusicStats() : Promise.resolve(),
         activeTab === "storage" ? fetchStorage() : Promise.resolve(),
-        activeTab === "users" ? fetchUsers(userPagination.page, userSearch, userRoleFilter) : Promise.resolve(),
+        activeTab === "users"
+          ? fetchUsers(
+              userPagination.page,
+              userSearch,
+              userRoleFilter,
+              userProviderFilter,
+              userPlatformFilter,
+              userRadioFilter,
+              userGenreFilter,
+              userLanguageFilter,
+              userActiveWindow,
+              userJoinedWindow,
+              userListeningTier,
+              userHealthFilter
+            )
+          : Promise.resolve(),
         activeTab === "logs" ? fetchLogs(true) : Promise.resolve(),
       ]);
       setLastSyncedAt(new Date());
@@ -743,7 +819,27 @@ export default function DatabaseAdminPage() {
         notify.success("Database Console telemetry synchronized");
       }
     },
-    [fetchOverview, fetchSystemHealth, activeTab, fetchMusicStats, fetchStorage, fetchUsers, userPagination.page, userSearch, userRoleFilter, fetchLogs]
+    [
+      fetchOverview,
+      fetchSystemHealth,
+      activeTab,
+      fetchMusicStats,
+      fetchStorage,
+      fetchUsers,
+      userPagination.page,
+      userSearch,
+      userRoleFilter,
+      userProviderFilter,
+      userPlatformFilter,
+      userRadioFilter,
+      userGenreFilter,
+      userLanguageFilter,
+      userActiveWindow,
+      userJoinedWindow,
+      userListeningTier,
+      userHealthFilter,
+      fetchLogs,
+    ]
   );
 
   // Initial Data Load
@@ -837,14 +933,42 @@ export default function DatabaseAdminPage() {
     }
   }, [logsList, autoScrollLogs, logSortKey, logSortDir]);
 
-  // Handle Search Debounce for Users
+  // Handle Search & Filter Debounce for Users
   useEffect(() => {
     if (!isAdmin || activeTab !== "users") return;
     const timer = setTimeout(() => {
-      fetchUsers(1, userSearch, userRoleFilter);
-    }, 350);
+      fetchUsers(
+        1,
+        userSearch,
+        userRoleFilter,
+        userProviderFilter,
+        userPlatformFilter,
+        userRadioFilter,
+        userGenreFilter,
+        userLanguageFilter,
+        userActiveWindow,
+        userJoinedWindow,
+        userListeningTier,
+        userHealthFilter
+      );
+    }, 300);
     return () => clearTimeout(timer);
-  }, [userSearch, userRoleFilter, activeTab, isAdmin, fetchUsers]);
+  }, [
+    userSearch,
+    userRoleFilter,
+    userProviderFilter,
+    userPlatformFilter,
+    userRadioFilter,
+    userGenreFilter,
+    userLanguageFilter,
+    userActiveWindow,
+    userJoinedWindow,
+    userListeningTier,
+    userHealthFilter,
+    activeTab,
+    isAdmin,
+    fetchUsers,
+  ]);
 
   // Esc closes the purge sheet
   useEffect(() => {
@@ -953,23 +1077,57 @@ export default function DatabaseAdminPage() {
     </th>
   );
 
-  // Users: role + search are server-side; region + sort apply to the loaded page
+  // Users: role, provider, platform, radio + search are server-side; region + sort apply to the loaded page
   const userCountries = Array.from(new Set(usersData.map((u) => u.country).filter(Boolean))) as string[];
   const userGetters: Record<string, (u: any) => any> = {
     createdAt: (u) => +new Date(u.createdAt),
+    lastActive: (u) => +new Date(u.lastActiveAt || u.updatedAt || u.createdAt),
     name: (u) => String(u.name || "").toLowerCase(),
     role: (u) => u.role,
     country: (u) => u.country,
-    activity: (u) => (u.stats?.likesCount ?? 0) + (u.stats?.historyCount ?? 0),
+    plays: (u) => u.stats?.exactPlays ?? 0,
+    minutes: (u) => u.stats?.minutesListened ?? 0,
+    favs: (u) => u.stats?.likesCount ?? 0,
+    activity: (u) => (u.stats?.likesCount ?? 0) + (u.stats?.exactPlays ?? 0),
   };
   const visibleUsers = sortBy(
     usersData.filter((u) => userCountry === "ALL" || u.country === userCountry),
-    userGetters[userSortKey] || userGetters.createdAt,
+    userGetters[userSortKey] || userGetters.lastActive,
     userSortDir
   );
   const usersFiltered =
-    userSearch !== "" || userRoleFilter !== "" || userCountry !== "ALL" || userSortKey !== "createdAt" || userSortDir !== "desc";
-  const onUserSort = (k: string) => toggleSort(k, userSortKey, setUserSortKey, userSortDir, setUserSortDir, ["createdAt", "activity"]);
+    userSearch !== "" ||
+    userRoleFilter !== "" ||
+    userProviderFilter !== "" ||
+    userPlatformFilter !== "" ||
+    userRadioFilter !== "" ||
+    userGenreFilter !== "" ||
+    userLanguageFilter !== "" ||
+    userActiveWindow !== "" ||
+    userJoinedWindow !== "" ||
+    userListeningTier !== "" ||
+    userHealthFilter !== "" ||
+    userCountry !== "ALL" ||
+    userSortKey !== "lastActive" ||
+    userSortDir !== "desc";
+  const onUserSort = (k: string) =>
+    toggleSort(k, userSortKey, setUserSortKey, userSortDir, setUserSortDir, ["createdAt", "lastActive", "plays", "minutes", "favs", "activity"]);
+
+  const formatDateTime = (val?: string | Date | null) => {
+    if (!val) return "—";
+    const d = new Date(val);
+    return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  };
+
+  const formatRelTime = (val?: string | Date | null) => {
+    if (!val) return "—";
+    const diff = Date.now() - new Date(val).getTime();
+    if (diff < 60_000) return "Just now";
+    if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
+    if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
+    if (diff < 604_800_000) return `${Math.floor(diff / 86_400_000)}d ago`;
+    return new Date(val).toLocaleDateString();
+  };
 
   // Recent activity
   const activityAll: any[] = systemHealth?.recentActivityLogs || [];
@@ -1639,18 +1797,185 @@ export default function DatabaseAdminPage() {
           {/* ---------------- USERS ---------------- */}
           {activeTab === "users" && (
             <motion.div key="users" {...tabMotion} className="space-y-4">
+              {/* Top KPI Strip */}
+              {userSummary && (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <Card className="p-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[12px] font-medium text-white/45">Total &amp; Verified</span>
+                      <IconTile icon={Users} tone="blue" size="sm" />
+                    </div>
+                    <div className="mt-2 text-[22px] font-bold tracking-[-0.03em] text-white tabular-nums">
+                      {(userSummary.totalUsers ?? 0).toLocaleString()}
+                    </div>
+                    <div className="mt-1 text-[11px] text-white/45">
+                      {userSummary.verifiedUsers ?? 0} verified · {userSummary.guestUsers ?? 0} guest · {userSummary.onboardingCompleted ?? 0} onboarded
+                    </div>
+                  </Card>
+                  <Card className="p-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[12px] font-medium text-white/45">Active Users</span>
+                      <IconTile icon={Zap} tone="green" size="sm" />
+                    </div>
+                    <div className="mt-2 text-[22px] font-bold tracking-[-0.03em] text-white tabular-nums">
+                      {(userSummary.activeToday ?? 0).toLocaleString()}
+                    </div>
+                    <div className="mt-1 text-[11px] text-white/45">
+                      Last 24h · {userSummary.active7d ?? 0} in 7 days
+                    </div>
+                  </Card>
+                  <Card className="p-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[12px] font-medium text-white/45">Listening Time</span>
+                      <IconTile icon={Clock} tone="purple" size="sm" />
+                    </div>
+                    <div className="mt-2 text-[22px] font-bold tracking-[-0.03em] text-white tabular-nums">
+                      {Math.round((userSummary.totalMinutesListened ?? 0) / 60).toLocaleString()}h
+                    </div>
+                    <div className="mt-1 text-[11px] text-white/45">
+                      {(userSummary.totalMinutesListened ?? 0).toLocaleString()} total mins
+                    </div>
+                  </Card>
+                  <Card className="p-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[12px] font-medium text-white/45">Sign-In &amp; Health</span>
+                      <IconTile icon={ShieldCheck} tone={userSummary.openReports > 0 ? "orange" : "brand"} size="sm" />
+                    </div>
+                    <div className="mt-2 flex items-baseline gap-2">
+                      <span className="text-[22px] font-bold tracking-[-0.03em] text-white tabular-nums">
+                        {userSummary.googleUsers ?? 0}
+                      </span>
+                      <span className="text-[12px] text-white/45">Google · {userSummary.localUsers ?? 0} Email</span>
+                    </div>
+                    <div className="mt-1 text-[11px] text-white/45">
+                      {userSummary.openReports ?? 0} open reports · {(userSummary.platforms || []).slice(0, 2).map((p: any) => `${p.platform}:${p.count}`).join(" · ") || "web"}
+                    </div>
+                  </Card>
+                </div>
+              )}
+
               <Card className="overflow-hidden">
                 <div className="space-y-3 p-4 sm:p-5">
-                  <div className="flex items-center gap-2.5">
-                    <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-white">Users</h2>
-                    <Pill tone="gray">{visibleUsers.length}</Pill>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-white">Users</h2>
+                      <Pill tone="gray">{userPagination.total || visibleUsers.length}</Pill>
+                    </div>
+                    {userSummary?.appVersions?.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {userSummary.appVersions.slice(0, 4).map((v: any) => (
+                          <span key={v.version} className="rounded-md bg-white/[0.06] px-2 py-0.5 font-mono text-[11px] text-white/60">
+                            v{v.version} ({v.count})
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
+
                   <div className="flex flex-wrap items-center gap-2">
                     <SearchField
                       value={userSearch}
                       onChange={setUserSearch}
-                      placeholder="Search name or email"
-                      className="min-w-[200px] flex-1"
+                      placeholder="Search name, username, email or country"
+                      className="min-w-[210px] flex-1"
+                    />
+                    <FilterSelect
+                      label="Sign-In"
+                      value={userProviderFilter}
+                      onChange={setUserProviderFilter}
+                      options={[
+                        { value: "", label: "All sign-ins" },
+                        { value: "GOOGLE", label: "Google" },
+                        { value: "LOCAL", label: "Email" },
+                        { value: "GUEST", label: "Guest" },
+                      ]}
+                    />
+                    <FilterSelect
+                      label="Platform"
+                      value={userPlatformFilter}
+                      onChange={setUserPlatformFilter}
+                      options={[
+                        { value: "", label: "All platforms" },
+                        { value: "web", label: "Web" },
+                        { value: "android", label: "Android" },
+                        { value: "ios", label: "iOS" },
+                      ]}
+                    />
+                    <FilterSelect
+                      label="Radio"
+                      value={userRadioFilter}
+                      onChange={setUserRadioFilter}
+                      options={[
+                        { value: "", label: "All radio" },
+                        { value: "used", label: "Used Radio" },
+                        { value: "unused", label: "No Radio" },
+                      ]}
+                    />
+                    <FilterSelect
+                      label="Active"
+                      value={userActiveWindow}
+                      onChange={setUserActiveWindow}
+                      options={[
+                        { value: "", label: "Any time" },
+                        { value: "online", label: "Online now (15m)" },
+                        { value: "24h", label: "Last 24 hours" },
+                        { value: "7d", label: "Last 7 days" },
+                        { value: "30d", label: "Last 30 days" },
+                        { value: "inactive30d", label: "Inactive 30d+" },
+                      ]}
+                    />
+                    <FilterSelect
+                      label="Joined"
+                      value={userJoinedWindow}
+                      onChange={setUserJoinedWindow}
+                      options={[
+                        { value: "", label: "All joined" },
+                        { value: "24h", label: "Joined 24h" },
+                        { value: "7d", label: "Joined 7d" },
+                        { value: "30d", label: "Joined 30d" },
+                        { value: "older", label: "Older (30d+)" },
+                      ]}
+                    />
+                    <FilterSelect
+                      label="Genre"
+                      value={userGenreFilter}
+                      onChange={setUserGenreFilter}
+                      options={[
+                        { value: "", label: "All genres" },
+                        ...((userSummary?.genres || []) as string[]).map((g) => ({ value: g, label: g })),
+                      ]}
+                    />
+                    <FilterSelect
+                      label="Language"
+                      value={userLanguageFilter}
+                      onChange={setUserLanguageFilter}
+                      options={[
+                        { value: "", label: "All languages" },
+                        ...((userSummary?.languages || []) as string[]).map((l) => ({ value: l, label: l })),
+                      ]}
+                    />
+                    <FilterSelect
+                      label="Listening"
+                      value={userListeningTier}
+                      onChange={setUserListeningTier}
+                      options={[
+                        { value: "", label: "All time" },
+                        { value: "none", label: "0 mins" },
+                        { value: "under60", label: "< 1 hr" },
+                        { value: "60to600", label: "1 – 10 hrs" },
+                        { value: "600plus", label: "10+ hrs" },
+                      ]}
+                    />
+                    <FilterSelect
+                      label="Health"
+                      value={userHealthFilter}
+                      onChange={setUserHealthFilter}
+                      options={[
+                        { value: "", label: "All health" },
+                        { value: "healthy", label: "Healthy" },
+                        { value: "attention", label: "Needs Attention" },
+                        { value: "deleted", label: "Deleted" },
+                      ]}
                     />
                     <FilterSelect
                       label="Region"
@@ -1663,15 +1988,17 @@ export default function DatabaseAdminPage() {
                       dir={userSortDir}
                       onValue={(k) => {
                         setUserSortKey(k);
-                        setUserSortDir(k === "createdAt" || k === "activity" ? "desc" : "asc");
+                        setUserSortDir(["createdAt", "lastActive", "plays", "minutes", "favs", "activity"].includes(k) ? "desc" : "asc");
                       }}
                       onDir={setUserSortDir}
                       options={[
+                        { value: "lastActive", label: "Last Active" },
+                        { value: "plays", label: "Plays" },
+                        { value: "minutes", label: "Minutes" },
+                        { value: "favs", label: "Favs" },
                         { value: "createdAt", label: "Joined" },
                         { value: "name", label: "Name" },
-                        { value: "role", label: "Role" },
                         { value: "country", label: "Region" },
-                        { value: "activity", label: "Activity" },
                       ]}
                     />
                     <ResetButton
@@ -1679,8 +2006,17 @@ export default function DatabaseAdminPage() {
                       onClick={() => {
                         setUserSearch("");
                         setUserRoleFilter("");
+                        setUserProviderFilter("");
+                        setUserPlatformFilter("");
+                        setUserRadioFilter("");
+                        setUserGenreFilter("");
+                        setUserLanguageFilter("");
+                        setUserActiveWindow("");
+                        setUserJoinedWindow("");
+                        setUserListeningTier("");
+                        setUserHealthFilter("");
                         setUserCountry("ALL");
-                        setUserSortKey("createdAt");
+                        setUserSortKey("lastActive");
                         setUserSortDir("desc");
                       }}
                     />
@@ -1692,29 +2028,29 @@ export default function DatabaseAdminPage() {
                     fill
                     options={[
                       { value: "", label: "All" },
-                      { value: "USER", label: "Users" },
+                      { value: "LISTENER", label: "Listeners" },
                       { value: "ADMIN", label: "Admins" },
                     ]}
                   />
                 </div>
 
                 {/* Desktop */}
-                <div className="hidden border-t border-white/[0.07] md:block">
-                  <table className="w-full table-fixed text-left">
+                <div className="hidden overflow-x-auto border-t border-white/[0.07] md:block">
+                  <table className="w-full min-w-[920px] table-fixed text-left">
                     <colgroup>
-                      <col className="w-[34%]" />
-                      <col className="w-[12%]" />
-                      <col className="w-[20%]" />
-                      <col className="w-[20%]" />
-                      <col />
+                      <col className="w-[27%]" />
+                      <col className="w-[18%]" />
+                      <col className="w-[18%]" />
+                      <col className="w-[19%]" />
+                      <col className="w-[18%]" />
                     </colgroup>
                     <thead>
                       <tr>
-                        {H("User", "name", userSortKey, userSortDir, onUserSort)}
-                        {H("Role", "role", userSortKey, userSortDir, onUserSort)}
-                        {H("Region", "country", userSortKey, userSortDir, onUserSort)}
-                        {H("Activity", "activity", userSortKey, userSortDir, onUserSort)}
-                        {H("Joined", "createdAt", userSortKey, userSortDir, onUserSort, true)}
+                        {H("User & Profile", "name", userSortKey, userSortDir, onUserSort)}
+                        {H("Device & Sign-In", "role", userSortKey, userSortDir, onUserSort)}
+                        {H("Listening & Radio", "plays", userSortKey, userSortDir, onUserSort)}
+                        {H("Library & Visited", "favs", userSortKey, userSortDir, onUserSort)}
+                        {H("Health & Last Active", "lastActive", userSortKey, userSortDir, onUserSort, true)}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/[0.05]">
@@ -1733,38 +2069,95 @@ export default function DatabaseAdminPage() {
                       ) : (
                         visibleUsers.map((u) => {
                           const tone = AVATAR_TONES[(String(u.name || "?").charCodeAt(0) || 0) % AVATAR_TONES.length];
+                          const healthTone =
+                            u.health?.status === "attention" || u.health?.status === "deleted"
+                              ? "red"
+                              : u.health?.status === "idle"
+                              ? "gray"
+                              : "green";
                           return (
-                            <tr key={u.id} className={rowHover}>
+                            <tr
+                              key={u.id}
+                              onClick={() => openUserDetail(u.id)}
+                              className={cn(rowHover, "cursor-pointer")}
+                            >
                               <td className="px-4 py-3 sm:px-5">
                                 <div className="flex items-center gap-3">
-                                  <span
-                                    className={cn(
-                                      "flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-b text-[14px] font-semibold text-white",
-                                      TONES[tone]
+                                  <div className="relative shrink-0">
+                                    <span
+                                      className={cn(
+                                        "flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-b text-[14px] font-semibold text-white",
+                                        TONES[tone]
+                                      )}
+                                    >
+                                      {String(u.name || "?").trim().charAt(0).toUpperCase()}
+                                    </span>
+                                    {u.isOnlineNow && (
+                                      <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-[#30d158] ring-2 ring-[#1c1c1e]" />
                                     )}
-                                  >
-                                    {String(u.name || "?").trim().charAt(0).toUpperCase()}
-                                  </span>
+                                  </div>
                                   <div className="min-w-0">
-                                    <div className="truncate text-[14px] font-semibold text-white">{u.name}</div>
-                                    <div className="truncate font-mono text-[12px] text-white/45">{u.email}</div>
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="truncate text-[14px] font-semibold text-white">{u.name}</span>
+                                      {u.role === "ADMIN" && <Pill tone="brand">Admin</Pill>}
+                                      {u.age ? <span className="text-[11px] text-white/40">{u.age}y</span> : null}
+                                    </div>
+                                    <div className="truncate font-mono text-[11px] text-white/45">
+                                      @{u.username} · {u.email}
+                                    </div>
+                                    <div className="truncate text-[11px] text-white/35">
+                                      {u.country} · {u.preferences?.selectedLanguage || u.preferences?.languages?.join(", ") || "Global"}
+                                      {u.preferences?.genres?.length > 0 ? ` · ${u.preferences.genres.slice(0, 2).join(", ")}` : ""}
+                                    </div>
                                   </div>
                                 </div>
                               </td>
                               <td className="px-4 py-3 sm:px-5">
-                                {u.role === "ADMIN" ? <Pill tone="brand">Admin</Pill> : <span className="text-[13px] text-white/50">User</span>}
-                              </td>
-                              <td className="px-4 py-3 sm:px-5">
-                                <div className="truncate text-[13px] text-white/85">{u.country}</div>
-                                <div className="truncate text-[12px] text-white/40">
-                                  {u.preferences?.languages?.join(", ") || "Global default"}
+                                <div className="flex items-center gap-1.5">
+                                  <Pill tone={u.signInCategory === "Google" ? "blue" : u.signInCategory === "Guest" ? "amber" : "gray"}>
+                                    {u.signInCategory}
+                                  </Pill>
+                                  <span className="font-mono text-[11px] uppercase text-white/60">
+                                    {u.session?.platform || "web"}
+                                  </span>
+                                </div>
+                                <div className="mt-1 truncate font-mono text-[11px] text-white/45">
+                                  v{u.session?.appVersion || "—"} · {u.session?.deviceName || "Unknown"}
                                 </div>
                               </td>
-                              <td className="px-4 py-3 font-mono text-[12px] tabular-nums text-white/65 sm:px-5">
-                                {u.stats?.likesCount ?? 0} likes · {u.stats?.historyCount ?? 0} plays
+                              <td className="px-4 py-3 sm:px-5">
+                                <div className="font-mono text-[12px] tabular-nums text-white/85">
+                                  {(u.stats?.exactPlays ?? 0).toLocaleString()} plays · {(u.stats?.minutesListened ?? 0).toLocaleString()}m
+                                </div>
+                                <div className="mt-1 flex items-center gap-1.5 text-[11px]">
+                                  {u.stats?.radioUsed ? (
+                                    <Pill tone="purple">Radio ({u.stats.radioPlays})</Pill>
+                                  ) : (
+                                    <span className="text-white/35">No Radio</span>
+                                  )}
+                                  <span className="font-mono text-white/40">{u.stats?.skipRate ?? 0}% skip</span>
+                                </div>
                               </td>
-                              <td className="px-4 py-3 text-right font-mono text-[12px] tabular-nums text-white/45 sm:px-5">
-                                {new Date(u.createdAt).toLocaleDateString()}
+                              <td className="px-4 py-3 sm:px-5">
+                                <div className="font-mono text-[12px] tabular-nums text-white/80">
+                                  {u.stats?.likesCount ?? 0} favs · {u.stats?.playlistsCount ?? 0} playlists
+                                </div>
+                                <div className="mt-1 truncate font-mono text-[11px] text-white/40">
+                                  {u.stats?.artistsVisited ?? 0} artists · {u.stats?.albumsVisited ?? 0} albums
+                                </div>
+                              </td>
+                              <td className="px-4 py-3 text-right sm:px-5">
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <Pill tone={healthTone}>
+                                    {u.health?.openReports > 0 ? `${u.health.openReports} report` : u.health?.status || "healthy"}
+                                  </Pill>
+                                </div>
+                                <div className="mt-1 font-mono text-[11px] tabular-nums text-white/65">
+                                  {u.isOnlineNow ? "Online now" : `Active ${formatRelTime(u.lastActiveAt)}`}
+                                </div>
+                                <div className="font-mono text-[10px] tabular-nums text-white/40">
+                                  In {formatDateTime(u.lastSignInAt || u.createdAt)}
+                                </div>
                               </td>
                             </tr>
                           );
@@ -1784,26 +2177,42 @@ export default function DatabaseAdminPage() {
                     visibleUsers.map((u) => {
                       const tone = AVATAR_TONES[(String(u.name || "?").charCodeAt(0) || 0) % AVATAR_TONES.length];
                       return (
-                        <li key={u.id} className="flex items-center gap-3 px-4 py-3">
-                          <span
-                            className={cn(
-                              "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-b text-[15px] font-semibold text-white",
-                              TONES[tone]
+                        <li
+                          key={u.id}
+                          onClick={() => openUserDetail(u.id)}
+                          className="flex cursor-pointer items-center gap-3 px-4 py-3 active:bg-white/[0.04]"
+                        >
+                          <div className="relative shrink-0">
+                            <span
+                              className={cn(
+                                "flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-b text-[15px] font-semibold text-white",
+                                TONES[tone]
+                              )}
+                            >
+                              {String(u.name || "?").trim().charAt(0).toUpperCase()}
+                            </span>
+                            {u.isOnlineNow && (
+                              <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-[#30d158] ring-2 ring-[#1c1c1e]" />
                             )}
-                          >
-                            {String(u.name || "?").trim().charAt(0).toUpperCase()}
-                          </span>
+                          </div>
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center justify-between gap-2">
                               <span className="truncate text-[15px] font-semibold text-white">{u.name}</span>
-                              {u.role === "ADMIN" && <Pill tone="brand">Admin</Pill>}
+                              <div className="flex items-center gap-1">
+                                <Pill tone={u.signInCategory === "Google" ? "blue" : "gray"}>{u.signInCategory}</Pill>
+                                {u.role === "ADMIN" && <Pill tone="brand">Admin</Pill>}
+                              </div>
                             </div>
-                            <div className="truncate font-mono text-[12px] text-white/45">{u.email}</div>
-                            <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-white/40">
-                              <span className="truncate">
-                                {u.country} · {u.stats?.likesCount ?? 0} likes · {u.stats?.historyCount ?? 0} plays
+                            <div className="truncate font-mono text-[11px] text-white/45">
+                              {u.email} · {u.session?.platform || "web"} v{u.session?.appVersion || "—"}
+                            </div>
+                            <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-white/45">
+                              <span className="truncate font-mono">
+                                {u.stats?.exactPlays ?? 0} plays · {u.stats?.minutesListened ?? 0}m · {u.stats?.likesCount ?? 0} favs · {u.stats?.playlistsCount ?? 0} pl
                               </span>
-                              <span className="shrink-0 font-mono tabular-nums">{new Date(u.createdAt).toLocaleDateString()}</span>
+                              <span className="shrink-0 font-mono tabular-nums">
+                                {u.isOnlineNow ? "Online" : formatRelTime(u.lastActiveAt)}
+                              </span>
                             </div>
                           </div>
                         </li>
@@ -1821,7 +2230,22 @@ export default function DatabaseAdminPage() {
                       <motion.button
                         {...tap}
                         disabled={userPagination.page <= 1}
-                        onClick={() => fetchUsers(userPagination.page - 1, userSearch, userRoleFilter)}
+                        onClick={() =>
+                          fetchUsers(
+                            userPagination.page - 1,
+                            userSearch,
+                            userRoleFilter,
+                            userProviderFilter,
+                            userPlatformFilter,
+                            userRadioFilter,
+                            userGenreFilter,
+                            userLanguageFilter,
+                            userActiveWindow,
+                            userJoinedWindow,
+                            userListeningTier,
+                            userHealthFilter
+                          )
+                        }
                         aria-label="Previous page"
                         className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/[0.08] text-white outline-none disabled:cursor-default disabled:opacity-30"
                       >
@@ -1830,7 +2254,22 @@ export default function DatabaseAdminPage() {
                       <motion.button
                         {...tap}
                         disabled={userPagination.page >= userPagination.totalPages}
-                        onClick={() => fetchUsers(userPagination.page + 1, userSearch, userRoleFilter)}
+                        onClick={() =>
+                          fetchUsers(
+                            userPagination.page + 1,
+                            userSearch,
+                            userRoleFilter,
+                            userProviderFilter,
+                            userPlatformFilter,
+                            userRadioFilter,
+                            userGenreFilter,
+                            userLanguageFilter,
+                            userActiveWindow,
+                            userJoinedWindow,
+                            userListeningTier,
+                            userHealthFilter
+                          )
+                        }
                         aria-label="Next page"
                         className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/[0.08] text-white outline-none disabled:cursor-default disabled:opacity-30"
                       >
@@ -1949,6 +2388,187 @@ export default function DatabaseAdminPage() {
           )}
         </AnimatePresence>
       </div>
+
+      {/* ============== User Detail Inspector ============== */}
+      <AnimatePresence>
+        {selectedUserId && (
+          <motion.div
+            key="user-detail-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            onClick={() => setSelectedUserId(null)}
+            className="fixed inset-0 z-[1300] flex items-end justify-end bg-black/60 backdrop-blur-md sm:items-stretch"
+          >
+            <motion.div
+              onClick={(e) => e.stopPropagation()}
+              initial={{ x: "100%", opacity: 0.8 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ x: "100%", opacity: 0.8 }}
+              transition={SPRING_SOFT}
+              style={{ fontFamily: FONT_STACK }}
+              className="flex h-[90vh] w-full flex-col overflow-hidden rounded-t-[24px] bg-[#1c1c1e] shadow-2xl ring-1 ring-inset ring-white/10 sm:h-full sm:max-w-[560px] sm:rounded-l-[24px] sm:rounded-tr-none"
+            >
+              <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4">
+                <div className="min-w-0">
+                  <h2 className="truncate text-[17px] font-semibold text-white">
+                    {userDetail?.displayName || userDetail?.name || "User Telemetry"}
+                  </h2>
+                  <p className="truncate font-mono text-[12px] text-white/45">
+                    {userDetail?.email || selectedUserId}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setSelectedUserId(null)}
+                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/[0.08] text-white/70 hover:bg-white/[0.15] hover:text-white"
+                  aria-label="Close user inspector"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 space-y-5 overflow-y-auto p-5">
+                {isUserDetailLoading ? (
+                  <div className="py-16 text-center text-[13px] text-white/45">Loading full user telemetry...</div>
+                ) : !userDetail ? (
+                  <div className="py-16 text-center text-[13px] text-white/45">Could not load user details.</div>
+                ) : (
+                  <>
+                    {/* Identity & Profile */}
+                    <div className="space-y-2">
+                      <h3 className="text-[12px] font-semibold uppercase tracking-wider text-white/40">Profile &amp; Demographics</h3>
+                      <div className="grid grid-cols-2 gap-2 rounded-[14px] bg-white/[0.04] p-3.5 text-[12px]">
+                        <div><span className="text-white/45">Name:</span> <span className="text-white">{userDetail.name || "—"}</span></div>
+                        <div><span className="text-white/45">Username:</span> <span className="font-mono text-white">@{userDetail.username || "—"}</span></div>
+                        <div><span className="text-white/45">Age:</span> <span className="text-white">{userDetail.age ?? "—"}</span></div>
+                        <div><span className="text-white/45">Country / Region:</span> <span className="text-white">{userDetail.country || userDetail.preferences?.selectedCountryName || "Global"}</span></div>
+                        <div><span className="text-white/45">Timezone:</span> <span className="font-mono text-white">{userDetail.timezone || "UTC"}</span></div>
+                        <div><span className="text-white/45">Sign-In:</span> <span className="text-white">{userDetail.isGuest ? "Guest" : userDetail.provider}</span></div>
+                        <div><span className="text-white/45">Verified:</span> <span className="text-white">{userDetail.isVerified ? "Yes" : "No"}</span></div>
+                        <div><span className="text-white/45">Plan:</span> <span className="text-white">{userDetail.subscription?.plan || "FREE"} ({userDetail.subscription?.status || "INACTIVE"})</span></div>
+                        <div><span className="text-white/45">Signed Up:</span> <span className="font-mono text-white">{formatDateTime(userDetail.createdAt)}</span></div>
+                        <div><span className="text-white/45">Logged In:</span> <span className="font-mono text-white">{formatDateTime(userDetail.activeSessions?.[0]?.createdAt || userDetail.createdAt)}</span></div>
+                      </div>
+                    </div>
+
+                    {/* Preferences & Taste */}
+                    <div className="space-y-2">
+                      <h3 className="text-[12px] font-semibold uppercase tracking-wider text-white/40">Language, Genre &amp; Playback</h3>
+                      <div className="space-y-1.5 rounded-[14px] bg-white/[0.04] p-3.5 text-[12px]">
+                        <div><span className="text-white/45">Languages:</span> <span className="text-white">{userDetail.preferences?.languages?.join(", ") || userDetail.preferences?.selectedLanguageName || "Default"}</span></div>
+                        <div><span className="text-white/45">Genres:</span> <span className="text-white">{userDetail.preferences?.preferredGenres?.join(", ") || "None set"}</span></div>
+                        <div><span className="text-white/45">Quality:</span> <span className="font-mono text-white">Stream {userDetail.preferences?.audioQuality || "high"} · Cellular {userDetail.preferences?.cellularQuality || "high"} · DL {userDetail.preferences?.downloadQuality || "lossless"}</span></div>
+                        <div><span className="text-white/45">App Theme / Privacy:</span> <span className="text-white">{userDetail.preferences?.theme || "dark"} · {userDetail.preferences?.profileVisibility || "public"} {userDetail.preferences?.privateSession ? "(Private Session)" : ""}</span></div>
+                        {userDetail.interestProfile?.moods && Array.isArray(userDetail.interestProfile.moods) && userDetail.interestProfile.moods.length > 0 && (
+                          <div><span className="text-white/45">AI Moods:</span> <span className="text-white">{userDetail.interestProfile.moods.join(", ")}</span></div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Sessions & App Versions */}
+                    <div className="space-y-2">
+                      <h3 className="text-[12px] font-semibold uppercase tracking-wider text-white/40">Devices &amp; App Health ({userDetail.activeSessions?.length || 0} sessions)</h3>
+                      <div className="divide-y divide-white/[0.06] rounded-[14px] bg-white/[0.04]">
+                        {(userDetail.activeSessions || []).length === 0 ? (
+                          <div className="p-3.5 text-[12px] text-white/40">No recorded sessions</div>
+                        ) : (
+                          userDetail.activeSessions.map((s: any) => (
+                            <div key={s.id} className="flex items-center justify-between px-3.5 py-2.5 text-[12px]">
+                              <div className="min-w-0">
+                                <div className="truncate font-medium text-white">{s.deviceName || "Unknown device"}</div>
+                                <div className="font-mono text-[11px] text-white/45">
+                                  {s.platform || "web"} · v{s.appVersion || "—"}
+                                </div>
+                              </div>
+                              <div className="text-right">
+                                <Pill tone={s.revokedAt ? "red" : "green"}>{s.revokedAt ? "Revoked" : "Active"}</Pill>
+                                <div className="mt-1 font-mono text-[10px] text-white/45">In {formatDateTime(s.createdAt)} · Used {formatRelTime(s.lastUsedAt)}</div>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Playlists */}
+                    <div className="space-y-2">
+                      <h3 className="text-[12px] font-semibold uppercase tracking-wider text-white/40">Playlists ({userDetail.playlists?.length || 0})</h3>
+                      <div className="divide-y divide-white/[0.06] rounded-[14px] bg-white/[0.04]">
+                        {(userDetail.playlists || []).length === 0 ? (
+                          <div className="p-3.5 text-[12px] text-white/40">No playlists created</div>
+                        ) : (
+                          userDetail.playlists.map((pl: any) => (
+                            <div key={pl.id} className="flex items-center justify-between px-3.5 py-2 text-[12px]">
+                              <span className="truncate text-white">{pl.name}</span>
+                              <span className="font-mono text-[11px] text-white/50">{pl._count?.tracks ?? 0} tracks · {pl.isPublic ? "Public" : "Private"}</span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Top Artists & Tracks */}
+                    {(userDetail.userArtistStats?.length > 0 || userDetail.stats?.length > 0) && (
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="space-y-2">
+                          <h3 className="text-[12px] font-semibold uppercase tracking-wider text-white/40">Top Artists</h3>
+                          <div className="divide-y divide-white/[0.06] rounded-[14px] bg-white/[0.04]">
+                            {(userDetail.userArtistStats || []).map((a: any, idx: number) => (
+                              <div key={idx} className="flex items-center justify-between px-3 py-2 text-[12px]">
+                                <span className="truncate text-white">{a.artistName}</span>
+                                <span className="font-mono text-[11px] text-white/50">{a.plays}x</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="space-y-2">
+                          <h3 className="text-[12px] font-semibold uppercase tracking-wider text-white/40">Top Tracks</h3>
+                          <div className="divide-y divide-white/[0.06] rounded-[14px] bg-white/[0.04]">
+                            {(userDetail.stats || []).map((t: any, idx: number) => (
+                              <div key={idx} className="flex items-center justify-between px-3 py-2 text-[12px]">
+                                <span className="truncate text-white">{t.track?.title || "Unknown"}</span>
+                                <span className="font-mono text-[11px] text-white/50">{t.streamCount}x</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Together & Song Reports */}
+                    {userDetail.together && (
+                      <div className="space-y-2">
+                        <h3 className="text-[12px] font-semibold uppercase tracking-wider text-white/40">Listen Together</h3>
+                        <div className="rounded-[14px] bg-white/[0.04] p-3.5 font-mono text-[12px] text-white/80">
+                          {userDetail.together.sessions} sessions · {userDetail.together.listeningMinutes}m · {userDetail.together.tracksPlayed} tracks · {userDetail.together.chatMessagesSent} chats
+                        </div>
+                      </div>
+                    )}
+
+                    {userDetail.songReports?.length > 0 && (
+                      <div className="space-y-2">
+                        <h3 className="text-[12px] font-semibold uppercase tracking-wider text-white/40">Song Reports ({userDetail.songReports.length})</h3>
+                        <div className="divide-y divide-white/[0.06] rounded-[14px] bg-white/[0.04]">
+                          {userDetail.songReports.map((r: any) => (
+                            <div key={r.id} className="flex items-center justify-between px-3.5 py-2 text-[12px]">
+                              <div className="min-w-0">
+                                <div className="truncate text-white">{r.trackTitle}</div>
+                                <div className="font-mono text-[11px] text-white/45">{r.ticketCode} · {r.category}</div>
+                              </div>
+                              <Pill tone={r.status === "resolved" ? "green" : "amber"}>{r.status}</Pill>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* ============== Purge sheet ============== */}
       <AnimatePresence>
