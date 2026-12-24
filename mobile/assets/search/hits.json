@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "6822497774",
+      "title": "Housewife",
+      "subtitle": "Tate McRae",
+      "durationSeconds": 209,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/69/64/e4/6964e483-c02c-e389-14f4-c426e8c65f2c/196874840146.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6792884088",
+      "title": "Nicole Kidman",
+      "subtitle": "ADÉLA",
+      "durationSeconds": 181,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/5d/77/7b/5d777b87-e796-0b3e-cef6-d37d993dd8fe/26UMGIM82371.rgb.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6795697687",
+      "title": "Stop The Wedding!",
+      "subtitle": "Ashe",
+      "durationSeconds": 199,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/b7/55/7a/b7557aef-bb0a-cc57-25bf-979eee194f16/075679571403.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1852536738",
+      "title": "White Keys",
+      "subtitle": "Dominic Fike",
+      "durationSeconds": 144,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/0c/5a/ef/0c5aef1c-6929-76c8-d9cb-9c8e9c5537fa/196873758947.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6818209989",
+      "title": "Solar Eclipse",
+      "subtitle": "Drake & Don Toliver",
+      "durationSeconds": 218,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/bb/45/62/bb4562a3-45a2-539c-b557-a18ea060a476/26UMGIM63616.rgb.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6766751167",
+      "title": "Minibar",
+      "subtitle": "Gracie Abrams",
+      "durationSeconds": 120,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/4f/13/47/4f1347cf-9564-e8b6-523a-386202f4d265/26UMGIM54147.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6812477290",
+      "title": "Last Thing You Need",
+      "subtitle": "Morgan Wallen",
+      "durationSeconds": 196,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/5d/d3/1c/5dd31c9c-1e1c-0bbc-104f-4a42e2bb4c59/075679556424.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6822390426",
+      "title": "expectations",
+      "subtitle": "Olivia Rodrigo & Chappell Roan",
+      "durationSeconds": 224,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/d2/3c/b2/d23cb283-5f3e-7433-bc41-86c7d77c4503/26UM1IM29619.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6842594052",
+      "title": "VOGUE (feat. Tame Impala & FKA twigs)",
+      "subtitle": "Don Toliver",
+      "durationSeconds": 188,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/a3/87/aa/a387aaf2-367f-5445-1196-5ae316b7eba4/075679547279.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6831048833",
+      "title": "Aeroplane",
+      "subtitle": "Sushin Shyam, Gana Bala & Rajpriyan",
+      "durationSeconds": 147,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/00/1b/aa/001baa17-a536-88d8-4701-75f59672415f/196874970492.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6814002647",
+      "title": "Ashke",
+      "subtitle": "Karan Aujla & MXRCI",
+      "durationSeconds": 218,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/f7/6d/78/f76d78c5-cc9c-f2d6-8603-ba690eaa5c7d/5064089826918_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1884403093",
+      "title": "Boston",
+      "subtitle": "STELLA LEFTY",
+      "durationSeconds": 171,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/7c/de/5e/7cde5e7a-612d-9714-d34c-1eb234c85ebb/810129961546.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.f4d106fed2bd41149aaacabb233eb5eb",
+      "kind": "playlist",
+      "title": "Today’s Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/a8/50/34/a8503421-cb08-38e0-b2a7-5d12a1b9dee5/4ca32be7-6ce6-41a8-b08b-1ffcdb3d5cec.png/480x480bb.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.87bb5b36a9bd49db8c975607452bfa2b",
+      "kind": "playlist",
+      "title": "Today’s Country",
+      "appleUrl": "https://music.apple.com/in/playlist/todays-country/pl.87bb5b36a9bd49db8c975607452bfa2b",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/53/c0/94/53c09449-6408-3fda-68ac-9e36f6882851/165aee61-37b5-45d5-b313-788a63f9ffce.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.5ee8333dbe944d9f9151e97d92d1ead9",
+      "kind": "playlist",
+      "title": "A-List Pop",
+      "appleUrl": "https://music.apple.com/in/playlist/a-list-pop/pl.5ee8333dbe944d9f9151e97d92d1ead9",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/aa/2d/14/aa2d140d-202f-ae95-4eb9-863bfb33a2e3/038fa767-586c-43cb-80dd-77eeb04aa117.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.3de89e62aa3340038e08fa325c3f3f01",
+      "kind": "playlist",
+      "title": "Viral Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/viral-hits/pl.3de89e62aa3340038e08fa325c3f3f01",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/a2/c0/fe/a2c0fe08-c1da-dbd7-5331-abd28d8e9f1f/172be1ff-f1e1-4657-b56f-979e589ba3da.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.b7ae3e0a28e84c5c96c4284b6a6c70af",
+      "kind": "playlist",
+      "title": "R&B Now",
+      "appleUrl": "https://music.apple.com/in/playlist/r-b-now/pl.b7ae3e0a28e84c5c96c4284b6a6c70af",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/11/68/d7/1168d736-562b-b939-1084-14091a86ddcf/901e8232-0bbd-4064-9a50-d2622dfa1198.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.3a85cc83130443b68415718f19372cf4",
+      "kind": "playlist",
+      "title": "Today’s Easy Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/todays-easy-hits/pl.3a85cc83130443b68415718f19372cf4",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features113/v4/9b/22/05/9b220557-793c-09e5-3119-b5883e05c6d2/pr_source.png/480x480sr.jpg",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

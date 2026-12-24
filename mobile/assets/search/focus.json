@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "1893594316",
+      "title": "Call Home (Chill Remix)",
+      "subtitle": "sohl.",
+      "durationSeconds": 168,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/54/5d/a3/545da31c-60c2-fa88-eb53-03cf0c1505ea/5059449311296.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6776304715",
+      "title": "nova",
+      "subtitle": "Cephas Azariah & Be Still the Earth",
+      "durationSeconds": 273,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/c7/99/ff/c799ffe0-866b-e253-f09e-eed74bbdd3c6/5039061249290.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6804660466",
+      "title": "Luce",
+      "subtitle": "Forms & Surfaces",
+      "durationSeconds": 200,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/93/d1/57/93d1578c-e129-9095-e0db-425eca511899/5059449437941.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6795690855",
+      "title": "Sleeper (feat. Jónsi & Khalid)",
+      "subtitle": "Chrome Sparks",
+      "durationSeconds": 185,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/6e/45/31/6e4531bc-719d-1646-5c3b-92ee0323d694/820233993883.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6803521308",
+      "title": "Inner Motion",
+      "subtitle": "TWO LANES & Malte Marten",
+      "durationSeconds": 188,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/2e/bc/14/2ebc1464-48c2-8622-0795-6f9999cb2cf3/3663729467683_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6762490369",
+      "title": "Oceania",
+      "subtitle": "Free Whenever",
+      "durationSeconds": 217,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/df/14/a4/df14a47e-ffa4-ff86-edf6-1bfaa778d7c1/824296341001_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6806402643",
+      "title": "Soda",
+      "subtitle": "Instupendo",
+      "durationSeconds": 189,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/5d/f8/7c/5df87c8c-d5e6-5bf6-2d7f-788717baf3cc/881453795480_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6812532056",
+      "title": "Soft Circuit",
+      "subtitle": "Infinite Focus",
+      "durationSeconds": 189,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/92/86/2d/92862d01-e55d-edb5-dd4f-6431d28182df/71a71b32-6490-40b8-a91e-853dd403fb2e.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6803139293",
+      "title": "Oas",
+      "subtitle": "Forms & Surfaces",
+      "durationSeconds": 188,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/f5/4f/ca/f54fca42-8d0d-af06-cf4d-93acf0a5de80/5059449437453.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1857798351",
+      "title": "stille",
+      "subtitle": "Beau Diako, Ben Esser & emawk",
+      "durationSeconds": 212,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/1c/2d/11/1c2d1166-8102-1b02-85f7-136f274f9dcf/5059449357522.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1886193151",
+      "title": "Open Arms",
+      "subtitle": "Calming Hearts",
+      "durationSeconds": 85,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/f9/7c/3e/f97c3e61-dd6f-5a7b-2d7d-3994e23cff75/5059449276533.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1891162319",
+      "title": "At Ease",
+      "subtitle": "il:lo",
+      "durationSeconds": 282,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/77/32/53/77325394-6a0b-c726-b01d-72706428709f/067003003636.png/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.dbd712beded846dca273d5d3259d28aa",
+      "kind": "playlist",
+      "title": "Pure Focus",
+      "appleUrl": "https://music.apple.com/in/playlist/pure-focus/pl.dbd712beded846dca273d5d3259d28aa",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/57/3e/bd/573ebdf3-c986-17e6-4bff-95bd340d4fb6/U0MtTVMtV1ctUHVyZV9Gb2N1cy1BREFNX0lEPTExMjQ1Njc1NDEucG5n.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.e896478fdf824a93ab2f99165c3a1422",
+      "kind": "playlist",
+      "title": "Pure Meditation",
+      "appleUrl": "https://music.apple.com/in/playlist/pure-meditation/pl.e896478fdf824a93ab2f99165c3a1422",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/3e/a3/7e/3ea37ed4-945e-7937-0791-dc0c9c9df9c3/U0MtTVMtV1ctUHVyZV9NZWRpdGF0aW9uLUFEQU1fSUQ9OTc2NDQ3NjgzLnBuZw.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.aa28cc9ba96a4e719da7e2ddc5ffccb3",
+      "kind": "playlist",
+      "title": "Blossom",
+      "appleUrl": "https://music.apple.com/in/playlist/blossom/pl.aa28cc9ba96a4e719da7e2ddc5ffccb3",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/b2/0f/04/b20f0405-f0f2-50fb-93fc-34b8511dada3/5c38de51-3fde-4d9b-8c60-9029650f9435.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.6654fe3086ea43498ff05ed652d6367e",
+      "kind": "playlist",
+      "title": "Sound Therapy: Focus",
+      "appleUrl": "https://music.apple.com/in/playlist/sound-therapy-focus/pl.6654fe3086ea43498ff05ed652d6367e",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/01/25/de/0125de13-8535-04cb-5b58-35e4a3266a19/99f2568c-3c59-4b1a-b323-2e8873325244.png/480x480sr.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.0809734db4b54d5eb7192a92a8cbf1c2",
+      "kind": "playlist",
+      "title": "Atmospheres",
+      "appleUrl": "https://music.apple.com/in/playlist/atmospheres/pl.0809734db4b54d5eb7192a92a8cbf1c2",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features122/v4/08/ff/ba/08ffbaaf-4f7b-8499-44a0-e6df51f63501/b20954a6-95bf-407e-a53d-206b8c79aa81.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.ffc344338c3d4ff394ddcf94d766c143",
+      "kind": "playlist",
+      "title": "Pure Calm",
+      "appleUrl": "https://music.apple.com/in/playlist/pure-calm/pl.ffc344338c3d4ff394ddcf94d766c143",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features124/v4/a3/96/1d/a3961d24-f80d-e096-b3a6-28be2fd21390/U0gtTVMtV1ctQ2hpbGwtUHVyZV9DYWxtLUFEQU1fSUQ9MTUxODEzODQzNi1Bc3NldHMucG5n.png/480x480sr.jpg",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

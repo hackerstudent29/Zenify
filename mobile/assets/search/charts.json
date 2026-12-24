@@ -1,0 +1,142 @@
+{
+  "songs": [
+    {
+      "id": "6814002647",
+      "title": "Ashke",
+      "subtitle": "Karan Aujla & MXRCI",
+      "durationSeconds": 218,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/f7/6d/78/f76d78c5-cc9c-f2d6-8603-ba690eaa5c7d/5064089826918_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6838298913",
+      "title": "Luxury",
+      "subtitle": "Cheema Y & Gur Sidhu",
+      "durationSeconds": 194,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/ef/ae/bf/efaebf53-7d70-74af-86ef-6937ddee4c58/711641361428.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6814002652",
+      "title": "Straight Up",
+      "subtitle": "Karan Aujla & MXRCI",
+      "durationSeconds": 215,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/f7/6d/78/f76d78c5-cc9c-f2d6-8603-ba690eaa5c7d/5064089826918_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1658012467",
+      "title": "On Top",
+      "subtitle": "Karan Aujla",
+      "durationSeconds": 183,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/ca/87/d4/ca87d416-2021-0eb1-f36a-fe01998c738d/5059950896060_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1858961217",
+      "title": "Gehra Hua",
+      "subtitle": "Shashwat Sachdev, Arijit Singh, Irshad Kamil & Armaan Khan",
+      "durationSeconds": 362,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/10/4d/4e/104d4e1d-49f1-b96d-2bb1-c7c9f94845fa/ticket.tgbrrfvz.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6829145293",
+      "title": "Tu Mil Jaaye (From \"KING\")",
+      "subtitle": "Sachin-Jigar, Arijit Singh, Ed Sheeran, Madhubanti Bagchi & Kumaar",
+      "durationSeconds": 315,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/cc/bf/37/ccbf3767-04e6-4a7f-ba93-f7377df30506/8903431225320_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1753101077",
+      "title": "Antidote",
+      "subtitle": "Karan Aujla",
+      "durationSeconds": 187,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/c2/ce/a0/c2cea088-dbde-43db-346f-e536058fdcfb/5063483978438_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6824473553",
+      "title": "Veezha Veera (From \"OM Chapter 1: Udhiram  - The Blood Wood\") [Tamil]",
+      "subtitle": "Sai Abhyankkar, Tippu & Arun Srinivasan",
+      "durationSeconds": 236,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/f1/16/40/f11640a5-a80c-d676-17f3-15930c99d44a/1200220338696.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6824423330",
+      "title": "Aeroplane (From \"Think Indie\")",
+      "subtitle": "Paal Dabba",
+      "durationSeconds": 168,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/8d/25/b0/8d25b043-c49f-d459-cda4-7d4a6bddff19/cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6838298911",
+      "title": "Brownie",
+      "subtitle": "Cheema Y & Gur Sidhu",
+      "durationSeconds": 120,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/ef/ae/bf/efaebf53-7d70-74af-86ef-6937ddee4c58/711641361428.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6819312875",
+      "title": "Dilruba Dilnasheen",
+      "subtitle": "Rito Riba & Siddhant Kaushal",
+      "durationSeconds": 173,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/a5/61/9c/a5619ce1-804e-f099-26d0-43df477ff378/823375513346_Cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6838299173",
+      "title": "Louie V (feat. Gurlez Akhtar)",
+      "subtitle": "Cheema Y & Gur Sidhu",
+      "durationSeconds": 150,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/ef/ae/bf/efaebf53-7d70-74af-86ef-6937ddee4c58/711641361428.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.c0e98d2423e54c39b3df955c24df3cc5",
+      "kind": "playlist",
+      "title": "Top 100: India",
+      "appleUrl": "https://music.apple.com/in/playlist/top-100-india/pl.c0e98d2423e54c39b3df955c24df3cc5",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/d6/2e/cc/d62ecccd-11a8-5d53-6f19-aad3b92b2e6f/12075145-610c-45bc-a6cc-1dd6d618b042.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.d25f5d1181894928af76c85c967f8f31",
+      "kind": "playlist",
+      "title": "Top 100: Global",
+      "appleUrl": "https://music.apple.com/us/playlist/top-100-global/pl.d25f5d1181894928af76c85c967f8f31",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/7f/df/b3/7fdfb33b-7f78-4c81-a7ac-794a553405ba/fbc2cc63-a9c1-40fc-b8b8-e20f9c829b78.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.db537759ae3341eaa600bc5482209f7c",
+      "kind": "playlist",
+      "title": "Top 25: Mumbai",
+      "appleUrl": "https://music.apple.com/in/playlist/top-25-mumbai/pl.db537759ae3341eaa600bc5482209f7c",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/1f/6d/38/1f6d38f3-8f9e-393a-248e-60654fec9ede/41ccaefb-8b29-45e1-ad8f-0dc85db265c8.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.8f35027eb4f5434691799f18390d885f",
+      "kind": "playlist",
+      "title": "Top 25: Delhi",
+      "appleUrl": "https://music.apple.com/in/playlist/top-25-delhi/pl.8f35027eb4f5434691799f18390d885f",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/29/89/15/29891555-91fb-e72e-5db1-d9df0cbd7149/dec6169d-6ea2-4aa3-b3f0-a357aa9288fd.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.d77516976c03485186561deba65ef931",
+      "kind": "playlist",
+      "title": "Top 25: Bengaluru",
+      "appleUrl": "https://music.apple.com/in/playlist/top-25-bengaluru/pl.d77516976c03485186561deba65ef931",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/1f/58/48/1f5848da-0f7b-5f22-98b7-b14487460791/7b8b7a05-b46a-48e6-b653-5da193f1901c.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "6844155728",
+      "title": "Vengeance Now",
+      "subtitle": "Primal Fear",
+      "durationSeconds": 271,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/d8/37/3e/d8373ee5-21ed-ded8-ac78-afeeabc680d5/4251981723129.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6820569256",
+      "title": "Paranoid (Live From Back To The Beginning)",
+      "subtitle": "Black Sabbath",
+      "durationSeconds": 232,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/84/32/fa/8432fae2-b697-1f03-911d-3d28accc5881/ticket.esihvupn.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6795483783",
+      "title": "Apoptosis",
+      "subtitle": "Bhayanak Maut",
+      "durationSeconds": 245,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/15/13/fa/1513faa0-7033-975e-cb9e-ebdba62479c1/885288150681.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6832563757",
+      "title": "Strangers We Are",
+      "subtitle": "The Halo Effect",
+      "durationSeconds": 243,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/3e/eb/91/3eeb9133-471b-4230-1a7a-6d4accf4a08c/cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6844988331",
+      "title": "Penthouse (Finale)",
+      "subtitle": "Justice & King Gizzard & The Lizard Wizard",
+      "durationSeconds": 316,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/26/d4/e7/26d4e790-b43a-8ad9-9e1f-4b392e7a2ae5/5056556193326_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6809503864",
+      "title": "Teeth Of The Devil",
+      "subtitle": "Knife",
+      "durationSeconds": 179,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/ed/65/b1/ed65b179-fc82-dbcd-4f11-a6f96672f442/810226381070.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6837497984",
+      "title": "Mutual Death Warrant",
+      "subtitle": "Power Trip",
+      "durationSeconds": 227,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/21/ba/ce/21bacef9-f185-20d8-6be0-dc5becd7940d/075679545190.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6816193203",
+      "title": "March of Time",
+      "subtitle": "Memoriam",
+      "durationSeconds": 361,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/05/92/51/05925137-4d53-91f1-a447-c705d48b27cb/1200214734442.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6832726191",
+      "title": "De Osaligas Rike",
+      "subtitle": "Avslut",
+      "durationSeconds": 296,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/aa/9f/15/aa9f15d9-8035-145d-636e-5309dbd314fb/822603024203.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6778085847",
+      "title": "Undertow (feat. Shashank Bhatnagar)",
+      "subtitle": "Space Is All We Have",
+      "durationSeconds": 271,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/4d/82/8d/4d828df4-41ba-2c93-e736-5f2d09748a67/8909571044807.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6820569237",
+      "title": "Crazy Train (Live From Back To The Beginning)",
+      "subtitle": "Ozzy Osbourne",
+      "durationSeconds": 348,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/84/32/fa/8432fae2-b697-1f03-911d-3d28accc5881/ticket.esihvupn.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6812602065",
+      "title": "Best Of Me",
+      "subtitle": "Hollow Front",
+      "durationSeconds": 215,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/67/9e/2d/679e2d66-2067-25b8-4fae-9bbeef118f84/1407274.jpg/480x480bb.jpg",
+      "isExplicit": true
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.51c1d571cc7b484eb1dead1939811f2d",
+      "kind": "playlist",
+      "title": "Optimus Metallum",
+      "appleUrl": "https://music.apple.com/in/playlist/optimus-metallum/pl.51c1d571cc7b484eb1dead1939811f2d",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/31/48/33/314833e3-0bd2-54af-8561-04fffdbae99c/67680fce-b72d-4a72-9761-68cc74c7f3b4.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.4a5f397e3d334008be3ca6bdb62c6534",
+      "kind": "playlist",
+      "title": "Breaking Metal",
+      "appleUrl": "https://music.apple.com/in/playlist/breaking-metal/pl.4a5f397e3d334008be3ca6bdb62c6534",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features116/v4/cf/ac/8c/cfac8ce4-312b-1264-f46e-ef2c513103cc/5a9f2591-2826-4ad5-98af-14b0daa94e7d.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.8efc3bfbfaf742babf78b0aa9c99592d",
+      "kind": "playlist",
+      "title": "Headbangers",
+      "appleUrl": "https://music.apple.com/in/playlist/headbangers/pl.8efc3bfbfaf742babf78b0aa9c99592d",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/1b/7e/c0/1b7ec071-677f-7670-0959-a2df74a60c8f/U0MtTVMtV1ctSGVhZGJhbmdlcnMtQURBTV9JRD0xMTI0NTcwNTk3LnBuZw.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.d7e4112b57884ee7a3418266f1c9ad76",
+      "kind": "playlist",
+      "title": "New in Metal",
+      "appleUrl": "https://music.apple.com/in/playlist/new-in-metal/pl.d7e4112b57884ee7a3418266f1c9ad76",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features116/v4/1b/27/ac/1b27acfa-3320-9bb8-81d8-c17a58285fbd/a3adf7be-6821-44be-b8af-8ea1592681fd.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.cdc3a755877547de9852d9b9bbdc10b9",
+      "kind": "playlist",
+      "title": "Heavy Christmas",
+      "appleUrl": "https://music.apple.com/in/playlist/heavy-christmas/pl.cdc3a755877547de9852d9b9bbdc10b9",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/66/75/b4/6675b41a-1f4c-9ba0-335a-072c0218fda8/766fe35d-6fe4-4075-a043-7e770588d4f3.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.88d3de981b6644c9a20078757bc620e2",
+      "kind": "playlist",
+      "title": "Metal Workout",
+      "appleUrl": "https://music.apple.com/in/playlist/metal-workout/pl.88d3de981b6644c9a20078757bc620e2",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/f8/26/46/f826464f-f0a6-b1f2-a04d-8f91236d5baf/U0MtTVMtV1ctTWV0YWxfV29ya291dC1BREFNX0lEPTExMjQ1NzA1OTYucG5n.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

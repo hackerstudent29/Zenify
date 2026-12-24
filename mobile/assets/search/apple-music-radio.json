@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "1591183629",
+      "title": "At Christmas Time",
+      "subtitle": "Luther Vandross",
+      "durationSeconds": 303,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/b4/8d/87/b48d8794-1454-6b69-27a8-eaef0956eaf0/5059460105546.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1440813188",
+      "title": "Christmas Time Is Here",
+      "subtitle": "Diana Krall",
+      "durationSeconds": 215,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/0e/be/7e/0ebe7ed7-c556-09dd-5a01-3f242d89ca39/14UMGIM42658.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "472967754",
+      "title": "Merry Christmas Baby",
+      "subtitle": "Vernon Garrett & Sir Stan & The Counts",
+      "durationSeconds": 163,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music123/v4/ed/80/3d/ed803dfa-4d10-7c80-8fe9-72165d4891c8/5050580561731.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1485019180",
+      "title": "Every Day Is Christmas",
+      "subtitle": "Charles Bradley",
+      "durationSeconds": 284,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music113/v4/3c/ad/39/3cad3915-3d0d-3e8c-76ef-dd88d9af0785/193483434582.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "266606311",
+      "title": "Let It Be",
+      "subtitle": "Aretha Franklin",
+      "durationSeconds": 210,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/68/3e/ca/683eca66-cff0-9f78-d63c-1e4ed7912801/603497987856.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "576234633",
+      "title": "White Christmas",
+      "subtitle": "Otis Redding",
+      "durationSeconds": 183,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/f0/2a/4c/f02a4ccb-91d2-fe78-cf48-f0cfd15d1864/603497928385.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1582711904",
+      "title": "It Won't Seem Like Christmas",
+      "subtitle": "Loretta Lynn",
+      "durationSeconds": 130,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/a9/62/bd/a962bd7b-b531-b362-4093-268584cbf174/21UMGIM80749.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1589012124",
+      "title": "Christmas Must Be Tonight (Remastered 2001)",
+      "subtitle": "The Band",
+      "durationSeconds": 219,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/f1/09/48/f1094863-dfff-d1e4-ac0f-c8c4529e8d8b/21UM1IM08832.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1849305129",
+      "title": "Cape Cod Winter Blues",
+      "subtitle": "G. Love & Special Sauce",
+      "durationSeconds": 248,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/0a/b4/6f/0ab46f07-a94c-b1d7-3f83-719682ad7ff1/0.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1440949154",
+      "title": "What Child Is This?",
+      "subtitle": "Vince Guaraldi Trio",
+      "durationSeconds": 145,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/b8/38/ab/b838ab1f-be3d-8992-b2ae-9b2e31cb21b7/12CMGIM34347.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "357902418",
+      "title": "25Th of Last December",
+      "subtitle": "Roberta Flack",
+      "durationSeconds": 274,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/9e/c3/bb/9ec3bb5d-6f07-7b7e-a64c-487f75f20f45/mzi.ctawwgkt.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1651348947",
+      "title": "Please Come Home For Christmas",
+      "subtitle": "Alicia Keys",
+      "durationSeconds": 197,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/4a/e0/53/4ae05324-5a87-3b20-7551-dcc6e7a62cae/194690962998_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.860e67945aac4ffca167ca558a5c11ac",
+      "kind": "playlist",
+      "title": "Zane Lowe’s Fine Festive 50 Playlist",
+      "appleUrl": "https://music.apple.com/in/playlist/zane-lowes-fine-festive-50-playlist/pl.860e67945aac4ffca167ca558a5c11ac",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/3e/34/65/3e34659a-9bc2-747d-a58e-31c191c38add/3e469b76-b977-48c6-ae2d-54bac833351c.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.7a7f22bad9f840a5801021caf9e41b9f",
+      "kind": "playlist",
+      "title": "Ebro’s Ratchet, Ridiculous & Real Holiday Playlist",
+      "appleUrl": "https://music.apple.com/in/playlist/ebros-ratchet-ridiculous-real-holiday-playlist/pl.7a7f22bad9f840a5801021caf9e41b9f",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/f2/7b/39/f27b39f3-8469-5b12-ab5b-fae79298ccea/288d62a4-7555-4112-a5d7-668e7a251723.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.44945f9d92ee4132b5792d46f1345531",
+      "kind": "playlist",
+      "title": "Brooke’s Festive Feel-Good Playlist",
+      "appleUrl": "https://music.apple.com/in/playlist/brookes-festive-feel-good-playlist/pl.44945f9d92ee4132b5792d46f1345531",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/36/06/c0/3606c0da-12b5-c1f8-fc2b-211216b3c00b/be3dbae1-5c81-46e2-af38-18a28df8e912.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.697098402f14419ba287f31d5e3b36c2",
+      "kind": "playlist",
+      "title": "Santa’s Sack: Naughty-List Anthems",
+      "appleUrl": "https://music.apple.com/in/playlist/santas-sack-naughty-list-anthems/pl.697098402f14419ba287f31d5e3b36c2",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features211/v4/2c/3e/e6/2c3ee6b5-012c-efa6-7e29-b7b312a255cf/3a943e98-eb8a-4ee7-a966-af99a9ea1547.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.a5b14525ee7f4f7d8452605373f1a358",
+      "kind": "playlist",
+      "title": "Nadeska’s A Very R&B Christmas",
+      "appleUrl": "https://music.apple.com/in/playlist/nadeskas-a-very-r-b-christmas/pl.a5b14525ee7f4f7d8452605373f1a358",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/69/a8/60/69a860ec-e6c5-f483-8c48-528f61fef007/7699b443-1abc-42d9-9d28-d060a2733e51.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.2fb43ba13e0b419892ffffac6a8cc89a",
+      "kind": "playlist",
+      "title": "Ty Bentli’s Xmas Party",
+      "appleUrl": "https://music.apple.com/in/playlist/ty-bentlis-xmas-party/pl.2fb43ba13e0b419892ffffac6a8cc89a",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/5e/92/48/5e9248d4-0683-33ba-a7a3-f36fdd3730a9/34f9c8ed-59b7-4df9-afdd-bcadf0554b88.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

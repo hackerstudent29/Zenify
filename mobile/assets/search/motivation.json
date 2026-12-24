@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "1753774219",
+      "title": "Somedays",
+      "subtitle": "Sonny Fodera, Jazzy & D.O.D",
+      "durationSeconds": 207,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/05/ed/1b/05ed1b55-dd04-fb9c-e7fb-8d8505916ed1/085365288423.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1650498244",
+      "title": "Things U Said",
+      "subtitle": "Coldabank",
+      "durationSeconds": 147,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/96/fd/da/96fdda13-5f45-7407-4505-a97474a23647/5054197399787.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1726422378",
+      "title": "Disturbia",
+      "subtitle": "Blair Muir",
+      "durationSeconds": 195,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/39/24/3b/39243b7b-dd85-fb27-49e7-e644a93a002a/24UMGIM05595.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1826894585",
+      "title": "Walking On A Dream (BLOND:ISH Remix)",
+      "subtitle": "Empire Of The Sun",
+      "durationSeconds": 192,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/eb/71/08/eb710852-2b5c-c39a-253e-67947f388495/25UMGIM95683.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1689763075",
+      "title": "REACT (D.O.D Remix)",
+      "subtitle": "Switch Disco",
+      "durationSeconds": 135,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/bc/65/c4/bc65c468-2940-dd73-ed11-bf4076321956/196871182812.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1779787688",
+      "title": "Valerie",
+      "subtitle": "CASSIMM",
+      "durationSeconds": 142,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/ed/9b/e3/ed9be326-dbd3-4904-d848-1950b4ee8925/5052075032894.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1728499730",
+      "title": "greedy (Ian Asher Remix)",
+      "subtitle": "Tate McRae",
+      "durationSeconds": 144,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/23/67/cf/2367cf68-f3b6-04a9-210f-ea7001a32503/196871805384.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "1566840213",
+      "title": "Bulletproof",
+      "subtitle": "La Roux & GAMPER & DADONI",
+      "durationSeconds": 162,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/a4/1e/c8/a41ec8ff-515e-4e47-6506-8a7d9d167dbb/21UMGIM31717.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1810796703",
+      "title": "Just Keep Watching",
+      "subtitle": "Tate McRae",
+      "durationSeconds": 143,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/a6/91/da/a691dac7-4cb7-82f5-0eda-e37b96f63f55/075679610720.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1738684156",
+      "title": "Let's Go (Remix)",
+      "subtitle": "Key Glock & Young Dolph",
+      "durationSeconds": 139,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/cf/ea/8a/cfea8ad5-76f8-c1c8-d2de-ed657a79035f/197342560702_cover.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "1813183202",
+      "title": "Azizam (D.O.D Remix)",
+      "subtitle": "Ed Sheeran",
+      "durationSeconds": 169,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/b2/a8/02/b2a8021b-4e37-8794-4694-1aa9c8700403/5021732778307.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1828036635",
+      "title": "12 to 12",
+      "subtitle": "sombr",
+      "durationSeconds": 243,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/19/e4/44/19e44489-7f7b-3ca7-660f-98d44664bc3f/054391229144.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.38c682dcba384a74b195ecdb6d83a1e5",
+      "kind": "playlist",
+      "title": "Top 100 2026: Fitness",
+      "appleUrl": "https://music.apple.com/in/playlist/top-100-2026-fitness/pl.38c682dcba384a74b195ecdb6d83a1e5",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/b8/cd/08/b8cd0882-b02c-e125-f320-680c0722cc88/d684f146-c11c-4900-83d9-bcc6ffd87126.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.b42042e80742457cae7ebaa08f1ec788",
+      "kind": "playlist",
+      "title": "Brittney “Slim” Sykes: The Warm-Up",
+      "appleUrl": "https://music.apple.com/in/playlist/brittney-slim-sykes-the-warm-up/pl.b42042e80742457cae7ebaa08f1ec788",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/15/3d/34/153d3406-8ade-c3eb-e9c5-2c1810b3c17c/228c1332-d6dd-4c10-968e-6a2665fdf2fa.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.864149ae7fd64cafb6f645e3a4eeadf7",
+      "kind": "playlist",
+      "title": "Amber Glenn: The Warm-Up",
+      "appleUrl": "https://music.apple.com/in/playlist/amber-glenn-the-warm-up/pl.864149ae7fd64cafb6f645e3a4eeadf7",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/66/0c/63/660c636f-90e0-b661-e276-b217392893aa/cd1702c7-512c-432e-b4dc-3f255a0307b6.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.483888c6a9cb4e34ac1e6af1a8613647",
+      "kind": "playlist",
+      "title": "Red Hot Chili Peppers: Fitness+ Spotlight",
+      "appleUrl": "https://music.apple.com/in/playlist/red-hot-chili-peppers-fitness-spotlight/pl.483888c6a9cb4e34ac1e6af1a8613647",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features211/v4/15/06/a6/1506a683-ef60-1fdc-cfbb-33fe6654921b/b602d577-e732-438a-b986-e8ca9adf5f89.png/480x480sr.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.8021edb2dea74e68963eda59485ee344",
+      "kind": "playlist",
+      "title": "Liam Lawson: The Warm-Up",
+      "appleUrl": "https://music.apple.com/in/playlist/liam-lawson-the-warm-up/pl.8021edb2dea74e68963eda59485ee344",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/25/a6/b1/25a6b17d-d473-d8da-2832-9fe552bf2826/5879717d-4b1d-4e05-b439-9a10d52080b2.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.93c1aee7c0fa421ea1d99ee652f001f1",
+      "kind": "playlist",
+      "title": "Azzi Fudd: The Warm-Up",
+      "appleUrl": "https://music.apple.com/in/playlist/azzi-fudd-the-warm-up/pl.93c1aee7c0fa421ea1d99ee652f001f1",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/7d/40/af/7d40af78-faf7-c840-730d-3fdaa3ea86aa/c123f57b-d46a-4adf-9a90-212401cbdad0.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

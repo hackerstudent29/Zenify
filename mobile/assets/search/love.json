@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "6842233728",
+      "title": "Fumble (Remix)",
+      "subtitle": "Eli Derby & Raheem DeVaughn",
+      "durationSeconds": 179,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/19/21/c6/1921c6ea-5e0c-2580-a752-8d26f05e66fe/054391204776.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6843383698",
+      "title": "luv religion",
+      "subtitle": "Chase Shakur",
+      "durationSeconds": 219,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/aa/e4/d5/aae4d5c7-bd96-38e0-b084-bc64915a2a7a/ticket.ugmjioys.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6842208119",
+      "title": "This Christmas",
+      "subtitle": "Storm Ford",
+      "durationSeconds": 131,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/cc/99/93/cc9993bc-6c10-26e8-e2f6-3451463b7017/711641479437.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6831676584",
+      "title": "overcast",
+      "subtitle": "Jastin Martin",
+      "durationSeconds": 151,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/69/34/bf/6934bf04-8151-7602-46b2-c3de80470074/708208564156_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6843162028",
+      "title": "Turning",
+      "subtitle": "Sinéad Harnett",
+      "durationSeconds": 191,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/2c/66/48/2c664855-d353-36f0-1fea-fe193bbba4e1/075679542212.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6832698198",
+      "title": "Trophy",
+      "subtitle": "Leon Thomas",
+      "durationSeconds": 246,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/5d/d7/9f/5dd79f00-1cb0-49b1-da3d-10a115bd6cd9/26UM1IM42395.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1777272259",
+      "title": "Little Things",
+      "subtitle": "Ella Mai",
+      "durationSeconds": 173,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/70/aa/5b/70aa5b50-bad0-6e2c-2a7e-f11fccd39b70/24UM1IM12436.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6826419780",
+      "title": "Don't",
+      "subtitle": "Pimmie",
+      "durationSeconds": 166,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/f0/e6/2d/f0e62da2-6fc9-5917-f8f9-c93d4735fa53/808391412194.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "1811228836",
+      "title": "Burning Blue",
+      "subtitle": "Mariah the Scientist",
+      "durationSeconds": 206,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/44/0b/b4/440bb4fb-9717-f27d-4486-9e31718fffa4/196873070889.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6842305675",
+      "title": "The Art Of Love Making",
+      "subtitle": "Qui",
+      "durationSeconds": 178,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/6e/be/cb/6ebecb46-030d-349a-4521-b33aa790caed/711209897529.png/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "1853635937",
+      "title": "What You Need",
+      "subtitle": "Tems",
+      "durationSeconds": 234,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/c3/59/9a/c3599a96-fb7c-d4f3-c9ce-664128e4e94c/196873703305.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6831676585",
+      "title": "atlanta",
+      "subtitle": "Jastin Martin",
+      "durationSeconds": 113,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/69/34/bf/6934bf04-8151-7602-46b2-c3de80470074/708208564156_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.1ee8ff3291e34650a47ad9cd031ddf39",
+      "kind": "playlist",
+      "title": "Love Letters",
+      "appleUrl": "https://music.apple.com/in/playlist/love-letters/pl.1ee8ff3291e34650a47ad9cd031ddf39",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/d9/24/7c/d9247ce3-6ff2-2f78-dcbe-2eb56b8095ec/94809222-c90c-4bbf-9fbc-225c6bd2cf17.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.40a06842409149688168877ac7afeee1",
+      "kind": "playlist",
+      "title": "Relationship Goals",
+      "appleUrl": "https://music.apple.com/in/playlist/relationship-goals/pl.40a06842409149688168877ac7afeee1",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/c9/2a/82/c92a8202-c0cc-124a-55ff-b4f863c7b9af/U0MtTVMtV1ctUmVsYXRpb25zaGlwX0dvYWxzLUFEQU1fSUQ9MTEyNDU3NzQyMC5wbmc.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.c5b2e3f3c1cc4d1a933d45e427a8c09a",
+      "kind": "playlist",
+      "title": "Hip-Hop Love Songs",
+      "appleUrl": "https://music.apple.com/in/playlist/hip-hop-love-songs/pl.c5b2e3f3c1cc4d1a933d45e427a8c09a",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/82/16/84/821684ea-d777-10e7-1a90-70d22a47f73a/5302a470-15d7-4c83-b119-cec49ad6df25.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.a5e127ae7b314e578f9ab5794ef2de76",
+      "kind": "playlist",
+      "title": "Latin Love Songs",
+      "appleUrl": "https://music.apple.com/in/playlist/latin-love-songs/pl.a5e127ae7b314e578f9ab5794ef2de76",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/c0/8d/7e/c08d7e80-bdf7-d594-2caa-89925411f7fc/e36f660d-96bc-4911-b585-5ed29794ffd6.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.15db09dc29ca43ae80976c9854add9a4",
+      "kind": "playlist",
+      "title": "Country Love Songs",
+      "appleUrl": "https://music.apple.com/in/playlist/country-love-songs/pl.15db09dc29ca43ae80976c9854add9a4",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/fb/b9/80/fbb98024-d283-1399-af84-56a87a577dbc/d6c11b9d-34fb-4b6c-80f5-baf6aee46cea.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.adf3627d458b46ea951375614d793219",
+      "kind": "playlist",
+      "title": "R&B Love Songs",
+      "appleUrl": "https://music.apple.com/in/playlist/r-b-love-songs/pl.adf3627d458b46ea951375614d793219",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/2c/3c/09/2c3c09aa-f71c-f2f3-47fe-1556bbdfcb31/72472cd1-1635-4df7-bb1e-9eed5812b7fb.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "6844005673",
+      "title": "Angel Of My Dreams 222 (feat. Lara Raj of KATSEYE)",
+      "subtitle": "JADE & Lara Raj",
+      "durationSeconds": 213,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/03/e6/d3/03e6d3a9-2335-2663-55d1-c6a83b6b8649/196875067672.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6820593455",
+      "title": "Pacify",
+      "subtitle": "Joesef",
+      "durationSeconds": 239,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/6a/2e/d2/6a2ed275-cd50-bd3a-8f73-d40ae89f68a8/885288825589.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6800173064",
+      "title": "What If We Kissed",
+      "subtitle": "Peach PRC",
+      "durationSeconds": 160,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/7f/12/f0/7f12f0c4-1dde-cb3a-f4ca-304e9e474cff/26UM1IM02506.rgb.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6838540586",
+      "title": "Body Counting",
+      "subtitle": "Tom Aspaul & James Indigo",
+      "durationSeconds": 204,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/50/a7/f6/50a7f669-79b4-1a58-5ffb-cfcaae063dcc/1963625202091_cover.png/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6828908047",
+      "title": "All For The Taking",
+      "subtitle": "Bash Croft",
+      "durationSeconds": 191,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/31/b4/de/31b4de86-070d-4c6f-0425-3535880b9a6b/1200220408009.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6762474797",
+      "title": "Night Vision",
+      "subtitle": "La Roux",
+      "durationSeconds": 192,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/53/26/17/53261760-4064-0469-bc35-1382004806f5/26UMGIM43498.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6831397209",
+      "title": "babe",
+      "subtitle": "felix jaehn",
+      "durationSeconds": 89,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/78/ed/bb/78edbbe5-b892-31af-906c-e62936aa40c3/26UM1IM43241.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6828785838",
+      "title": "This New Love",
+      "subtitle": "I. JORDAN",
+      "durationSeconds": 203,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/93/65/959365f4-c863-cf42-4575-d7c4627ba400/888072855342.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6821216744",
+      "title": "Are You Up Yet?",
+      "subtitle": "Kathryn Gallagher",
+      "durationSeconds": 193,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/5a/bf/bf/5abfbfd1-6232-31d3-1982-f86b9959751a/859748386590_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6812477316",
+      "title": "Sandunguea",
+      "subtitle": "Arca",
+      "durationSeconds": 163,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/5d/d3/1c/5dd31c9c-1e1c-0bbc-104f-4a42e2bb4c59/075679556424.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6829912355",
+      "title": "Fine Shit",
+      "subtitle": "Saucy Santana",
+      "durationSeconds": 128,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/eb/2a/f3/eb2af3b9-dd9d-373e-fb4d-e4c5ca42c4e6/808391413764.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6826364786",
+      "title": "Dancing On The Wall (Romy In A Lesbian Trance Remix)",
+      "subtitle": "MUNA",
+      "durationSeconds": 183,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/fb/33/8e/fb338ef5-e235-e263-6543-dfd68792c43d/69882.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.2973cabaf50d48d08f7cc9b13a641668",
+      "kind": "playlist",
+      "title": "New in Pride",
+      "appleUrl": "https://music.apple.com/in/playlist/new-in-pride/pl.2973cabaf50d48d08f7cc9b13a641668",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/05/f0/e7/05f0e7b8-18ec-555f-3ba7-292ac3b47bc1/1493e637-b803-4ef4-be37-a7989f8df68f.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.779426927d624096ac298d79b792935c",
+      "kind": "playlist",
+      "title": "Queer Love",
+      "appleUrl": "https://music.apple.com/in/playlist/queer-love/pl.779426927d624096ac298d79b792935c",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features211/v4/7f/c3/5c/7fc35ca2-bcb5-db71-c2de-07d77922ea52/24249638-2c26-4344-aaee-f19cb4c08ec6.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.c40f5586d5b044479e046e61bad50f59",
+      "kind": "playlist",
+      "title": "Pride Party Essentials",
+      "appleUrl": "https://music.apple.com/in/playlist/pride-party-essentials/pl.c40f5586d5b044479e046e61bad50f59",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/4e/ef/9f/4eef9fe8-c334-e896-b0ca-afc2ba2f0e3d/contsched.bhpqqavp.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.ef3efffdaa474f45b7a51cc30d732715",
+      "kind": "playlist",
+      "title": "Thrive",
+      "appleUrl": "https://music.apple.com/in/playlist/thrive/pl.ef3efffdaa474f45b7a51cc30d732715",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/91/af/ee/91afee90-d1fd-05a4-adbe-620084eb72bf/42ddc788-17d6-473e-8a8c-b173d90bdafe.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.820321e8ea654a9182d973cd2c996ac3",
+      "kind": "playlist",
+      "title": "Strike a Pose",
+      "appleUrl": "https://music.apple.com/in/playlist/strike-a-pose/pl.820321e8ea654a9182d973cd2c996ac3",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/8a/e6/11/8ae61190-5064-8770-3248-481e6dfe0043/252ff901-c23c-496c-9a4a-e5d98ac0a8f3.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.22f5edf583554ce99c5b8a4fda8990ba",
+      "kind": "playlist",
+      "title": "The Ball",
+      "appleUrl": "https://music.apple.com/in/playlist/the-ball/pl.22f5edf583554ce99c5b8a4fda8990ba",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features112/v4/6f/b4/8e/6fb48eba-1606-782a-ff08-41fdb3b918d6/e7e195af-e749-4076-897b-02d4e46dbf4c.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

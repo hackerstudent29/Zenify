@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "1108212668",
+      "title": "This Is What You Came For",
+      "subtitle": "Calvin Harris & Rihanna",
+      "durationSeconds": 222,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/59/57/a6/5957a66e-fb10-4065-5739-7c54236339e4/886445857290.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1488408568",
+      "title": "Blinding Lights",
+      "subtitle": "The Weeknd",
+      "durationSeconds": 202,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/a6/6e/bf/a66ebf79-5008-8948-b352-a790fc87446b/19UM1IM04638.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1485802967",
+      "title": "Watermelon Sugar",
+      "subtitle": "Harry Styles",
+      "durationSeconds": 174,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/2b/c4/c9/2bc4c9d4-3bc6-ab13-3f71-df0b89b173de/886448022213.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1518804165",
+      "title": "Head & Heart (feat. MNEK)",
+      "subtitle": "Joel Corry",
+      "durationSeconds": 166,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/cd/f2/89/cdf289a0-1e05-12fa-4d57-a03dbb62f2a6/190295193508.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1469941840",
+      "title": "Higher Love",
+      "subtitle": "Kygo & Whitney Houston",
+      "durationSeconds": 228,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/b0/ba/7c/b0ba7c36-f16d-5036-311a-610720a7e697/886447806180.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1001677305",
+      "title": "How Deep Is Your Love",
+      "subtitle": "Calvin Harris, Disciples",
+      "durationSeconds": 212,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/04/5c/85/045c85d9-94cb-a9c7-f39b-aa5b7e803c04/dj.dkdebfmh.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1472026722",
+      "title": "Ride It",
+      "subtitle": "Regard",
+      "durationSeconds": 158,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/d1/ff/95/d1ff954f-9662-4b35-b4d6-c4349ccfb6dc/886447846674.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "329749268",
+      "title": "Fire Burning",
+      "subtitle": "Sean Kingston",
+      "durationSeconds": 240,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/d0/3c/fe/d03cfede-65ee-365a-5e32-072e656fa271/mzi.pvernczs.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1500952424",
+      "title": "Rain On Me",
+      "subtitle": "Lady Gaga & Ariana Grande",
+      "durationSeconds": 182,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/5d/4d/f9/5d4df96a-e95e-2fe9-404a-5d570513762d/20UMGIM15390.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1364709436",
+      "title": "One Kiss",
+      "subtitle": "Calvin Harris, Dua Lipa",
+      "durationSeconds": 215,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/91/2a/7b/912a7bdb-c2f6-b887-9392-49728fece0df/886447044360.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "617154366",
+      "title": "Get Lucky",
+      "subtitle": "Daft Punk, Pharrell Williams & Nile Rodgers",
+      "durationSeconds": 370,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/e8/43/5f/e8435ffa-b6b9-b171-40ab-4ff3959ab661/886443919266.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1110121977",
+      "title": "CAN'T STOP THE FEELING! (Original Song From DreamWorks Animation's \"TROLLS\")",
+      "subtitle": "Justin Timberlake",
+      "durationSeconds": 236,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/52/d0/02/52d002d7-1f7f-8d91-4791-ed04c460ec93/886445894653.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.4e00049190354efcb44c5aa5979a0c4f",
+      "kind": "playlist",
+      "title": "Good Vibes Only",
+      "appleUrl": "https://music.apple.com/in/playlist/good-vibes-only/pl.4e00049190354efcb44c5aa5979a0c4f",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/d7/af/f1/d7aff16d-c5db-0820-cec6-619473be7f84/U0NHT09EIFZJQkVTTkwucG5n.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.420844415ad140efa5fadf86190e1177",
+      "kind": "playlist",
+      "title": "Good Times",
+      "appleUrl": "https://music.apple.com/in/playlist/good-times/pl.420844415ad140efa5fadf86190e1177",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features122/v4/6e/78/3b/6e783b37-3be8-6c6b-95c0-29a97b061d5f/acade3f7-26ff-443e-b6cf-b240dc5590cb.png/480x480sr.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.d8848ee60b8b4b1680fcf3645242691c",
+      "kind": "playlist",
+      "title": "Morning Coffee",
+      "appleUrl": "https://music.apple.com/in/playlist/morning-coffee/pl.d8848ee60b8b4b1680fcf3645242691c",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/df/b1/fe/dfb1feea-b1d3-df08-8e42-e417d639ac96/a65ad848-e190-4f8d-bb31-97d3c22bd9b1.png/480x480sr.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.401b996cbcda4861ae8da67b8cd3ff32",
+      "kind": "playlist",
+      "title": "Always Sunday",
+      "appleUrl": "https://music.apple.com/in/playlist/always-sunday/pl.401b996cbcda4861ae8da67b8cd3ff32",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/6c/86/5d/6c865dc6-bc4a-4a6e-a1ff-9bcbc6329052/U0MtTVMtV1ctQWx3YXlzX1N1bmRheS1BREFNX0lEPTE0MjE2NDEzMDMucG5n.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.4fe671d3bd994738ace5ae974daebc10",
+      "kind": "playlist",
+      "title": "Happy Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/happy-hits/pl.4fe671d3bd994738ace5ae974daebc10",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/bc/44/c0/bc44c09a-3239-a82a-4d82-9b9cf7947bcb/U0MtTVMtV1ctSGFwcHlfSGl0cy1BREFNX0lEPTExMjQ1ODEzMTAucG5n.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.c4074df0f3114c7d9572859645229d75",
+      "kind": "playlist",
+      "title": "indie + chill",
+      "appleUrl": "https://music.apple.com/in/playlist/indie-chill/pl.c4074df0f3114c7d9572859645229d75",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/e0/60/08/e06008a2-30de-c61a-a495-4438c4ffa2b6/U0MtTVMtV1ctaW5kaWVfK19jaGlsbC1BREFNX0lEPTE0MjE2NDA2ODUucG5n.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "6820428730",
+      "title": "NEON",
+      "subtitle": "A2O & A2O LITE",
+      "durationSeconds": 208,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/47/9c/af/479caf36-9941-3b8e-51f5-98e761463502/888272190403_Cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6815062086",
+      "title": "Angel Bite",
+      "subtitle": "TOMORROW X TOGETHER",
+      "durationSeconds": 153,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/a7/8b/7c/a78b7c36-7152-5541-6f0f-5f3182eb7bc1/823375408819_Cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6827483717",
+      "title": "Boogie Woogie",
+      "subtitle": "NCT DREAM",
+      "durationSeconds": 192,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/9a/12/b9/9a12b999-8abc-b0c2-ba6e-7729562eaab6/888735957383.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6819932404",
+      "title": "UP",
+      "subtitle": "ATEEZ",
+      "durationSeconds": 206,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/1d/4c/8e/1d4c8e84-ac53-90ed-1dbe-615fdef5b8f1/196874852668.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6822422930",
+      "title": "Looks Can Kill",
+      "subtitle": "IVE",
+      "durationSeconds": 196,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/8d/f3/af/8df3af22-a151-7450-254f-83f9078d9b9c/885288844306.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6818511627",
+      "title": "You’re Under Arrest",
+      "subtitle": "ILLIT",
+      "durationSeconds": 182,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/b9/40/bf/b940bf84-9f10-15e6-423f-3cdca2bbdd21/823375411949_Cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6812956004",
+      "title": "Birthday Wish",
+      "subtitle": "NMIXX",
+      "durationSeconds": 200,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/48/f1/ab/48f1abb9-adb8-1880-f829-1657fff3e7f3/8809928956848_Cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6823501139",
+      "title": "Lovesick",
+      "subtitle": "CHAERYEONG",
+      "durationSeconds": 184,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/8a/62/74/8a627444-d2e0-7437-9c09-b109cbc06219/8809928956626_Cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6825007530",
+      "title": "Insomnia",
+      "subtitle": "RIIZE",
+      "durationSeconds": 195,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/1d/f4/c8/1df4c8fc-c737-0794-0d5a-e052d4bf1fb9/888735956874.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6828335406",
+      "title": "With",
+      "subtitle": "RESCENE",
+      "durationSeconds": 191,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/b3/df/b7/b3dfb7ba-715f-1f5a-5528-eb82acd5225a/888272191394_Cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6818392536",
+      "title": "Call My Name",
+      "subtitle": "TWS",
+      "durationSeconds": 158,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/9a/af/d8/9aafd854-1604-8cbf-def3-cd45d8547b80/823375420712_Cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6823611520",
+      "title": "DESERVE",
+      "subtitle": "BABYMONSTER",
+      "durationSeconds": 190,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/e5/57/b5/e557b507-2668-752b-4260-34af04ea0d7b/8809519881528_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.48229b41bbfc47d7af39dae8e8b5276e",
+      "kind": "playlist",
+      "title": "KPOPWRLD",
+      "appleUrl": "https://music.apple.com/in/playlist/kpopwrld/pl.48229b41bbfc47d7af39dae8e8b5276e",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/0c/a2/dc/0ca2dc22-c4d4-9674-1609-82ab61b1a28c/d7536c67-ec42-42a7-aab9-d839d315dca7.png/480x480bb.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.b4d21a78931449bfbebf5db8887ad1c0",
+      "kind": "playlist",
+      "title": "Christmas K-Pop Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/christmas-k-pop-hits/pl.b4d21a78931449bfbebf5db8887ad1c0",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/4c/1c/70/4c1c7018-21cc-91c7-907b-786cf4d0526b/6557eb69-2969-4bd0-8880-24f05b92539a.png/480x480sr.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.df64d6dd79a842aebabdd2d20ec85b9e",
+      "kind": "playlist",
+      "title": "KPOPWRLD: Best of 2026",
+      "appleUrl": "https://music.apple.com/in/playlist/kpopwrld-best-of-2026/pl.df64d6dd79a842aebabdd2d20ec85b9e",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/a7/e4/7a/a7e47ad7-5703-7144-3149-0dc5c667f6fe/81857f77-b0f6-48f8-a932-422f2384c671.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.eedcf6c827634111bc74c594a9611035",
+      "kind": "playlist",
+      "title": "Sing: K-Pop",
+      "appleUrl": "https://music.apple.com/in/playlist/sing-k-pop/pl.eedcf6c827634111bc74c594a9611035",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/65/85/8c/65858c42-a934-77c7-afa7-e64067686755/c6f19a1f-7ef3-4b84-8360-b5194d844c7c.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.4d2dbe3d55064021870291c2eb29bc72",
+      "kind": "playlist",
+      "title": "K-Pop in Spatial Audio",
+      "appleUrl": "https://music.apple.com/in/playlist/k-pop-in-spatial-audio/pl.4d2dbe3d55064021870291c2eb29bc72",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/68/83/81/688381e5-4168-cd45-b6f8-79973f07e05d/54afaae8-e84b-45f1-8261-ff55d6cccc0b.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.a784f95d4f504d579647523ff95433be",
+      "kind": "playlist",
+      "title": "New in K-Pop",
+      "appleUrl": "https://music.apple.com/in/playlist/new-in-k-pop/pl.a784f95d4f504d579647523ff95433be",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/95/ed/bc/95edbc85-6994-6fc2-851f-5e62b2d720ec/2818a03f-9b9d-4747-8545-862deb5b14eb.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

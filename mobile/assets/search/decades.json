@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "1196728221",
+      "title": "Everywhere (2017 Remaster)",
+      "subtitle": "Fleetwood Mac",
+      "durationSeconds": 227,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/07/7a/2f/077a2f8e-d348-34be-fd5f-f7b655e1dc7c/603497872893.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1440823965",
+      "title": "Summer of '69",
+      "subtitle": "Bryan Adams",
+      "durationSeconds": 216,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/e4/9b/c2/e49bc283-607b-9f0b-d7d4-adaba6cd3ff3/14UMGIM34434.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1675560578",
+      "title": "Running Up That Hill (A Deal With God) [2018 Remaster]",
+      "subtitle": "Kate Bush",
+      "durationSeconds": 301,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/62/97/32/62973286-5bb3-0de7-c051-8b2de8d95472/cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1676086265",
+      "title": "A Little Respect (2009 Remaster)",
+      "subtitle": "Erasure",
+      "durationSeconds": 213,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/ef/f1/b5/eff1b59b-8ef9-429b-f969-80afd9d02065/4050538288308.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1037562348",
+      "title": "Take On Me (2015 Remastered Version)",
+      "subtitle": "a-ha",
+      "durationSeconds": 228,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/0b/5b/69/0b5b6991-cd46-7222-fca7-680b17318721/603497888191.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1440672487",
+      "title": "I Think We're Alone Now",
+      "subtitle": "Tiffany",
+      "durationSeconds": 229,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/5b/f1/4b/5bf14b8b-23a0-5f7f-c619-430ffc7ab0e7/06UMGIM07184.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "269573364",
+      "title": "Billie Jean",
+      "subtitle": "Michael Jackson",
+      "durationSeconds": 294,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/32/4f/fd/324ffda2-9e51-8f6a-0c2d-c6fd2b41ac55/074643811224.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1640102584",
+      "title": "Don't Stop Believin'  (2022 Remaster)",
+      "subtitle": "Journey",
+      "durationSeconds": 250,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/47/d6/fe/47d6fe2f-b14c-d8a7-597c-8a40e094364e/886449932795.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "840431935",
+      "title": "I Wanna Dance with Somebody (Who Loves Me)",
+      "subtitle": "Whitney Houston",
+      "durationSeconds": 293,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/86/b5/25/86b525b1-bff1-4bf6-6112-531251b3d672/dj.hthdmusj.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1440912993",
+      "title": "I'm Still Standing",
+      "subtitle": "Elton John",
+      "durationSeconds": 183,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/45/e5/b4/45e5b409-0564-a7a3-186c-1dc116c3ffb7/06UMGIM49712.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1805896229",
+      "title": "Tainted Dub (Original 12\" Version / Remastered 2024)",
+      "subtitle": "Soft Cell",
+      "durationSeconds": 553,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/fc/dd/8d/fcdd8d35-d1c4-2e54-33d9-3bb7ae8e7111/25UMGIM51199.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "714976249",
+      "title": "Bette Davis Eyes",
+      "subtitle": "Kim Carnes",
+      "durationSeconds": 228,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/28/c2/5d/28c25d5f-4708-6692-4c0c-9e861b836862/13UABIM53155.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.af4d982795c6472ea48579eb147cd726",
+      "kind": "playlist",
+      "title": "’80s Hits Essentials",
+      "appleUrl": "https://music.apple.com/in/playlist/80s-hits-essentials/pl.af4d982795c6472ea48579eb147cd726",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features116/v4/17/10/9c/17109c78-a9f2-05bf-662d-3cd126e47458/82ff49a3-d0ce-497d-bd29-1be6b257f000.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.ea843ef3098747f9815a77adf164e1fc",
+      "kind": "playlist",
+      "title": "’90s Alternative Essentials",
+      "appleUrl": "https://music.apple.com/in/playlist/90s-alternative-essentials/pl.ea843ef3098747f9815a77adf164e1fc",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/e1/a9/45/e1a9453d-c270-a937-b2e0-8b2dd76c87f2/6da9691a-0c51-492e-baa3-88e6e5a5893b.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.6b1b5dfda067443481265436811002f1",
+      "kind": "playlist",
+      "title": "2010s Hits Essentials",
+      "appleUrl": "https://music.apple.com/in/playlist/2010s-hits-essentials/pl.6b1b5dfda067443481265436811002f1",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features126/v4/c3/e9/2a/c3e92a70-e987-00e0-4577-d2e8fc10fdae/571b185f-751e-4050-879b-c2bcb459af6e.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.4c4185db922342f1bc36e0817eec213a",
+      "kind": "playlist",
+      "title": "’50s Hits Essentials",
+      "appleUrl": "https://music.apple.com/in/playlist/50s-hits-essentials/pl.4c4185db922342f1bc36e0817eec213a",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features126/v4/62/f2/cf/62f2cfc5-acad-8472-3462-8dd55790c118/8543a363-74b1-4e23-897a-d588d6d413bc.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.b86ec53ed40a4d47bb1f0415cd760500",
+      "kind": "playlist",
+      "title": "’60s Girl Group Essentials",
+      "appleUrl": "https://music.apple.com/in/playlist/60s-girl-group-essentials/pl.b86ec53ed40a4d47bb1f0415cd760500",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features126/v4/77/6a/91/776a917c-695e-d46a-d98b-cf2e8ac8f75a/8407e60f-36e0-4996-bd43-0b49fa446f5c.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.5c7a6dfe62c647849e9679dae0b6b560",
+      "kind": "playlist",
+      "title": "’90s R&B Essentials",
+      "appleUrl": "https://music.apple.com/in/playlist/90s-r-b-essentials/pl.5c7a6dfe62c647849e9679dae0b6b560",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features116/v4/9e/fc/4e/9efc4e2b-dbe8-31d8-7784-473893ddfd15/d32d72a5-f31a-4d1b-afe6-69910564424e.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

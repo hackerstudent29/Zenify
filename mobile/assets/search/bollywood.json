@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "6840033877",
+      "title": "Daddy Cool - KING Version (From \"KING\")",
+      "subtitle": "Sachin-Jigar, Boney M., Arijit Singh, Shilpa Rao & Kumaar",
+      "durationSeconds": 200,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/16/e9/f6/16e9f6f4-72cd-8fd9-bd9c-7fed7c642f72/8903431227379_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1885907881",
+      "title": "Jaiye Sajana",
+      "subtitle": "Shashwat Sachdev, Jasmine Sandlas & Satinder Sartaaj",
+      "durationSeconds": 179,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/89/74/08/897408d1-39d9-5d32-06a8-256ea77e4158/8902894362900_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6841124084",
+      "title": "Ji Ji Re Ji (From \"Eetha\")",
+      "subtitle": "Ajay-Atul, Ajay Gogavale, Shreya Ghoshal & Amitabh Bhattacharya",
+      "durationSeconds": 345,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/62/64/7e/62647ef9-d5cc-2aad-fa59-4f24496e1d36/26UM1IM53715.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6781259904",
+      "title": "Bandhu 2.0 (From \"Cocktail 2\")",
+      "subtitle": "Pritam, Kavita Seth, Neeraj Shridhar & Irshad Kamil",
+      "durationSeconds": 222,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/e7/84/67/e7846772-eae5-38df-4dee-3a8088f8d756/196874518465.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1885907879",
+      "title": "Jaan Se Guzarte Hain",
+      "subtitle": "Shashwat Sachdev & Khan Saab",
+      "durationSeconds": 331,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/89/74/08/897408d1-39d9-5d32-06a8-256ea77e4158/8902894362900_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6829145293",
+      "title": "Tu Mil Jaaye (From \"KING\")",
+      "subtitle": "Sachin-Jigar, Arijit Singh, Ed Sheeran, Madhubanti Bagchi & Kumaar",
+      "durationSeconds": 315,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/cc/bf/37/ccbf3767-04e6-4a7f-ba93-f7377df30506/8903431225320_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6806832707",
+      "title": "Sanson Ki Mala (From “Mirzapur The Movie”)",
+      "subtitle": "Madhur Sharma, Vaibhav Pani & Nusrat Fateh Ali Khan",
+      "durationSeconds": 188,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/18/09/59/18095965-918b-7b56-b033-5d65e294ee23/26UM1IM11924.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6841124181",
+      "title": "Tu Hai Maya (From \"Eetha\")",
+      "subtitle": "Ajay-Atul, Shreya Ghoshal & Amitabh Bhattacharya",
+      "durationSeconds": 366,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/62/64/7e/62647ef9-d5cc-2aad-fa59-4f24496e1d36/26UM1IM53715.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6775140389",
+      "title": "Ucha Lamba Kad Forever (From \"Welcome To The Jungle\")",
+      "subtitle": "Anand Raj Anand, Vikram Montrose, Rubai & Meggha Bali",
+      "durationSeconds": 215,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/ad/bb/cb/adbbcb33-60ea-7824-50f7-20d309932d4c/8902633461291.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1886407746",
+      "title": "Hum Pyaar Karne Wale (From \"Dhurandhar The Revenge\")",
+      "subtitle": "Shashwat Sachdev, Qveen Herby, Anuradha Paudwal, Udit Narayan, Anand-Milind & Sameer Anjaan",
+      "durationSeconds": 208,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/b4/a4/86/b4a486e8-b243-705d-c84d-f2ed4beedb7a/8903431190642_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6841124184",
+      "title": "Joganiya (From \"Eetha\")",
+      "subtitle": "Ajay-Atul, Ajay Gogavale, Shreya Ghoshal & Amitabh Bhattacharya",
+      "durationSeconds": 294,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/62/64/7e/62647ef9-d5cc-2aad-fa59-4f24496e1d36/26UM1IM53715.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6840055951",
+      "title": "Tirkit (From \"Dhindora 2\")",
+      "subtitle": "Udit Narayan & Payal Dev",
+      "durationSeconds": 261,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/00/03/fa/0003fa0f-32be-90c9-5c13-591358839d77/196875043102.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.d60caf02fcce4d7e9788fe01243b7c2c",
+      "kind": "playlist",
+      "title": "Bollywood Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/bollywood-hits/pl.d60caf02fcce4d7e9788fe01243b7c2c",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/fa/75/46/fa75463d-1a45-fb8c-6e52-5189df63816c/624faf83-3a09-451e-9bff-e869f64d384d.png/480x480bb.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.811cbc0f5b754571ac990f5715ff2457",
+      "kind": "playlist",
+      "title": "Bollywood Shaadi Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/bollywood-shaadi-hits/pl.811cbc0f5b754571ac990f5715ff2457",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/78/0d/96/780d9628-6b26-aa69-b49c-9ab1119736ed/9e971120-305e-4ff2-90a6-94239b50a553.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.2eac940622cb4687b54fa4b31acd1aec",
+      "kind": "playlist",
+      "title": "Bollywood Hits: Best of 2026",
+      "appleUrl": "https://music.apple.com/in/playlist/bollywood-hits-best-of-2026/pl.2eac940622cb4687b54fa4b31acd1aec",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/cb/41/88/cb4188d3-c367-711e-038f-84168827b651/1bfd8cbd-a0cf-4d25-bccd-6d3fa15feb3b.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.97287f967dbd48ecb281b9e5ae11d762",
+      "kind": "playlist",
+      "title": "Bollywood Romance",
+      "appleUrl": "https://music.apple.com/in/playlist/bollywood-romance/pl.97287f967dbd48ecb281b9e5ae11d762",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/a0/d5/bc/a0d5bcc7-376a-aced-a209-816eb9c95dbc/2b31bfb7-fcbf-4b90-8155-e5b8bd3e52dd.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.fd28417af57b4ce4b4d2ff17f40cc98a",
+      "kind": "playlist",
+      "title": "Rajesh Khanna Essentials",
+      "appleUrl": "https://music.apple.com/in/playlist/rajesh-khanna-essentials/pl.fd28417af57b4ce4b4d2ff17f40cc98a",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features211/v4/8e/e0/1e/8ee01ee5-0380-7c06-44b4-a2ce8eb02f18/mza_2894499656830047152.png/480x480SH.FPESS04.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.74a13ae85e1f48dbb4a2804bd7660cbb",
+      "kind": "playlist",
+      "title": "Bollywood in Spatial Audio",
+      "appleUrl": "https://music.apple.com/in/playlist/bollywood-in-spatial-audio/pl.74a13ae85e1f48dbb4a2804bd7660cbb",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/c0/f6/87/c0f687be-41e1-c7cf-2f27-636f2e27a62c/0b036a2b-6de2-4415-a6a0-cba8c6a4738c.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

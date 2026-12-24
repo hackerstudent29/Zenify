@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "6813109174",
+      "title": "Bairi Piya",
+      "subtitle": "Shreya Ghoshal, Anurag Mishra & Alok Ranjan Srivastava",
+      "durationSeconds": 236,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/ef/00/d1/ef00d1bb-c9d8-e94b-49fc-877f803ea87b/26UM1IM19617.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6826287078",
+      "title": "Make It Easy",
+      "subtitle": "Cage the Elephant",
+      "durationSeconds": 197,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/0e/e4/2e/0ee42e84-e723-473f-2212-dedf0f9b90f6/26UM1IM33874.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6828722451",
+      "title": "washing skin",
+      "subtitle": "Alyssa Grace",
+      "durationSeconds": 201,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/91/ad/44/91ad447e-0ede-ecc4-41df-fb537f8503e1/054391208101.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6826427590",
+      "title": "Thinkin About",
+      "subtitle": "Chuckyy",
+      "durationSeconds": 143,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/13/ca/98/13ca98f7-343b-f2d8-5618-6a5118da787a/808391412200.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "1475002921",
+      "title": "Modern Love",
+      "subtitle": "David Bowie",
+      "durationSeconds": 288,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/bd/df/9d/bddf9d26-d45a-278f-26c1-e5274094cb27/190295671600.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6803435947",
+      "title": "Stuck On You",
+      "subtitle": "Harrdy Sandhu & Bharath",
+      "durationSeconds": 153,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/77/7d/3a/777d3a11-6a91-7eea-c705-4878dca4dd6f/26UM1IM07259.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6801692297",
+      "title": "I'm On",
+      "subtitle": "Anderson .Paak & Cordae",
+      "durationSeconds": 233,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/2b/81/23/2b8123af-f191-32ea-e856-fc4ad33599b6/199316732108_cover.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6763091996",
+      "title": "I Can't Love You Anymore",
+      "subtitle": "Ella Langley & Morgan Wallen",
+      "durationSeconds": 229,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/d9/7a/6e/d97a6e25-ef5c-0c26-64e9-266c18641a57/196874324103.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6827483723",
+      "title": "Cool for Me",
+      "subtitle": "NCT DREAM",
+      "durationSeconds": 167,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/9a/12/b9/9a12b999-8abc-b0c2-ba6e-7729562eaab6/888735957383.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6800026505",
+      "title": "Mother Never Told You",
+      "subtitle": "Royal Blood",
+      "durationSeconds": 180,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/71/a4/de/71a4de9a-a29a-56cc-ffa9-102f6ca76a43/1200214816384.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6823137466",
+      "title": "You Can't Always Get What You Want",
+      "subtitle": "Sam Fender",
+      "durationSeconds": 209,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/58/61/00/58610070-0c94-4692-5582-79b08dc704c4/26UM1IM30605.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "334812013",
+      "title": "Everlong",
+      "subtitle": "Foo Fighters",
+      "durationSeconds": 250,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/f8/c5/db/f8c5db15-620a-1ec6-36c5-43ba3c7c690a/dj.djjzfxdd.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.154af9931b214278a64274c410046e69",
+      "kind": "playlist",
+      "title": "Made for Spatial Audio",
+      "appleUrl": "https://music.apple.com/in/playlist/made-for-spatial-audio/pl.154af9931b214278a64274c410046e69",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/21/4f/70/214f7066-5a34-5411-f3ac-e9a17bf72274/0e135bf4-e697-4bf3-a1b6-136407f2931b.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.36882a6f7d15452fa586a35a4a8f75b1",
+      "kind": "playlist",
+      "title": "Christmas in Spatial Audio",
+      "appleUrl": "https://music.apple.com/in/playlist/christmas-in-spatial-audio/pl.36882a6f7d15452fa586a35a4a8f75b1",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features211/v4/7c/01/e6/7c01e656-584b-f493-59d1-d022166f2c2d/f5fbdad4-97fb-4c0e-976e-f6ecd95831e3.png/480x480sr.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.a0c765aa555e457c9666b2a201de5506",
+      "kind": "playlist",
+      "title": "Hip-Hop in Spatial Audio",
+      "appleUrl": "https://music.apple.com/in/playlist/hip-hop-in-spatial-audio/pl.a0c765aa555e457c9666b2a201de5506",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/11/f5/4b/11f54be4-0c47-0e81-1c65-01468638535d/657d8afd-b243-4d9a-9916-efdf6fc36799.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.cea62393d5904aa0bff430f7473713a3",
+      "kind": "playlist",
+      "title": "Alternative in Spatial Audio",
+      "appleUrl": "https://music.apple.com/in/playlist/alternative-in-spatial-audio/pl.cea62393d5904aa0bff430f7473713a3",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/8e/d8/7b/8ed87b31-1200-d8ed-d00e-2220bd3683a2/b264f406-f1ad-4d18-a900-72414eda8547.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.924f9f9df2294b9c97f5e40d8862f7e7",
+      "kind": "playlist",
+      "title": "Country in Spatial Audio",
+      "appleUrl": "https://music.apple.com/in/playlist/country-in-spatial-audio/pl.924f9f9df2294b9c97f5e40d8862f7e7",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/28/c6/40/28c64060-4ec8-b223-9fa3-6fa21ebe73c2/917f7a80-84b1-4e2b-bd4e-ca1a40b3f08d.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.ffea4bbea2d141cbb0ec67e32059b278",
+      "kind": "playlist",
+      "title": "Classical in Spatial Audio",
+      "appleUrl": "https://music.apple.com/in/playlist/classical-in-spatial-audio/pl.ffea4bbea2d141cbb0ec67e32059b278",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/21/37/8e/21378e9e-214b-4862-f4ec-c2a79260ec10/5f3ff92c-ce26-4f5f-bbd9-fa611ae808e2.png/480x480sr.jpg",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

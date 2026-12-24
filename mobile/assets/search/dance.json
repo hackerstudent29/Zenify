@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "6838638917",
+      "title": "Wanting You",
+      "subtitle": "Franky Rizardo",
+      "durationSeconds": 155,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/6b/91/c2/6b91c215-dad7-ea69-7158-01ed4c80756e/8718274973433.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1824216272",
+      "title": "Where Are You Tonight (feat. Dishaan & Mallika)",
+      "subtitle": "NATE08",
+      "durationSeconds": 216,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/7b/b0/76/7bb076a7-d023-9a28-ceff-9991ad086c37/5034644808611.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6825977198",
+      "title": "In The Light",
+      "subtitle": "HILLS",
+      "durationSeconds": 169,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/fa/6a/a5/fa6aa53e-7570-7d92-fde9-91c73459cd6f/8721639385383.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6800703580",
+      "title": "She Like Me When I'm High",
+      "subtitle": "Andrew Lux",
+      "durationSeconds": 169,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/9e/bc/2e/9ebc2ebe-ec95-7281-02f6-b16f29f79a10/1312276.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1845851968",
+      "title": "Shawties In Saree",
+      "subtitle": "Kratex",
+      "durationSeconds": 265,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/6f/6a/d9/6f6ad97d-b0e3-4151-92b3-9f5f26dc004a/8903431136541_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6810219195",
+      "title": "I'll Be There",
+      "subtitle": "D.O.D & Aya Anne",
+      "durationSeconds": 156,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/30/2d/fd/302dfd46-5b3c-7ab9-b18d-07186a7bdb13/8718522634383.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6832838405",
+      "title": "Deep Dive (feat. Amanda Cy)",
+      "subtitle": "Devault",
+      "durationSeconds": 229,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/c5/e8/1d/c5e81d35-6de2-b4cf-33a8-36a2611173bf/823375590606_Cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6807495721",
+      "title": "Palm Of Your Hands",
+      "subtitle": "Adriatique",
+      "durationSeconds": 205,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/be/34/93/be349302-ddcc-16d7-f9a5-aeddbe7d4624/612891219012.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1884731028",
+      "title": "Dreams",
+      "subtitle": "Prospa",
+      "durationSeconds": 236,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/1e/03/50/1e03508a-6c55-9da3-fd4c-2d181919d760/820200597014.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6844319403",
+      "title": "glory (new life)",
+      "subtitle": "BLOND:ISH",
+      "durationSeconds": 175,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/b5/43/1e/b5431e7b-8fa9-0142-da7f-bc47a0689776/711641525455.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6781789260",
+      "title": "Feels Better",
+      "subtitle": "Westend",
+      "durationSeconds": 170,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/5b/c2/1d/5bc21d54-ac75-f2a7-dd4b-10659bb2b3b5/612891096781.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6827293125",
+      "title": "Be Free",
+      "subtitle": "BLOND:ISH & HAYLA",
+      "durationSeconds": 191,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/95/e9/14/95e9146b-27fb-1048-6a78-59843d4693bd/711641066408.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.6bf4415b83ce4f3789614ac4c3675740",
+      "kind": "playlist",
+      "title": "danceXL",
+      "appleUrl": "https://music.apple.com/in/playlist/dancexl/pl.6bf4415b83ce4f3789614ac4c3675740",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/08/8a/01/088a0197-fb2a-fac4-d889-01b9cb1aa821/d7132380-13d3-4b94-b8d1-c461888539e9.png/480x480bb.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.ec8f57f4a2a54f7a8c839a9125aed789",
+      "kind": "playlist",
+      "title": "danceXL: Best of 2026",
+      "appleUrl": "https://music.apple.com/in/playlist/dancexl-best-of-2026/pl.ec8f57f4a2a54f7a8c839a9125aed789",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/46/17/66/461766f7-9198-8d0e-cb80-d582b2e1cf82/f1bbc0b3-32b6-40be-a37b-34bc3f6edaa3.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.9bd9accafe864654aac9f2dcceca5a69",
+      "kind": "playlist",
+      "title": "New in Dance",
+      "appleUrl": "https://music.apple.com/in/playlist/new-in-dance/pl.9bd9accafe864654aac9f2dcceca5a69",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/f7/c4/b2/f7c4b293-86c3-67ed-6fd0-50a2b4ed034c/U0MtTVMtV1ctTmV3X0luX0RhbmNlLUFEQU1fSUQ9MTQ2NjEyMzY3MC5wbmc.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.02b98f9d97e54709be8272fc297636a4",
+      "kind": "playlist",
+      "title": "Dance Pop Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/dance-pop-hits/pl.02b98f9d97e54709be8272fc297636a4",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features112/v4/85/36/76/8536760e-818a-655e-9d89-4930c2a7d46f/1d7ce116-2691-410a-bb1e-310a326db3b6.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.811ac0f053a242bbab06df4bebf90562",
+      "kind": "playlist",
+      "title": "Future Dance Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/future-dance-hits/pl.811ac0f053a242bbab06df4bebf90562",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/fa/97/bc/fa97bc23-b9d5-2e69-cc8d-82415eec7ffc/U0MtTVMtV1ctRnV0dXJlX0RhbmNlX0hpdHMtQURBTV9JRD0xMDczNzc2Mjg2LnBuZw.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.bd55c25265aa4de8b3fc3e0960751846",
+      "kind": "playlist",
+      "title": "Chill House",
+      "appleUrl": "https://music.apple.com/in/playlist/chill-house/pl.bd55c25265aa4de8b3fc3e0960751846",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/c6/af/9a/c6af9a03-1028-06f5-e3a3-ce4cde616d6b/U0MtTVMtV1ctQ2hpbGxfSG91c2UtQURBTV9JRD0xMDgzNjkzNjA5LnBuZw.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

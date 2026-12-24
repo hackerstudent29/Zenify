@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "1770261748",
+      "title": "Talking Body",
+      "subtitle": "Tove Lo",
+      "durationSeconds": 238,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/3f/b4/d7/3fb4d79d-d02c-6faf-9d42-a3f2001c37ae/24UM1IM00247.rgb.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "1728499730",
+      "title": "greedy (Ian Asher Remix)",
+      "subtitle": "Tate McRae",
+      "durationSeconds": 144,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/23/67/cf/2367cf68-f3b6-04a9-210f-ea7001a32503/196871805384.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "1870220430",
+      "title": "I Run (James Hype Remix)",
+      "subtitle": "HAVEN. & Kaitlin Aragon",
+      "durationSeconds": 137,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/7d/d9/53/7dd9535d-ea44-9cac-6474-c7f44cb5f0b8/150309.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1818761158",
+      "title": "No Broke Boys",
+      "subtitle": "Disco Lines & Tinashe",
+      "durationSeconds": 164,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/7a/c9/d3/7ac9d3d9-519a-3e67-ff4b-77de2458e0b9/075679605375.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "1650498244",
+      "title": "Things U Said",
+      "subtitle": "Coldabank",
+      "durationSeconds": 147,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/96/fd/da/96fdda13-5f45-7407-4505-a97474a23647/5054197399787.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1619033006",
+      "title": "Words",
+      "subtitle": "Alesso & Zara Larsson",
+      "durationSeconds": 143,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/2b/a7/e1/2ba7e112-ae02-2bcf-a93e-62165ae70994/22UMGIM39538.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1606039982",
+      "title": "Bananza (Belly Dancer) [feat. DJ Shaan] [DJ Shaan Remix]",
+      "subtitle": "Akon",
+      "durationSeconds": 157,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/8b/cf/de/8bcfde89-e3b5-da77-0e21-1406323d180a/22UMGIM06417.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1849831868",
+      "title": "FADED",
+      "subtitle": "HAYLA & Nelly Furtado",
+      "durationSeconds": 216,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/77/04/9c/77049c69-cb5c-5482-a812-eb88989bbdad/25UM1IM73653.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1753774219",
+      "title": "Somedays",
+      "subtitle": "Sonny Fodera, Jazzy & D.O.D",
+      "durationSeconds": 207,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/05/ed/1b/05ed1b55-dd04-fb9c-e7fb-8d8505916ed1/085365288423.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1701829495",
+      "title": "Prada",
+      "subtitle": "cassö, RAYE & D-Block Europe",
+      "durationSeconds": 132,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/81/59/f7/8159f7b5-52c0-003b-92c2-04c98a6147a1/196871373258.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "1809015879",
+      "title": "Fame is a Gun",
+      "subtitle": "Addison Rae",
+      "durationSeconds": 183,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/cf/4a/e3/cf4ae3c9-3420-6021-f059-cc6c87cf11b2/196872958249.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6783768916",
+      "title": "FREAKED OUT",
+      "subtitle": "Fat Papi & prodshushy",
+      "durationSeconds": 158,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/4d/a3/32/4da3326a-903b-9148-a5fe-1c80aa3ac4d8/3560602.jpg/480x480bb.jpg",
+      "isExplicit": true
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.ee26872314e349ddaa91050dadbbaaff",
+      "kind": "playlist",
+      "title": "Viral Workout",
+      "appleUrl": "https://music.apple.com/in/playlist/viral-workout/pl.ee26872314e349ddaa91050dadbbaaff",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features126/v4/46/9d/7b/469d7b24-d343-9f0a-27c0-2112b40dc513/d9221f7b-fe58-47c1-a1ea-2f5a19c03168.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.b42042e80742457cae7ebaa08f1ec788",
+      "kind": "playlist",
+      "title": "Brittney “Slim” Sykes: The Warm-Up",
+      "appleUrl": "https://music.apple.com/in/playlist/brittney-slim-sykes-the-warm-up/pl.b42042e80742457cae7ebaa08f1ec788",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/ae/d2/ae/aed2ae7b-2cb7-ecb8-f62f-b6528d0e5552/84255dde-4018-40d1-8db1-bd728f531150.png/480x480sr.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.483888c6a9cb4e34ac1e6af1a8613647",
+      "kind": "playlist",
+      "title": "Red Hot Chili Peppers: Fitness+ Spotlight",
+      "appleUrl": "https://music.apple.com/in/playlist/red-hot-chili-peppers-fitness-spotlight/pl.483888c6a9cb4e34ac1e6af1a8613647",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/5b/b2/79/5bb27957-c78c-f34b-f92d-8f0d256c70e7/0aafbcb2-5229-4e54-9613-bb7016b7cdf7.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.fdcc04f304204b3fab907378882186b1",
+      "kind": "playlist",
+      "title": "Fitness Remixed",
+      "appleUrl": "https://music.apple.com/in/playlist/fitness-remixed/pl.fdcc04f304204b3fab907378882186b1",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features116/v4/16/1d/2e/161d2e2d-6dcf-750f-eb85-72f5b55448de/e1db1c4d-3321-4138-ab52-48c60e7e9bd5.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.1e64a6be3b5b4c22a47b46ddcbf4e044",
+      "kind": "playlist",
+      "title": "Jog Your Memory",
+      "appleUrl": "https://music.apple.com/in/playlist/jog-your-memory/pl.1e64a6be3b5b4c22a47b46ddcbf4e044",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features126/v4/29/50/be/2950be8c-fc0d-2a9d-3a4d-f2dea94db164/22ceac8e-2915-47e0-9085-32c42eb93a01.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.ae7c5093e09e49bcb60ec2a1fa2eec24",
+      "kind": "playlist",
+      "title": "#GYMFLOW",
+      "appleUrl": "https://music.apple.com/in/playlist/gymflow/pl.ae7c5093e09e49bcb60ec2a1fa2eec24",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/15/12/b7/1512b706-a3a1-a117-1a6c-1a8d190ee1ce/U0MtTVMtV1ctX0dZTUZMT1ctQURBTV9JRD05NzY0NTEzMjcucG5n.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "1603171873",
+      "title": "Here We Go… Again (feat. Tyler, The Creator)",
+      "subtitle": "The Weeknd",
+      "durationSeconds": 210,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/2f/22/a9/2f22a9a6-5af1-5846-a44e-ba016724ed69/21UM1IM58860.rgb.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "215739439",
+      "title": "Butterflies",
+      "subtitle": "Michael Jackson",
+      "durationSeconds": 281,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/dc/02/ef/dc02eff2-027c-a468-7d7b-aa9404e74f1a/mzi.mgytcnob.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1440766128",
+      "title": "Thinkin Bout You",
+      "subtitle": "Frank Ocean",
+      "durationSeconds": 201,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/04/f8/63/04f863fc-2852-604f-c910-a97ac069506b/12UMGIM40339.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1438765140",
+      "title": "CPR",
+      "subtitle": "Summer Walker",
+      "durationSeconds": 203,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/7c/1e/1a/7c1e1a21-013c-f31d-dc2c-c8118439641d/18UMGIM66021.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1504276747",
+      "title": "When I'm in Your Arms",
+      "subtitle": "Cleo Sol",
+      "durationSeconds": 335,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/a4/d3/aa/a4d3aadc-014d-7cdc-5e8b-ec0dcf2bf12b/859734840785_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1332790939",
+      "title": "Closer",
+      "subtitle": "Goapele",
+      "durationSeconds": 230,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/26/86/f6/2686f672-6c5f-0324-b4a6-617ffc5d8d84/888915535868_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "268457047",
+      "title": "She's All I Got (Radio Edit)",
+      "subtitle": "J. Cozier",
+      "durationSeconds": 211,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music114/v4/e2/74/e1/e274e1bd-cb79-3987-a47f-44b7edbeb2f9/mzi.fzfnmyok.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1592402878",
+      "title": "Come For Me (Unlocked) [feat. Khalid & Lucky Daye]",
+      "subtitle": "Alicia Keys",
+      "durationSeconds": 210,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/b3/ab/b3/b3abb33d-a7a7-bb41-10a3-ac9e5c9a2631/886449633357.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1710288520",
+      "title": "Fire",
+      "subtitle": "SiR",
+      "durationSeconds": 154,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/47/51/f3/4751f36c-4ee9-22b4-ef17-8eb9a017c021/886447892329_cover.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "1524651263",
+      "title": "Smooth Operator",
+      "subtitle": "Sade",
+      "durationSeconds": 299,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/4d/d5/a1/4dd5a1b7-7134-f0ec-b55c-54ac47cc88a5/886448655886.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6802524020",
+      "title": "Fool's Gold",
+      "subtitle": "Jill Scott",
+      "durationSeconds": 205,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/72/3c/fb/723cfb14-51fd-bee1-a63e-a75247c41392/075679923257_Cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1866213785",
+      "title": "feel again",
+      "subtitle": "Jovan Perez",
+      "durationSeconds": 225,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/1f/20/d1/1f20d1bc-099e-218d-9fe6-3e2e26f634f9/artwork.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.f55919a2eccc4f3f9b2ed54baf11693b",
+      "kind": "playlist",
+      "title": "Relaxing Drive",
+      "appleUrl": "https://music.apple.com/in/playlist/relaxing-drive/pl.f55919a2eccc4f3f9b2ed54baf11693b",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features126/v4/06/d3/38/06d338ac-38de-0e80-b801-fac9ff01029d/U0RTLU1TLVdXLVJlbGF4aW5nRHJpdmUtQURBTV9JRD0xNTc1ODYyMjY1LnBuZw.png/480x480bb.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.d5ac940bd60b4d2b8fb5a8ff23f27e79",
+      "kind": "playlist",
+      "title": "Family Drive",
+      "appleUrl": "https://music.apple.com/in/playlist/family-drive/pl.d5ac940bd60b4d2b8fb5a8ff23f27e79",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/3d/5f/6b/3d5f6bef-2d02-21f9-1cf9-ae28475dc1c7/U0MtTVMtVEVSLUNvbW11dGVfRmFtaWx5RHJpdmUtQURBTV9JRD0xNTc1NjgzOTQ1LnBuZw.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.e80bf29026d1415aaf71bd2849bb85a0",
+      "kind": "playlist",
+      "title": "Cruise Around Town",
+      "appleUrl": "https://music.apple.com/in/playlist/cruise-around-town/pl.e80bf29026d1415aaf71bd2849bb85a0",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/6f/98/1d/6f981dc2-5ba2-86fe-8a16-0d88e9514559/U0MtTVMtV1ctQ29tbXV0ZV9DcnVpc2VBcm91bmRUb3duLUFEQU1fSUQ9MTU3NTAxNDI1MC5wbmc.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.f06212669e024908b3c5eb10acc13f68",
+      "kind": "playlist",
+      "title": "Singing in the Car",
+      "appleUrl": "https://music.apple.com/in/playlist/singing-in-the-car/pl.f06212669e024908b3c5eb10acc13f68",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/ad/70/63/ad70630a-3854-4ce6-b51a-b9771b367ab5/U0MtTVMtVEVSLUNvbW11dGVfU2luZ2luZ0luVGhlQ2FyLUFEQU1fSUQ9MTU3NTk3MTgyNC5wbmc.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.beeb977dbb134bd19d64d81f77477f13",
+      "kind": "playlist",
+      "title": "Driving Home",
+      "appleUrl": "https://music.apple.com/in/playlist/driving-home/pl.beeb977dbb134bd19d64d81f77477f13",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/b4/92/17/b49217bc-f6bc-8ca8-d32b-3f602efcbd2c/U0MtTVMtVEVSLUNvbW11dGVfRHJpdmluZ0hvbWUtQURBTV9JRD0xNTc1OTU3MzMzLnBuZw.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.78ff4fdacdda41faac7d2ab112e35e0c",
+      "kind": "playlist",
+      "title": "Road Trip with Friends",
+      "appleUrl": "https://music.apple.com/in/playlist/road-trip-with-friends/pl.78ff4fdacdda41faac7d2ab112e35e0c",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/31/2b/68/312b68d0-b953-e577-ca42-25ef93e25c45/U0MtTVMtVEVSLVZhY2F0aW9uX1JvYWRUcmlwV2l0aEZyaWVuZHMtQURBTV9JRD0xNTc1OTU3NTEzLnBuZw.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

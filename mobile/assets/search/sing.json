@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "1560735551",
+      "title": "good 4 u",
+      "subtitle": "Olivia Rodrigo",
+      "durationSeconds": 178,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/33/fd/32/33fd32b1-0e43-9b4a-8ed6-19643f23544e/21UMGIM26092.rgb.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "840431935",
+      "title": "I Wanna Dance with Somebody (Who Loves Me)",
+      "subtitle": "Whitney Houston",
+      "durationSeconds": 293,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/86/b5/25/86b525b1-bff1-4bf6-6112-531251b3d672/dj.hthdmusj.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "403037877",
+      "title": "Rolling In the Deep",
+      "subtitle": "Adele",
+      "durationSeconds": 228,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/f8/df/0a/f8df0ac9-ae76-9dae-86d3-4e913fc54fb1/634904152062.png/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "283567164",
+      "title": "I Want It That Way",
+      "subtitle": "Backstreet Boys",
+      "durationSeconds": 213,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/5f/6b/e9/5f6be919-1b9e-30ef-45b7-cc27fc428fd5/012414167224.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "895127012",
+      "title": "Wonderwall (Remastered)",
+      "subtitle": "Oasis",
+      "durationSeconds": 259,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/e2/e4/9b/e2e49bdf-c92c-2ff9-c7bd-7e651f2aa6b3/886444642743.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1445668856",
+      "title": "Man! I Feel Like a Woman!",
+      "subtitle": "Shania Twain",
+      "durationSeconds": 234,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/1e/2f/98/1e2f98c2-3fa6-9601-9825-6a6d19a99cf3/06UMGIM07033.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "259987993",
+      "title": "Since U Been Gone",
+      "subtitle": "Kelly Clarkson",
+      "durationSeconds": 189,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/43/de/2a/43de2abe-8213-d6bd-6e55-dadc4a8a6cd7/mzi.rcqjswky.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "273143820",
+      "title": "...Baby One More Time",
+      "subtitle": "Britney Spears",
+      "durationSeconds": 211,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/51/73/28/5173280b-9b5e-c5e4-d3f8-a2612d044543/888880423368.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "315025823",
+      "title": "Complicated",
+      "subtitle": "Avril Lavigne",
+      "durationSeconds": 245,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/32/2c/f3/322cf324-9ea1-3962-865a-f4f9bf83764d/888880191069.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1794889306",
+      "title": "Livin' On A Prayer",
+      "subtitle": "Bon Jovi",
+      "durationSeconds": 250,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/5f/a8/1e/5fa81eae-6514-1d56-b352-8e3b243c65ec/24UMGIM99102.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "1446859735",
+      "title": "Party In the U.S.A.",
+      "subtitle": "Miley Cyrus",
+      "durationSeconds": 202,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/f2/b7/f9/f2b7f9c3-f0ea-0109-af22-91d1bf635fec/11DMGIM03002.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "270246724",
+      "title": "Waterfalls",
+      "subtitle": "TLC",
+      "durationSeconds": 280,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/14/a8/69/14a86912-841d-3cb8-cf55-0439b15c6cab/dj.mjduepez.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.970a2c64f78d4899a23e014208944557",
+      "kind": "playlist",
+      "title": "Sing the Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/sing-the-hits/pl.970a2c64f78d4899a23e014208944557",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/5f/3c/eb/5f3ceb97-5705-a07d-5944-317461a5a99f/15aec0f6-7a26-4b8e-8f9b-0eaf2f115450.png/480x480bb.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.2970daf76b844291b3493f04eec9a533",
+      "kind": "playlist",
+      "title": "Sing: Pop",
+      "appleUrl": "https://music.apple.com/in/playlist/sing-pop/pl.2970daf76b844291b3493f04eec9a533",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/b4/7a/9c/b47a9c40-4b69-5397-7455-0af92b6ea9c5/02cc3413-f21e-43b8-b6d5-c993abe85972.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.b2584f72ffe1402cb296e05cc58e06eb",
+      "kind": "playlist",
+      "title": "JAY Z: Sing",
+      "appleUrl": "https://music.apple.com/in/playlist/jay-z-sing/pl.b2584f72ffe1402cb296e05cc58e06eb",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/a8/53/59/a8535990-a3a4-41bd-821c-6839ca4fe198/ami_U003aidentity_U003a05b63aab4154bc3fa7092aab21153ea4-2026-11-23T21-06-44.897Z_cropped.png/480x480SC.FPSING03.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.940a3f7d05e943a9a4b156832f113b56",
+      "kind": "playlist",
+      "title": "Sing: Latin",
+      "appleUrl": "https://music.apple.com/in/playlist/sing-latin/pl.940a3f7d05e943a9a4b156832f113b56",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/ca/56/8f/ca568f44-fcbf-9f94-4e4d-34d93e6edafc/b22fec42-7bd9-41b0-9603-9161edd91327.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.c8f94ae511504792bd77c4bbcf72077f",
+      "kind": "playlist",
+      "title": "Songs for Beginners",
+      "appleUrl": "https://music.apple.com/in/playlist/songs-for-beginners/pl.c8f94ae511504792bd77c4bbcf72077f",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/d4/d4/7b/d4d47be8-411b-63ac-edd3-9726b0f1b8b7/c4df590f-928b-4de5-b515-c7eeb6b5a192.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.a9c434d1933a40da8043fb17a4633e21",
+      "kind": "playlist",
+      "title": "Sing: 2020s",
+      "appleUrl": "https://music.apple.com/in/playlist/sing-2020s/pl.a9c434d1933a40da8043fb17a4633e21",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/76/29/1a/76291ada-add9-2d64-688c-497335ba6958/ca0df398-574a-4661-8abf-ee98abbbbca5.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

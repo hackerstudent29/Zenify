@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "6800173064",
+      "title": "What If We Kissed",
+      "subtitle": "Peach PRC",
+      "durationSeconds": 160,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/7f/12/f0/7f12f0c4-1dde-cb3a-f4ca-304e9e474cff/26UM1IM02506.rgb.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6792884088",
+      "title": "Nicole Kidman",
+      "subtitle": "ADÉLA",
+      "durationSeconds": 181,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/5d/77/7b/5d777b87-e796-0b3e-cef6-d37d993dd8fe/26UMGIM82371.rgb.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6822497774",
+      "title": "Housewife",
+      "subtitle": "Tate McRae",
+      "durationSeconds": 209,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/69/64/e4/6964e483-c02c-e389-14f4-c426e8c65f2c/196874840146.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6819412034",
+      "title": "Blue Moon",
+      "subtitle": "Zara Larsson",
+      "durationSeconds": 178,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/ae/2b/be/ae2bbee6-2851-057a-f6f9-5d3b18232d18/196874802601.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6844988094",
+      "title": "My Only Vice",
+      "subtitle": "Justice & The Weeknd",
+      "durationSeconds": 300,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/26/d4/e7/26d4e790-b43a-8ad9-9e1f-4b392e7a2ae5/5056556193326_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6812477282",
+      "title": "Go Easy",
+      "subtitle": "Dua Lipa",
+      "durationSeconds": 192,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/5d/d3/1c/5dd31c9c-1e1c-0bbc-104f-4a42e2bb4c59/075679556424.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6814644280",
+      "title": "close to you",
+      "subtitle": "grentperez & UMI",
+      "durationSeconds": 212,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/32/86/7c/32867c08-7768-0ea8-1105-ae2e2d38863b/885288662948.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6827357438",
+      "title": "Here You Come, There You Go",
+      "subtitle": "Gracie Abrams",
+      "durationSeconds": 171,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/10/d4/d3/10d4d3c1-1832-f04c-5883-39fe81ed21fa/26UM1IM32920.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6834582064",
+      "title": "crushed",
+      "subtitle": "Freya Skye",
+      "durationSeconds": 188,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/b0/f8/2c/b0f82c6a-d28f-e56b-7643-2119960ad624/26UM1IM46445.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6823378012",
+      "title": "Stuck On You",
+      "subtitle": "Alli Kate",
+      "durationSeconds": 170,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/f5/fa/ab/f5faabbb-2c85-ea87-141e-fc178485e7df/26UM1IM33921.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6812777227",
+      "title": "One Look",
+      "subtitle": "Saloni",
+      "durationSeconds": 130,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/c9/5a/6b/c95a6b0c-ac9e-85c6-d4da-7e9769f142af/859746370355_cover.jpg/480x480bb.jpg",
+      "isExplicit": false
+    },
+    {
+      "id": "6794168373",
+      "title": "Babydoll",
+      "subtitle": "Jamie Miller",
+      "durationSeconds": 179,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/e6/15/d2/e615d28f-70b5-e43a-b3c8-460dca39c9e5/26UMGIM97516.rgb.jpg/480x480bb.jpg",
+      "isExplicit": false
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.5ee8333dbe944d9f9151e97d92d1ead9",
+      "kind": "playlist",
+      "title": "A-List Pop",
+      "appleUrl": "https://music.apple.com/in/playlist/a-list-pop/pl.5ee8333dbe944d9f9151e97d92d1ead9",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/69/a7/fb/69a7fbb3-34f2-0614-6b77-812eff003c7c/44d4b12d-b98a-483e-9a27-5540cf64dd11.png/480x480bb.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.095674e8aa794e8bb39a175d0274f1d3",
+      "kind": "playlist",
+      "title": "A-List Pop: Best of 2026",
+      "appleUrl": "https://music.apple.com/in/playlist/a-list-pop-best-of-2026/pl.095674e8aa794e8bb39a175d0274f1d3",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/e7/3e/c1/e73ec1fc-8785-6886-cd0a-57bcd65f163c/da37b876-781f-45a0-80d9-020aaac80c1c.png/480x480sr.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.f4d106fed2bd41149aaacabb233eb5eb",
+      "kind": "playlist",
+      "title": "Today’s Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/71/7b/cb/717bcb47-7dc6-1f76-e2b7-2d82942341e9/9cc79976-85eb-4241-8fff-97295f0ce3e4.png/480x480sr.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.27f88e5d6448461cae924a4a8d08ac52",
+      "kind": "playlist",
+      "title": "Today’s Hits: Best of 2026",
+      "appleUrl": "https://music.apple.com/in/playlist/todays-hits-best-of-2026/pl.27f88e5d6448461cae924a4a8d08ac52",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/02/74/fc/0274fc8b-32de-9b0d-1c26-627390ab3430/fd651bdb-2025-4872-bf9b-16ab9182e828.png/480x480sr.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.3de89e62aa3340038e08fa325c3f3f01",
+      "kind": "playlist",
+      "title": "Viral Hits",
+      "appleUrl": "https://music.apple.com/in/playlist/viral-hits/pl.3de89e62aa3340038e08fa325c3f3f01",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/a2/c0/fe/a2c0fe08-c1da-dbd7-5331-abd28d8e9f1f/172be1ff-f1e1-4657-b56f-979e589ba3da.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.1b63081ce8674dd681aaafacef04876c",
+      "kind": "playlist",
+      "title": "Viral Hits: Best of 2026",
+      "appleUrl": "https://music.apple.com/in/playlist/viral-hits-best-of-2026/pl.1b63081ce8674dd681aaafacef04876c",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/4d/47/6f/4d476f52-bb52-8581-4960-8f953d1d35b8/7e30c377-050b-4b18-b894-fe88902c4fe6.png/480x480sr.jpg",
+      "subtitle": "Apple Music"
+    }
+  ]
+}

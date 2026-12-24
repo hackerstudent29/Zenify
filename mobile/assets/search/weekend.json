@@ -1,0 +1,150 @@
+{
+  "songs": [
+    {
+      "id": "6790569133",
+      "title": "Dead Fresh",
+      "subtitle": "Lil Baby",
+      "durationSeconds": 157,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/74/80/37/748037d7-71c1-feff-4d38-3ef0a25578b6/26UMGIM85451.rgb.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "1824600280",
+      "title": "What Did I Miss?",
+      "subtitle": "Drake",
+      "durationSeconds": 194,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/7a/95/c4/7a95c4b0-9a1b-45f5-0a46-a3dff4429d89/25UMGIM91536.rgb.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "1862402761",
+      "title": "POP DAT THANG",
+      "subtitle": "DaBaby",
+      "durationSeconds": 138,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/19/7d/fd/197dfd1a-7ca0-9070-96b2-f7c34528efe7/25UM2IM05347.rgb.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6819441519",
+      "title": "pop it",
+      "subtitle": "Gunna",
+      "durationSeconds": 139,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/13/c6/71/13c67161-1467-0fd4-0e94-30f4e27b366b/075679559593.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "1871258331",
+      "title": "Body",
+      "subtitle": "Don Toliver",
+      "durationSeconds": 156,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/e8/e5/c6/e8e5c690-a958-622e-eb62-0dce6059300e/075679599360.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "1621803969",
+      "title": "LIKE ME (feat. 42 Dugg & Lil Baby)",
+      "subtitle": "Future",
+      "durationSeconds": 133,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/c1/27/d1/c127d12a-d259-dbd9-7d02-75056e376fb6/196589131805.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6813244854",
+      "title": "MISS MY DAWG",
+      "subtitle": "Yeat & Drake",
+      "durationSeconds": 189,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/95/9e/e2/959ee283-8ef9-30d5-1422-595e08bc7517/26UM1IM20013.rgb.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "1759643745",
+      "title": "The Largest",
+      "subtitle": "BigXthaPlug",
+      "durationSeconds": 132,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/dd/fa/2e/ddfa2e51-ef0e-70be-e4c6-5048429b2fa8/BIG_X_THA_PLUG_COVER-TheLargest-PA-copy-3629ee03.png/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6842594061",
+      "title": "MSG (feat. SZA)",
+      "subtitle": "Don Toliver",
+      "durationSeconds": 160,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/a3/87/aa/a387aaf2-367f-5445-1196-5ae316b7eba4/075679547279.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "1781270321",
+      "title": "squabble up",
+      "subtitle": "Kendrick Lamar",
+      "durationSeconds": 158,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/50/c2/cc/50c2cc95-3658-9417-0d4b-831abde44ba1/24UM1IM28978.rgb.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "6784327509",
+      "title": "Radio",
+      "subtitle": "Future",
+      "durationSeconds": 160,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/8e/a0/75/8ea0757a-6859-9c50-e92b-944979cc0d53/196874557198.jpg/480x480bb.jpg",
+      "isExplicit": true
+    },
+    {
+      "id": "1859497213",
+      "title": "MR RECOUP",
+      "subtitle": "21 Savage & Drake",
+      "durationSeconds": 166,
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/04/cf/73/04cf7356-aec2-2569-da3e-0d7ad9a3d40d/196873915708.jpg/480x480bb.jpg",
+      "isExplicit": true
+    }
+  ],
+  "collections": [
+    {
+      "id": "pl.3baaa090b668436797672b2dfd43d9ce",
+      "kind": "playlist",
+      "title": "Weekend Worthy",
+      "appleUrl": "https://music.apple.com/in/playlist/weekend-worthy/pl.3baaa090b668436797672b2dfd43d9ce",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/7c/eb/9c/7ceb9cff-3d35-b10f-ddbd-ccbbcd04cfeb/U0MtTVMtV1ctV2Vla2VuZF9Xb3J0aHktQURBTV9JRD0xMTcxNTY2OTM5LnBuZw.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.10fc76a3edc14e759deb60535854e339",
+      "kind": "playlist",
+      "title": "Feeling Good",
+      "appleUrl": "https://music.apple.com/in/playlist/feeling-good/pl.10fc76a3edc14e759deb60535854e339",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/e4/82/37/e482376b-d879-fc5e-84e0-5bfcb1878920/0658f1db-5485-4cca-be51-3e6534dd62b0.png/480x480sr.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.d838905f50af4200a2ebbc614922dee9",
+      "kind": "playlist",
+      "title": "Weekend K-Pop",
+      "appleUrl": "https://music.apple.com/in/playlist/weekend-k-pop/pl.d838905f50af4200a2ebbc614922dee9",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/6c/6c/6b/6c6c6b69-d828-e107-1f54-8ffee5fdd438/486cff2b-dde7-476d-a299-f1950d630d37.png/480x480sr.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.88bc653184544ac5a3c88b4e92f8199d",
+      "kind": "playlist",
+      "title": "Pure Party",
+      "appleUrl": "https://music.apple.com/in/playlist/pure-party/pl.88bc653184544ac5a3c88b4e92f8199d",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/8c/55/01/8c55013d-7c35-d9f8-c545-f0ac13bff4cd/U0MtTVMtV1ctUHVyZV9QYXJ0eS1BREFNX0lEPTEyOTAxMjg5NDgucG5n.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.eb2ec5bff1b74b00829bfde13bc51c48",
+      "kind": "playlist",
+      "title": "Formula 1: Sounds of the Circuit",
+      "appleUrl": "https://music.apple.com/in/playlist/formula-1-sounds-of-the-circuit/pl.eb2ec5bff1b74b00829bfde13bc51c48",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/10/56/5b/10565b4b-219b-1fa4-0904-3f3a6ae90e98/056c6040-46e6-4370-8aad-4cd8632ab09d.png/480x480cc.jpg",
+      "subtitle": "Apple Music"
+    },
+    {
+      "id": "pl.97a7571c2dc643d4a63d425b643cdd51",
+      "kind": "playlist",
+      "title": "MLS: Our Soccer Our Sounds",
+      "appleUrl": "https://music.apple.com/in/playlist/mls-our-soccer-our-sounds/pl.97a7571c2dc643d4a63d425b643cdd51",
+      "artworkUrl": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/9c/b2/a5/9cb2a511-9adb-7725-7f7b-ce91f20c0761/42a91e97-0575-4983-bfe3-021f5dcbbab7.png/480x480SC.DN02.jpg?l=en-GB",
+      "subtitle": "Apple Music"
+    }
+  ]
+}
