@@ -294,8 +294,9 @@ function ShowcaseVideo({ blocked }: { blocked: boolean }) {
 
   const play = React.useCallback(async () => {
     const video = videoRef.current;
-    if (!video || document.hidden || blocked) return;
+    if (!video || blocked) return;
     if (!video.hasAttribute("src")) video.src = "/videos/zenify-showcase.mp4";
+    video.loop = !document.hidden;
     if (!userMutedRef.current) {
       video.muted = false;
       video.volume = 0;
@@ -372,14 +373,17 @@ function ShowcaseVideo({ blocked }: { blocked: boolean }) {
         reduce.matches ||
         network?.saveData ||
         network?.effectiveType?.includes("2g");
+      v.loop = !document.hidden;
       if (
-        document.hidden ||
         blocked ||
         intent.current === "pause" ||
         (intent.current === "auto" && defer)
       ) {
         v.pause();
-      } else if (!failed && v.paused) {
+      } else if (!document.hidden && !failed && (v.paused || v.ended)) {
+        if (v.ended) v.currentTime = 0;
+        void play();
+      } else if (!failed && v.paused && !v.ended && intent.current === "auto" && !defer) {
         void play();
       }
     };
@@ -420,6 +424,8 @@ function ShowcaseVideo({ blocked }: { blocked: boolean }) {
     window.addEventListener("pointerdown", unlockAudio, { once: true, passive: true });
     window.addEventListener("keydown", unlockAudio, { once: true });
     window.addEventListener("keydown", key);
+    window.addEventListener("focus", sync);
+    window.addEventListener("pageshow", sync);
     document.addEventListener("visibilitychange", sync);
     reduce.addEventListener("change", sync);
     return () => {
@@ -428,6 +434,8 @@ function ShowcaseVideo({ blocked }: { blocked: boolean }) {
       window.removeEventListener("pointerdown", unlockAudio);
       window.removeEventListener("keydown", unlockAudio);
       window.removeEventListener("keydown", key);
+      window.removeEventListener("focus", sync);
+      window.removeEventListener("pageshow", sync);
       document.removeEventListener("visibilitychange", sync);
       reduce.removeEventListener("change", sync);
     };
