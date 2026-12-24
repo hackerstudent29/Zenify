@@ -18,7 +18,22 @@ export interface RawColor {
  */
 export class PaletteService {
 
-    private static assertSafePublicUrl(rawUrl: string): URL {
+    private static readonly ALLOWED_ARTWORK_SUFFIXES = [
+        'mzstatic.com',
+        'googleusercontent.com',
+        'ggpht.com',
+        'ytimg.com',
+        'scdn.co',
+        'saavncdn.com',
+        'cloudinary.com',
+        'r2.dev',
+        'dzcdn.net',
+        'fastly.net',
+        'herokuapp.com',
+        'zenify.app',
+    ];
+
+    private static assertSafePublicUrl(rawUrl: string): string {
         const parsed = new URL(rawUrl);
         if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
             throw new Error('Unsupported URL protocol');
@@ -28,7 +43,7 @@ export class PaletteService {
             host === 'localhost' ||
             host === '0.0.0.0' ||
             host === '::1' ||
-            host.startsWith('[') && host.includes('::1') ||
+            (host.startsWith('[') && host.includes('::1')) ||
             host.startsWith('fc') ||
             host.startsWith('fd') ||
             host.startsWith('fe80') ||
@@ -44,7 +59,13 @@ export class PaletteService {
         ) {
             throw new Error('Disallowed private or loopback host');
         }
-        return parsed;
+        const allowed = this.ALLOWED_ARTWORK_SUFFIXES.some(
+            (suffix) => host === suffix || host.endsWith(`.${suffix}`),
+        );
+        if (!allowed) {
+            throw new Error('Disallowed artwork host');
+        }
+        return `${parsed.protocol}//${host}${parsed.port ? `:${parsed.port}` : ''}${parsed.pathname}${parsed.search}`;
     }
 
     /** Extract up to 3 distinct colors from an image path or URL */
@@ -73,7 +94,7 @@ export class PaletteService {
                         || 'https://zenify-78e257420386.herokuapp.com/api';
                     const baseOrigin = API_BASE.replace(/\/api$/, '');
                     const safeUrl = this.assertSafePublicUrl(`${baseOrigin}/${encodeURI(cleanPath)}`);
-                    const res = await axios.get(safeUrl.toString(), {
+                    const res = await axios.get(safeUrl, {
                         responseType: 'arraybuffer',
                         timeout: 10000,
                         maxContentLength: 15 * 1024 * 1024,
@@ -84,7 +105,7 @@ export class PaletteService {
             } else if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://')) {
                 // Absolute HTTP URL (SSRF-validated)
                 const safeUrl = this.assertSafePublicUrl(imageUrl);
-                const res = await axios.get(safeUrl.toString(), {
+                const res = await axios.get(safeUrl, {
                     responseType: 'arraybuffer',
                     timeout: 10000,
                     maxContentLength: 15 * 1024 * 1024,

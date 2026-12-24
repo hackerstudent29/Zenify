@@ -162,10 +162,11 @@ export function normalizeTrackKey(rawId: string): string {
 }
 
 export function normalizeSignature(title: string, artist: string): string {
-  const cleanTitle = title
+  const withoutBrackets = title
     .toLowerCase()
-    .replace(/\s*(?:\([^)]*\)|\[[^\]]*\])/g, '')
-    .replace(/^[^\n]*?\s+-\s+/, '')
+    .replace(/\s*(?:\([^)]*\)|\[[^\]]*\])/g, '');
+  const dashIdx = withoutBrackets.indexOf(' - ');
+  const cleanTitle = (dashIdx >= 0 ? withoutBrackets.slice(dashIdx + 3) : withoutBrackets)
     .replace(/[^a-z0-9\s]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
