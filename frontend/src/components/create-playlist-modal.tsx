@@ -219,14 +219,28 @@ export function CreatePlaylistModal({ isOpen, onClose }: CreatePlaylistModalProp
                 >
                   <div className="flex gap-6 items-center">
                     <div className="w-32 h-32 shrink-0 rounded-2xl bg-black/80 border-2 border-dashed border-white/20 flex flex-col items-center justify-center overflow-hidden relative shadow-inner">
-                      {coverUrl && (/^(?:https?:\/\/|data:image\/|\/)/i.test(coverUrl.trim())) ? (
-                        <img src={coverUrl.trim()} alt="Cover Preview" className="w-full h-full object-cover absolute inset-0" onError={(e) => (e.currentTarget.src = "")} />
-                      ) : (
-                        <>
-                          <ImageIcon className="w-8 h-8 text-zinc-600 mb-2" />
-                          <span className="text-[10px] text-zinc-500 font-bold tracking-wider uppercase">Preview</span>
-                        </>
-                      )}
+                      {(() => {
+                        let safePreview = "";
+                        const raw = coverUrl.trim();
+                        if (raw.startsWith("/")) {
+                          safePreview = raw;
+                        } else if (raw) {
+                          try {
+                            const u = new URL(raw);
+                            if (u.protocol === "https:" || u.protocol === "http:") {
+                              safePreview = u.href;
+                            }
+                          } catch {}
+                        }
+                        return safePreview ? (
+                          <img src={safePreview} alt="Cover Preview" className="w-full h-full object-cover absolute inset-0" onError={(e) => (e.currentTarget.src = "")} />
+                        ) : (
+                          <>
+                            <ImageIcon className="w-8 h-8 text-zinc-600 mb-2" />
+                            <span className="text-[10px] text-zinc-500 font-bold tracking-wider uppercase">Preview</span>
+                          </>
+                        );
+                      })()}
                     </div>
                     <div className="flex-1 space-y-2">
                       <Label htmlFor="coverUrl" className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 ml-1">Image URL</Label>

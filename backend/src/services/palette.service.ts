@@ -18,20 +18,22 @@ export interface RawColor {
  */
 export class PaletteService {
 
-    private static readonly ALLOWED_ARTWORK_SUFFIXES = [
-        'mzstatic.com',
-        'googleusercontent.com',
-        'ggpht.com',
-        'ytimg.com',
-        'scdn.co',
-        'saavncdn.com',
-        'cloudinary.com',
-        'r2.dev',
-        'dzcdn.net',
-        'fastly.net',
-        'herokuapp.com',
-        'zenify.app',
-    ];
+    private static readonly KNOWN_ARTWORK_ORIGINS = new Map<string, string>([
+        ['is1-ssl.mzstatic.com', 'https://is1-ssl.mzstatic.com'],
+        ['is2-ssl.mzstatic.com', 'https://is2-ssl.mzstatic.com'],
+        ['is3-ssl.mzstatic.com', 'https://is3-ssl.mzstatic.com'],
+        ['is4-ssl.mzstatic.com', 'https://is4-ssl.mzstatic.com'],
+        ['is5-ssl.mzstatic.com', 'https://is5-ssl.mzstatic.com'],
+        ['lh3.googleusercontent.com', 'https://lh3.googleusercontent.com'],
+        ['yt3.googleusercontent.com', 'https://yt3.googleusercontent.com'],
+        ['i.ytimg.com', 'https://i.ytimg.com'],
+        ['i.scdn.co', 'https://i.scdn.co'],
+        ['c.saavncdn.com', 'https://c.saavncdn.com'],
+        ['pli.saavncdn.com', 'https://pli.saavncdn.com'],
+        ['res.cloudinary.com', 'https://res.cloudinary.com'],
+        ['zenify-78e257420386.herokuapp.com', 'https://zenify-78e257420386.herokuapp.com'],
+        ['pub-2e8a5f55356644999b77124c45ef0753.r2.dev', 'https://pub-2e8a5f55356644999b77124c45ef0753.r2.dev'],
+    ]);
 
     private static assertSafePublicUrl(rawUrl: string): string {
         const parsed = new URL(rawUrl);
@@ -39,33 +41,11 @@ export class PaletteService {
             throw new Error('Unsupported URL protocol');
         }
         const host = parsed.hostname.toLowerCase();
-        if (
-            host === 'localhost' ||
-            host === '0.0.0.0' ||
-            host === '::1' ||
-            (host.startsWith('[') && host.includes('::1')) ||
-            host.startsWith('fc') ||
-            host.startsWith('fd') ||
-            host.startsWith('fe80') ||
-            host.includes('::ffff:') ||
-            host.endsWith('.local') ||
-            host.endsWith('.internal') ||
-            /^127\./.test(host) ||
-            /^10\./.test(host) ||
-            /^192\.168\./.test(host) ||
-            /^169\.254\./.test(host) ||
-            /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-            /^\d+$/.test(host)
-        ) {
-            throw new Error('Disallowed private or loopback host');
-        }
-        const allowed = this.ALLOWED_ARTWORK_SUFFIXES.some(
-            (suffix) => host === suffix || host.endsWith(`.${suffix}`),
-        );
-        if (!allowed) {
+        const origin = this.KNOWN_ARTWORK_ORIGINS.get(host);
+        if (!origin) {
             throw new Error('Disallowed artwork host');
         }
-        return `${parsed.protocol}//${host}${parsed.port ? `:${parsed.port}` : ''}${parsed.pathname}${parsed.search}`;
+        return `${origin}${parsed.pathname}${parsed.search}`;
     }
 
     /** Extract up to 3 distinct colors from an image path or URL */

@@ -227,7 +227,8 @@ export class AppleMusicProvider implements CatalogProvider {
         throw new Error('Disallowed catalog host');
       }
       const token = await this.getDeveloperToken();
-      const res = await axios.get(parsed.toString(), {
+      const targetUrl = `https://api.music.apple.com${parsed.pathname}${parsed.search}`;
+      const res = await axios.get(targetUrl, {
         headers: {
           Authorization: `Bearer ${token}`,
           Origin: 'https://music.apple.com'
