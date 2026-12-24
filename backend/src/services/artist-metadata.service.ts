@@ -1,5 +1,5 @@
 import axios from 'axios';
-import * as cheerio from 'cheerio';
+import { parse as parseHtml } from 'node-html-parser';
 import { prisma } from '../utils/prisma.js';
 import { KeyPoolService } from './key-pool.service.js';
 import { cleanArtistNames, isFakeOrNumericArtistName } from '../utils/artist.js';
@@ -251,8 +251,8 @@ export class ArtistMetadataService {
 
                     if (pageRes?.data) {
                         const html = pageRes.data;
-                        const $ = cheerio.load(html);
-                        const ogImage = $('meta[property="og:image"]').attr('content');
+                        const root = parseHtml(html);
+                        const ogImage = root.querySelector('meta[property="og:image"]')?.getAttribute('content');
                         // Strictly reject any _cropped.png or cw.png
                         if (ogImage && ogImage.includes('mzstatic') && !isCircularMaskUrl(ogImage)) {
                             const bbImage = ogImage.replace(/\/\d+x\d+.*?\.(png|jpg|webp)/, '/600x600bb.jpg');
@@ -263,7 +263,7 @@ export class ArtistMetadataService {
                             }
                         }
 
-                        const bioText = $('p[data-testid="artist-bio-text"], .artist-bio__text, [class*="editorial-notes"]').first().text().trim();
+                        const bioText = root.querySelector('p[data-testid="artist-bio-text"], .artist-bio__text, [class*="editorial-notes"]')?.text.trim() ?? '';
                         if (bioText && bioText.length > 30) bio = bioText;
                     }
                 }

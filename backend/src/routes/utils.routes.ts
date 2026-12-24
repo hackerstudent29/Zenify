@@ -87,7 +87,7 @@ function getYtBin(): string {
     if (cachedYtBin) return cachedYtBin;
     const path = require('path');
     const fs = require('fs');
-    const { execSync } = require('child_process');
+    const { execFileSync } = require('child_process');
     const localCandidates = [
         path.resolve(process.cwd(), 'yt-dlp.exe'),
         path.resolve(process.cwd(), 'backend', 'yt-dlp.exe'),
@@ -104,10 +104,11 @@ function getYtBin(): string {
         '/usr/bin/yt-dlp'
     ];
     for (const candidate of candidates) {
-        try { 
-            execSync(`${candidate} --version`, { stdio: 'ignore', timeout: 3000 }); 
-            cachedYtBin = candidate; 
-            return candidate; 
+        try {
+            const parts = candidate.split(' ');
+            execFileSync(parts[0], [...parts.slice(1), '--version'], { stdio: 'ignore', timeout: 3000 });
+            cachedYtBin = candidate;
+            return candidate;
         } catch {}
     }
     cachedYtBin = localCandidates.find((p: string) => fs.existsSync(p)) || 'yt-dlp';
@@ -364,16 +365,17 @@ async function resolveDirectStreamUrl(url: string, server: FastifyInstance, quer
     }
 
     // Gate 2 & 3: Distributed Piped + Invidious + Cobalt in simultaneous parallel race (<3.5s)
-    if (videoId) {
+    if (videoId && /^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) {
+        const safeVideoId = encodeURIComponent(videoId);
         const pipedEndpoints = [
-            `https://pipedapi.kavin.rocks/streams/${videoId}`,
-            `https://piped-api.lunar.icu/streams/${videoId}`,
-            `https://api.piped.projectsegfau.lt/streams/${videoId}`,
-            `https://pipedapi.drgns.space/streams/${videoId}`,
-            `https://pipedapi.leptons.xyz/streams/${videoId}`
+            `https://pipedapi.kavin.rocks/streams/${safeVideoId}`,
+            `https://piped-api.lunar.icu/streams/${safeVideoId}`,
+            `https://api.piped.projectsegfau.lt/streams/${safeVideoId}`,
+            `https://pipedapi.drgns.space/streams/${safeVideoId}`,
+            `https://pipedapi.leptons.xyz/streams/${safeVideoId}`
         ];
         const fetchPiped = async (endpoint: string): Promise<string> => {
-            const res = await axios.get(endpoint, { timeout: 3500 });
+            const res = await axios.get(endpoint, { timeout: 3500, maxRedirects: 0 });
             const audioStreams = res.data?.audioStreams;
             if (Array.isArray(audioStreams) && audioStreams.length > 0) {
                 const best = audioStreams.find((s: any) => s.mimeType?.includes('audio/mp4') || s.mimeType?.includes('audio/m4a')) || audioStreams[0];
@@ -383,15 +385,15 @@ async function resolveDirectStreamUrl(url: string, server: FastifyInstance, quer
         };
 
         const invidiousEndpoints = [
-            `https://inv.nadeko.net/api/v1/videos/${videoId}`,
-            `https://invidious.nerdvpn.de/api/v1/videos/${videoId}`,
-            `https://inv.tux.pizza/api/v1/videos/${videoId}`,
-            `https://invidious.no-valat.net/api/v1/videos/${videoId}`,
-            `https://invidious.projectsegfau.lt/api/v1/videos/${videoId}`,
-            `https://yt.artemislena.eu/api/v1/videos/${videoId}`
+            `https://inv.nadeko.net/api/v1/videos/${safeVideoId}`,
+            `https://invidious.nerdvpn.de/api/v1/videos/${safeVideoId}`,
+            `https://inv.tux.pizza/api/v1/videos/${safeVideoId}`,
+            `https://invidious.no-valat.net/api/v1/videos/${safeVideoId}`,
+            `https://invidious.projectsegfau.lt/api/v1/videos/${safeVideoId}`,
+            `https://yt.artemislena.eu/api/v1/videos/${safeVideoId}`
         ];
         const fetchInvidious = async (endpoint: string): Promise<string> => {
-            const res = await axios.get(endpoint, { timeout: 3500 });
+            const res = await axios.get(endpoint, { timeout: 3500, maxRedirects: 0 });
             const formats = res.data?.adaptiveFormats;
             if (Array.isArray(formats) && formats.length > 0) {
                 const audio = formats.find((f: any) => f.type?.includes('audio/mp4') || f.type?.includes('audio/webm'));

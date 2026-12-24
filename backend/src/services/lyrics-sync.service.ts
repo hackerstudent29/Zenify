@@ -3,7 +3,7 @@ import { AILyricsService } from './ai-lyrics.service';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import * as cheerio from 'cheerio';
+import { parse as parseHtml } from 'node-html-parser';
 
 export interface SyncedLyricLine {
     time: number; // in seconds
@@ -310,10 +310,13 @@ export class LyricsSyncService {
                 currentTextLines = [];
             } else if (currentStart !== null) {
                 // Strip all HTML tags (including positioning like <00:00:01.000><c> etc.)
-                const cleanLine = line
-                    .replace(/<\d{2}:\d{2}:\d{2}\.\d{3}>/g, '') // timestamp tags
-                    .replace(/<[^>]+>/g, '')                      // all other HTML tags
-                    .trim();
+                let prevLine: string;
+                let cleanLine = line.replace(/<\d{2}:\d{2}:\d{2}\.\d{3}>/g, '');
+                do {
+                    prevLine = cleanLine;
+                    cleanLine = cleanLine.replace(/<[^>]*>/g, '');
+                } while (cleanLine !== prevLine);
+                cleanLine = cleanLine.replace(/[<>]/g, '').trim();
                 if (cleanLine) {
                     currentTextLines.push(cleanLine);
                 }
@@ -565,16 +568,16 @@ export class LyricsSyncService {
                 timeout: 8000
             });
 
-            const $ = cheerio.load(pageRes.data);
+            const root = parseHtml(pageRes.data);
 
             let lyricsText = '';
-            $('[class^="Lyrics__Container"]').each((i, el) => {
-                $(el).find('br').replaceWith('\n');
-                lyricsText += $(el).text() + '\n';
-            });
+            for (const el of root.querySelectorAll('[class^="Lyrics__Container"]')) {
+                const html = el.innerHTML.replace(/<br\s*\/?>/gi, '\n');
+                lyricsText += parseHtml(html).text + '\n';
+            }
 
             if (!lyricsText.trim()) {
-                lyricsText = $('.lyrics').text();
+                lyricsText = root.querySelector('.lyrics')?.text ?? '';
             }
 
             const cleaned = lyricsText.trim();

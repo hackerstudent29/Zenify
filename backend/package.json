@@ -74,7 +74,6 @@
     "bcrypt": "^6.0.0",
     "bcryptjs": "^3.0.3",
     "bullmq": "^6.9.1",
-    "cheerio": "^1.2.0",
     "chroma-js": "^3.2.0",
     "cloudinary": "^2.9.0",
     "des.js": "^1.1.0",
@@ -87,6 +86,7 @@
     "jsonwebtoken": "^9.0.3",
     "node-cron": "^4.2.1",
     "node-fetch": "^2.7.0",
+    "node-html-parser": "^9.0.23",
     "nodemailer": "^10.6.1",
     "pino": "^10.3.1",
     "pino-pretty": "^13.1.3",
@@ -114,12 +114,9 @@
     "typescript": "^5.9.3"
   },
   "overrides": {
-    "semver": "^7.8.6"
+    "css-what": "8.1.0"
   },
   "prisma": {
     "seed": "node -r ts-node/register prisma/seed.ts"
-  },
-  "overrides": {
-    "css-what": "8.1.0"
   }
 }

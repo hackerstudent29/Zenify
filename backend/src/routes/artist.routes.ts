@@ -1698,8 +1698,8 @@ export async function artistRoutes(server: FastifyInstance) {
     server.get('/:id/related', async (req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
         const { id } = req.params;
         const response = await resolveArtistWithFullCatalog(id);
-        if (!response) return reply.status(404).send({ message: 'Artist not found' });
-        return reply.send(response.relatedArtists || []);
+        if (!response) return reply.status(404).type('application/json').send({ message: 'Artist not found' });
+        return reply.type('application/json').send(response.relatedArtists || []);
     });
 
     // Liked / followed artists
@@ -1715,16 +1715,16 @@ export async function artistRoutes(server: FastifyInstance) {
     server.get('/:id', async (req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
         const { id } = req.params;
         const response = await resolveArtistWithFullCatalog(id);
-        if (!response) return reply.status(404).send({ message: 'Artist not found' });
-        return response;
+        if (!response) return reply.status(404).type('application/json').send({ message: 'Artist not found' });
+        return reply.type('application/json').send(response);
     });
 
     // 2. Get artist by name (for name-based navigation)
     server.get('/name/:name', async (req: FastifyRequest<{ Params: { name: string } }>, reply: FastifyReply) => {
         const { name } = req.params;
         const response = await resolveArtistWithFullCatalog(name);
-        if (!response) return reply.status(404).send({ message: 'Artist not found' });
-        return response;
+        if (!response) return reply.status(404).type('application/json').send({ message: 'Artist not found' });
+        return reply.type('application/json').send(response);
     });
 
     // 3. List all artists (with track counts and song cover fallback)

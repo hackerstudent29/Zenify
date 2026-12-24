@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { TogetherRoomService } from '../services/together-room.service';
 import { config } from '../config/env';
@@ -14,7 +15,7 @@ export class TogetherController {
     let user = (request as any).user;
     const body = (request.body as any) || {};
     if (!user) {
-      const guestId = body.guestId || `guest_${Math.random().toString(36).slice(2, 9)}`;
+      const guestId = body.guestId || `guest_${crypto.randomBytes(5).toString('hex')}`;
       const guestName = body.guestName || 'Host DJ';
       user = { id: guestId, userId: guestId, name: guestName, image: null };
     }
@@ -75,8 +76,8 @@ export class TogetherController {
     let user = (request as any).user;
     const body = (request.body as any) || {};
     if (!user) {
-      const guestId = body.guestId || `guest_${Math.random().toString(36).slice(2, 9)}`;
-      const guestName = body.guestName || `Listener ${Math.floor(100 + Math.random() * 900)}`;
+      const guestId = body.guestId || `guest_${crypto.randomBytes(5).toString('hex')}`;
+      const guestName = body.guestName || `Listener ${crypto.randomInt(100, 1000)}`;
       user = { id: guestId, userId: guestId, name: guestName, image: null };
     }
 

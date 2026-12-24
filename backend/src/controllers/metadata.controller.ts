@@ -1,6 +1,6 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
 import axios from 'axios';
-import * as cheerio from 'cheerio';
+import { parse as parseHtml } from 'node-html-parser';
 import { ExternalMetadataService } from '../services/external-metadata.service';
 import { LyricsSyncService } from '../services/lyrics-sync.service';
 import { AILyricsService } from '../services/ai-lyrics.service';
@@ -30,19 +30,25 @@ export class MetadataController {
         }
 
         // Resolve common mobile shorteners (spotify.link, apple.co)
-        if (isUrl && (url.includes('spotify.link') || url.includes('apple.co'))) {
+        let isShortener = false;
+        if (isUrl) {
             try {
-                const res = await axios.get(url, {
-                    maxRedirects: 10,
+                const h = new URL(url).hostname.toLowerCase();
+                isShortener = h === 'spotify.link' || h.endsWith('.spotify.link') || h === 'apple.co' || h.endsWith('.apple.co');
+            } catch {}
+        }
+        if (isShortener) {
+            try {
+                const safeShort = assertSafePublicUrl(url);
+                const res = await axios.get(safeShort.toString(), {
+                    maxRedirects: 0,
                     timeout: 8000,
-                    validateStatus: () => true, // Don't throw on error codes for redirects
+                    validateStatus: () => true,
                     headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36' }
                 });
-                // In Node.js, axios follows redirects and standard response.request.res.responseUrl gives final URL
-                const resolvedUrl = res.request?.res?.responseUrl || res.request?.responseURL || res.config?.url;
-                if (resolvedUrl && resolvedUrl !== url && resolvedUrl.startsWith('http')) {
-                    console.log(`[Metadata] Resolved short URL: ${url} -> ${resolvedUrl}`);
-                    url = resolvedUrl;
+                const loc = res.headers?.location;
+                if (typeof loc === 'string' && isSafePublicUrl(loc)) {
+                    url = loc;
                 }
             } catch (err: any) {
                 console.warn('[Metadata] Short link resolution failed:', err.message);
@@ -818,15 +824,15 @@ export class MetadataController {
                         maxRedirects: 3
                     });
 
-                    const $ = cheerio.load(pageRes.data);
+                    const root = parseHtml(pageRes.data);
                     let lyricsText = '';
-                    $('[class^="Lyrics__Container"]').each((i, el) => {
-                        $(el).find('br').replaceWith('\n');
-                        lyricsText += $(el).text() + '\n';
-                    });
+                    for (const el of root.querySelectorAll('[class^="Lyrics__Container"]')) {
+                        const html = el.innerHTML.replace(/<br\s*\/?>/gi, '\n');
+                        lyricsText += parseHtml(html).text + '\n';
+                    }
 
                     if (!lyricsText.trim()) {
-                        lyricsText = $('.lyrics').text();
+                        lyricsText = root.querySelector('.lyrics')?.text ?? '';
                     }
 
                     const plain = lyricsText.trim();

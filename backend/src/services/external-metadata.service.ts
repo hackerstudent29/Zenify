@@ -7,14 +7,14 @@ import cloudinary from '../utils/cloudinary';
 import { uploadToR2 } from '../utils/s3';
 import { LyricsEnhancementService } from './lyrics-enhancement.service';
 import { SystemSettingsService } from './system-settings.service';
-import { safeExecFile, isSafePublicUrl } from '../utils/security';
+import { safeExecFile, isSafePublicUrl, assertSafePublicUrl } from '../utils/security';
 import { upgradeInnerTubeArtwork, isDistributorOrLabel, extractArtistsFromVideoTitle } from '../utils/innertube-artwork';
+import { parse as parseHtml } from 'node-html-parser';
 
 // Dynamic imports for ESM modules if needed, or stick to require if it's simpler for these libs
 const fetch = require('node-fetch');
 const spotifyUrlInfo = require('spotify-url-info')(fetch);
 const spotifyUri = require('spotify-uri');
-const cheerio = require('cheerio');
 
 export interface ExtractedMetadata {
     title: string;
@@ -162,13 +162,18 @@ export class ExternalMetadataService {
 
         try {
             // Priority 0: Instagram
-            if (url.includes('instagram.com/p/') || url.includes('instagram.com/reel/')) {
+            let isInstaHost = false;
+            try {
+                const h = new URL(url).hostname.toLowerCase();
+                isInstaHost = h === 'instagram.com' || h.endsWith('.instagram.com');
+            } catch {}
+            if (isInstaHost && (url.includes('/p/') || url.includes('/reel/'))) {
                 try {
                     const match = url.match(/instagram\.com\/(?:p|reel)\/([a-zA-Z0-9_-]+)/);
                     if (match && match[1]) {
                         const shortcode = match[1];
-                        const mediaUrl = `https://www.instagram.com/p/${shortcode}/media/?size=l`;
-                        const res = await axios.get(mediaUrl, { 
+                        const safeMediaUrl = assertSafePublicUrl(`https://www.instagram.com/p/${shortcode}/media/?size=l`);
+                        const res = await axios.get(safeMediaUrl.toString(), { 
                             maxRedirects: 0, 
                             validateStatus: () => true,
                             timeout: 5000,
@@ -176,7 +181,7 @@ export class ExternalMetadataService {
                                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
                             }
                         });
-                        const redirectUrl = res.headers.location || mediaUrl;
+                        const redirectUrl = res.headers.location || safeMediaUrl.toString();
                         metadata.title = `Instagram Post ${shortcode}`;
                         metadata.artist = 'Instagram';
                         metadata.cover = redirectUrl;
@@ -646,11 +651,13 @@ export class ExternalMetadataService {
                     // --- Scrape Apple Music page for BPM, Key, Composers ---
                     // Even if iTunes API worked, we try scraping the page for extra metadata
                     try {
-                        const pageRes = await axios.get(url, {
+                        const safeApplePage = assertSafePublicUrl(url);
+                        const pageRes = await axios.get(safeApplePage.toString(), {
                             headers: {
                                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
                                 'Accept-Language': 'en-US,en;q=0.9',
                             },
+                            maxRedirects: 0,
                             timeout: 8000,
                         });
                         const html = pageRes.data;
@@ -705,54 +712,65 @@ export class ExternalMetadataService {
             }
 
             // Global Cleanups
-            const decode = (str: string) => str
-                .replace(/&quot;/g, '"')
-                .replace(/&amp;/g, '&')
-                .replace(/&#39;/g, "'")
-                .replace(/&lt;/g, '<')
-                .replace(/&gt;/g, '>')
-                .replace(/&apos;/g, "'")
-                .replace(/\u00A0/g, ' '); // Non-breaking space
+            const decodeMap: Record<string, string> = {
+                '&quot;': '"',
+                '&amp;': '&',
+                '&#39;': "'",
+                '&lt;': '<',
+                '&gt;': '>',
+                '&apos;': "'",
+                '\u00A0': ' ',
+            };
+            const decode = (str: string) =>
+                str.replace(/&quot;|&amp;|&#39;|&lt;|&gt;|&apos;|\u00A0/g, (m) => decodeMap[m] ?? m);
 
             // Priority 1B: Masstamilan.dev (Regional Powerhouse)
-            if (url.includes('masstamilan')) {
+            let isMassHost = false;
+            try {
+                const h = new URL(url).hostname.toLowerCase();
+                isMassHost = h === 'masstamilan.dev' || h.endsWith('.masstamilan.dev') || h === 'masstamilan.fm' || h.endsWith('.masstamilan.fm');
+            } catch {}
+            if (isMassHost) {
                 try {
+                    const safeMassUrl = assertSafePublicUrl(url);
                     // Use native fetch as Axios often gets blocked by Cloudflare 403s on Masstamilan
-                    const response = await fetch(url, {
+                    const response = await fetch(safeMassUrl.toString(), {
+                        redirect: 'manual',
                         headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36' }
                     });
                     const html = await response.text();
 
-                    const $ = cheerio.load(html);
+                    const root = parseHtml(html);
 
-                    const titleText = $('h1').text();
+                    const titleText = root.querySelector('h1')?.text ?? '';
                     if (titleText) {
                         metadata.title = decode(titleText.replace(/mp3 songs download.*/i, '').trim());
                     }
 
                     // Look for Music director
-                    $('b').each((i: number, el: any) => {
-                        if ($(el).text().trim() === 'Music:') {
-                            const artistLink = $(el).next('a').text().trim();
+                    for (const el of root.querySelectorAll('b')) {
+                        if (el.text.trim() === 'Music:') {
+                            const nextEl = el.nextElementSibling;
+                            const artistLink = nextEl?.tagName === 'A' ? nextEl.text.trim() : '';
                             if (artistLink) metadata.artist = decode(artistLink);
                         }
-                    });
+                    }
 
-                    const img = $('figure.ib img').attr('src');
+                    const img = root.querySelector('figure.ib img')?.getAttribute('src');
                     if (img) {
                         metadata.cover = img.startsWith('http') ? img : `https://www.masstamilan.dev${img}`;
                     }
 
                     // Scrape Tracklist using robust DOM traversal instead of regex
                     const tracks: any[] = [];
-                    $('tr[itemprop="itemListElement"]').each((i: number, el: any) => {
-                        const trackNumberStr = $(el).find('[itemprop="position"]').text().trim();
+                    root.querySelectorAll('tr[itemprop="itemListElement"]').forEach((el, i) => {
+                        const trackNumberStr = el.querySelector('[itemprop="position"]')?.text.trim() ?? '';
                         const trackNumber = trackNumberStr ? parseInt(trackNumberStr) : i + 1;
                         
-                        const trackTitle = decode($(el).find('[itemprop="name"] a').text().trim());
-                        const trackArtist = decode($(el).find('[itemprop="byArtist"]').text().trim() || metadata.artist);
+                        const trackTitle = decode(el.querySelector('[itemprop="name"] a')?.text.trim() ?? '');
+                        const trackArtist = decode(el.querySelector('[itemprop="byArtist"]')?.text.trim() || metadata.artist);
                         
-                        const durationText = $(el).find('[itemprop="duration"]').text().trim();
+                        const durationText = el.querySelector('[itemprop="duration"]')?.text.trim() ?? '';
                         let duration = 180;
                         if (durationText.includes(':')) {
                             const parts = durationText.split(':');
@@ -782,11 +800,13 @@ export class ExternalMetadataService {
 
             // Priority 2: Generic Scraper (for Spotify and Fallbacks) - Only run if title not found yet
             if (!metadata.title) {
-                const response = await axios.get(url, {
+                const safeGenericUrl = assertSafePublicUrl(url);
+                const response = await axios.get(safeGenericUrl.toString(), {
                     headers: {
                         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
                         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
                     },
+                    maxRedirects: 0,
                     timeout: 8000
                 });
                 const html = response.data;

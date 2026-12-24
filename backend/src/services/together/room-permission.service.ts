@@ -117,8 +117,14 @@ export class RoomPermissionService {
    */
   static sanitizeText(input: string, maxLength: number): string {
     if (typeof input !== 'string') return '';
-    return input
-      .replace(/<[^>]*>/g, '')
+    let prev: string;
+    let next = input;
+    do {
+      prev = next;
+      next = next.replace(/<[^>]*>/g, '');
+    } while (next !== prev);
+    return next
+      .replace(/[<>]/g, '')
       .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
       .trim()
       .slice(0, maxLength);

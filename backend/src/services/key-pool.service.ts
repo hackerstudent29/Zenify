@@ -153,8 +153,8 @@ export class KeyPoolService {
     if (found) {
       found.failedAttempts += 1;
       found.cooldownUntil = Date.now() + cooldownMs;
-      const masked = key.length > 8 ? `${key.slice(0, 4)}...${key.slice(-4)}` : '****';
-      console.warn(`[KeyPool] Pool "${poolName}": Key "${masked}" hit rate-limit/429. Cooldown for ${Math.round(cooldownMs / 1000)}s.`);
+      const idx = states.indexOf(found) + 1;
+      console.warn(`[KeyPool] Pool "${poolName}": Key #${idx} hit rate-limit/429. Cooldown for ${Math.round(cooldownMs / 1000)}s.`);
     }
   }
 

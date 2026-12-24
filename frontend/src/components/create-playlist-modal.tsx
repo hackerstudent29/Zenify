@@ -219,8 +219,8 @@ export function CreatePlaylistModal({ isOpen, onClose }: CreatePlaylistModalProp
                 >
                   <div className="flex gap-6 items-center">
                     <div className="w-32 h-32 shrink-0 rounded-2xl bg-black/80 border-2 border-dashed border-white/20 flex flex-col items-center justify-center overflow-hidden relative shadow-inner">
-                      {coverUrl ? (
-                        <img src={coverUrl} alt="Cover Preview" className="w-full h-full object-cover absolute inset-0" onError={(e) => (e.currentTarget.src = "")} />
+                      {coverUrl && (/^(?:https?:\/\/|data:image\/|\/)/i.test(coverUrl.trim())) ? (
+                        <img src={coverUrl.trim()} alt="Cover Preview" className="w-full h-full object-cover absolute inset-0" onError={(e) => (e.currentTarget.src = "")} />
                       ) : (
                         <>
                           <ImageIcon className="w-8 h-8 text-zinc-600 mb-2" />
