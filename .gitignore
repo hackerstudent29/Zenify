@@ -109,6 +109,7 @@ coverage/
 .dart_tool/
 flutter_app/build/
 flutter_app/.dart_tool/
+mobile/
 mobile/build/
 mobile/.dart_tool/
 mobile/android/.gradle/
