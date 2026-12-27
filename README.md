@@ -88,16 +88,17 @@ Stream music without ads or a subscription. Follow lyrics word by word, play fil
 
 ---
 
-## What's New in `v1.11.26`
+## Version History
 
-- **2026 Charts, Daily Top 100 & City Charts**: Browse 23 *Top Songs of 2026* playlists, 53 *Daily Top 100* country charts, and 55 *City Charts* worldwide with crisp square artwork and live animated hero headers.
-- **Redesigned Radio & Local Music Page**: Fresh station artwork for *Personal Station*, *On Repeat*, and *Rediscover*, smart artist grouping, stem/call-recording filters, and a sticky **Play / Shuffle / Sort / Filters** bar on Songs and Videos.
-- **Richer Backing Vocals & Explicit (`E`) Badges**: Bolder backing-vocal lyrics with smooth active-line reveal, a permanent Lyrics setting (Original, Translation, or Both), and clean `E` badges across the player, mini-player, queue, albums, artists, search, library, and charts.
-- **Redesigned Sign-In & Language-Matched Home**: Fresh dark glass sign-in screen with the transparent Zenify logo, a live password strength checklist (8–20 characters), stricter email checks, and a Home screen matched to your selected music languages.
-- **23 MB Lighter APK, Faster Switching & Smoother App**: On-demand Sound Atlas caching (`32.0 MB` ARM64), background song preparation for instant switching, paused hidden tabs for better battery and RAM, smoother keyboard opening, and multi-select playlist song removal.
-- **Polished Playlist, Video & Room Together Experience**: Seamless hero fades with calm dark City Chart backgrounds, two-line descriptions with **More / Less**, smooth landscape video transitions, and near-instant Room Together sync without cutting music on mic.
+| Version | Date | Highlights |
+| --- | --- | --- |
+| **`v1.11.26`** | 2026-12-21 | 2026 & City Charts, Radio & Local Music redesign, Explicit (`E`) badges, dark glass Sign-In, 23 MB lighter APK |
+| **`v1.11.25`** | 2026-12-11 | Room Together V2 + LiveKit Hi-Fi voice chat, Artist video banners, Cloud Settings Sync, Liquid Glass upgrades |
+| **`v1.11.24`** | 2026-12-05 | Adaptive Auto-Crossfade (22+ DJ & production transitions), live transition curve previews |
+| **`v1.11.23`** | 2026-12-04 | Sound Atlas 3D globe (177 countries, 76 cities), Replay & Insights |
+| **`v1.11.22`** | 2026-11-25 | Initial Version 1 public release with 320 kbps streaming, 50+ language synced lyrics, and Studio FX |
 
-Read the full notes in [CHANGELOG.md](CHANGELOG.md) and [RELEASE_NOTES_v1.11.26.md](docs/releases/RELEASE_NOTES_v1.11.26.md).
+Full details in [CHANGELOG.md](CHANGELOG.md) and [listenzenify.vercel.app/updates](https://listenzenify.vercel.app/updates).
 
 ---
 
