@@ -140,24 +140,39 @@
   overflow: hidden;
   border-radius: calc(12 * var(--home-unit, 1px));
   color: white;
-  background: #292929;
+  background: #141416;
 }
 .zen-home-media-featured::after, .zen-home-daily::after {
   position: absolute; inset: 0; content: ""; border: 1px solid #ffffff29; border-radius: inherit; z-index: 4; pointer-events: none;
 }
-.zen-home-feature-bleed { position: absolute; inset: 22% -12% -12%; overflow: hidden; filter: blur(20px) brightness(.58) saturate(1.12); z-index: -1; }
-.zen-home-media-featured .zen-home-artwork { border-radius: 0; background: transparent; }
-.zen-home-media-featured .zen-home-artwork > .ring-1 { display: none; }
-.zen-home-media-featured .zen-home-artwork::after {
-  content: ""; position: absolute; inset: auto 0 0; height: 16%; pointer-events: none;
-  background: linear-gradient(to bottom, transparent, #0005);
-  /* Mask the bottom image, so the blurred extension remains visible. */
+.zen-home-feature-bleed {
+  position: absolute;
+  inset: 42% -14% -14%;
+  overflow: hidden;
+  filter: blur(26px) saturate(1.42) brightness(0.86);
+  transform: scale(1.08);
+  z-index: 0;
 }
-.zen-home-media-featured .zen-home-artwork > img:first-child { mask-image: linear-gradient(#000 87%, transparent 100%); }
+.zen-home-feature-bleed img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+}
+.zen-home-media-featured .zen-home-artwork {
+  position: relative;
+  z-index: 1;
+  border-radius: 0;
+  background: transparent;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 74%, rgba(0,0,0,0.6) 89%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 74%, rgba(0,0,0,0.6) 89%, transparent 100%);
+}
+.zen-home-media-featured .zen-home-artwork > .ring-1 { display: none; }
+.zen-home-media-featured .zen-home-artwork::after { display: none; }
 .zen-home-media-featured .zen-home-info {
-  position: absolute; inset: auto 0 0; padding: calc(24 * var(--home-unit, 1px)) calc(20 * var(--home-unit, 1px)) calc(20 * var(--home-unit, 1px));
+  position: absolute; inset: auto 0 0; padding: calc(28 * var(--home-unit, 1px)) calc(20 * var(--home-unit, 1px)) calc(20 * var(--home-unit, 1px));
   margin: 0; z-index: 2; pointer-events: none;
-  background: linear-gradient(to bottom, transparent, #0005 45%, #0008);
+  background: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.24) 48%, rgba(0,0,0,0.54) 100%);
 }
 .zen-home-media-featured .zen-home-info :is(a, h3) { pointer-events: auto; }
 .zen-home-category { font-size: calc(14 * var(--home-unit, 1px)); font-weight: 700; line-height: calc(17 * var(--home-unit, 1px)); letter-spacing: -.015em; margin: 0 0 calc(3 * var(--home-unit, 1px)); color: #fff; }
@@ -196,13 +211,14 @@
   .zen-home .zen-home-arrow { top: calc(var(--cell-width) / 2); }
   .zen-home .zen-home-shelf-featured .zen-home-arrow { top: calc(var(--cell-width) * 2 / 3); }
   .zen-home .zen-home-media:not(.zen-home-media-featured) .zen-home-card-title { color: #dedede; }
-  .zen-home .zen-home-feature-bleed { inset: 0 -8% -10%; filter: blur(20px) saturate(1.3); }
-  .zen-home .zen-home-media-featured .zen-home-artwork > img:first-child {
-    mask-image: linear-gradient(#000 80%, transparent);
+  .zen-home .zen-home-feature-bleed { inset: 40% -12% -12%; filter: blur(26px) saturate(1.45) brightness(0.88); }
+  .zen-home .zen-home-media-featured .zen-home-artwork {
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 74%, rgba(0,0,0,0.6) 89%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0%, #000 74%, rgba(0,0,0,0.6) 89%, transparent 100%);
   }
   .zen-home .zen-home-media-featured .zen-home-artwork::after { display: none; }
   .zen-home .zen-home-media-featured .zen-home-info {
-    background: linear-gradient(transparent, #0005 50%, #0006);
+    background: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.22) 48%, rgba(0,0,0,0.52) 100%);
   }
   /* Daily Flow uses the existing mix destination and descriptive text. */
   .zen-home .zen-home-daily {
