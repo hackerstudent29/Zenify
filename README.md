@@ -10,7 +10,7 @@
 
 Stream music without ads or a subscription. Follow lyrics word by word, play files from your phone, or listen with friends in a shared room. **Start as a guest** without creating an account.
 
-**[Download the Android APK](https://github.com/hackerstudent29/Zenify/releases/latest)** · [Choose an APK](#install-on-android) · [All screenshots](assets/screenshots) · [FAQ](docs/FAQ.md)
+**[Download the Android APK](https://github.com/hackerstudent29/Zenify/releases/latest)** · [Choose an APK](#install-on-android) · [Screenshots & Showcase](https://listenzenify.vercel.app/updates) · [FAQ](docs/FAQ.md)
 
 <p>
   <a href="https://github.com/hackerstudent29/Zenify/releases/latest">
@@ -29,7 +29,7 @@ Stream music without ads or a subscription. Follow lyrics word by word, play fil
 </p>
 
 <p>
-  <a href="https://listenzenify.vercel.app/download">
+  <a href="https://listenzenify.vercel.app/updates">
     <img src="assets/buttons/btn_download_android.svg" alt="Download for Android" height="44">
   </a>
   &nbsp;&nbsp;
@@ -38,7 +38,7 @@ Stream music without ads or a subscription. Follow lyrics word by word, play fil
   </a>
 </p>
 
-[Download Page](https://listenzenify.vercel.app/download) · [Updates & Screenshots](https://listenzenify.vercel.app/updates) · [FAQ](docs/FAQ.md) · [Changelog](CHANGELOG.md) · [Developer Guide](mobile/README.md)
+[Updates, Screenshots & Video](https://listenzenify.vercel.app/updates) · [FAQ](docs/FAQ.md) · [Changelog](CHANGELOG.md) · [Developer Guide](mobile/README.md)
 
 <br>
 
@@ -55,7 +55,7 @@ Stream music without ads or a subscription. Follow lyrics word by word, play fil
 
 <br>
 
-[![Watch Zenify v1.11.25 Showcase Video](https://img.shields.io/badge/▶_Play_v1.11.25_Showcase_Video-9E2339?style=for-the-badge)](https://listenzenify.vercel.app/download#showcase-video) · [![See All Screenshots](https://img.shields.io/badge/See_All_21_Screenshots-18181B?style=for-the-badge)](https://listenzenify.vercel.app/updates#screenshots)
+[![Watch Zenify Showcase Video](https://img.shields.io/badge/▶_Play_v1.11.26_Showcase_Video-9E2339?style=for-the-badge)](https://listenzenify.vercel.app/updates#showcase-video) · [![See All Screenshots](https://img.shields.io/badge/See_All_Screenshots_&_Highlights-18181B?style=for-the-badge)](https://listenzenify.vercel.app/updates#screenshots)
 
 </div>
 
@@ -155,7 +155,7 @@ Open **Home → ⋯ → Sound Atlas** (or **Profile → Your Music → Sound Atl
 - Use gapless playback for a live album or adaptive crossfade for a party playlist. Preview transition curves in Settings.
 - Adjust the equalizer, reverb, pitch and speed in **Studio FX**. For bedtime, set the sleep timer to stop at the end of a track.
 
-[See the showcase](frontend/public/videos/zenify-showcase.mp4) · [Release notes](https://github.com/hackerstudent29/Zenify/releases/latest) · [Changelog](CHANGELOG.md) · [Privacy](docs/PRIVACY_POLICY.md)
+[See the showcase & updates](https://listenzenify.vercel.app/updates#showcase-video) · [Release notes](https://github.com/hackerstudent29/Zenify/releases/latest) · [Changelog](CHANGELOG.md) · [Privacy](docs/PRIVACY_POLICY.md)
 
 ## Help improve Zenify
 

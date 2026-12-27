@@ -387,6 +387,19 @@ function ShowcaseVideo({ blocked }: { blocked: boolean }) {
         void play();
       }
     };
+    const handleHash = () => {
+      if (window.location.hash !== "#showcase-video") return;
+      intent.current = "play";
+      const target = document.getElementById("showcase-video");
+      if (target) {
+        requestAnimationFrame(() =>
+          target.scrollIntoView({ behavior: "smooth", block: "center" })
+        );
+      }
+      void play();
+    };
+    handleHash();
+    window.addEventListener("hashchange", handleHash);
     const observer = new IntersectionObserver(
       ([entry]) => {
         visible.current =
@@ -429,6 +442,7 @@ function ShowcaseVideo({ blocked }: { blocked: boolean }) {
     document.addEventListener("visibilitychange", sync);
     reduce.addEventListener("change", sync);
     return () => {
+      window.removeEventListener("hashchange", handleHash);
       if (fadeRafRef.current) cancelAnimationFrame(fadeRafRef.current);
       observer.disconnect();
       window.removeEventListener("pointerdown", unlockAudio);
@@ -460,7 +474,7 @@ function ShowcaseVideo({ blocked }: { blocked: boolean }) {
     duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
 
   return (
-    <div className="zu-video-stage">
+    <div id="showcase-video" className="zu-video-stage scroll-mt-24">
       <div className="zu-video-frame">
         <video
           ref={videoRef}
