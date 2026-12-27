@@ -37,9 +37,9 @@ function RootMotionConfig({ children }: { children: React.ReactNode }) {
   );
 }
 
-// Redirect legacy hash links: /#/some/path -> /some/path
-if (typeof window !== 'undefined' && window.location.hash) {
-  const rawHash = window.location.hash.replace(/^#\/?/, '');
+// Redirect legacy hash links ONLY when they start with "#/" (preserve #section anchors)
+if (typeof window !== 'undefined' && window.location.hash.startsWith('#/')) {
+  const rawHash = window.location.hash.slice(1);
   if (rawHash) {
     const [pathPart, queryPart] = rawHash.split('?');
     const cleanPath = pathPart ? (pathPart.startsWith('/') ? pathPart : `/${pathPart}`) : '/';

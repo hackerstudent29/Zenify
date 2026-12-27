@@ -90,6 +90,9 @@ export default function AppRouter() {
           <Route path="/download" element={<DownloadPage />} />
           <Route path="/updates" element={<UpdatesPage />} />
           <Route path="/android" element={<Navigate to="/updates" replace />} />
+          <Route path="/screenshots" element={<Navigate to="/updates#screenshots" replace />} />
+          <Route path="/showcase-video" element={<Navigate to="/updates#showcase-video" replace />} />
+          <Route path="/videos" element={<Navigate to="/updates#showcase-video" replace />} />
           <Route path="/download-app" element={<Navigate to="/download" replace />} />
           <Route path="/app" element={<Navigate to="/download" replace />} />
           <Route path="/replay" element={<Navigate to="/" replace />} />

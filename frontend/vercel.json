@@ -211,6 +211,16 @@
       "source": "/screenshots",
       "destination": "/updates#screenshots",
       "permanent": true
+    },
+    {
+      "source": "/showcase-video",
+      "destination": "/updates#showcase-video",
+      "permanent": true
+    },
+    {
+      "source": "/videos",
+      "destination": "/updates#showcase-video",
+      "permanent": true
     }
   ]
 }
