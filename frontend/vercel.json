@@ -206,6 +206,11 @@
       "source": "/android",
       "destination": "/updates",
       "permanent": true
+    },
+    {
+      "source": "/screenshots",
+      "destination": "/updates#screenshots",
+      "permanent": true
     }
   ]
 }
