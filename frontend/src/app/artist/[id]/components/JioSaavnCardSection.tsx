@@ -69,9 +69,9 @@ export function JioSaavnCardSection({
   };
 
   const arrowBase =
-    "am-glass-chip absolute top-[calc(50%-28px)] z-30 hidden h-12 w-9 -translate-y-1/2 items-center justify-center " +
+    "am-glass-chip absolute top-[calc(50%-52px)] z-30 hidden h-12 w-9 items-center justify-center " +
     "rounded-full text-white shadow-[0_8px_24px_rgba(0,0,0,0.45)] opacity-0 outline-none md:flex " +
-    "transition-[opacity,transform] duration-300 ease-[var(--spring)] hover:scale-105 active:scale-90 " +
+    "transition-[opacity,background-color,transform] duration-200 ease-out " +
     "group-hover/section:opacity-100 focus-visible:opacity-100 cursor-pointer";
 
   return (

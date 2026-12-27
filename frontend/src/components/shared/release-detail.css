@@ -4,7 +4,8 @@
   position:relative; min-height:100dvh; background:var(--tone); color:white;
   font:500 calc(16 * var(--u))/1.25 var(--font-ui);
 }
-.release-page::before { content:""; position:absolute; inset:0 100% 0 auto; width:var(--sb-w); background:inherit }
+.release-page::before { content:""; position:absolute; inset:0 100% 0 auto; width:var(--sb-w); background:inherit; pointer-events:none }
+.release-page::after { content:""; position:absolute; inset:0 auto 0 100%; width:var(--rp-w); background:inherit; pointer-events:none }
 .release-detail { position:relative; padding:calc(55 * var(--u)) var(--music-gutter) calc(68 * var(--u)) }
 .release-page .zen-home { background:transparent }
 .release-options,.release-actions { display:flex; align-items:center }

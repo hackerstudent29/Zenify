@@ -9,11 +9,12 @@ import api from "@/lib/api";
 import { cleanTitle, getTrackCover, isUrlHostname } from "@/lib/utils";
 import { ArtistLinks } from "@/components/shared/ArtistLinks";
 import { TrackActionsDropdown } from "@/components/shared/TrackActionsDropdown";
-import { SwiftUIQueue, SwiftUIBackward, SwiftUIForward } from "@/components/ui/SwiftUIIcons";
+import { SwiftUIQueue } from "@/components/ui/SwiftUIIcons";
+import { MiniTransport } from "./MiniPlayerIcons";
 import { DynamicBackground } from "../shared/DynamicBackground";
 import { LyricsView } from "../shared/LyricsView";
 import { MobileScrubber, FullScreenVolume } from "../player/PlayerProgress";
-import { FONT_STACK, PlayerStyles, SpringButton, PlayPauseButton, Marquee, SFFx, SFMore, SFShuffle, SFRepeat, SFLyrics, useTrackLike } from "../player/PlayerKit";
+import { FONT_STACK, PlayerStyles, SpringButton, Marquee, SFFx, SFMore, SFLyrics, useTrackLike } from "../player/PlayerKit";
 import "./fullscreen-player.css";
 
 // Reference-only glyphs. Do not alter the shared mobile icon library.
@@ -75,11 +76,11 @@ export function PCFullScreenPlayer() {
         </div>
         <div className="zfp-seek"><MobileScrubber isLyricsOpen={lyrics} desktopReference/></div>
         <div className="zfp-transport">
-          <SpringButton className="zfp-minor" aria-pressed={shuffled} title="Shuffle" onClick={shuffle}><SFShuffle size={20}/></SpringButton>
-          <SpringButton className="zfp-skip" title="Previous" onClick={prev}><SwiftUIBackward size={28} fill="currentColor"/></SpringButton>
-          <PlayPauseButton className="zfp-play" size={44} isPlaying={playing} onToggle={togglePlay}/>
-          <SpringButton className="zfp-skip" title="Next" onClick={()=>next(true)}><SwiftUIForward size={28} fill="currentColor"/></SpringButton>
-          <SpringButton className="zfp-minor relative" aria-pressed={repeat!=="off"} title={`Repeat: ${repeat}`} onClick={toggleRepeat}><SFRepeat size={20}/>{(repeat==="one"||repeat==="two")&&<span className="absolute text-[8px] font-bold">{repeat==="one"?1:2}</span>}</SpringButton>
+          <SpringButton className="zfp-minor" aria-pressed={shuffled} title="Shuffle" onClick={shuffle}><MiniTransport action="shuffle"/></SpringButton>
+          <SpringButton className="zfp-skip" title="Previous" onClick={prev}><MiniTransport action="previous"/></SpringButton>
+          <SpringButton className="zfp-play" aria-label={playing ? "Pause" : "Play"} title={playing ? "Pause" : "Play"} onClick={togglePlay}><MiniTransport action={playing ? "pause" : "play"}/></SpringButton>
+          <SpringButton className="zfp-skip" title="Next" onClick={()=>next(true)}><MiniTransport action="next"/></SpringButton>
+          <SpringButton className="zfp-minor relative" aria-pressed={repeat!=="off"} title={`Repeat: ${repeat}`} onClick={toggleRepeat}><MiniTransport action="repeat"/>{(repeat==="one"||repeat==="two")&&<span className="absolute text-[9px] font-bold">{repeat==="one"?1:2}</span>}</SpringButton>
         </div>
         <div className="zfp-volume zfp-volume-with-tools">
           <SpringButton className="zfp-aux-inline" title="StudioFX" aria-pressed={fx} onClick={()=>setFx(!fx)}><SFFx size={20}/></SpringButton>

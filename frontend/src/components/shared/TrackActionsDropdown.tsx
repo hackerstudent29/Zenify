@@ -798,6 +798,7 @@ export function TrackActionsDropdown({
 
   useEffect(() => {
     if (!open) return;
+    const openedAt = performance.now();
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -807,17 +808,30 @@ export function TrackActionsDropdown({
       }
     };
     const onPointerDown = (e: PointerEvent) => {
-      const t = e.target as Node;
+      const t = e.target as Node | null;
+      if (!t) return;
       if (anchorRef.current?.contains(t)) return;
-      if ((t as HTMLElement).closest?.("[role='menu']")) return;
+      const el = t instanceof Element ? t : t.parentElement;
+      if (el?.closest?.("[role='menu']")) return;
       close(false);
     };
     const onScroll = (e: Event) => {
       if (isSheet) return;
-      if ((e.target as HTMLElement)?.closest?.("[role='menu']")) return;
+      // Ignore programmatic/focus scrolls right after opening and background
+      // scrolls (e.g. LyricsView auto-scroll, horizontal carousels, marquees).
+      if (performance.now() - openedAt < 180) return;
+      const target = e.target;
+      const isPageScroll =
+        target === document ||
+        target === document.documentElement ||
+        (target instanceof Element && target.classList.contains("zen-scroll-content"));
+      if (!isPageScroll) return;
       close(false);
     };
-    const onResize = () => close(false);
+    const onResize = () => {
+      if (performance.now() - openedAt < 180) return;
+      close(false);
+    };
 
     document.addEventListener("keydown", onKey, true);
     document.addEventListener("pointerdown", onPointerDown, true);

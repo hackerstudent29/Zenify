@@ -4,11 +4,10 @@ import { useUIStore } from "@/store/ui";
 import { usePlayerStore } from "@/store/player";
 import { LyricsView } from "@/components/shared/LyricsView";
 import { X } from "lucide-react";
-import { cn, getTrackCover } from "@/lib/utils";
-import { DynamicBackground } from "./DynamicBackground";
+import { cn } from "@/lib/utils";
 
 /** Same width as the queue and the --rp-w variable set by the layout */
-const SIDEBAR_W = 320;
+const SIDEBAR_W = 280;
 
 const PANEL_SPRING = { type: "spring", stiffness: 340, damping: 32, mass: 0.85 } as const;
 
@@ -25,14 +24,9 @@ export function GlobalLyricsSidebar() {
           animate={{ x: 0 }}
           exit={{ x: SIDEBAR_W }}
           transition={PANEL_SPRING}
-          style={{ width: SIDEBAR_W, backgroundColor: "var(--side)" }}
-          // ArtMesh is gated by the existing Other Panels & Lyrics preference.
-          className={cn(
-            "fixed top-0 right-0 bottom-0 z-[140] flex flex-col overflow-hidden pointer-events-auto",
-            "am-glass am-glass-right shadow-[-20px_0_60px_rgba(0,0,0,0.35)] will-change-transform"
-          )}
+          style={{ width: SIDEBAR_W }}
+          className="am-glass am-glass-right absolute top-0 right-0 bottom-0 z-[140] flex flex-col pointer-events-auto"
         >
-          <DynamicBackground surface="other" coverUrl={getTrackCover(currentTrack) === "/logo.png" ? undefined : getTrackCover(currentTrack)} palette={currentTrack.palette} />
           <motion.button
             onClick={() => setIsLyricsOpen(false)}
             whileTap={{ scale: 0.88 }}

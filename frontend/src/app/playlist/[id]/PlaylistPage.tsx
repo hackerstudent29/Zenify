@@ -17,6 +17,9 @@ import { TrackActionsDropdown } from "@/components/shared/TrackActionsDropdown";
 import { UniversalMediaCover } from "@/components/shared/UniversalMediaCover";
 import { EditPlaylistCoverModal } from "@/components/shared/EditPlaylistCoverModal";
 import { AddSongsToPlaylistModal } from "@/components/shared/AddSongsToPlaylistModal";
+import { applyArtworkTheme, resetArtworkTheme, extractArtworkAverageColor } from "@/lib/theme";
+import { getTrackCover } from "@/lib/utils";
+import "@/components/shared/release-detail.css";
 
 
 interface Playlist {
@@ -65,6 +68,24 @@ export default function PlaylistDetailPage() {
 
  const isPlaylistActive = playlist?.tracks?.some((t: any) => (t.track || t).id === currentTrack?.id);
   const isPlaylistCurrentlyPlaying = isPlaylistActive && isPlaying;
+
+ const playlistCover = playlist?.coverUrl
+   ? getTrackCover(playlist, "album")
+   : playlist?.tracks?.[0]
+     ? getTrackCover(playlist.tracks[0].track || playlist.tracks[0])
+     : "";
+ const [playlistRgb, setPlaylistRgb] = React.useState<[number, number, number] | null>(null);
+ React.useEffect(() => {
+   if (!playlistCover || playlistCover === "/logo.png") return;
+   let cancelled = false;
+   void extractArtworkAverageColor(playlistCover).then((rgb) => {
+     if (cancelled || !rgb) return;
+     setPlaylistRgb(rgb);
+     applyArtworkTheme(rgb[0], rgb[1], rgb[2]);
+   });
+   return () => { cancelled = true; };
+ }, [playlistCover]);
+ React.useEffect(() => () => resetArtworkTheme(), []);
 
  const deletePlaylistMutation = useMutation({
  mutationFn: async () => {
@@ -155,7 +176,10 @@ export default function PlaylistDetailPage() {
  if (error || !playlist) return <div className="p-8 text-white">Playlist not found</div>;
 
  return (
- <div className="lib-page relative">
+ <div
+   className="release-page lib-page relative"
+   style={playlistRgb ? ({ "--album-rgb": playlistRgb.join(", ") } as React.CSSProperties) : undefined}
+ >
   <SEO
     title={playlist?.name ? `${playlist.name} – Playlist on Zenify` : "Playlist"}
     description={

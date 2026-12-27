@@ -97,10 +97,14 @@ api.interceptors.response.use(
         isRefreshing = true;
         refreshTokenPromise = new Promise(async (resolve, reject) => {
           try {
-            const res = await api.post('auth/refresh');
-            const { accessToken, user } = res.data;
+            const storedRefresh = useAuthStore.getState().refreshToken;
+            const res = await api.post(
+              'auth/refresh',
+              storedRefresh ? { refreshToken: storedRefresh } : undefined,
+            );
+            const { accessToken, refreshToken, user } = res.data;
             if (accessToken && user) {
-              useAuthStore.getState().login(user, accessToken);
+              useAuthStore.getState().login(user, accessToken, refreshToken);
               resolve(accessToken);
             } else {
               reject(new Error("No token returned"));

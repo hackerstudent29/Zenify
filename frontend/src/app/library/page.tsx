@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, Clock, Disc3, ListMusic, Mic2, Music, Plus, Star } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { LibrarySongs } from "@/components/shared/LibrarySongs";
 import { UniversalMediaCover } from "@/components/shared/UniversalMediaCover";
@@ -9,14 +9,14 @@ import { CreatePlaylistModal } from "@/components/create-playlist-modal";
 import { library } from "../discover/catalog";
 import "@/components/shared/library.css";
 
-const links = [
-  ["/playlists", "Playlists", ListMusic],
-  ["/library/artists", "Artists", Mic2],
-  ["/library/albums", "Albums", Disc3],
-  ["/library/songs", "Songs", Music],
-  ["/liked", "Favourite Songs", Star],
-  ["/history", "Recently Played", Clock],
-] as const;
+const titles: Record<string, string> = {
+  "/playlists": "Playlists",
+  "/library/artists": "Artists",
+  "/library/albums": "Albums",
+  "/library/songs": "Songs",
+  "/liked": "Favourite Songs",
+  "/history": "Recently Played",
+};
 
 export default function LibraryPage() {
   const { pathname } = useLocation();
@@ -28,8 +28,8 @@ export default function LibraryPage() {
     enabled: !!user,
     refetchOnMount: "always",
   });
-  const title = links.find(([url]) => url === pathname)?.[1] ?? "Library";
-  const home = title === "Library";
+  const title = titles[pathname] ?? "Recently Added";
+  const home = pathname === "/library";
   const playlists = pathname === "/playlists";
   const songs = pathname === "/liked" || pathname === "/library/songs";
   const kind = playlists ? "playlist" : pathname === "/library/artists" ? "artist" : "album";
@@ -42,14 +42,6 @@ export default function LibraryPage() {
       {playlists && user && <button aria-label="Create playlist" className="p-2" onClick={() => setCreating(true)}><Plus/></button>}
     </div>
     {creating && <CreatePlaylistModal isOpen onClose={() => setCreating(false)}/>}
-    {home && <>
-      <nav aria-label="Library" className="divide-y divide-white/10 mb-7">
-        {links.map(([url, label, Icon]) => <Link key={url} to={url} className="flex items-center gap-4 min-h-12 text-[18px]">
-          <Icon size={22} className="text-[#fa3659]"/>{label}<ChevronRight size={18} className="ml-auto text-white/40"/>
-        </Link>)}
-      </nav>
-      <h2 className="text-xl font-bold mb-3">Recently Added</h2>
-    </>}
     {!user ? <Link to="/login">Sign in to see your library</Link>
       : query.isError ? <button onClick={() => query.refetch()}>Library unavailable. Try again</button>
       : !data ? <p role="status">Loading library...</p>

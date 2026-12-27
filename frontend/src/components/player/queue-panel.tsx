@@ -129,30 +129,37 @@ export function QueuePanel() {
 
           {/* Panel (Apple Music Frosted Glass Drawer - 320px) */}
           <motion.div
-            initial={isMobile ? { y: "100%" } : { x: 320 }}
+            initial={isMobile ? { y: "100%" } : { x: 280 }}
             animate={isMobile ? { y: 0 } : { x: 0 }}
-            exit={isMobile ? { y: "100%" } : { x: 320 }}
+            exit={isMobile ? { y: "100%" } : { x: 280 }}
             transition={{ type: "spring", damping: 32, stiffness: 340, mass: 0.85 }}
-            style={{ width: isMobile ? undefined : 320, backgroundColor: "var(--side)" }}
+            style={{ width: isMobile ? undefined : 280 }}
             className={cn(
-              "absolute pointer-events-auto flex flex-col overflow-hidden z-[140] am-glass will-change-transform",
+              "absolute pointer-events-auto flex flex-col overflow-hidden z-[140]",
               isMobile
                 ? "bottom-0 left-0 right-0 h-[84vh] rounded-t-[28px] shadow-[0_-20px_60px_rgba(0,0,0,0.4)]"
-                : "top-0 right-0 bottom-0 am-glass-right shadow-[-20px_0_60px_rgba(0,0,0,0.35)]"
+                : "top-0 right-0 bottom-0 shadow-[-20px_0_60px_rgba(0,0,0,0.35)]"
             )}
           >
+            <div
+              aria-hidden="true"
+              className={cn(
+                "absolute inset-0 pointer-events-none",
+                isMobile ? "am-glass rounded-t-[28px]" : "am-glass-queue am-glass-right"
+              )}
+            />
             {/* Header (Apple Music 'Up next' style with essential minimal controls) */}
-            <div className="flex items-center justify-between px-4 pt-4 pb-3 border-b border-white/[0.08] shrink-0">
-              <div className="flex items-baseline gap-2 min-w-0">
-                <h2 className="text-[19px] font-bold text-white tracking-tight">Up next</h2>
+            <div className="relative z-10 flex items-center justify-between gap-1 px-3 pt-3.5 pb-2.5 border-b border-white/[0.08] shrink-0">
+              <div className="flex items-baseline gap-1.5 min-w-0">
+                <h2 className="text-[16px] font-bold text-white tracking-tight whitespace-nowrap">Up next</h2>
                 {totalTracksCount > 0 && (
-                  <span className="text-[11px] font-medium text-white/40 tabular-nums">
-                    {totalTracksCount} {totalTracksCount === 1 ? 'song' : 'songs'}
+                  <span className="text-[11px] font-medium text-white/45 tabular-nums whitespace-nowrap">
+                    {totalTracksCount}
                   </span>
                 )}
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-0.5 shrink-0">
                 {/* Minimal Shuffle Toggle */}
                 <button
                   onClick={toggleShuffle}
@@ -257,7 +264,8 @@ export function QueuePanel() {
           </AnimatePresence>
 
           {/* Scrollable Content (Apple Music List UI) */}
-          <div className="flex-1 overflow-y-auto px-3 py-3 scrollbar-hide space-y-4 pb-[var(--player-height,80px)]">
+          {/* Scrollable Content (Apple Music List UI) */}
+          <div className="relative z-10 flex-1 overflow-y-auto px-1.5 py-2.5 scrollbar-hide space-y-3 pb-[var(--player-height,80px)]">
             {/* Search Results Mode */}
             {searchQuery ? (
               <div className="space-y-1 px-1">
@@ -352,16 +360,16 @@ export function QueuePanel() {
               <>
                 {/* 1. NOW PLAYING (Apple Music clean banner style) */}
                 {currentTrack && (
-                  <div className="mb-3 px-1">
-                    <div className="flex items-center gap-3 p-2.5 rounded-xl bg-white/[0.04] border border-white/10 shadow-sm relative overflow-hidden group">
-                      <div className="relative w-11 h-11 rounded-lg overflow-hidden shadow-md shrink-0 border border-white/5">
+                  <div className="mb-3 px-0.5">
+                    <div className="flex items-center gap-2 p-2 rounded-xl bg-white/[0.04] border border-white/10 shadow-sm relative overflow-hidden group">
+                      <div className="relative w-8 h-8 rounded-md overflow-hidden shadow-md shrink-0 border border-white/5">
                         <UniversalMediaCover track={currentTrack} className="w-full h-full object-cover" />
                         <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
                           <Equalizer playing size="xs" />
                         </div>
                       </div>
 
-                      <div className="flex-1 min-w-0 pr-2">
+                      <div className="flex-1 min-w-0 pr-1">
                         <h4
                           onClick={(e) => {
                             e.stopPropagation();
@@ -376,13 +384,14 @@ export function QueuePanel() {
                           <ArtistLinks
                             track={currentTrack}
                             maxArtists={2}
-                            className="text-[12px] text-white/50 truncate font-normal"
+                            showRoles={false}
+                            className="text-[11.5px] text-white/55 truncate font-normal"
                             onClick={() => setIsQueueOpen(false)}
                           />
                         </div>
                       </div>
 
-                      <span className="text-[12px] text-white/45 tabular-nums font-medium shrink-0">
+                      <span className="text-[11px] text-white/45 tabular-nums font-medium shrink-0">
                         {formatTime(currentTrack.duration)}
                       </span>
                     </div>
@@ -440,14 +449,13 @@ export function QueuePanel() {
                             }}
                             onClick={() => playUserQueueItem(item.queueId)}
                             className={cn(
-                              "group relative flex items-center justify-between px-2.5 py-2 rounded-xl transition-all select-none cursor-pointer border border-transparent",
+                              "group relative flex items-center justify-between px-1.5 py-1.5 rounded-lg transition-all select-none cursor-pointer border border-transparent",
                               isDragging && "opacity-30 scale-[0.98] bg-white/[0.02] border-brand/40",
                               isOver && "border-t-2 !border-t-brand bg-brand/10 shadow-lg",
                               !isDragging && !isOver && "hover:bg-white/[0.06] border-b-white/[0.02]"
                             )}
                           >
-                            <div className="flex items-center gap-1 min-w-0 pr-1 flex-1">
-                              {/* 44px Touch Target Remove Button */}
+                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -462,42 +470,43 @@ export function QueuePanel() {
                                   removeFromUserQueue(item.queueId);
                                   showToastWithUndo(`Removed "${formatDisplayTitle(item.track?.title || "track")}"`, () => { insertIntoUserQueue(index, item); });
                                 }}
-                                className="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0 cursor-pointer active:scale-90 group/rm"
+                                className="w-5 h-7 min-w-[20px] flex items-center justify-center shrink-0 cursor-pointer active:scale-90 group/rm"
                                 title="Remove from queue"
                                 aria-label="Remove from queue"
                               >
-                                <span className="w-5 h-5 rounded-full bg-[#ff3b30] hover:bg-[#ff453a] flex items-center justify-center text-white shadow-sm transition-transform group-hover/rm:scale-110">
-                                  <Minus size={11} strokeWidth={3} />
+                                <span className="w-4 h-4 rounded-full bg-[#ff3b30] hover:bg-[#ff453a] flex items-center justify-center text-white shadow-sm transition-transform group-hover/rm:scale-110">
+                                  <Minus size={10} strokeWidth={3} />
                                 </span>
                               </button>
 
                               {/* Artwork */}
-                              <div className="relative w-11 h-11 rounded-lg overflow-hidden shrink-0 shadow-md border border-white/5">
+                              <div className="relative w-9 h-9 rounded-md overflow-hidden shrink-0 shadow-md border border-white/5">
                                 <UniversalMediaCover track={item.track} className="w-full h-full object-cover" />
                                 <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                                  <Play size={13} fill="white" className="text-white ml-0.5" />
+                                  <Play size={11} fill="white" className="text-white ml-0.5" />
                                 </div>
                               </div>
 
                               {/* Track details */}
-                              <div className="min-w-0 flex-1 pl-2">
-                                <h4 className="text-[13.5px] font-semibold text-white truncate leading-snug">
+                              <div className="min-w-0 flex-1">
+                                <h4 className="text-[13px] font-semibold text-white truncate leading-tight">
                                   {formatDisplayTitle(item.track.title)}
                                 </h4>
                                 <div className="mt-0.5 truncate">
                                   <ArtistLinks
                                     track={item.track}
                                     maxArtists={2}
-                                    className="text-[12px] text-white/50 truncate font-normal"
+                                    showRoles={false}
+                                    className="text-[11.5px] text-white/55 truncate font-normal"
                                     onClick={() => setIsQueueOpen(false)}
                                   />
                                 </div>
                               </div>
                             </div>
 
-                            {/* Right Side: Duration & Drag Handle (Clean without arrow clutter) */}
-                            <div className="flex items-center gap-2 shrink-0">
-                              <span className="text-[12px] text-white/45 tabular-nums font-medium">
+                            {/* Right Side: Duration & Drag Handle */}
+                            <div className="flex items-center gap-0.5 shrink-0 pl-1">
+                              <span className="text-[11px] text-white/40 tabular-nums font-medium">
                                 {formatTime(item.track.duration)}
                               </span>
 
@@ -507,11 +516,11 @@ export function QueuePanel() {
                                   e.stopPropagation();
                                   e.preventDefault();
                                 }}
-                                className="w-9 h-9 flex items-center justify-center text-white/30 hover:text-white/80 cursor-grab active:cursor-grabbing rounded hover:bg-white/10 transition-colors"
+                                className="w-5 h-7 flex items-center justify-center text-white/30 hover:text-white/80 cursor-grab active:cursor-grabbing rounded hover:bg-white/10 transition-colors"
                                 title="Drag to reorder"
                                 aria-label="Drag to reorder"
                               >
-                                <GripVertical size={16} />
+                                <GripVertical size={13} />
                               </div>
                             </div>
                           </div>
@@ -613,14 +622,13 @@ export function QueuePanel() {
                             }}
                             onClick={() => setTrack(track, [track, ...contextQueue.slice(idx + 1)], contextName)}
                             className={cn(
-                              "group relative flex items-center justify-between px-2.5 py-2 rounded-xl transition-all cursor-pointer select-none border border-transparent",
+                              "group relative flex items-center justify-between px-1.5 py-1.5 rounded-lg transition-all cursor-pointer select-none border border-transparent",
                               isDragging && "opacity-30 scale-[0.98] bg-white/[0.02] border-brand/40",
                               isOver && "border-t-2 !border-t-brand bg-brand/10 shadow-lg",
                               !isDragging && !isOver && "hover:bg-white/[0.06] border-b-white/[0.02]"
                             )}
                           >
-                            <div className="flex items-center gap-1 min-w-0 pr-1 flex-1">
-                              {/* 44px Touch Target Remove Button (ID-based removal) */}
+                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -633,42 +641,43 @@ export function QueuePanel() {
                                   e.preventDefault();
                                   removeFromContextQueue(track.id);
                                 }}
-                                className="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0 cursor-pointer active:scale-90 group/rm"
+                                className="w-5 h-7 min-w-[20px] flex items-center justify-center shrink-0 cursor-pointer active:scale-90 group/rm"
                                 title="Remove from queue"
                                 aria-label="Remove from queue"
                               >
-                                <span className="w-5 h-5 rounded-full bg-white/10 hover:bg-[#ff3b30] flex items-center justify-center text-white/50 hover:text-white shadow-sm transition-all group-hover/rm:scale-110">
-                                  <Minus size={11} strokeWidth={3} />
+                                <span className="w-4 h-4 rounded-full bg-white/10 hover:bg-[#ff3b30] flex items-center justify-center text-white/50 hover:text-white shadow-sm transition-all group-hover/rm:scale-110">
+                                  <Minus size={10} strokeWidth={3} />
                                 </span>
                               </button>
 
                               {/* Artwork */}
-                              <div className="relative w-11 h-11 rounded-lg overflow-hidden shrink-0 shadow-md border border-white/5">
+                              <div className="relative w-9 h-9 rounded-md overflow-hidden shrink-0 shadow-md border border-white/5">
                                 <UniversalMediaCover track={track} className="w-full h-full object-cover" />
                                 <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                                  <Play size={13} fill="white" className="text-white ml-0.5" />
+                                  <Play size={11} fill="white" className="text-white ml-0.5" />
                                 </div>
                               </div>
 
                               {/* Track details */}
-                              <div className="min-w-0 flex-1 pl-2">
-                                <h4 className="text-[13.5px] font-semibold text-white truncate leading-snug">
+                              <div className="min-w-0 flex-1">
+                                <h4 className="text-[13px] font-semibold text-white truncate leading-tight">
                                   {formatDisplayTitle(track.title)}
                                 </h4>
                                 <div className="mt-0.5 truncate">
                                   <ArtistLinks
                                     track={track}
                                     maxArtists={2}
-                                    className="text-[12px] text-white/50 truncate font-normal"
+                                    showRoles={false}
+                                    className="text-[11.5px] text-white/55 truncate font-normal"
                                     onClick={() => setIsQueueOpen(false)}
                                   />
                                 </div>
                               </div>
                             </div>
 
-                            {/* Right Side: Duration & Drag Handle (Clean without arrow clutter) */}
-                            <div className="flex items-center gap-2 shrink-0">
-                              <span className="text-[12px] text-white/45 tabular-nums font-medium">
+                            {/* Right Side: Duration & Drag Handle */}
+                            <div className="flex items-center gap-0.5 shrink-0 pl-1">
+                              <span className="text-[11px] text-white/40 tabular-nums font-medium">
                                 {formatTime(track.duration)}
                               </span>
 
@@ -678,11 +687,11 @@ export function QueuePanel() {
                                   e.stopPropagation();
                                   e.preventDefault();
                                 }}
-                                className="w-9 h-9 flex items-center justify-center text-white/30 hover:text-white/80 cursor-grab active:cursor-grabbing rounded hover:bg-white/10 transition-colors"
+                                className="w-5 h-7 flex items-center justify-center text-white/30 hover:text-white/80 cursor-grab active:cursor-grabbing rounded hover:bg-white/10 transition-colors"
                                 title="Drag to reorder"
                                 aria-label="Drag to reorder"
                               >
-                                <GripVertical size={16} />
+                                <GripVertical size={13} />
                               </div>
                             </div>
                           </div>

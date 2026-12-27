@@ -3,7 +3,7 @@
   --artist-gutter: var(--music-gutter);
   --artist-gap: var(--music-gap);
   --artist-section-gap: calc(56 * var(--music-unit));
-  --artist-bg: color-mix(in srgb, rgb(var(--artist-rgb, 85, 85, 85)) 20%, #080b0c);
+  --artist-bg: color-mix(in srgb, rgb(var(--artist-rgb, 85, 85, 85)) 32%, #080b0c);
   --artist-card: calc((100cqw - var(--artist-gutter) - 5 * var(--artist-gap) - 25px) / 5);
   --artist-essential: calc((100cqw - var(--artist-gutter) - 4 * var(--artist-gap) - 25px) / 4);
   --artist-circle: calc((100cqw - 2 * var(--artist-gutter) - 7 * var(--artist-gap)) / 8);
@@ -12,12 +12,14 @@
   color: var(--music-heading, #ededed); background:var(--artist-bg); font-family:var(--font-ui);
   padding-bottom: 90px;
 }
+.zen-artist::before { content:""; position:absolute; inset:0 100% 0 auto; width:var(--sb-w); background:inherit; pointer-events:none; }
+.zen-artist::after { content:""; position:absolute; inset:0 auto 0 100%; width:var(--rp-w); background:inherit; pointer-events:none; }
 /* Only the desktop artist sidebar inherits the photo tint. Home remains unchanged. */
 .zen-home-sidebar.zen-artist-sidebar { background-color: color-mix(in srgb, rgb(var(--album-rgb,85,85,85)) 20%, #181b1c) !important; }
 .zen-artist-hero { position:relative; isolation:isolate; display:flex; align-items:flex-end; justify-content:center; width:100%; min-width:0; }
 .zen-artist-hero-profile { min-height:586px; padding:118px var(--artist-gutter) 8px; }
 .zen-artist-hero-visual { min-height:clamp(500px, 85.3dvh, 784px); padding:80px var(--artist-gutter) 8px; }
-.zen-artist-hero-backdrop { position:absolute; z-index:-1; inset:0; overflow:hidden; background:rgb(var(--artist-rgb,85,85,85)); pointer-events:none; }
+.zen-artist-hero-backdrop { position:absolute; z-index:-1; inset:0; overflow:hidden; background:var(--artist-bg); pointer-events:none; }
 .zen-artist-hero-profile .zen-artist-hero-backdrop { bottom:-340px; mask-image:linear-gradient(#000 0%,#000 58%,transparent 100%); }
 .zen-artist-portrait-blur { position:absolute; inset:-12%; width:124%; height:124%; object-fit:cover; filter:blur(100px) saturate(.66) brightness(.72); opacity:.8; }
 .zen-artist-hero-shade { position:absolute; inset:0; background:linear-gradient(180deg,rgba(0,0,0,.04) 0%,rgba(0,0,0,.14) 48%,rgba(0,0,0,.25) 76%,transparent 100%); }
@@ -95,7 +97,7 @@
 .zen-artist-similar-card:hover > span:last-child { text-decoration:underline; }
 .zen-artist-similar-art { width:100%; aspect-ratio:1; border-radius:50%; display:grid; place-items:center; overflow:hidden; background:#ffffff12; border:1px solid #ffffff22; color:#ffffff22; }
 .zen-artist-similar-art img { width:100%; height:100%; object-fit:cover; }
-.zen-artist-arrow { position:absolute; z-index:15; top:calc(var(--artist-cell)/2); transform:translateY(-50%); display:grid; place-items:center; height:48px; width:36px; color:#fff; border:1px solid #ffffff24; border-radius:18px; background:#202020dc; opacity:0; transition:opacity .2s; cursor:pointer; }
+.zen-artist-arrow { position:absolute; z-index:15; top:calc(var(--artist-cell)/2); margin-top:-24px; display:grid; place-items:center; height:48px; width:36px; color:#fff; border:1px solid #ffffff24; border-radius:18px; background:#202020dc; opacity:0; transition:opacity .2s, transform 160ms cubic-bezier(.22,1,.36,1); cursor:pointer; }
 .zen-artist-arrow.left { left:8px; }.zen-artist-arrow.right { right:8px; }
 .zen-artist-shelf-wrap:hover .zen-artist-arrow,.zen-artist-arrow:focus-visible { opacity:1; }
 .zen-artist :is(button,a):focus-visible { outline:2px solid #fff; outline-offset:3px; }

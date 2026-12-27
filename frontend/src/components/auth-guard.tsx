@@ -52,12 +52,22 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { isAuthenticated, login, logout } = useAuthStore();
+  const [hydrated, setHydrated] = useState(() => useAuthStore.persist.hasHydrated());
   const [isChecking, setIsChecking] = useState(true);
 
   const isAuthPage = pathname?.startsWith("/login") || pathname?.startsWith("/register");
   const isPublic = isPublicRoute(pathname);
 
   useEffect(() => {
+    if (useAuthStore.persist.hasHydrated()) {
+      setHydrated(true);
+      return;
+    }
+    return useAuthStore.persist.onFinishHydration(() => setHydrated(true));
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
     let isMounted = true;
 
     // Safety: force-show app after 2s if session fetch is slow
@@ -89,9 +99,13 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
           const token = useAuthStore.getState().accessToken;
           login(res.data, token || "");
         }
-      } catch (err) {
-        // Not authenticated, fallback to guest
-        if (isMounted) logout();
+      } catch (err: any) {
+        // Only clear persisted credentials on an explicit auth rejection (after refresh failed).
+        // Never wipe local login state on transient network / cold-start errors.
+        const status = err?.response?.status;
+        if (isMounted && (status === 401 || status === 403)) {
+          logout();
+        }
       } finally {
         if (isMounted) setIsChecking(false);
       }
@@ -103,14 +117,14 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
       isMounted = false;
       clearTimeout(timeoutId);
     };
-  }, [isAuthPage, isPublic, login, logout]);
+  }, [hydrated, isAuthPage, isPublic, login, logout]);
 
   // Redirect to login when check completes and user is not authenticated on a protected route
   useEffect(() => {
-    if (!isChecking && !isAuthenticated && !isPublic) {
+    if (hydrated && !isChecking && !isAuthenticated && !isPublic) {
       router.replace('/login');
     }
-  }, [isChecking, isAuthenticated, isPublic, router]);
+  }, [hydrated, isChecking, isAuthenticated, isPublic, router]);
 
   // Show loading spinner only on protected pages while checking session
   const shouldBlock = isChecking && !isPublic;

@@ -304,7 +304,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const rightPanelOpen = !isMobile && (isLyricsOpen || isQueueOpen || isAudioFxOpen || isNotificationsOpen);
   const layoutVars = {
     "--sb-w": hasSidebar ? `${SIDEBAR_EXPANDED}px` : "0px",
-    "--rp-w": rightPanelOpen ? "320px" : "0px",
+    "--rp-w": rightPanelOpen ? "280px" : "0px",
   } as React.CSSProperties;
   // One source of truth for the sidebar width (aside, content padding, header, player footer)
   const sidebarWidth = isSidebarCollapsed ? SIDEBAR_COLLAPSED : SIDEBAR_EXPANDED;
@@ -417,19 +417,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
  {/* Main Wrapper */}
  <div 
  className={cn(
- "flex-1 flex flex-row relative overflow-hidden isolate"
+ "flex-1 flex flex-row relative overflow-hidden"
  )}
  >
- {/* Sidebar (Desktop): static Apple Music style glass column on every page */}
- {hasSidebar && (
- <aside
- style={{ backgroundColor: "var(--side)", width: "var(--sb-w)" }}
- className="hidden md:flex flex-col h-full absolute left-0 top-0 bottom-0 z-[120] pointer-events-auto overflow-hidden am-glass am-glass-left"
- >
- <Sidebar />
- </aside>
- )}
-
  {/* Content Area - spans full width so cards bleed behind sidebar and queue/lyrics */}
  <div className="flex-1 flex flex-col relative w-full h-full overflow-hidden">
  <AnimatePresence>
@@ -476,6 +466,18 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
  </div>
  </main>
  </div>
+
+ {/* Sidebar (Desktop): painted after content area so backdrop-filter samples main */}
+ {hasSidebar && (
+ <aside
+ style={{ width: "var(--sb-w)" }}
+ className="am-glass am-glass-left hidden md:flex flex-col h-full absolute left-0 top-0 bottom-0 z-[120] pointer-events-auto overflow-hidden"
+ >
+ <Sidebar />
+ </aside>
+ )}
+
+ {/* Right-side Lyrics Panel: inside the same stacking context as main & aside */}
  {!isMobile && <GlobalLyricsSidebar />}
  </div>
 

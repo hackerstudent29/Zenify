@@ -5,7 +5,6 @@ import { motion } from "framer-motion";
 import { Mic, Share, Star } from "lucide-react";
 import { SwiftUIPlay, SwiftUIPause, SwiftUIInfo, SwiftUIEllipsis } from "@/components/ui/SwiftUIIcons";
 import { TrackActionsDropdown } from "@/components/shared/TrackActionsDropdown";
-import { DynamicBackground } from "@/components/shared/DynamicBackground";
 import api from "@/lib/api";
 import { getMediaUrl, isUrlHostname } from "@/lib/utils";
 type Props = { artist:any; name:string; portrait:string; playing:boolean; canPlay:boolean; liked:boolean; onPlay:()=>void; onInfo:()=>void; onFavourite:()=>void };
@@ -70,8 +69,6 @@ export function ArtistHero({artist,name,portrait,playing,canPlay,liked,onPlay,on
   const share=async()=>{const url=window.location.href;try{if(navigator.share)await navigator.share({title:name,url});else await navigator.clipboard.writeText(url);}catch{/* dismissed or unavailable */}};
   return <section className={`zen-artist-hero ${visual?"zen-artist-hero-visual":"zen-artist-hero-profile"}`} aria-label={`${name} artist profile`}>
     <div className="zen-artist-hero-backdrop" aria-hidden="true">
-      {portrait!=="/logo.png" && !isUrlHostname(portrait, "ui-avatars.com") && <img className="zen-artist-portrait-blur" src={portrait} alt=""/>}
-      {!visual && <DynamicBackground surface="artistPage" coverUrl={portrait}/>}
       {landscape && <img className="zen-artist-landscape" src={landscape} alt="" onError={()=>setLandscape(undefined)}/>}
       {source && failedSource!==source && <div className={`zen-artist-video ${videoReady?"is-ready":""}`}><HeroVideo key={source} src={source} onReady={()=>setReadySource(source)} onFailure={()=>setFailedSource(source)}/></div>}
       <div className="zen-artist-hero-shade"/>

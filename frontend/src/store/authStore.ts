@@ -35,7 +35,8 @@ interface AuthState {
   user: User | null;
   isAuthenticated: boolean;
   accessToken: string | null;
-  login: (user: User, accessToken: string) => void; // Update setAuth to login to match usage
+  refreshToken: string | null;
+  login: (user: User, accessToken: string, refreshToken?: string | null) => void;
   logout: () => void;
   updateUser: (user: Partial<User>) => void;
 }
@@ -46,10 +47,12 @@ export const useAuthStore = create<AuthState>()(
       user: null,
       isAuthenticated: false,
       accessToken: null,
-      login: (user, accessToken) => set((state) => ({
+      refreshToken: null,
+      login: (user, accessToken, refreshToken) => set((state) => ({
         user: { ...state.user, ...user, preferences: user.preferences ?? state.user?.preferences },
         isAuthenticated: true,
         accessToken,
+        refreshToken: refreshToken !== undefined ? refreshToken : state.refreshToken,
       })),
       logout: () => {
         if (typeof window !== 'undefined') {
@@ -58,7 +61,7 @@ export const useAuthStore = create<AuthState>()(
             window.dispatchEvent(new CustomEvent('zenify:preferences-updated'));
           } catch {}
         }
-        set({ user: null, isAuthenticated: false, accessToken: null });
+        set({ user: null, isAuthenticated: false, accessToken: null, refreshToken: null });
       },
       updateUser: (userData) => set((state) => ({
         user: state.user ? { ...state.user, ...userData } : null
@@ -66,7 +69,12 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: 'auth-storage',
-      partialize: (state) => ({ user: state.user, isAuthenticated: state.isAuthenticated, accessToken: state.accessToken }),
+      partialize: (state) => ({
+        user: state.user,
+        isAuthenticated: state.isAuthenticated,
+        accessToken: state.accessToken,
+        refreshToken: state.refreshToken,
+      }),
     }
   )
 );

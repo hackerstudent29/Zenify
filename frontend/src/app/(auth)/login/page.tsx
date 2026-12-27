@@ -193,7 +193,7 @@ function AuthPageContent() {
         setError("");
         setFieldErrors({});
         const res = await api.post("auth/google", { code: codeResponse.code });
-        login(res.data.user, res.data.accessToken);
+        login(res.data.user, res.data.accessToken, res.data.refreshToken);
         if (res.data.isNewUser) {
           try {
             localStorage.removeItem(`zenify_tour_completed_${res.data.user.id}`);
@@ -352,7 +352,7 @@ function AuthPageContent() {
     try {
       if (activeTab === "login") {
         const res = await api.post("auth/login", { email: trimmedEmail, password: trimmedPassword });
-        login(res.data.user, res.data.accessToken);
+        login(res.data.user, res.data.accessToken, res.data.refreshToken);
         showToast("Welcome back to Zenify", "success");
         sessionStorage.setItem("zenify_just_arrived", "true");
         setShowLoginSplash(true);
@@ -365,7 +365,7 @@ function AuthPageContent() {
           setOtp("");
           showToast("Verification code sent to your email", "success");
         } else {
-          login(res.data.user, res.data.accessToken);
+          login(res.data.user, res.data.accessToken, res.data.refreshToken);
           showToast("Account created successfully", "success");
           sessionStorage.setItem("zenify_just_arrived", "true");
           setShowLoginSplash(true);

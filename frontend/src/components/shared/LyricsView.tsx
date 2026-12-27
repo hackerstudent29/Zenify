@@ -580,7 +580,7 @@ export function LyricsView({
                 key={`${trackId}-u-${i}`}
                 className={cn(
                   "text-left font-semibold text-white/85 [font-family:var(--font-display)]",
-                  isSidebar ? "text-[17px] leading-[1.4] tracking-[-0.01em]" : "leading-[1.6]",
+                  isSidebar ? "text-[18px] leading-[1.4] tracking-[-0.01em]" : "leading-[1.6]",
                   !isSidebar && (isMobile ? "text-[20px]" : isFullscreen ? "text-[28px]" : "text-[22px]")
                 )}
               >
@@ -598,8 +598,8 @@ export function LyricsView({
 
   // sidebar: softer, longer fade at the top (under the compact toolbar) and bottom (above the player)
   const maskGradient = isSidebar
-    ? "linear-gradient(to bottom, transparent 0, #000 12%, #000 76%, transparent 100%)"
-    : "linear-gradient(to bottom, transparent 0, #000 9%, #000 78%, transparent 100%)";
+    ? "linear-gradient(to bottom, transparent 0, #000 10%, #000 90%, transparent 100%)"
+    : "linear-gradient(to bottom, transparent 0, #000 9%, #000 92%, transparent 100%)";
 
   return (
     <div className={shell}>
@@ -622,7 +622,7 @@ export function LyricsView({
           onTouchCancel={onTouchEnd}
         >
           <style dangerouslySetInnerHTML={{ __html: ".scrollbar-none::-webkit-scrollbar{display:none!important}" }} />
-          <div className={cn("relative flex w-full flex-col items-start text-left", isFullscreen ? (isMobile ? "w-full px-4" : "w-full max-w-none") : isSidebar ? "px-5" : isMobile ? "px-4" : "px-6")}>
+          <div className={cn("relative flex w-full flex-col items-start text-left", isFullscreen ? (isMobile ? "w-full px-4" : "w-full max-w-none") : isSidebar ? "px-3.5" : isMobile ? "px-4" : "px-6")}>
             <div className="w-full shrink-0" style={{ height: topSpacer }} />
 
             {processedLines.map((line: any, idx: number) => {

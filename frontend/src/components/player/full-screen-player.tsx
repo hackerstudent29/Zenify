@@ -5,10 +5,7 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import { usePlayerStore } from "@/store/player";
 import { useUIStore } from "@/store/ui";
 import { AnimatePresence } from "framer-motion";
-
-const PCFullScreenPlayer = React.lazy(() =>
-  import("@/components/pc/PCFullScreenPlayer").then((m) => ({ default: m.PCFullScreenPlayer }))
-);
+import { PCFullScreenPlayer } from "@/components/pc/PCFullScreenPlayer";
 
 export function FullScreenPlayer() {
  const isMobile = useIsMobile(768);
@@ -18,9 +15,7 @@ export function FullScreenPlayer() {
  return (
  <AnimatePresence>
  {isFullScreenPlayerOpen && currentTrack && !isMobile && (
-   <React.Suspense fallback={null}>
-     <PCFullScreenPlayer key="pc-full-player" />
-   </React.Suspense>
+   <PCFullScreenPlayer key="pc-full-player" />
  )}
  </AnimatePresence>
  );

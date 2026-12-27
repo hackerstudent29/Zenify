@@ -359,6 +359,7 @@ export const LiquidLyricsLine = React.memo(function LiquidLyricsLine(p: LiquidLy
           cleaned,
         )),
     right = !center && (backing || p.alignment === "right");
+  const dStep = Math.min(5, Math.max(0, dist - 1));
   const opacity =
     isCurrent || isUnsynced
       ? 1
@@ -367,17 +368,23 @@ export const LiquidLyricsLine = React.memo(function LiquidLyricsLine(p: LiquidLy
           ? 0.62
           : 0.9
         : isPast
-          ? 0.2
-          : backing
-            ? 0.85 * [0.94, 0.74, 0.55, 0.39, 0.27, 0.17][Math.min(5, Math.max(0, dist - 1))]
-            : 1;
+          ? (isSidebar ? 0.55 : 0.24)
+          : isSidebar
+            ? (backing ? 0.9 : 1) * [0.88, 0.80, 0.72, 0.65, 0.58, 0.52][dStep]
+            : (backing ? 0.85 : 1) * [0.56, 0.46, 0.38, 0.32, 0.27, 0.23][dStep];
+  const blurPx =
+    isSidebar || isCurrent || isUnsynced || isUserScrolling || reduced
+      ? 0
+      : isPast
+        ? 1.2
+        : [0.7, 1.3, 1.9, 2.5, 3.0, 3.5][dStep];
   const fontSize = backing
     ? (isSidebar ? 17 : 18)
     : isFullscreen
       ? (isMobile ? 32 : "clamp(30px, 2.1vw, 40px)")
       : isSidebar
-        ? 22
-        : 24;
+        ? 23
+        : 26;
   const fold = interlude || backing;
   return (
     <div
@@ -422,7 +429,8 @@ export const LiquidLyricsLine = React.memo(function LiquidLyricsLine(p: LiquidLy
               lineHeight: 1.2,
               letterSpacing: "-.55px",
               opacity,
-              transform: isCurrent && !backing && !reduced ? "scale(1.025)" : "scale(1)",
+              filter: blurPx > 0 ? `blur(${blurPx}px)` : undefined,
+              transition: isCurrent ? "opacity 180ms ease" : "opacity 280ms ease, filter 280ms ease",
               transformOrigin: center ? "center" : right ? "right center" : "left center",
               textAlign: center ? "center" : right ? "right" : "left",
               unicodeBidi: "plaintext",

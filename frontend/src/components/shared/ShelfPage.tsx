@@ -1,9 +1,11 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ChevronLeft } from "lucide-react";
 import { MediaCard } from "./MediaCard";
 import { SEO } from "./SEO";
 import { normalizeShelfItem, shelfQueue } from "@/lib/shelfNavigation";
+import { applyArtworkTheme, resetArtworkTheme, extractArtworkAverageColor } from "@/lib/theme";
+import { getTrackCover } from "@/lib/utils";
 import "@/app/home-layout.css";
 import "@/app/shelf-page.css";
 
@@ -14,7 +16,20 @@ export function ShelfPage({ title, items, kind, loading, error, parentHref, retr
   const normalized = items.filter(item => item?.id && (item.title || item.name)).map(item => normalizeShelfItem(item, kind));
   const queue = shelfQueue(normalized);
   const artists = normalized.length > 0 && normalized.every(item => item.isArtist);
-  return <div className="zen-shelf-page">
+  const leadCover = normalized.length > 0 ? getTrackCover(normalized[0]) : "";
+  const [shelfRgb, setShelfRgb] = useState<[number, number, number] | null>(null);
+  useEffect(() => {
+    if (!leadCover || leadCover === "/logo.png") return;
+    let cancelled = false;
+    void extractArtworkAverageColor(leadCover).then((rgb) => {
+      if (cancelled || !rgb) return;
+      setShelfRgb(rgb);
+      applyArtworkTheme(rgb[0], rgb[1], rgb[2]);
+    });
+    return () => { cancelled = true; };
+  }, [leadCover]);
+  useEffect(() => () => resetArtworkTheme(), []);
+  return <div className="zen-shelf-page" style={shelfRgb ? ({ "--album-rgb": shelfRgb.join(", ") } as CSSProperties) : undefined}>
     <SEO title={`${title} – Zenify`} />
     <header className="zen-shelf-heading">
       {parentHref && <Link to={parentHref} className="zen-shelf-back" aria-label="Back to collection" onClick={event => { if (location.state?.shelfFrom && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); navigate(-1); } }}><ChevronLeft size={22}/></Link>}

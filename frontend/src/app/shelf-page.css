@@ -1,11 +1,15 @@
 /* Expanded shelf reference: 1920x919 device px, 1536x735 CSS px at 125%. */
 .zen-shelf-page {
   --home-unit: var(--music-unit);
+  --tone: color-mix(in srgb, rgb(var(--album-rgb, 80, 80, 80)) 32%, #090909);
+  position: relative;
   min-height: 100vh; min-width: 0; box-sizing: border-box;
-  background: var(--music-bg, #202020); color: var(--music-name, #dedede);
+  background: var(--tone); color: var(--music-name, #dedede);
   padding: calc(40 * var(--music-unit)) var(--music-gutter) calc(125 * var(--music-unit));
   font-family: var(--font-ui); container-type: inline-size; container-name: zen-shelf;
 }
+.zen-shelf-page::before { content: ""; position: absolute; inset: 0 100% 0 auto; width: var(--sb-w); background: inherit; pointer-events: none; }
+.zen-shelf-page::after { content: ""; position: absolute; inset: 0 auto 0 100%; width: var(--rp-w); background: inherit; pointer-events: none; }
 .zen-shelf-heading { position: relative; display:flex; align-items:center; gap:8px; margin: 0 0 calc(16 * var(--music-unit)); }
 .zen-shelf-heading h1.music-section-title { margin:0; font:700 var(--music-section)/calc(27 * var(--music-unit)) var(--font-display); color:var(--music-heading); letter-spacing:-.02em; }
 .zen-shelf-back { display:grid; place-items:center; color:var(--music-meta); width:24px; height:28px; flex:none; }
