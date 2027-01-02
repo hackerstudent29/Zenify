@@ -169,16 +169,26 @@ export class PersonalizationEngineService {
         durationMs: input.durationMs,
       }).catch((err) => console.error('[PersonalizationEngine] Failed to apply affinities:', err));
 
-      // 4. Keep History table in sync for fast "Jump back in" queries
+      // 4. Keep History & UserDailyStat in sync for fast "Jump back in" & listening time queries
       if (input.msPlayed >= 5000 || completed) {
-        await prisma.history.create({
-          data: {
-            userId: input.userId,
-            trackId: input.trackId,
-            platform: 'web',
-            playedAt: new Date(),
-          }
-        }).catch(() => {});
+        const minsPlayed = Math.max(1, Math.round((input.msPlayed || 0) / 60000));
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        await Promise.all([
+          prisma.history.create({
+            data: {
+              userId: input.userId,
+              trackId: input.trackId,
+              platform: input.source?.includes('android') ? 'android' : 'web',
+              playedAt: new Date(),
+            }
+          }).catch(() => {}),
+          prisma.userDailyStat.upsert({
+            where: { userId_date: { userId: input.userId, date: today } },
+            create: { userId: input.userId, date: today, minutesListened: minsPlayed },
+            update: { minutesListened: { increment: minsPlayed } },
+          }).catch(() => {}),
+        ]);
       }
 
       // 5. Invalidate personalized homepage cache

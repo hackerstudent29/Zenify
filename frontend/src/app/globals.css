@@ -792,10 +792,26 @@ input[type="submit"]:active:not(:disabled) {
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .sp-scrim { background: rgba(0,0,0,.7); }
   .sp-panel { background: #1e1e22; }
+  .glass, .glass-panel, .glass-player, .player-capsule, .am-glass {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(24, 24, 27, 0.92);
+  }
 }
 @media (prefers-reduced-transparency: reduce) {
   .sp-scrim { backdrop-filter: none; background: rgba(0,0,0,.7); }
   .sp-panel { backdrop-filter: none; background: #1e1e22; }
+  .glass, .glass-panel, .glass-player, .player-capsule, .am-glass {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(24, 24, 27, 0.92);
+  }
+}
+@media (max-width: 767px) {
+  :root {
+    --glass-blur: 10px;
+    --glass-blur-right: 12px;
+  }
 }
 
 

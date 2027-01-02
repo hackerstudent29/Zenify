@@ -43,6 +43,10 @@
   min-width: 0;
   width: 100%;
 }
+.zen-home-shelf:nth-child(n+3) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 340px;
+}
 .zen-home-shelf-featured { --cell-width: var(--home-featured-width, 300px); margin-bottom: calc(6 * var(--home-unit, 1px)); }
 .zen-home-section-heading { margin: 0 var(--home-gutter, calc(24 * var(--home-unit, 1px))) calc(16 * var(--home-unit, 1px)); }
 .zen-home-shelf-featured .zen-home-section-heading { margin-bottom: calc(12 * var(--home-unit, 1px)); }

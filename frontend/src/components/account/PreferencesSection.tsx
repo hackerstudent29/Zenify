@@ -331,9 +331,9 @@ export function PreferencesSection() {
 
   if (isLoading) {
     return (
-      <div className="py-20 flex flex-col items-center justify-center gap-3 text-zinc-500 text-xs">
-        <Loader2 className="w-6 h-6 text-brand animate-spin" />
-        <span>Loading your taste profile...</span>
+      <div className="flex flex-col items-center justify-center gap-3 py-16 text-[13px] text-white/45">
+        <Loader2 className="h-5 w-5 animate-spin text-white/60" />
+        <span>Loading taste profile…</span>
       </div>
     );
   }
@@ -357,139 +357,134 @@ export function PreferencesSection() {
   }));
 
   return (
-    <section className="space-y-6 max-w-4xl animate-in fade-in slide-in-from-bottom-4 duration-700">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl md:text-3xl font-black font-oswald uppercase tracking-tight text-white mb-1">
-            Music Preferences
-          </h2>
-          <p className="text-zinc-400 text-xs sm:text-sm font-libre font-medium">
-            Fine-tune the frequencies that shape your recommendations, discover feeds, and search priority.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          {/* Toggle Personalization Button */}
+    <div className="space-y-8">
+      {/* Personalization controls — clean hairline action row */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] pb-5">
+        <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={handleTogglePersonalization}
             className={cn(
-              "h-10 px-4 rounded-xl border text-[10px] font-bold uppercase tracking-widest transition-all active:scale-95 flex items-center gap-2 cursor-pointer",
+              "inline-flex h-8 cursor-pointer items-center gap-2 rounded-full px-3.5 text-[12.5px] font-medium ring-1 ring-inset transition-colors",
               personalizationEnabled
-                ? "bg-zinc-900 hover:bg-zinc-800 border-white/10 text-brand"
-                : "bg-zinc-900 hover:bg-zinc-800 border-white/10 text-zinc-500"
+                ? "bg-[#30d158]/15 text-[#30d158] ring-[#30d158]/25 hover:bg-[#30d158]/20"
+                : "bg-white/[0.05] text-white/60 ring-white/[0.09] hover:bg-white/[0.09]"
             )}
           >
-            <span>Personalization: {personalizationEnabled ? 'ON' : 'OFF'}</span>
+            <span className={cn("h-1.5 w-1.5 rounded-full", personalizationEnabled ? "bg-[#30d158]" : "bg-white/35")} />
+            <span>Personalization {personalizationEnabled ? "On" : "Off"}</span>
           </button>
+        </div>
 
-          {/* Clear History Button */}
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleClearHistory}
             disabled={isClearingHistory}
-            className="h-10 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-300 hover:text-white text-[10px] font-bold uppercase tracking-widest transition-all active:scale-95 flex items-center gap-2 cursor-pointer disabled:opacity-50"
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-white/[0.06] px-3.5 text-[12.5px] font-medium text-white/80 ring-1 ring-inset ring-white/[0.09] transition-colors hover:bg-white/[0.11] hover:text-white disabled:opacity-45"
           >
-            {isClearingHistory ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5 text-brand" />}
-            Clear History
+            {isClearingHistory ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5 text-white/55" />}
+            <span>Clear History</span>
           </button>
 
-          {/* Reset Personalization Button */}
           <Dialog open={isResetDialogOpen} onOpenChange={setIsResetDialogOpen}>
             <DialogTrigger asChild>
               <button
                 type="button"
-                className="h-10 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-300 hover:text-white text-[10px] font-bold uppercase tracking-widest transition-all active:scale-95 flex items-center gap-2 cursor-pointer shrink-0"
+                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-white/[0.06] px-3.5 text-[12.5px] font-medium text-white/80 ring-1 ring-inset ring-white/[0.09] transition-colors hover:bg-white/[0.11] hover:text-white"
               >
-                <RotateCcw className="w-3.5 h-3.5 text-brand" />
-                Reset Profile
+                <RotateCcw className="h-3.5 w-3.5 text-white/55" />
+                <span>Reset Profile</span>
               </button>
             </DialogTrigger>
-          <DialogContent className="bg-[#18181B] border border-white/10 text-white max-w-sm rounded-2xl p-6">
-            <DialogHeader className="space-y-2 text-center items-center">
-              <div className="w-12 h-12 rounded-full bg-brand/10 border border-brand/20 flex items-center justify-center text-brand">
-                <RotateCcw className="w-6 h-6" />
-              </div>
-              <DialogTitle className="text-lg font-black font-oswald uppercase tracking-wide">
-                Reset Personalization
-              </DialogTitle>
-              <DialogDescription className="text-xs text-zinc-400 font-libre">
-                This will erase your computed interest profile, AI mood tags, and all recorded activity history. Your saved preferences will stay intact as a clean baseline.
-              </DialogDescription>
-            </DialogHeader>
+            <DialogContent className="max-w-sm rounded-2xl border border-white/[0.1] bg-[#1c1c1e] p-6 text-white shadow-2xl">
+              <DialogHeader className="items-center space-y-2 text-center">
+                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.07] text-[#fa233b]">
+                  <RotateCcw className="h-5 w-5" strokeWidth={1.85} />
+                </div>
+                <DialogTitle className="text-[18px] font-semibold tracking-[-0.02em]">
+                  Reset Personalization
+                </DialogTitle>
+                <DialogDescription className="text-[12.5px] leading-relaxed text-white/50">
+                  This clears your computed interest profile, mood tags, and listening history while keeping your saved preferences as a baseline.
+                </DialogDescription>
+              </DialogHeader>
 
-            <div className="flex items-center gap-3 mt-4">
-              <button
-                type="button"
-                onClick={() => setIsResetDialogOpen(false)}
-                className="flex-1 h-10 rounded-xl bg-zinc-800 text-xs font-bold font-oswald uppercase tracking-wider text-zinc-300 hover:bg-zinc-700 transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleResetPersonalization}
-                disabled={isResetting}
-                className="flex-1 h-10 rounded-xl bg-brand hover:bg-brand/90 text-white text-xs font-bold font-oswald uppercase tracking-wider transition-colors disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
-              >
-                {isResetting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Confirm Reset'}
-              </button>
-            </div>
-          </DialogContent>
-        </Dialog>
+              <div className="mt-4 flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setIsResetDialogOpen(false)}
+                  className="h-9 flex-1 cursor-pointer rounded-full bg-white/[0.08] text-[13px] font-medium text-white/85 transition-colors hover:bg-white/[0.14]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetPersonalization}
+                  disabled={isResetting}
+                  className="flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#ff453a] text-[13px] font-semibold text-white transition-opacity hover:bg-[#ff453a]/90 disabled:opacity-45"
+                >
+                  {isResetting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Reset"}
+                </button>
+              </div>
+            </DialogContent>
+          </Dialog>
         </div>
       </div>
 
       {resetSuccess && (
-        <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-libre flex items-center gap-2.5">
-          <Check className="w-4 h-4 shrink-0" />
-          <span>Personalization history reset successfully. Your feeds have returned to a pristine state.</span>
+        <div className="flex items-center gap-2 rounded-xl border border-[#30d158]/20 bg-[#30d158]/10 px-4 py-3 text-[13px] text-[#30d158]">
+          <Check className="h-4 w-4 shrink-0" />
+          <span>Personalization history reset. Your feeds are fresh again.</span>
         </div>
       )}
 
-      <div className="bg-[#18181B] p-6 md:p-8 rounded-[2rem] border border-white/5 space-y-8">
-        {/* 1. Shared MultiSelectSearchDropdown for Languages */}
-        <MultiSelectSearchDropdown
-          type="language"
-          title="Music Languages"
-          placeholder="Search languages (e.g. Tamil, English, Hindi)..."
-          items={languageDropdownItems}
-          selectedIds={selectedLanguages}
-          onToggle={handleToggleLanguage}
-          onRemove={handleRemoveLanguage}
-          minCount={1}
-          maxCount={6}
-          idPrefix="pref-lang"
-        />
+      {/* Open hairline preference sections */}
+      <div className="divide-y divide-white/[0.07]">
+        {/* Languages */}
+        <div className="pb-6">
+          <MultiSelectSearchDropdown
+            type="language"
+            title="Music Languages"
+            placeholder="Search languages (e.g. Tamil, English, Hindi)..."
+            items={languageDropdownItems}
+            selectedIds={selectedLanguages}
+            onToggle={handleToggleLanguage}
+            onRemove={handleRemoveLanguage}
+            minCount={1}
+            maxCount={6}
+            idPrefix="pref-lang"
+          />
+        </div>
 
-        {/* 2. Country & Age */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-4 border-t border-white/5">
+        {/* Region & Age */}
+        <div className="grid grid-cols-1 gap-5 py-6 sm:grid-cols-2">
           <div className="space-y-2">
-            <label className="text-xs font-black font-oswald uppercase tracking-wider text-white flex items-center gap-2">
-              <Globe className="w-3.5 h-3.5 text-brand" />
-              Country (ISO 3166)
+            <label className="flex items-center gap-1.5 text-[13px] font-medium text-white/75">
+              <Globe className="h-3.5 w-3.5 text-white/45" />
+              <span>Country / Region</span>
             </label>
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setIsCountryDropdownOpen(!isCountryDropdownOpen)}
-                className="w-full h-11 px-4 bg-zinc-900 border border-white/10 rounded-xl text-left text-xs sm:text-sm text-white flex items-center justify-between hover:border-white/20 cursor-pointer"
+                className="flex h-10 w-full cursor-pointer items-center justify-between rounded-xl border border-white/[0.09] bg-white/[0.04] px-3.5 text-left text-[13.5px] text-white transition-colors hover:border-white/20"
               >
                 <span>{selectedCountry}</span>
-                <ChevronDown className={cn("w-4 h-4 text-zinc-400 transition-transform", isCountryDropdownOpen && "rotate-180")} />
+                <ChevronDown className={cn("h-4 w-4 text-white/40 transition-transform", isCountryDropdownOpen && "rotate-180")} />
               </button>
 
               {isCountryDropdownOpen && (
-                <div className="absolute z-50 left-0 right-0 mt-2 bg-[#18181B] border border-white/10 rounded-xl shadow-2xl p-2 space-y-2 max-h-60 overflow-hidden flex flex-col">
+                <div className="absolute left-0 right-0 z-50 mt-2 flex max-h-60 flex-col space-y-2 overflow-hidden rounded-xl border border-white/[0.1] bg-[#1c1c1e] p-2 shadow-2xl">
                   <input
                     type="text"
                     value={countrySearch}
                     onChange={e => setCountrySearch(e.target.value)}
                     placeholder="Search country..."
-                    className="w-full h-9 px-3 bg-zinc-900 border border-white/10 rounded-lg text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-brand"
+                    className="h-9 w-full rounded-lg border border-white/[0.09] bg-white/[0.05] px-3 text-[12.5px] text-white placeholder:text-white/35 focus:border-white/25 focus:outline-none"
                     autoFocus
                   />
-                  <div className="overflow-y-auto space-y-1 flex-1 pr-1">
+                  <div className="flex-1 space-y-0.5 overflow-y-auto pr-1">
                     {filteredCountries.map(c => (
                       <button
                         key={c.code}
@@ -500,12 +495,12 @@ export function PreferencesSection() {
                           setCountrySearch('');
                         }}
                         className={cn(
-                          "w-full px-3 py-2 text-left rounded-lg text-xs flex items-center justify-between cursor-pointer",
-                          selectedCountry === c.name ? "bg-brand/20 text-brand font-bold" : "text-zinc-300 hover:bg-white/5"
+                          "flex w-full cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-left text-[12.5px] transition-colors",
+                          selectedCountry === c.name ? "bg-white/[0.1] font-medium text-white" : "text-white/70 hover:bg-white/[0.05]"
                         )}
                       >
                         <span>{c.name}</span>
-                        <span className="text-[10px] text-zinc-500">{c.code}</span>
+                        <span className="text-[11px] text-white/35">{c.code}</span>
                       </button>
                     ))}
                   </div>
@@ -515,22 +510,20 @@ export function PreferencesSection() {
           </div>
 
           <div className="space-y-2">
-            <label className="text-xs font-black font-oswald uppercase tracking-wider text-white">
-              Age (13–100)
-            </label>
+            <label className="text-[13px] font-medium text-white/75">Age</label>
             <input
               type="number"
               min="13"
               max="100"
               value={age}
               onChange={e => setAge(e.target.value)}
-              className="w-full h-11 px-4 bg-zinc-900 border border-white/10 rounded-xl text-xs sm:text-sm text-white focus:outline-none focus:border-brand font-bold"
+              className="h-10 w-full rounded-xl border border-white/[0.09] bg-white/[0.04] px-3.5 text-[13.5px] font-medium tabular-nums text-white focus:border-white/25 focus:outline-none"
             />
           </div>
         </div>
 
-        {/* 3. Shared MultiSelectSearchDropdown for Genres */}
-        <div className="pt-4 border-t border-white/5">
+        {/* Genres */}
+        <div className="py-6">
           <MultiSelectSearchDropdown
             type="genre"
             title="Music Genres"
@@ -545,8 +538,8 @@ export function PreferencesSection() {
           />
         </div>
 
-        {/* 4. Shared MultiSelectSearchDropdown for Favorite Artists */}
-        <div className="pt-4 border-t border-white/5">
+        {/* Favorite Artists */}
+        <div className="py-6">
           <MultiSelectSearchDropdown
             type="artist"
             title="Favorite Artists"
@@ -563,42 +556,43 @@ export function PreferencesSection() {
           />
         </div>
 
-        {errorMessage && (
-          <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{errorMessage}</span>
-          </div>
-        )}
+        {/* Save Bar */}
+        <div className="space-y-3 pt-6">
+          {errorMessage && (
+            <div className="flex items-center gap-2 rounded-xl border border-[#ff453a]/25 bg-[#ff453a]/10 px-4 py-2.5 text-[12.5px] text-[#ff6961]">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{errorMessage}</span>
+            </div>
+          )}
 
-        {/* Action Controls */}
-        <div className="pt-4 border-t border-white/5 flex items-center justify-between">
-          {saveSuccess ? (
-            <span className="text-xs text-emerald-400 font-bold flex items-center gap-1.5">
-              <Check className="w-4 h-4 text-emerald-400" />
-              Preferences updated! Home recommendations refreshed.
-            </span>
-          ) : <div />}
-
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={isSaving}
-            className="h-10 px-5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-brand text-[10px] font-bold uppercase tracking-widest transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-          >
-            {isSaving ? (
-              <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-brand" />
-                Saving...
-              </>
+          <div className="flex items-center justify-between gap-4">
+            {saveSuccess ? (
+              <span className="flex items-center gap-1.5 text-[13px] font-medium text-[#30d158]">
+                <Check className="h-4 w-4" />
+                Preferences saved
+              </span>
             ) : (
-              <>
-                Save Preferences
-                <Check className="w-3.5 h-3.5 text-brand" />
-              </>
+              <div />
             )}
-          </button>
+
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={isSaving}
+              className="inline-flex h-9 min-w-[140px] cursor-pointer items-center justify-center gap-2 rounded-full bg-white px-6 text-[13px] font-semibold text-black transition-opacity hover:bg-white/90 disabled:opacity-45"
+            >
+              {isSaving ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>Saving…</span>
+                </>
+              ) : (
+                <span>Save Preferences</span>
+              )}
+            </button>
+          </div>
         </div>
       </div>
-    </section>
+    </div>
   );
 }

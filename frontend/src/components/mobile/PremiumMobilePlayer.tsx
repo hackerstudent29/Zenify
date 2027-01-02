@@ -52,7 +52,7 @@ const HEADER_H = 68;        // compact lyrics header height (inside the middle r
 const HEAD_ART = 56;
 
 // One normalized progress value; each release chooses the original Flutter spring.
-const SHEET = { type: "spring", restDelta: 0.001, restSpeed: 0.01 } as const;
+const SHEET = { type: "spring", restDelta: 0.004, restSpeed: 0.04 } as const;
 const LYRICS_SPRING = { type: "spring", ...SPRINGS.dock } as const;
 const PAUSE_SPRING = { type: "spring", ...SPRINGS.pause } as const;
 const HORIZONTAL_SPRING = { type: "spring", ...SPRINGS.horizontal } as const;
@@ -172,6 +172,8 @@ export function PremiumMobilePlayer({ hidePlayer = false }: { hidePlayer?: boole
   const travel = useRef(800);
   const isOpenRef = useRef(isOpen);
   isOpenRef.current = isOpen;
+  const isLyricsOpenRef = useRef(isLyricsOpen);
+  isLyricsOpenRef.current = isLyricsOpen;
   const dragOpen = useRef(false);
   const skipOpenEffect = useRef(false);
   const anim = useRef<{ stop: () => void } | null>(null);
@@ -210,7 +212,7 @@ export function PremiumMobilePlayer({ hidePlayer = false }: { hidePlayer?: boole
     const meta=smooth(.58,1,p),scrub=smooth(.64,1,p),trans=smooth(.70,1,p);
     m.metaOp.set(meta);m.metaY.set((1-meta)*26);m.scrubOp.set(scrub);m.scrubY.set((1-scrub)*32);m.transOp.set(trans);m.transY.set((1-trans)*40);
     const body=bodyAlpha(p)*smooth(.45,1,d);
-    const active=p>.70;
+    const active=isLyricsOpenRef.current && p>.70;
     if(bodyActiveRef.current!==active){bodyActiveRef.current=active;setBodyActive(active);}
     m.lyricsOp.set(body);m.lyricsY.set((1-body)*12);m.lyricsVisibility.set(body>0?"visible":"hidden");
     const head=smooth(.3,.7,p)*smooth(.25,.8,d);m.headOp.set(head);m.headVisibility.set(head>0?"visible":"hidden");m.headY.set((1-smooth(.25,.8,d))*8);

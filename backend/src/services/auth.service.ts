@@ -357,7 +357,7 @@ export class AuthService {
                 deviceId: deviceMeta?.deviceId || null,
                 deviceName: deviceMeta?.deviceName || (deviceMeta?.platform ? `${deviceMeta.platform.toUpperCase()} Device` : 'Active Client'),
                 platform: deviceMeta?.platform || 'android',
-                appVersion: deviceMeta?.appVersion || '1.0.0',
+                appVersion: deviceMeta?.appVersion || null,
                 expiresAt,
                 lastUsedAt: new Date()
             }

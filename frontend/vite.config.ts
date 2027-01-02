@@ -58,6 +58,11 @@ export default defineConfig({
             options: { cacheName: 'zenify-chunks', expiration: { maxEntries: 100, maxAgeSeconds: 30 * 86400 } }
           },
           {
+            urlPattern: ({sameOrigin, url}) => sameOrigin && /^\/moods\/.+\.webp$/i.test(url.pathname),
+            handler: 'CacheFirst',
+            options: { cacheName: 'zenify-moods', expiration: { maxEntries: 24, maxAgeSeconds: 30 * 86400 } }
+          },
+          {
             urlPattern: ({sameOrigin, request}) => sameOrigin && request.destination === 'font',
             handler: 'StaleWhileRevalidate',
             options: { cacheName: 'zenify-fonts', expiration: { maxEntries: 15 } }
@@ -122,7 +127,7 @@ export default defineConfig({
             if (normalized.includes('@radix-ui') || normalized.includes('/radix-ui/')) {
               return 'vendor-radix';
             }
-            if (normalized.includes('framer-motion') || normalized.includes('gsap')) {
+            if (normalized.includes('framer-motion')) {
               return 'vendor-motion';
             }
             if (normalized.includes('@tanstack')) {
@@ -131,7 +136,7 @@ export default defineConfig({
             if (normalized.includes('react-hook-form') || normalized.includes('@hookform') || normalized.includes('/zod/')) {
               return 'vendor-forms';
             }
-            if (normalized.includes('@hello-pangea') || normalized.includes('react-image-crop') || normalized.includes('react-day-picker')) {
+            if (normalized.includes('@hello-pangea') || normalized.includes('react-day-picker')) {
               return 'vendor-heavy-ui';
             }
             if (
@@ -145,7 +150,7 @@ export default defineConfig({
             ) {
               return 'vendor-react';
             }
-            if (normalized.includes('axios') || normalized.includes('date-fns') || normalized.includes('colorthief') || normalized.includes('idb-keyval') || normalized.includes('clsx') || normalized.includes('tailwind-merge')) {
+            if (normalized.includes('axios') || normalized.includes('date-fns') || normalized.includes('idb-keyval') || normalized.includes('clsx') || normalized.includes('tailwind-merge')) {
               return 'vendor-utils';
             }
           }

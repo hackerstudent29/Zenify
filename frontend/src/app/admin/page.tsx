@@ -110,25 +110,37 @@ const tap = { whileTap: { scale: 0.95 }, whileHover: { scale: 1.02 }, transition
 /* ------------------------------------------------------------------ */
 /*  Small building blocks                                              */
 /* ------------------------------------------------------------------ */
+/** Monochrome macOS / Apple Developer icon container */
 function IconTile({ icon: Icon, tone = "gray", size = "md" }: { icon: LucideIcon; tone?: Tone; size?: "sm" | "md" | "lg" }) {
-  const dims = size === "sm" ? "h-7 w-7 rounded-[8px]" : size === "lg" ? "h-11 w-11 rounded-[12px]" : "h-8 w-8 rounded-[9px]";
-  const ic = size === "sm" ? "h-[15px] w-[15px]" : size === "lg" ? "h-[22px] w-[22px]" : "h-[17px] w-[17px]";
+  const dims = size === "sm" ? "h-6 w-6 rounded-md" : size === "lg" ? "h-10 w-10 rounded-xl" : "h-7 w-7 rounded-lg";
+  const ic = size === "sm" ? "h-[14px] w-[14px]" : size === "lg" ? "h-[20px] w-[20px]" : "h-[15px] w-[15px]";
+  const tint: Record<Tone, string> = {
+    brand: "text-[#fa233b]",
+    green: "text-[#30d158]",
+    red: "text-[#ff453a]",
+    orange: "text-[#ff9f0a]",
+    blue: "text-[#0a84ff]",
+    purple: "text-[#bf5af2]",
+    cyan: "text-[#64d2ff]",
+    pink: "text-[#ff375f]",
+    gray: "text-white/70",
+  };
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center justify-center bg-gradient-to-b text-white shadow-[inset_0_0.5px_0_rgba(255,255,255,0.35),0_1px_2px_rgba(0,0,0,0.35)]",
+        "inline-flex shrink-0 items-center justify-center bg-white/[0.045] ring-1 ring-inset ring-white/[0.08]",
         dims,
-        TONES[tone]
+        tint[tone]
       )}
     >
-      <Icon className={ic} strokeWidth={2} />
+      <Icon className={ic} strokeWidth={1.75} />
     </span>
   );
 }
 
 function Card({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className={cn("rounded-[18px] bg-[#1c1c1e] ring-1 ring-inset ring-white/[0.07]", className)}>{children}</div>
+    <div className={cn("rounded-2xl bg-white/[0.025] border border-white/[0.07]", className)}>{children}</div>
   );
 }
 
@@ -200,11 +212,56 @@ function Segmented<T extends string>({
   fill?: boolean;
   className?: string;
 }) {
+  const isUnderline = id === "console-tabs";
+  if (isUnderline) {
+    return (
+      <div
+        role="tablist"
+        className={cn(
+          "relative flex max-w-full items-center gap-1 border-b border-white/[0.08]",
+          scrollable && "no-scrollbar overflow-x-auto",
+          className
+        )}
+      >
+        {options.map((o) => {
+          const active = o.value === value;
+          const Icon = o.icon;
+          return (
+            <button
+              key={o.value}
+              role="tab"
+              aria-selected={active}
+              onClick={(e) => {
+                onChange(o.value);
+                if (scrollable) e.currentTarget.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+              }}
+              className={cn(
+                "relative shrink-0 cursor-pointer whitespace-nowrap px-3.5 py-2.5 text-[13px] font-medium tracking-[-0.01em] outline-none transition-colors duration-200",
+                active ? "text-white" : "text-white/50 hover:text-white/85"
+              )}
+            >
+              <span className="inline-flex items-center justify-center gap-1.5">
+                {Icon && <Icon className={cn("h-[14px] w-[14px]", active ? "text-[#fa233b]" : "text-white/45")} strokeWidth={1.85} />}
+                {o.label}
+              </span>
+              {active && (
+                <motion.span
+                  layoutId={`${id}-underline`}
+                  transition={SPRING}
+                  className="absolute inset-x-2 -bottom-px h-[2px] rounded-full bg-white"
+                />
+              )}
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
   return (
     <div
       role="tablist"
       className={cn(
-        "relative inline-flex max-w-full items-center gap-0.5 rounded-[11px] bg-white/[0.07] p-[3px]",
+        "relative inline-flex max-w-full items-center gap-0.5 rounded-[10px] bg-white/[0.05] p-[3px] ring-1 ring-inset ring-white/[0.06]",
         scrollable && "no-scrollbar overflow-x-auto",
         fill && "flex w-full",
         className
@@ -223,8 +280,8 @@ function Segmented<T extends string>({
               if (scrollable) e.currentTarget.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
             }}
             className={cn(
-              "relative shrink-0 cursor-pointer whitespace-nowrap rounded-[8px] px-3 py-1.5 text-[13px] font-medium tracking-[-0.01em] outline-none transition-colors duration-200",
-              active ? "text-white" : "text-white/55 hover:text-white/85",
+              "relative shrink-0 cursor-pointer whitespace-nowrap rounded-[7px] px-3 py-1.5 text-[12.5px] font-medium tracking-[-0.01em] outline-none transition-colors duration-200",
+              active ? "text-white" : "text-white/50 hover:text-white/85",
               fill && "flex-1"
             )}
           >
@@ -232,11 +289,11 @@ function Segmented<T extends string>({
               <motion.span
                 layoutId={`${id}-pill`}
                 transition={SPRING}
-                className="absolute inset-0 rounded-[8px] bg-white/[0.17] shadow-[0_1px_3px_rgba(0,0,0,0.4),inset_0_0.5px_0_rgba(255,255,255,0.14)]"
+                className="absolute inset-0 rounded-[7px] bg-white/[0.14] shadow-[0_1px_2px_rgba(0,0,0,0.35),inset_0_0.5px_0_rgba(255,255,255,0.14)]"
               />
             )}
             <span className="relative z-10 inline-flex items-center justify-center gap-1.5">
-              {Icon && <Icon className="h-[15px] w-[15px]" strokeWidth={2} />}
+              {Icon && <Icon className="h-[14px] w-[14px]" strokeWidth={1.85} />}
               {o.label}
             </span>
           </button>
@@ -520,6 +577,13 @@ function IconBtn({ icon: Icon, label, onClick, danger }: { icon: LucideIcon; lab
   );
 }
 
+/** Format real device name; hide legacy generic placeholders. */
+function formatDeviceName(device?: string | null): string {
+  const d = String(device || "").trim();
+  if (!d || d === "Android Mobile" || d === "Unknown device" || d === "Active Client") return "";
+  return d;
+}
+
 function StatusDot({ on }: { on: boolean }) {
   return (
     <span className="inline-flex items-center gap-1.5 text-[13px] text-white/60">
@@ -527,6 +591,16 @@ function StatusDot({ on }: { on: boolean }) {
       {on ? "Active" : "Empty"}
     </span>
   );
+}
+
+/** Hide legacy hardcoded placeholder versions (1.0.0 / 1.0.1) reported by older Android builds. */
+function formatAppVersion(version?: string | null, platform?: string | null): string {
+  const v = String(version || "").trim().replace(/^v/i, "");
+  if (!v || v === "—" || v.toLowerCase() === "unknown") return "Unknown";
+  if ((platform || "").toLowerCase() === "android" && (v === "1.0.0" || v === "1.0.1")) {
+    return "Legacy";
+  }
+  return `v${v}`;
 }
 
 const fmtTime = (ts: string) => {
@@ -1195,137 +1269,143 @@ export default function DatabaseAdminPage() {
     >
       <SEO title="Database Administration Console – Zenify" noindex={true} path="/admin" />
 
-      {/* ============================ Hero ============================ */}
-      <motion.section
-        initial={{ opacity: 0, y: 12 }}
+      {/* ============================ Minimal Single-Row Header ============================ */}
+      <motion.header
+        initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
         transition={SPRING_SOFT}
-        className="relative overflow-hidden rounded-[24px] bg-[#1c1c1e] ring-1 ring-inset ring-white/[0.08]"
+        className="space-y-4"
       >
-        <div aria-hidden className="pointer-events-none absolute inset-0">
-          <div className="absolute -left-24 -top-32 h-80 w-80 rounded-full bg-[#fa233b]/25 blur-[90px]" />
-          <div className="absolute -bottom-36 right-0 h-72 w-72 rounded-full bg-[#0a84ff]/15 blur-[90px]" />
-        </div>
-
-        <div className="relative p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex min-w-0 items-center gap-4">
-              <IconTile icon={Database} tone="brand" size="lg" />
-              <div className="min-w-0">
-                <h1 className="truncate text-[30px] font-bold leading-none tracking-[-0.03em] text-white">Database</h1>
-                <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-white/55">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="relative flex h-2 w-2">
-                      {autoSync && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#30d158] opacity-60" />}
-                      <span className={cn("relative inline-flex h-2 w-2 rounded-full", autoSync ? "bg-[#30d158]" : "bg-white/30")} />
-                    </span>
-                    {autoSync ? "Live" : "Paused"}
-                  </span>
-                  <span className="text-white/20">•</span>
-                  <span>{overviewData?.database?.engine?.split(" ")[0] || "PostgreSQL"}</span>
-                  <span className="text-white/20">•</span>
-                  <span className="font-mono tabular-nums">Synced {lastSyncedAt.toLocaleTimeString()}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <div
-                title="Live auto-sync every 5 seconds"
-                className="flex h-9 items-center gap-2 rounded-full bg-white/[0.08] pl-3 pr-2 ring-1 ring-inset ring-white/[0.08] backdrop-blur-xl"
-              >
-                <span className="text-[13px] font-medium text-white/90">Auto-sync</span>
-                <Switch checked={autoSync} onChange={setAutoSync} label="Toggle live auto-sync" />
-              </div>
-              <motion.button
-                {...tap}
-                onClick={() => refreshAll(false)}
-                disabled={isRefreshing}
-                className="flex h-9 cursor-pointer items-center gap-2 rounded-full bg-white px-4 text-[13px] font-semibold text-black outline-none disabled:opacity-60"
-              >
-                <RefreshCw className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin")} strokeWidth={2.4} />
-                <span>Sync</span>
-              </motion.button>
-              <IconBtn icon={Trash2} label="Purge catalog" danger onClick={() => setShowResetConfirm(true)} />
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h1 className="text-[28px] font-bold leading-none tracking-[-0.03em] text-white sm:text-[30px]">
+              Console
+            </h1>
+            <div className="flex items-center gap-x-2 text-[12.5px] text-white/45">
+              <span className="inline-flex items-center gap-1.5 text-white/70">
+                <span className="relative flex h-1.5 w-1.5">
+                  {autoSync && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#30d158] opacity-60" />}
+                  <span className={cn("relative inline-flex h-1.5 w-1.5 rounded-full", autoSync ? "bg-[#30d158]" : "bg-white/30")} />
+                </span>
+                {autoSync ? "Live" : "Paused"}
+              </span>
+              <span className="text-white/20">·</span>
+              <span>{overviewData?.database?.engine?.split(" ")[0] || "PostgreSQL"}</span>
+              <span className="text-white/20">·</span>
+              <span className="tabular-nums">{lastSyncedAt.toLocaleTimeString()}</span>
             </div>
           </div>
 
-          <motion.div
-            variants={gridVariants}
-            initial="hidden"
-            animate="show"
-            className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4"
-          >
-            {[
-              { label: "Cache hit", value: cacheLabel, cls: "text-[#34d65c]", visual: <Ring pct={cachePct} color="#30d158" /> },
-              { label: "Connections", value: `${dbActive} / ${dbTotal}`, visual: <Ring pct={connPct} color="#0a84ff" /> },
-              { label: "Size", value: overviewData?.database?.size || "68.4 MB", visual: <IconTile icon={HardDrive} tone="purple" /> },
-              {
-                label: "Latency",
-                value: `${latency}ms`,
-                visual: <IconTile icon={Zap} tone={latencyTone} />,
-              },
-            ].map((m) => (
-              <motion.div
-                key={m.label}
-                variants={itemVariants}
-                className="flex items-center justify-between gap-3 rounded-[18px] bg-white/[0.06] p-4 ring-1 ring-inset ring-white/[0.08] backdrop-blur-xl"
-              >
-                <div className="min-w-0">
-                  <div className="text-[12px] text-white/50">{m.label}</div>
-                  <div
-                    className={cn(
-                      "mt-1 truncate font-mono text-[20px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-white",
-                      m.cls,
-                      loadingFirst && "animate-pulse"
-                    )}
-                  >
-                    {m.value}
-                  </div>
-                </div>
-                {m.visual}
-              </motion.div>
-            ))}
-          </motion.div>
+          <div className="flex items-center gap-2">
+            <div
+              title="Live auto-sync every 5 seconds"
+              className="flex h-8 items-center gap-2 rounded-full bg-white/[0.05] pl-3 pr-1.5 ring-1 ring-inset ring-white/[0.08]"
+            >
+              <span className="text-[12px] font-medium text-white/75">Auto-sync</span>
+              <Switch checked={autoSync} onChange={setAutoSync} label="Toggle live auto-sync" />
+            </div>
+            <motion.button
+              {...tap}
+              onClick={() => refreshAll(false)}
+              disabled={isRefreshing}
+              className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-white px-3.5 text-[12px] font-semibold text-black outline-none disabled:opacity-60"
+            >
+              <RefreshCw className={cn("h-3 w-3", isRefreshing && "animate-spin")} strokeWidth={2.4} />
+              <span>Sync</span>
+            </motion.button>
+            <IconBtn icon={Trash2} label="Purge catalog" danger onClick={() => setShowResetConfirm(true)} />
+          </div>
         </div>
-      </motion.section>
 
-      {/* ============================ Tabs ============================ */}
-      <div className="mt-4">
-        <Segmented id="console-tabs" value={activeTab} onChange={(v) => setActiveTab(v as ConsoleTab)} scrollable fill options={navTabs} />
-      </div>
+        {/* Clean Underline Tabs */}
+        <Segmented id="console-tabs" value={activeTab} onChange={(v) => setActiveTab(v as ConsoleTab)} scrollable options={navTabs} />
+      </motion.header>
 
       {/* ============================ Content ============================ */}
-      <div className="mt-4">
+      <div className="mt-7">
         <AnimatePresence mode="wait">
-          {/* ---------------- OVERVIEW ---------------- */}
+          {/* ---------------- OVERVIEW (Asymmetric Minimal macOS Layout) ---------------- */}
           {activeTab === "overview" && (
-            <motion.div key="overview" {...tabMotion} className="space-y-4">
-              <Card className="overflow-hidden">
-                <motion.div
-                  variants={gridVariants}
-                  initial="hidden"
-                  animate="show"
-                  className="grid grid-cols-2 gap-px bg-white/[0.07] sm:grid-cols-4 lg:grid-cols-8"
-                >
-                  {summary.map((s) => (
-                    <motion.div key={s.label} variants={itemVariants} className="bg-[#1c1c1e] p-4">
-                      <IconTile icon={s.icon} tone={s.tone} size="sm" />
-                      <div className="mt-3 text-[24px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-white">
-                        <AnimatedNumber value={Number(s.count) || 0} />
+            <motion.div key="overview" {...tabMotion} className="space-y-8">
+              {/* Compact Health Pulse Strip */}
+              <motion.div
+                variants={gridVariants}
+                initial="hidden"
+                animate="show"
+                className="grid grid-cols-2 divide-x divide-y divide-white/[0.07] border-b border-white/[0.08] pb-6 lg:grid-cols-4 lg:divide-y-0"
+              >
+                {[
+                  { label: "Cache Hit", value: cacheLabel, cls: "text-[#30d158]", visual: <Ring pct={cachePct} color="#30d158" size={34} stroke={3} /> },
+                  { label: "Connections", value: `${dbActive} / ${dbTotal}`, visual: <Ring pct={connPct} color="#0a84ff" size={34} stroke={3} /> },
+                  { label: "Database Size", value: overviewData?.database?.size || "68.4 MB", visual: <HardDrive className="h-4 w-4 text-white/30" strokeWidth={1.7} /> },
+                  { label: "Query Latency", value: `${latency} ms`, visual: <Zap className={cn("h-4 w-4", latencyTone === "green" ? "text-[#30d158]" : latencyTone === "orange" ? "text-[#ff9f0a]" : "text-[#ff453a]")} strokeWidth={1.7} /> },
+                ].map((m, i) => (
+                  <motion.div
+                    key={m.label}
+                    variants={itemVariants}
+                    className={cn(
+                      "flex items-center justify-between gap-3 py-2",
+                      i % 2 === 0 ? "pr-4 lg:px-6" : "pl-4 lg:px-6",
+                      i === 0 && "lg:pl-0",
+                      i === 3 && "lg:pr-0"
+                    )}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-medium uppercase tracking-[0.04em] text-white/40">{m.label}</div>
+                      <div
+                        className={cn(
+                          "mt-1 truncate text-[20px] font-semibold leading-none tracking-[-0.025em] tabular-nums text-white",
+                          m.cls,
+                          loadingFirst && "animate-pulse"
+                        )}
+                      >
+                        {m.value}
                       </div>
-                      <div className="mt-1 text-[12px] text-white/45">{s.label}</div>
-                    </motion.div>
-                  ))}
-                </motion.div>
-              </Card>
+                    </div>
+                    {m.visual}
+                  </motion.div>
+                ))}
+              </motion.div>
 
-              <Card className="overflow-hidden">
-                <div className="space-y-3 p-4 sm:p-5">
-                  <div className="flex items-center gap-2.5">
-                    <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-white">Tables</h2>
-                    <Pill tone="gray">{filteredTables.length}</Pill>
+              {/* Asymmetric 12-Col Split: Entities Ledger (Left) + Tables Browser (Right) */}
+              <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+                <aside className="lg:col-span-4">
+                  <div className="mb-3 flex items-center justify-between">
+                    <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-white/90">At a Glance</h2>
+                    <span className="text-[11.5px] text-white/35">Totals</span>
                   </div>
+                  <motion.ul
+                    variants={gridVariants}
+                    initial="hidden"
+                    animate="show"
+                    className="divide-y divide-white/[0.06] border-y border-white/[0.07]"
+                  >
+                    {summary.map((s) => (
+                      <motion.li
+                        key={s.label}
+                        variants={itemVariants}
+                        className="flex items-center justify-between gap-3 py-2.5 text-[13.5px]"
+                      >
+                        <span className="inline-flex items-center gap-2.5 text-white/60">
+                          <s.icon className="h-4 w-4 text-white/35" strokeWidth={1.65} />
+                          {s.label}
+                        </span>
+                        <span className="font-mono text-[14px] font-semibold tabular-nums text-white">
+                          <AnimatedNumber value={Number(s.count) || 0} />
+                        </span>
+                      </motion.li>
+                    ))}
+                  </motion.ul>
+                </aside>
+
+                <section className="min-w-0 lg:col-span-8">
+                  <div className="space-y-3 pb-3">
+                    <div className="flex items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-2">
+                        <h2 className="text-[15px] font-semibold tracking-[-0.02em] text-white">Tables</h2>
+                        <span className="text-[12px] tabular-nums text-white/40">{filteredTables.length}</span>
+                      </div>
+                    </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <SearchField value={tableSearch} onChange={setTableSearch} placeholder="Search tables" className="min-w-[200px] flex-1" />
                     <FilterSelect
@@ -1443,7 +1523,8 @@ export default function DatabaseAdminPage() {
                     ))
                   )}
                 </ul>
-              </Card>
+                </section>
+              </div>
             </motion.div>
           )}
 
@@ -1861,15 +1942,35 @@ export default function DatabaseAdminPage() {
                       <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-white">Users</h2>
                       <Pill tone="gray">{userPagination.total || visibleUsers.length}</Pill>
                     </div>
-                    {userSummary?.appVersions?.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {userSummary.appVersions.slice(0, 4).map((v: any) => (
-                          <span key={v.version} className="rounded-md bg-white/[0.06] px-2 py-0.5 font-mono text-[11px] text-white/60">
-                            v{v.version} ({v.count})
-                          </span>
-                        ))}
-                      </div>
-                    )}
+                    {userSummary?.appVersions?.length > 0 && (() => {
+                      const real: any[] = [];
+                      let legacyCount = 0;
+                      for (const v of userSummary.appVersions as any[]) {
+                        const raw = String(v.version || "").trim().replace(/^v/i, "");
+                        if (!raw || raw === "1.0.0" || raw === "1.0.1" || raw.toLowerCase() === "unknown" || raw === "—") {
+                          legacyCount += Number(v.count) || 0;
+                        } else {
+                          real.push({ ...v, version: raw });
+                        }
+                      }
+                      return (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {real.slice(0, 4).map((v: any) => (
+                            <span key={v.version} className="rounded-md bg-white/[0.06] px-2 py-0.5 font-mono text-[11px] text-white/75">
+                              v{v.version} ({v.count})
+                            </span>
+                          ))}
+                          {legacyCount > 0 && (
+                            <span
+                              title="Older sessions recorded before real version reporting was enabled"
+                              className="rounded-md bg-white/[0.04] px-2 py-0.5 font-mono text-[11px] text-white/40"
+                            >
+                              Legacy ({legacyCount})
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -2038,19 +2139,19 @@ export default function DatabaseAdminPage() {
                 <div className="hidden overflow-x-auto border-t border-white/[0.07] md:block">
                   <table className="w-full min-w-[920px] table-fixed text-left">
                     <colgroup>
-                      <col className="w-[27%]" />
+                      <col className="w-[30%]" />
                       <col className="w-[18%]" />
-                      <col className="w-[18%]" />
-                      <col className="w-[19%]" />
-                      <col className="w-[18%]" />
+                      <col className="w-[20%]" />
+                      <col className="w-[16%]" />
+                      <col className="w-[16%]" />
                     </colgroup>
                     <thead>
                       <tr>
-                        {H("User & Profile", "name", userSortKey, userSortDir, onUserSort)}
-                        {H("Device & Sign-In", "role", userSortKey, userSortDir, onUserSort)}
-                        {H("Listening & Radio", "plays", userSortKey, userSortDir, onUserSort)}
-                        {H("Library & Visited", "favs", userSortKey, userSortDir, onUserSort)}
-                        {H("Health & Last Active", "lastActive", userSortKey, userSortDir, onUserSort, true)}
+                        {H("User", "name", userSortKey, userSortDir, onUserSort)}
+                        {H("Platform", "role", userSortKey, userSortDir, onUserSort)}
+                        {H("Activity", "plays", userSortKey, userSortDir, onUserSort)}
+                        {H("Joined", "joined", userSortKey, userSortDir, onUserSort, true)}
+                        {H("Last Active", "lastActive", userSortKey, userSortDir, onUserSort, true)}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/[0.05]">
@@ -2085,78 +2186,65 @@ export default function DatabaseAdminPage() {
                                 <div className="flex items-center gap-3">
                                   <div className="relative shrink-0">
                                     <span
-                                      className={cn(
-                                        "flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-b text-[14px] font-semibold text-white",
-                                        TONES[tone]
-                                      )}
+                                      className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.08] text-[13px] font-semibold text-white ring-1 ring-inset ring-white/[0.1]"
                                     >
                                       {String(u.name || "?").trim().charAt(0).toUpperCase()}
                                     </span>
                                     {u.isOnlineNow && (
-                                      <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-[#30d158] ring-2 ring-[#1c1c1e]" />
+                                      <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[#30d158] ring-2 ring-[#121214]" />
                                     )}
                                   </div>
                                   <div className="min-w-0">
                                     <div className="flex items-center gap-1.5">
-                                      <span className="truncate text-[14px] font-semibold text-white">{u.name}</span>
+                                      <span className="truncate text-[13.5px] font-medium text-white">{u.name}</span>
                                       {u.role === "ADMIN" && <Pill tone="brand">Admin</Pill>}
-                                      {u.age ? <span className="text-[11px] text-white/40">{u.age}y</span> : null}
                                     </div>
-                                    <div className="truncate font-mono text-[11px] text-white/45">
-                                      @{u.username} · {u.email}
-                                    </div>
-                                    <div className="truncate text-[11px] text-white/35">
-                                      {u.country} · {u.preferences?.selectedLanguage || u.preferences?.languages?.join(", ") || "Global"}
-                                      {u.preferences?.genres?.length > 0 ? ` · ${u.preferences.genres.slice(0, 2).join(", ")}` : ""}
+                                    <div className="truncate text-[11.5px] text-white/45">
+                                      {u.email}
                                     </div>
                                   </div>
                                 </div>
                               </td>
                               <td className="px-4 py-3 sm:px-5">
                                 <div className="flex items-center gap-1.5">
-                                  <Pill tone={u.signInCategory === "Google" ? "blue" : u.signInCategory === "Guest" ? "amber" : "gray"}>
-                                    {u.signInCategory}
-                                  </Pill>
-                                  <span className="font-mono text-[11px] uppercase text-white/60">
+                                  <span className="text-[12.5px] font-medium capitalize text-white/80">
                                     {u.session?.platform || "web"}
                                   </span>
+                                  <span className="text-white/20">·</span>
+                                  <span className="font-mono text-[11.5px] text-white/50">
+                                    {formatAppVersion(u.session?.appVersion, u.session?.platform)}
+                                  </span>
                                 </div>
-                                <div className="mt-1 truncate font-mono text-[11px] text-white/45">
-                                  v{u.session?.appVersion || "—"} · {u.session?.deviceName || "Unknown"}
-                                </div>
-                              </td>
-                              <td className="px-4 py-3 sm:px-5">
-                                <div className="font-mono text-[12px] tabular-nums text-white/85">
-                                  {(u.stats?.exactPlays ?? 0).toLocaleString()} plays · {(u.stats?.minutesListened ?? 0).toLocaleString()}m
-                                </div>
-                                <div className="mt-1 flex items-center gap-1.5 text-[11px]">
-                                  {u.stats?.radioUsed ? (
-                                    <Pill tone="purple">Radio ({u.stats.radioPlays})</Pill>
-                                  ) : (
-                                    <span className="text-white/35">No Radio</span>
-                                  )}
-                                  <span className="font-mono text-white/40">{u.stats?.skipRate ?? 0}% skip</span>
+                                <div className="mt-0.5 truncate text-[11px] text-white/40">
+                                  {formatDeviceName(u.session?.deviceName) || u.signInCategory} · {u.country || "Global"}
                                 </div>
                               </td>
                               <td className="px-4 py-3 sm:px-5">
-                                <div className="font-mono text-[12px] tabular-nums text-white/80">
+                                <div className="text-[12.5px] tabular-nums text-white/80">
+                                  {(u.stats?.exactPlays ?? 0).toLocaleString()} plays
+                                  {(u.stats?.minutesListened ?? 0) > 0
+                                    ? ` · ${(u.stats.minutesListened).toLocaleString()}m`
+                                    : ""}
+                                </div>
+                                <div className="mt-0.5 text-[11px] tabular-nums text-white/40">
                                   {u.stats?.likesCount ?? 0} favs · {u.stats?.playlistsCount ?? 0} playlists
-                                </div>
-                                <div className="mt-1 truncate font-mono text-[11px] text-white/40">
-                                  {u.stats?.artistsVisited ?? 0} artists · {u.stats?.albumsVisited ?? 0} albums
                                 </div>
                               </td>
                               <td className="px-4 py-3 text-right sm:px-5">
-                                <div className="flex items-center justify-end gap-1.5">
-                                  <Pill tone={healthTone}>
-                                    {u.health?.openReports > 0 ? `${u.health.openReports} report` : u.health?.status || "healthy"}
-                                  </Pill>
+                                <div className="text-[12.5px] tabular-nums text-white/70">
+                                  {new Date(u.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
                                 </div>
-                                <div className="mt-1 font-mono text-[11px] tabular-nums text-white/65">
-                                  {u.isOnlineNow ? "Online now" : `Active ${formatRelTime(u.lastActiveAt)}`}
+                                <div className="mt-0.5 text-[11px] tabular-nums text-white/35">
+                                  {new Date(u.createdAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
                                 </div>
-                                <div className="font-mono text-[10px] tabular-nums text-white/40">
-                                  In {formatDateTime(u.lastSignInAt || u.createdAt)}
+                              </td>
+                              <td className="px-4 py-3 text-right sm:px-5">
+                                <div className={cn("text-[12.5px] font-medium tabular-nums", u.isOnlineNow ? "text-[#30d158]" : "text-white/80")}>
+                                  {u.isOnlineNow ? "Online" : formatRelTime(u.lastActiveAt)}
+                                </div>
+                                <div className="mt-0.5 inline-flex items-center justify-end gap-1.5 text-[11px] text-white/40">
+                                  <span className={cn("h-1.5 w-1.5 rounded-full", healthTone === "green" ? "bg-[#30d158]" : healthTone === "red" ? "bg-[#ff453a]" : "bg-white/25")} />
+                                  {u.health?.openReports > 0 ? `${u.health.openReports} report` : u.health?.status || "healthy"}
                                 </div>
                               </td>
                             </tr>
@@ -2204,13 +2292,13 @@ export default function DatabaseAdminPage() {
                               </div>
                             </div>
                             <div className="truncate font-mono text-[11px] text-white/45">
-                              {u.email} · {u.session?.platform || "web"} v{u.session?.appVersion || "—"}
+                              {u.email} · {u.session?.platform || "web"} {formatAppVersion(u.session?.appVersion, u.session?.platform)}
                             </div>
                             <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-white/45">
-                              <span className="truncate font-mono">
-                                {u.stats?.exactPlays ?? 0} plays · {u.stats?.minutesListened ?? 0}m · {u.stats?.likesCount ?? 0} favs · {u.stats?.playlistsCount ?? 0} pl
+                              <span className="truncate tabular-nums">
+                                {u.stats?.exactPlays ?? 0} plays · Joined {new Date(u.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
                               </span>
-                              <span className="shrink-0 font-mono tabular-nums">
+                              <span className={cn("shrink-0 tabular-nums", u.isOnlineNow ? "text-[#30d158]" : "text-white/60")}>
                                 {u.isOnlineNow ? "Online" : formatRelTime(u.lastActiveAt)}
                               </span>
                             </div>

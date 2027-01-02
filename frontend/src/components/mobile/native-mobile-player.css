@@ -17,8 +17,9 @@
 
 /* Native PlayerShell: the sheet and the one flying cover are independent layers.
    No inset/width/height animations or full-viewport backdrop-filter while flying. */
-.zen-native-sheet { will-change:transform; overscroll-behavior:none; }
-.zen-native-flying-cover { will-change:transform; contain:layout paint; }
+.zen-native-sheet { will-change:transform; contain:layout style paint; transform:translateZ(0); backface-visibility:hidden; overscroll-behavior:none; }
+.zen-native-flying-cover { will-change:transform; contain:layout paint; backface-visibility:hidden; }
+.zenify-mobile-mesh { will-change:opacity; contain:layout style paint; transform:translateZ(0); }
 .zen-native-mini, .zen-native-dock { transform-origin:50% 50%; -webkit-tap-highlight-color:transparent; }
 .zen-native-mini { touch-action:none; }
 .zen-native-portrait .zen-native-region { overscroll-behavior:contain; }

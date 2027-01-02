@@ -10,7 +10,7 @@
     <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png" />
     <link rel="icon" type="image/png" sizes="512x512" href="/favicon_z_512.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <link rel="manifest" href="/manifest.json" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#030303" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -92,7 +92,9 @@
     <meta name="google-site-verification" content="google66ee582c33341a73" />
     <meta name="google-site-verification" content="66ee582c33341a73" />
 
-    <!-- Performance preconnects (Fonts are installed locally) -->
+    <!-- Performance preconnects & critical local WOFF2 font preloads -->
+    <link rel="preload" href="/fonts/SF-Pro-Text-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/SF-Pro-Text-Semibold.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preconnect" href="https://va.vercel-scripts.com" crossorigin />
     <link rel="dns-prefetch" href="https://va.vercel-scripts.com" />
     

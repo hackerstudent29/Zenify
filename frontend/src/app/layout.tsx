@@ -36,7 +36,10 @@ export default function RootLayout({
 }>) {
   const pathname = usePathname();
   const isStandalone =
-    pathname?.startsWith("/updates") || pathname?.startsWith("/android");
+    pathname?.startsWith("/updates") ||
+    pathname?.startsWith("/android") ||
+    pathname?.startsWith("/login") ||
+    pathname?.startsWith("/register");
 
   if (isStandalone) {
     return (

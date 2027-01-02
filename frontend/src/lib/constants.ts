@@ -9,10 +9,10 @@ export const GENRES = [
 ].sort();
 
 export const GENRE_THUMBNAILS: Record<string, string> = {
- "Tamil Folk": "/moods/tamil-folk.png",
- "Mass": "/moods/mass.png",
- "Phonk": "/moods/phonk.png",
- "Melody": "/moods/melody.png",
- "Chill": "/moods/chill.png",
- "Hip-Hop": "/moods/hip-hop.png"
+ "Tamil Folk": "/moods/tamil-folk.webp",
+ "Mass": "/moods/mass.webp",
+ "Phonk": "/moods/phonk.webp",
+ "Melody": "/moods/melody.webp",
+ "Chill": "/moods/chill.webp",
+ "Hip-Hop": "/moods/hip-hop.webp"
 };

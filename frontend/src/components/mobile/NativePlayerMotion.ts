@@ -10,10 +10,10 @@ export const sheetAlpha = (p:number) => clamp01((p-.20)/.75)**2;
 export const bodyAlpha = (p:number) => smooth01((p-.70)/.30);
 export const miniAlpha = (p:number) => 1-smooth01(p/.14);
 export const SPRINGS = {
-  tap: {mass:1,stiffness:340,damping:35},
-  open: {mass:1,stiffness:380,damping:37},
-  close: {mass:1,stiffness:220,damping:29.7},
-  dock: {mass:1,stiffness:360,damping:38},
+  tap: {mass:0.8,stiffness:460,damping:34},
+  open: {mass:0.8,stiffness:500,damping:36},
+  close: {mass:0.8,stiffness:440,damping:35},
+  dock: {mass:0.85,stiffness:420,damping:36},
   pause: {mass:.6,stiffness:300,damping:22},
   horizontal: {mass:1,stiffness:240,damping:28},
   press: {mass:1,stiffness:700,damping:40},
