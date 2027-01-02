@@ -16,18 +16,18 @@ const CSS = `
 .ly-row:not(.ly-nohover):active .ly-press { background:rgba(255,255,255,.14);transform:scale(.975);transition-duration:120ms,90ms; }
 .ly-press { border-radius:18px;transition:transform 360ms cubic-bezier(.2,.75,.25,1),background 320ms ease; }
 .ly-word { position:relative;display:inline-block;max-width:100%;overflow-wrap:anywhere;transform-origin:center bottom; }
-.ly-base { color:rgba(255,255,255,.22); }
-.ly-row[data-lyrics-active=true] .ly-base { color:rgba(255,255,255,.32); }
+.ly-base { color:rgba(255,255,255,.20); }
+.ly-row[data-lyrics-active=true] .ly-base { color:rgba(255,255,255,.26); }
 .ly-static-past .ly-base { color:#ffffff; }
-.ly-static-past.ly-backing .ly-base { color:rgba(255,255,255,.88); }
+.ly-static-past.ly-backing .ly-base { color:rgba(255,255,255,.92); }
 @media(prefers-reduced-motion:no-preference){.ly-static-past:not(.ly-backing) .ly-word{transform:translateY(-2.2px)}}
 .ly-fill { position:absolute;inset:0;pointer-events:none;color:#ffffff;opacity:0;user-select:none; }
-.ly-row[data-lyrics-active=true] .ly-fill { color:#ffffff;text-shadow:0 0 2px rgba(255,255,255,.65),0 0 12px rgba(255,255,255,.42);filter:brightness(1.12); }
+.ly-row[data-lyrics-active=true] .ly-fill { color:#ffffff;text-shadow:0 0 1px #ffffff,0 0 6px rgba(255,255,255,.88),0 0 18px rgba(255,255,255,.58);filter:brightness(1.25) contrast(1.08); }
 .ly-wave { position:absolute;left:-7px;top:-7px;width:calc(100% + 14px);height:calc(100% + 14px);pointer-events:none;visibility:hidden; }
-.ly-dot { position:absolute;top:calc(50% - 5.46px);width:10.92px;height:10.92px;border-radius:50%;background:#fff;box-shadow:0 0 10px rgba(255,255,255,.55);opacity:0; }
-.ly-backing .ly-base { color:rgba(255,255,255,.34); }
-.ly-backing .ly-fill { color:rgba(255,255,255,.92); }
-.ly-row[data-lyrics-active=true].ly-backing .ly-fill { text-shadow:0 0 2px rgba(255,255,255,.5),0 0 10px rgba(255,255,255,.32);filter:brightness(1.08); }
+.ly-dot { position:absolute;top:calc(50% - 5.46px);width:10.92px;height:10.92px;border-radius:50%;background:#fff;box-shadow:0 0 12px rgba(255,255,255,.75);opacity:0; }
+.ly-backing .ly-base { color:rgba(255,255,255,.28); }
+.ly-backing .ly-fill { color:#ffffff; }
+.ly-row[data-lyrics-active=true].ly-backing .ly-fill { text-shadow:0 0 1px #ffffff,0 0 6px rgba(255,255,255,.7),0 0 14px rgba(255,255,255,.45);filter:brightness(1.18); }
 @media(prefers-reduced-motion:reduce){.ly-in,.ly-press,.ly-fold{transition:none!important}.ly-row:not(.ly-nohover):active .ly-press{transform:none}}
 `;
 export function LyricsStyles() {
@@ -164,9 +164,9 @@ function drawWave(
     ctx.globalAlpha = s.alpha;
     ctx.drawImage(ink, x * dpr, 0, width * dpr, ink.height, x, top, width + 0.15, (h + 14) * s.scale);
     if (s.glow > 0.002) {
-      ctx.globalAlpha = Math.min(1, s.glow * 1.45);
-      ctx.shadowColor = "rgba(255,255,255,0.95)";
-      ctx.shadowBlur = 5.5 * dpr;
+      ctx.globalAlpha = Math.min(1, s.glow * 1.85);
+      ctx.shadowColor = "#ffffff";
+      ctx.shadowBlur = 9 * dpr;
       ctx.drawImage(ink, x * dpr, 0, width * dpr, ink.height, x, top, width + 0.15, (h + 14) * s.scale);
       ctx.shadowBlur = 0;
     }
